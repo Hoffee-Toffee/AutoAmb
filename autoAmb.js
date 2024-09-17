@@ -60,7 +60,7 @@ let { AMB, BG, MUS } = JSON.parse(
   readFileSync(__dirname + '/files.jsonc', 'utf8').replace(/\/\/.*/g, '')
 )
 
-let files = [...AMB, ...MUS]
+let files = [...AMB, MUS]
 
 let fileHost = 'https://od.lk/s/'
 
@@ -126,7 +126,7 @@ const makeTemp = async (tempSeg = minSegs * -1) => {
   log(`Building file: ${tempSeg}`)
 
   let overlap = timeline.find(
-    (sound) => sound.end - 1000 <= target && sound.end >= target
+    (sound) => sound.end - segOverlap * 1000 <= target && sound.end >= target
   )
 
   log(`Target Split Time: ${target}`)
@@ -417,6 +417,7 @@ const killProcess = () => {
 
 // RENDER SIDE: Streamer
 let playSeg = 0
+let bgImage
 
 // Function to start the stream
 async function startStream(testing = false) {
@@ -424,59 +425,47 @@ async function startStream(testing = false) {
     ? __dirname + '/output.mp4'
     : `rtmp://x.rtmp.youtube.com/live2/${process.env.YT_STREAM_KEY}`
 
-  log('Getting background image...')
+  if (!bgImage) {
+    log('Getting background image...')
 
-  let bgImage
+    bgImage = await new Promise((resolve, reject) => {
+      fetch(fileHost + BG)
+        .then((res) => {
+          if (res.ok) {
+            log(`Fetched one-time access URL: ${res.url}`)
+            fetch(res.url)
+              .then((res) => {
+                if (res.ok) {
+                  // log('Fetched background image:', res)
+                  // create buffer from the PassThrough stream given in the response body
+                  let stream = new PassThrough()
+                  res.body.pipe(stream)
+                  stream.pipe(concat((buffer) => resolve(buffer)))
+                } else {
+                  reject(new Error('Failed to fetch background image', res))
+                }
+              })
+              .catch(reject)
+          } else {
+            reject(new Error('Failed to fetch one-time access URL', res))
+          }
+        })
+        .catch(reject)
+    })
 
-  bgImage = await new Promise((resolve, reject) => {
-    fetch(fileHost + BG)
-      .then((res) => {
-        if (res.ok) {
-          log(`Fetched one-time access URL: ${res.url}`)
-          fetch(res.url)
-            .then((res) => {
-              if (res.ok) {
-                // log('Fetched background image:', res)
-                // create buffer from the PassThrough stream given in the response body
-                let stream = new PassThrough()
-                res.body.pipe(stream)
-                stream.pipe(concat((buffer) => resolve(buffer)))
-              } else {
-                reject(new Error('Failed to fetch background image', res))
-              }
-            })
-            .catch(reject)
-        } else {
-          reject(new Error('Failed to fetch one-time access URL', res))
-        }
-      })
-      .catch(reject)
-  })
+    // Save to file 'bg.jpg'
+    writeFileSync(__dirname + '/bg.jpg', bgImage)
 
-  // Save to file 'bg.jpg'
-  writeFileSync(__dirname + '/bg.jpg', bgImage)
+    bgImage = __dirname + '/bg.jpg'
+  }
 
-  bgImage = __dirname + '/bg.jpg'
-
-  // Make audio stream from the temp files (looped)
-  const audioStream = new Readable({
-    read() {
-      const chunk = createReadStream(__dirname + `../chunk${playSeg}.mp3`)
-
-      chunk.on('data', (data) => {
-        this.push(data)
-      })
-
-      chunk.on('end', () => {
-        playSeg = (playSeg + 1) % segNum
-        this.read()
-      })
-
-      chunk.on('error', (err) => {
-        console.error('Error reading chunk:', err)
-      })
-    },
-  })
+  // Pipe audio stream from the current chunk to the output stream
+  console.log(
+    `Accessing chunk from ${join(__dirname, '..', `chunk${playSeg}.mp3`)}`
+  )
+  const audioStream = createReadStream(
+    join(__dirname, '..', `chunk${playSeg}.mp3`)
+  )
 
   try {
     let pInd
@@ -508,10 +497,17 @@ async function startStream(testing = false) {
         pInd = processes.length - 1
       })
       .on('end', function (err, stdout, stderr) {
-        log('Stream ended')
-        playSeg = 0
-        timeline = []
-        weights.fill(0)
+        log(`Finished streaming chunk${playSeg}`)
+
+        // Tell glitch that render can now overwrite the last chunk with the next one
+        let next = (segNum + playSeg - minSegs + 1) % segNum
+        fetch(`${glitch}/chunkReady?chunk=${next}`)
+
+        playSeg = (playSeg + 1) % segNum
+
+        // Start streaming the next chunk
+        startStream()
+
         processes.splice(pInd, 1)
       })
       .on('stderr', (stderr) => {
