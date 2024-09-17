@@ -60,7 +60,7 @@ let { AMB, BG, MUS } = JSON.parse(
   readFileSync(__dirname + '/files.jsonc', 'utf8').replace(/\/\/.*/g, '')
 )
 
-let files = [...AMB, MUS]
+let files = [...AMB, ...MUS]
 
 let fileHost = 'https://od.lk/s/'
 
