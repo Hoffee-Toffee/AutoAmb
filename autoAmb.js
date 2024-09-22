@@ -8,6 +8,7 @@ import {
   createReadStream,
   readFileSync,
   writeFileSync,
+  writeFile,
 } from 'fs'
 // import ffmpegPath from '@ffmpeg-installer/ffmpeg'
 import getMP3Duration from 'get-mp3-duration'
@@ -384,7 +385,7 @@ const mergeSounds = async (soundA, soundB, outputFile) => {
       .inputFormat('mp3')
       .addInput(soundB)
       .inputFormat('mp3')
-      .complexFilter(['[0a][1a]amix=inputs=2:duration=longest'])
+      .complexFilter(['amix=inputs=2:duration=longest'])
       .output(outputFile)
       .on('start', () => {
         log('Started merging sounds')
@@ -438,9 +439,20 @@ async function startStream(testing = false) {
                 if (res.ok) {
                   // log('Fetched background image:', res)
                   // create buffer from the PassThrough stream given in the response body
+                  // Save to file 'bg.jpg' (asynchronously)
                   let stream = new PassThrough()
                   res.body.pipe(stream)
-                  stream.pipe(concat((buffer) => resolve(buffer)))
+                  stream.pipe(
+                    concat((buffer) => {
+                      writeFile(join(__dirname, 'bg.jpg'), buffer, (err) => {
+                        if (err) {
+                          reject(err)
+                        } else {
+                          resolve(join(__dirname, 'bg.jpg'))
+                        }
+                      })
+                    })
+                  )
                 } else {
                   reject(new Error('Failed to fetch background image', res))
                 }
@@ -453,19 +465,30 @@ async function startStream(testing = false) {
         .catch(reject)
     })
 
-    // Save to file 'bg.jpg'
-    writeFileSync(__dirname + '/bg.jpg', bgImage)
-
-    bgImage = __dirname + '/bg.jpg'
+    bgImage = join(__dirname, 'bg.jpg')
   }
 
-  // Pipe audio stream from the current chunk to the output stream
-  console.log(
-    `Accessing chunk from ${join(__dirname, '..', `chunk${playSeg}.mp3`)}`
-  )
-  const audioStream = createReadStream(
-    join(__dirname, '..', `chunk${playSeg}.mp3`)
-  )
+  let audioStream = new PassThrough()
+
+  // Run each segment in sequence, looping back to the start once the end is reached
+  let streamNext = async () => {
+    let file = join(__dirname, '..', `chunk${playSeg}.mp3`)
+    let segStream = createReadStream(file)
+
+    segStream.pipe(audioStream, { end: false })
+
+    segStream.on('end', () => {
+      segStream.unpipe(audioStream)
+      playSeg = (playSeg + 1) % segNum
+      streamNext()
+
+      // Tell glitch that it can generate over the last played file
+      let next = (segNum + playSeg - minSegs + 1) % segNum
+      fetch(`${glitch}/chunkReady?chunk=${next}`)
+    })
+  }
+
+  streamNext()
 
   try {
     let pInd
@@ -489,25 +512,20 @@ async function startStream(testing = false) {
         '-s 1280x720',
         '-r 30',
         '-preset ultrafast',
+        '-v debug',
+        '-loglevel debug',
+        '-report',
       ])
       .output(fullStreamURL)
-      .on('start', () => {
+      .on('start', (commandLine) => {
         log('Stream started')
+        log(`Full command: ${commandLine}`)
         processes.push(command)
         pInd = processes.length - 1
+        streamNext()
       })
       .on('end', function (err, stdout, stderr) {
-        log(`Finished streaming chunk${playSeg}`)
-
-        // Tell glitch that render can now overwrite the last chunk with the next one
-        let next = (segNum + playSeg - minSegs + 1) % segNum
-        fetch(`${glitch}/chunkReady?chunk=${next}`)
-
-        playSeg = (playSeg + 1) % segNum
-
-        // Start streaming the next chunk
-        startStream()
-
+        log(`Finished stream: ${err}`)
         processes.splice(pInd, 1)
       })
       .on('stderr', (stderr) => {
