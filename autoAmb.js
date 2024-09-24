@@ -26,7 +26,7 @@ let alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
 
 let side = process.env.YT_STREAM_KEY === undefined ? 'render' : 'glitch'
 
-let render = 'https://tristan-bulmer.onrender.com/projects/datacord'
+let render = 'https://ds-streamer.glitch.me'
 let glitch = 'https://autoamb.glitch.me'
 
 // Render: (use dotenv)
