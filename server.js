@@ -2,6 +2,7 @@ import path from 'path'
 import autoAmb from './autoAmb.js'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
+import fetch from 'node-fetch'
 import express, { static as _static, urlencoded, json as _json } from 'express'
 const app = express()
 
@@ -60,3 +61,9 @@ app.listen(
     console.log(`Your app is listening on ${address}`)
   }
 )
+
+setTimeout(() => {
+  setInterval(() => {
+    fetch('https://ds-streamer.glitch.me/wakeup')
+  }, 120000)
+}, 120000 - (Date.now() % 120000))
