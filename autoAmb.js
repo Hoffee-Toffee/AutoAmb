@@ -519,6 +519,19 @@ async function startStream(testing = false) {
         '-v debug',
         '-loglevel debug',
         '-report',
+        '-vf format=yuv420p','-c:v libx264',
+        '-c:a aac',
+        '-f flv',
+        '-g 8',
+        '-b:v 2500k',
+        '-maxrate 2500k',
+        '-bufsize 5000k',
+        '-b:a 128k',
+        '-preset ultrafast',
+        '-crf 23',
+        '-v debug',
+        '-loglevel debug',
+        '-report',
       ])
       .output(fullStreamURL)
       .on('start', (commandLine) => {

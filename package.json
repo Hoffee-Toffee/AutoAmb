@@ -1,5 +1,5 @@
 {
-  "name": "AutoAmb - Generator",
+  "name": "AutoAmb-Generator",
   "version": "0.1.0",
   "description": "Dead Space Ambience Generator.",
   "main": "server.js",
