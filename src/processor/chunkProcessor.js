@@ -133,12 +133,17 @@ export async function generateFilterComplex(
 
   const filterChainString = filters.join(';')
   const mixInputs = eventTimes.map((_, index) => `[a${index}]`).join('')
-  const mixFilter = `${mixInputs}amix=inputs=${eventTimes.length}:duration=longest[amixed]`
-  const finalVolumeFilter = `[amixed]volume=${config.volume}[a]`
+  const mixFilter = `${mixInputs}amix=inputs=${eventTimes.length}:duration=longest:normalize=0[amixed]`
+  const limiterFilter = `[amixed]alimiter=limit=-1dB:level=0[amixed_lim]`
+  const finalVolumeFilter = `[amixed_lim]volume=${config.volume}[a]`
 
-  const fullFilterComplex = [filterChainString, mixFilter, finalVolumeFilter]
+  const fullFilterComplex = [filterChainString, mixFilter, limiterFilter, finalVolumeFilter]
     .filter(Boolean)
     .join(';')
+
+  // Log the full filter complex
+  console.log(`Full filter complex for chunk ${chunkIndex}: ${fullFilterComplex}`)
+
   return {
     filterComplexString: fullFilterComplex,
     eventTimes,
@@ -155,10 +160,15 @@ export async function processChunk(
   config
 ) {
   await ensureOutputDir()
-  const tempFile = path.join(outputDir, `temp_chunk_${chunkIndex}.mp3`)
+  const tempFile = path.join(outputDir, `temp_chunk_${chunkIndex}.wav`)
   const actualChunkDuration = chunkEndTime - chunkStartTime
   const nextChunkEvents = []
   const allEvents = [...carryOverEvents, ...chunkEvents]
+
+  // Log chunk details
+  console.log(`Processing chunk ${chunkIndex}: start=${chunkStartTime}, end=${chunkEndTime}, duration=${actualChunkDuration}, events=${allEvents.length}`);
+  console.log(`Carry-over events: ${carryOverEvents.length}, New events: ${chunkEvents.length}`);
+  console.log(`Carry-over event details: ${JSON.stringify(carryOverEvents.map(e => ({ filename: e.filename, start: e.start, offset: e.offset, volume: e.volume, dist: e.dist })))}`);
 
   if (allEvents.length > 0) {
     const ff = ffmpeg()
@@ -175,7 +185,7 @@ export async function processChunk(
         nextChunkEvents.push({
           ...event,
           offset: (event.offset || 0) + durationInCurrentChunk,
-          start: chunkEndTime, // Start time for the next segment is the current chunk's end time
+          start: chunkEndTime,
         })
       }
       ff.input(event.file)
@@ -184,18 +194,20 @@ export async function processChunk(
       }
     }
 
-    // Pass config to generateFilterComplex
+    // Log next chunk events
+    console.log(`Next chunk events: ${JSON.stringify(nextChunkEvents.map(e => ({ filename: e.filename, start: e.start, offset: e.offset, volume: e.volume, dist: e.dist })))}`);
+
     const { filterComplexString, eventTimes, timelineLogEntries } =
       await generateFilterComplex(allEvents, chunkStartTime, config, chunkIndex)
     finalTimelineLog = timelineLogEntries
 
     if (!filterComplexString || eventTimes.length === 0) {
+      console.log(`No valid filterable events for chunk ${chunkIndex}, generating silent chunk`);
       return new Promise((resolve, reject) => {
         ffmpeg()
           .input('anullsrc=r=44100:cl=stereo')
           .inputFormat('lavfi')
-          .outputOptions(['-ar 44100', '-ac 2'])
-          .duration(actualChunkDuration)
+          .outputOptions(['-ar 44100', '-ac 2', `-t ${actualChunkDuration}`])
           .output(tempFile)
           .on('end', async () => {
             try {
@@ -226,8 +238,7 @@ export async function processChunk(
     await new Promise((resolve, reject) => {
       ff.inputOptions('-guess_layout_max 0')
         .complexFilter(filterComplexString)
-        .outputOptions(['-map [a]', '-ar 44100', '-ac 2'])
-        .duration(actualChunkDuration)
+        .outputOptions(['-map [a]', '-ar 44100', '-ac 2', `-t ${actualChunkDuration}`])
         .output(tempFile)
         .on('end', async () => {
           try {
@@ -254,13 +265,13 @@ export async function processChunk(
 
     return { tempFile, timelineLog: finalTimelineLog, nextChunkEvents }
   } else {
+    console.log(`No events for chunk ${chunkIndex}, generating silent chunk`);
     await ensureOutputDir()
     await new Promise((resolve, reject) => {
       ffmpeg()
         .input('anullsrc=r=44100:cl=stereo')
         .inputFormat('lavfi')
-        .outputOptions(['-ar 44100', '-ac 2'])
-        .duration(actualChunkDuration)
+        .outputOptions(['-ar 44100', '-ac 2', `-t ${actualChunkDuration}`])
         .output(tempFile)
         .on('end', async () => {
           try {
