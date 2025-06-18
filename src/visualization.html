@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Timeline Visualization</title>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/vis/4.21.0/vis.min.css" rel="stylesheet" type="text/css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/vis/4.21.0/vis.min.js"></script>
+  <style type="text/css">
+    #timeline-container {
+      width: 90%;
+      height: 450px; /* Increased height slightly */
+      border: 1px solid #ccc; /* Slightly darker border */
+      margin: 20px auto; /* Center the container */
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1); /* Subtle shadow for depth */
+    }
+
+    /* General Item Styling */
+    .vis-item {
+      background-color: #4a90e2; /* A nice blue */
+      border-color: #357abd; /* Darker blue border */
+      color: white; /* White text for contrast */
+      padding: 5px;
+      border-radius: 4px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    .vis-item .vis-item-content { /* Ensure content within item is styled if needed */
+      padding: 2px;
+    }
+
+    /* Styling for range items (most of our items are ranges) */
+    .vis-item.vis-range {
+      background-color: #50e3c2; /* A teal color for ranges */
+      border-color: #38a89d;
+    }
+    
+    /* Layer/Group Styling */
+    .vis-group {
+      background-color: #f0f0f0; /* Light gray background for group labels */
+      padding: 8px;
+      font-weight: bold;
+      border-right: 1px solid #ccc;
+      text-align: right; /* Align text to the right, closer to items */
+    }
+
+    /* Tooltip Styling */
+    .vis-tooltip {
+      background-color: #333; /* Dark background for tooltip */
+      color: white; /* White text */
+      padding: 8px 10px;
+      border-radius: 3px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+      font-size: 0.9em;
+    }
+
+    /* --- Placeholder Chunk-based Styling --- */
+    /* These classes would need to be added to items via JavaScript */
+    .vis-item.chunk-even {
+      background-color: #7cb342; /* A green for even chunks */
+      border-color: #5a9a2c;
+    }
+
+    .vis-item.chunk-odd {
+      background-color: #f9a825; /* An orange for odd chunks */
+      border-color: #c7861f;
+    }
+    /* Example: If item content itself could be targeted (less robust) */
+    /* .vis-item-content:contains("Chunk: 1") { font-weight: bold; } */
+
+  </style>
+</head>
+<body>
+  <div style="margin-bottom: 10px; padding: 10px; background-color: #f9f9f9; border-bottom: 1px solid #eee;">
+    <label for="jsonFileInput">Select timeline_log.json:</label>
+    <input type="file" id="jsonFileInput" accept=".json">
+  </div>
+  <div id="timeline-container"></div>
+  <script type="text/javascript">
+    document.addEventListener('DOMContentLoaded', function() {
+      const container = document.getElementById('timeline-container');
+      const jsonFileInput = document.getElementById('jsonFileInput');
+      let timeline; // To store the timeline instance
+
+      // Initial message
+      container.innerHTML = '<p style="text-align:center;color:gray;">Please select a timeline_log.json file to visualize.</p>';
+
+      jsonFileInput.addEventListener('change', function(event) {
+        const file = event.target.files[0];
+        if (!file) {
+          container.innerHTML = '<p style="text-align:center;color:gray;">No file selected. Please select a timeline_log.json file.</p>';
+          return;
+        }
+
+        const reader = new FileReader();
+
+        reader.onload = function(e) {
+          // Clear previous timeline or messages
+          container.innerHTML = ''; 
+          // Ensure the container is ready for Vis.js (it needs to be empty and have dimensions)
+          // Vis.js will attach to this container. If it was previously filled with a message,
+          // ensure it's clean for Vis.js to use.
+          
+          var items = new vis.DataSet();
+          var groups = new vis.DataSet();
+
+          try {
+            const logEvents = JSON.parse(e.target.result);
+
+            if (!logEvents || logEvents.length === 0) {
+              container.innerHTML = '<p style="text-align:center;color:gray;">No timeline data found in the file or data is empty.</p>';
+              return;
+            }
+
+            let minStartTime = Infinity;
+            let maxEndTime = -Infinity;
+            const uniqueLayers = new Set();
+
+            const timelineItems = logEvents.map((event, index) => {
+              const startTimeMs = event.startTime * 1000;
+              const endTimeMs = (event.startTime + event.duration) * 1000;
+
+              if (startTimeMs < minStartTime) minStartTime = startTimeMs;
+              if (endTimeMs > maxEndTime) maxEndTime = endTimeMs;
+              
+              uniqueLayers.add(event.layer);
+
+              return {
+                id: index,
+                group: event.layer,
+                content: `File: ${event.filename}, Set: ${event.set}, Chunk: ${event.chunk}`,
+                start: new Date(startTimeMs),
+                end: new Date(endTimeMs),
+                title: `Details: ${event.filename} (Set: ${event.set}, Chunk: ${event.chunk})\nDuration: ${event.duration.toFixed(3)}s\nLayer: ${event.layer}`
+              };
+            });
+
+            items.add(timelineItems);
+
+            uniqueLayers.forEach(layer => {
+              groups.add({
+                id: layer,
+                content: 'Layer: ' + layer
+              });
+            });
+            
+            var options = {
+              stack: false,
+              tooltip: {
+                followMouse: true,
+                overflowMethod: 'flip'
+              },
+              // height: '500px', // Optional: Adjust height
+            };
+
+            if (minStartTime !== Infinity && maxEndTime !== -Infinity) {
+              options.start = new Date(minStartTime);
+              options.end = new Date(maxEndTime);
+            }
+
+            // Destroy previous timeline instance if it exists
+            if (timeline) {
+              timeline.destroy();
+            }
+            timeline = new vis.Timeline(container, items, groups, options);
+
+          } catch (jsonError) {
+            console.error('Error parsing JSON file:', jsonError);
+            container.innerHTML = `<p style="text-align:center;color:red;">Error: Invalid JSON file. ${jsonError.message}</p>`;
+          }
+        };
+
+        reader.onerror = function(err) {
+          console.error('FileReader error:', err);
+          container.innerHTML = `<p style="text-align:center;color:red;">Error reading file: ${err.message}</p>`;
+        };
+
+        reader.readAsText(file);
+      });
+    });
+  </script>
+</body>
+</html>
