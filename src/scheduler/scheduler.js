@@ -104,10 +104,12 @@ export function generateTimelineEvents(
   directSetFrequencies,
   layerLastScheduledEventStartTimes,
   lastEventEndTimes,
-  config
+  config,
+  layerLastStartTime // New parameter for layer-wide tracking
 ) {
   const events = []
   let setToggled = false
+  let currentLayerLastStartTime = layerLastStartTime // Initialize with passed-in value
 
   const setsToProcess = determineSetsToProcess(layerData, setIndex)
 
@@ -241,11 +243,14 @@ export function generateTimelineEvents(
         }
       }
     } else {
-      let actualLastStartTime =
-        layerLastScheduledEventStartTimes[layerName] &&
-        layerLastScheduledEventStartTimes[layerName][setName] !== undefined
-          ? layerLastScheduledEventStartTimes[layerName][setName]
-          : 0
+      // When bufferBetweenSounds is false, scheduling is global for the layer
+      let actualLastStartTime = currentLayerLastStartTime !== undefined ? currentLayerLastStartTime : 0
+      // Fallback to subBlockStartTime if currentLayerLastStartTime is 0 and it's not the very beginning.
+      // This helps ensure sounds are scheduled within the current processing block.
+      if (actualLastStartTime === 0 && subBlockStartTime > 0) {
+        actualLastStartTime = subBlockStartTime;
+      }
+
 
       const baseRate = directSetFrequencies ? directSetFrequencies[setName] : 0
       if (baseRate === undefined || baseRate <= 0) {
@@ -300,10 +305,16 @@ export function generateTimelineEvents(
           )
           events.push(event)
 
-          if (!layerLastScheduledEventStartTimes[layerName])
+          // Update the layer-wide last start time for non-buffered sounds
+          currentLayerLastStartTime = potentialEventStartTime
+
+          // Still update the per-set last scheduled start time for compatibility or other potential uses,
+          // though it's not the primary driver for scheduling in this (bufferBetweenSounds:false) mode.
+          if (!layerLastScheduledEventStartTimes[layerName]) {
             layerLastScheduledEventStartTimes[layerName] = {}
-          layerLastScheduledEventStartTimes[layerName][setName] =
-            potentialEventStartTime
+          }
+          layerLastScheduledEventStartTimes[layerName][setName] = potentialEventStartTime
+
 
           lastPlayedFiles[setName] = selectedFileDetails.name
 
@@ -328,5 +339,6 @@ export function generateTimelineEvents(
       }
     }
   }
-  return { events, setToggled }
+  // Return the updated layer-wide last start time along with events and setToggled
+  return { events, setToggled, layerLastStartTime: currentLayerLastStartTime }
 }
