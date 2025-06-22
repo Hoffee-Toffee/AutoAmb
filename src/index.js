@@ -50,6 +50,7 @@ async function generateSoundscape(config, layers, isPlanOnly = false) {
       return acc
     }, {})
     const layerLastScheduledEventStartTimes = {}
+    const layerLastStartTimeTrackers = {} // For non-buffered layer-wide start times
 
     console.log(`Loading audio data...`)
     for (const [layerName, layerData] of Object.entries(layers)) {
@@ -60,10 +61,11 @@ async function generateSoundscape(config, layers, isPlanOnly = false) {
         lastEventEndTimes[layerName] = {}
       }
       if (!layerData.bufferBetweenSounds) {
-        layerLastScheduledEventStartTimes[layerName] = {}
+         layerLastScheduledEventStartTimes[layerName] = {} // Still init this for per-set tracking if needed elsewhere
         for (const setName of Object.keys(layerData.sets)) {
           layerLastScheduledEventStartTimes[layerName][setName] = 0.0
         }
+         layerLastStartTimeTrackers[layerName] = 0.0 // Initialize layer-wide tracker
       }
     }
     console.log(`Cache loaded.\n\n`)
@@ -103,7 +105,8 @@ async function generateSoundscape(config, layers, isPlanOnly = false) {
           volume,
         })
 
-        const { events, setToggled } = generateTimelineEvents(
+        // Pass the current layer's last start time and get the updated one back
+        const schedulerResult = generateTimelineEvents(
           layerName,
           layerData,
           filesData[layerName].validFiles,
@@ -118,12 +121,18 @@ async function generateSoundscape(config, layers, isPlanOnly = false) {
           frequencies,
           layerLastScheduledEventStartTimes,
           lastEventEndTimes,
-          config
+          config,
+          layerLastStartTimeTrackers[layerName] // Pass the layer-specific last start time
         )
 
-        timeline.push(...events)
+        timeline.push(...schedulerResult.events)
 
-        if (setToggled)
+        // Update the layer-specific last start time for the next iteration (if applicable)
+        if (layerLastStartTimeTrackers[layerName] !== undefined) {
+            layerLastStartTimeTrackers[layerName] = schedulerResult.layerLastStartTime
+        }
+
+        if (schedulerResult.setToggled)
           switch (layerData.cycleThrough) {
             case 'sets':
               setIndices[layerName] =
