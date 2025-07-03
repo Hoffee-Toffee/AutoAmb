@@ -1,6 +1,7 @@
 import { generatePosition, selectFile } from '../utils/audio.js'
 import { randomNormal } from '../utils/math.js'
 import path from 'path'
+import config from '../config.js'
 
 function createAudioEvent(
   filePath,
@@ -57,15 +58,11 @@ function selectAndPrepareFile(
     !durationsForSet ||
     durationsForSet[fileIndexInSet] === undefined
   ) {
-    console.warn(
-      `Selected file ${selectedFileName} not found in set's file list or duration missing for set ${setName}.`
-    )
     return null
   }
 
   const eventDuration = durationsForSet[fileIndexInSet]
 
-  // Update play counts
   playCountsForSet[fileIndexInSet] = (playCountsForSet[fileIndexInSet] || 0) + 1
 
   return {
@@ -78,13 +75,13 @@ function selectAndPrepareFile(
 
 function determineSetsToProcess(layerData, currentSetIndex) {
   const allSetKeys = Object.keys(layerData.sets)
-  if (!allSetKeys || allSetKeys.length === 0) return [] // No sets defined
+  if (!allSetKeys || allSetKeys.length === 0) return []
 
   if (layerData.cycleThrough === 'sets') {
     if (allSetKeys.length > 0) {
       return [allSetKeys[currentSetIndex % allSetKeys.length]]
     }
-    return [] // No sets to process
+    return []
   }
   return allSetKeys
 }
@@ -103,13 +100,13 @@ export function generateTimelineEvents(
   sharedPosition,
   directSetFrequencies,
   layerLastScheduledEventStartTimes,
-  lastEventEndTimes,
-  config
+  layerNextEventTimes
 ) {
   const events = []
   let setToggled = false
 
   const setsToProcess = determineSetsToProcess(layerData, setIndex)
+  const subBlockEnd = subBlockStartTime + config.scheduleGranularity
 
   for (const setName of setsToProcess) {
     if (
@@ -117,9 +114,6 @@ export function generateTimelineEvents(
       validFiles[setName].length === 0 ||
       !durations[setName]
     ) {
-      console.warn(
-        `No valid files or duration data for set ${setName} in layer ${layerName}. Skipping.`
-      )
       continue
     }
 
@@ -127,206 +121,96 @@ export function generateTimelineEvents(
       layerData.directionality === 'unique'
         ? generatePosition()
         : sharedPosition ?? {}
+
     let currentFileCycleGlobalIndex = 0
     if (layerData.cycleThrough === 'files') {
       currentFileCycleGlobalIndex = setIndex
     }
 
-    let referenceTime
-    let frequencyValue
-    let bufferTrackerKey = null
-
-    if (layerData.bufferBetweenSounds) {
-      const varianceValue = layerData.variance || 0
-      bufferTrackerKey =
-        layerData.cycleThrough === 'sets' || layerData.cycleThrough === 'files'
-          ? '_layerCycle'
-          : setName
-      if (!lastEventEndTimes[layerName]) lastEventEndTimes[layerName] = {}
-      if (lastEventEndTimes[layerName][bufferTrackerKey] === undefined) {
-        lastEventEndTimes[layerName][bufferTrackerKey] = 0
-      }
-      referenceTime = lastEventEndTimes[layerName][bufferTrackerKey]
-
-      const freqRate = directSetFrequencies ? directSetFrequencies[setName] : 0
-
-      if (freqRate < 0) {
-        console.warn(
-          `Negative frequency rate (${freqRate}) for set ${setName} in layer ${layerName} (buffered mode). Skipping set.`
-        )
-        continue
-      } else if (freqRate === 0) {
-        frequencyValue = 0 // Play immediately after referenceTime (plus variance)
-      } else {
-        frequencyValue = 1.0 / freqRate
-      }
-
-      let calculatedInterval
-      if (frequencyValue === 0 && layerData.bufferBetweenSounds) {
-        let jitter = randomNormal() * varianceValue
-        calculatedInterval = jitter
-      } else {
-        let jitter = randomNormal() * varianceValue
-        if (frequencyValue > 0) {
-          // Scale jitter if base interval is positive
-          jitter *= frequencyValue
-        }
-        calculatedInterval = frequencyValue + jitter
-      }
-
-      calculatedInterval = Math.max(0.001, calculatedInterval)
-
-      let potentialNextEventStartTime = referenceTime + calculatedInterval
-
-      const eventSchedulingCondition =
-        potentialNextEventStartTime < config.duration &&
-        potentialNextEventStartTime <
-          subBlockStartTime + config.scheduleGranularity &&
-        (layerData.bufferBetweenSounds ||
-          potentialNextEventStartTime >= subBlockStartTime)
-
-      if (eventSchedulingCondition) {
-        const selectedFileDetails = selectAndPrepareFile(
-          validFiles[setName],
-          playCounts[setName],
-          lastPlayedFiles[setName],
-          layerData.cycleThrough === 'files',
-          currentFileCycleGlobalIndex,
-          durations[setName],
-          config.audioDir,
-          layerData.category,
-          setName
-        )
-
-        if (
-          selectedFileDetails &&
-          potentialNextEventStartTime < config.duration
-        ) {
-          const event = createAudioEvent(
-            selectedFileDetails.path,
-            selectedFileDetails.name,
-            potentialNextEventStartTime,
-            selectedFileDetails.duration,
-            volume,
-            layerName,
-            setName,
-            position,
-            layerData.pitchSpeedRange
-          )
-          events.push(event)
-          lastPlayedFiles[setName] = selectedFileDetails.name
-
-          const chunkIndex = Math.floor(
-            potentialNextEventStartTime / config.chunkDuration
-          )
-          if (
-            chunkCounts &&
-            chunkCounts[layerName] &&
-            chunkIndex < chunkCounts[layerName].length
-          ) {
-            chunkCounts[layerName][chunkIndex]++
-          }
-
-          if (layerData.bufferBetweenSounds && bufferTrackerKey) {
-            lastEventEndTimes[layerName][bufferTrackerKey] =
-              potentialNextEventStartTime + selectedFileDetails.duration
-          }
-
-          if (
-            layerData.cycleThrough === 'sets' ||
-            layerData.cycleThrough === 'files'
-          ) {
-            setToggled = true
-          }
-        }
-      }
-    } else {
-      let actualLastStartTime =
-        layerLastScheduledEventStartTimes[layerName] &&
-        layerLastScheduledEventStartTimes[layerName][setName] !== undefined
-          ? layerLastScheduledEventStartTimes[layerName][setName]
-          : 0
-
-      const baseRate = directSetFrequencies ? directSetFrequencies[setName] : 0
-      if (baseRate === undefined || baseRate <= 0) {
-        console.warn(
-          `Invalid or zero base rate (${baseRate}) for set ${setName} in layer ${layerName} (non-buffered). Skipping set.`
-        )
-        continue
-      }
-      const currentInterval = config.frequencyUnit / baseRate
-      const timeJitter =
-        randomNormal() * (layerData.variance || 0) * currentInterval
-
-      let effectiveInterval = currentInterval + timeJitter
-      effectiveInterval = Math.max(0.001, effectiveInterval)
-
-      let potentialEventStartTime = actualLastStartTime + effectiveInterval
-      potentialEventStartTime = Math.max(0, potentialEventStartTime)
-
-      if (
-        potentialEventStartTime >= subBlockStartTime &&
-        potentialEventStartTime <
-          subBlockStartTime + config.scheduleGranularity &&
-        potentialEventStartTime < config.duration
-      ) {
-        const selectedFileDetails = selectAndPrepareFile(
-          validFiles[setName],
-          playCounts[setName],
-          lastPlayedFiles[setName],
-          layerData.cycleThrough === 'files',
-          currentFileCycleGlobalIndex,
-          durations[setName],
-          config.audioDir,
-          layerData.category,
-          setName
-        )
-
-        if (
-          selectedFileDetails &&
-          potentialEventStartTime + selectedFileDetails.duration <=
-            config.duration
-        ) {
-          const event = createAudioEvent(
-            selectedFileDetails.path,
-            selectedFileDetails.name,
-            potentialEventStartTime,
-            selectedFileDetails.duration,
-            volume,
-            layerName,
-            setName,
-            position,
-            layerData.pitchSpeedRange
-          )
-          events.push(event)
-
-          if (!layerLastScheduledEventStartTimes[layerName])
-            layerLastScheduledEventStartTimes[layerName] = {}
-          layerLastScheduledEventStartTimes[layerName][setName] =
-            potentialEventStartTime
-
-          lastPlayedFiles[setName] = selectedFileDetails.name
-
-          const chunkIndex = Math.floor(
-            potentialEventStartTime / config.chunkDuration
-          )
-          if (
-            chunkCounts &&
-            chunkCounts[layerName] &&
-            chunkIndex < chunkCounts[layerName].length
-          ) {
-            chunkCounts[layerName][chunkIndex]++
-          }
-
-          if (
-            layerData.cycleThrough === 'sets' ||
-            layerData.cycleThrough === 'files'
-          ) {
-            setToggled = true
-          }
-        }
-      }
+    const bufferTrackerKey =
+      layerData.cycleThrough === 'sets' || layerData.cycleThrough === 'files'
+        ? '_layerCycle'
+        : setName
+    if (!layerNextEventTimes[layerName]) layerNextEventTimes[layerName] = {}
+    if (layerNextEventTimes[layerName][bufferTrackerKey] === undefined) {
+      layerNextEventTimes[layerName][bufferTrackerKey] = 0
     }
+    let referenceTime = layerNextEventTimes[layerName][bufferTrackerKey]
+
+    const freqRate = directSetFrequencies ? directSetFrequencies[setName] : 0
+    if (freqRate <= 0) continue
+
+    const frequencyValue = 1.0 / freqRate
+    const varianceValue = layerData.variance || 0
+    let jitter = randomNormal() * varianceValue * frequencyValue
+    let interval = frequencyValue + jitter
+    interval = Math.max(0.001, interval)
+
+    let nextTime = referenceTime
+    while (nextTime < subBlockEnd && nextTime < config.duration) {
+      const selectedFileDetails = selectAndPrepareFile(
+        validFiles[setName],
+        playCounts[setName],
+        lastPlayedFiles[setName],
+        layerData.cycleThrough === 'files',
+        currentFileCycleGlobalIndex,
+        durations[setName],
+        config.audioDir,
+        layerData.category
+      )
+
+      if (selectedFileDetails && nextTime < config.duration) {
+        const eventPosition =
+          layerData.directionality === 'unique' && !layerData.bufferBetweenSounds
+            ? generatePosition()
+            : position
+        const event = createAudioEvent(
+          selectedFileDetails.path,
+          selectedFileDetails.name,
+          nextTime,
+          selectedFileDetails.duration,
+          volume,
+          layerName,
+          setName,
+          eventPosition,
+          layerData.pitchSpeedRange
+        )
+        events.push(event)
+        lastPlayedFiles[setName] = selectedFileDetails.name
+
+        const chunkIndex = Math.floor(nextTime / config.chunkDuration)
+        if (
+          chunkCounts &&
+          chunkCounts[layerName] &&
+          chunkIndex < chunkCounts[layerName].length
+        ) {
+          chunkCounts[layerName][chunkIndex]++
+        }
+
+        if (!layerLastScheduledEventStartTimes[layerName]) {
+          layerLastScheduledEventStartTimes[layerName] = {}
+        }
+        layerLastScheduledEventStartTimes[layerName][setName] = nextTime
+
+        referenceTime = layerData.bufferBetweenSounds
+          ? nextTime + selectedFileDetails.duration + interval
+          : nextTime + interval
+        layerNextEventTimes[layerName][bufferTrackerKey] = referenceTime
+
+        if (layerData.cycleThrough === 'sets') {
+          setToggled = true
+          break
+        }
+      }
+
+      jitter = randomNormal() * varianceValue * frequencyValue
+      interval = frequencyValue + jitter
+      interval = Math.max(0.001, interval)
+      nextTime += interval
+    }
+
+    layerNextEventTimes[layerName][bufferTrackerKey] = referenceTime
   }
+
   return { events, setToggled }
 }
