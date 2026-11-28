@@ -55,15 +55,41 @@ export function durationOf(file) {
   return parseFloat(stdout.trim())
 }
 
-/** Generate a sine tone fixture (e.g. a 48 kHz file) into `dir`. */
-export function makeTone(dir, { freq, seconds, rate = 44100, channels = 2 }) {
-  const file = path.join(dir, `tone_${freq}Hz_${seconds}s_${rate}.wav`)
+/**
+ * Generate a sine tone fixture into `dir`. `invert` flips its polarity, so a
+ * tone mixed with its inverted copy cancels to silence only when the two are
+ * sample-aligned. `ext` picks the container/codec (wav, mp3, ogg).
+ */
+export function makeTone(
+  dir,
+  { freq, seconds, rate = 44100, channels = 2, invert = false, ext = 'wav' },
+) {
+  const file = path.join(
+    dir,
+    `tone_${freq}Hz_${seconds}s_${rate}${invert ? '_inv' : ''}.${ext}`,
+  )
+  const filters = invert ? ['-af', 'volume=-1'] : []
   run(ffmpegPath, [
     '-hide_banner', '-y',
     '-f', 'lavfi',
     '-i', `sine=frequency=${freq}:sample_rate=${rate}:duration=${seconds}`,
+    ...filters,
     '-ac', String(channels),
     file,
   ])
   return file
+}
+
+/** Level in dB of (a − b): -Infinity / very low when the two are identical. */
+export function differenceDb(a, b) {
+  const { stderr } = run(ffmpegPath, [
+    '-hide_banner', '-nostats',
+    '-i', a,
+    '-i', b,
+    '-filter_complex',
+    '[1:a]volume=-1[n];[0:a][n]amix=inputs=2:normalize=0,volumedetect',
+    '-f', 'null', '-',
+  ])
+  const m = stderr.match(/mean_volume: (-?[\d.]+|-inf) dB/)
+  return m[1] === '-inf' ? -Infinity : parseFloat(m[1])
 }

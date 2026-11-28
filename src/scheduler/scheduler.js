@@ -236,6 +236,23 @@ export function generateTimelineEvents(
     lastEventEndTimes[layerName] = {}
   }
 
+  if (layerData.cycleMode === 'stems') {
+    return scheduleStems(
+      layerName,
+      layerData,
+      validFiles,
+      playCounts,
+      lastPlayedFiles,
+      subBlockStartTime,
+      intensity,
+      chunkCounts,
+      durations,
+      sharedPosition,
+      lastEventEndTimes[layerName],
+      config,
+    )
+  }
+
   if (layerData.cycleMode === 'sets' && !layerData.bufferBetweenSounds) {
     const allSetKeys = Object.keys(layerData.sets)
     if (allSetKeys.length === 0) {
@@ -506,4 +523,108 @@ function warnOnce(key, message) {
   if (warned.has(key)) return
   warned.add(key)
   console.warn(message)
+}
+
+/**
+ * cycleMode 'stems': every set is one part of the same piece (e.g. music
+ * layers that build with tension). All sets start at the same instant so they
+ * stay aligned; each set's volume follows its own `<set>_volume` keys. The
+ * next cycle starts when the longest stem ends, plus the layer's gap
+ * (1 / frequency, 0 = gapless) and 0..variance jitter.
+ *
+ * With several files per set, the same file index is used in every set, so
+ * stems of different pieces are never mixed.
+ */
+function scheduleStems(
+  layerName,
+  layerData,
+  validFiles,
+  playCounts,
+  lastPlayedFiles,
+  subBlockStartTime,
+  intensity,
+  chunkCounts,
+  durations,
+  sharedPosition,
+  state,
+  config,
+) {
+  const events = []
+  const setNames = Object.keys(layerData.sets).filter(
+    (s) => validFiles[s]?.length > 0 && durations[s]?.length > 0,
+  )
+  if (setNames.length === 0) {
+    warnOnce(`${layerName}/stems`, `No valid stem files for layer ${layerName}`)
+    return { events, setToggled: false }
+  }
+
+  const subBlockEnd = subBlockStartTime + config.scheduleGranularity
+  const isStale = (t) => t < subBlockStartTime - config.scheduleGranularity
+
+  if (state.stemsNextStart === undefined || isStale(state.stemsNextStart)) {
+    const lastEnd =
+      state.stemsLastEnd === undefined || isStale(state.stemsLastEnd)
+        ? subBlockStartTime
+        : state.stemsLastEnd
+    const { frequency = 0, variance = 0 } = getInterpolatedLayerData(
+      layerData,
+      intensity,
+    )
+    const gap = frequency > 0 ? 1 / frequency : 0
+    state.stemsNextStart = lastEnd + Math.max(0, gap + random() * variance)
+  }
+
+  const startTime = state.stemsNextStart
+  if (startTime >= subBlockEnd || startTime >= config.duration) {
+    return { events, setToggled: false }
+  }
+
+  // Pick the piece once, from the first set, then take the same index in all.
+  const lead = setNames[0]
+  const leadFile = selectFile(
+    validFiles[lead],
+    playCounts[lead],
+    lastPlayedFiles[lead],
+    false,
+    0,
+  )
+  const pieceIndex = Math.max(0, validFiles[lead].indexOf(leadFile))
+
+  const { directionality } = getInterpolatedLayerData(layerData, intensity)
+  const position =
+    directionality === 'unique' ? generatePosition() : (sharedPosition ?? {})
+
+  let longest = 0
+  for (const setName of setNames) {
+    const i = pieceIndex % validFiles[setName].length
+    const fileName = validFiles[setName][i]
+    const duration = durations[setName][i]
+    playCounts[setName][i] = (playCounts[setName][i] || 0) + 1
+    lastPlayedFiles[setName] = fileName
+    longest = Math.max(longest, duration)
+    // Volumes are filled in from the intensity envelope by buildTimeline.
+    events.push(
+      createAudioEvent(
+        path.join(config.audioDir, layerData.category, fileName),
+        fileName,
+        startTime,
+        duration,
+        0,
+        0,
+        layerName,
+        setName,
+        position,
+        undefined, // no per-stem pitch shift: it would break alignment
+      ),
+    )
+  }
+
+  const chunkIndex = Math.floor(startTime / config.chunkDuration)
+  if (chunkCounts?.[layerName] && chunkIndex < chunkCounts[layerName].length) {
+    chunkCounts[layerName][chunkIndex] += events.length
+  }
+
+  state.stemsLastEnd = startTime + longest
+  delete state.stemsNextStart
+  return { events, setToggled: false }
 }

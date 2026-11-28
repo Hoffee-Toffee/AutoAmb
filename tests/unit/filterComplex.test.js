@@ -86,8 +86,8 @@ describe('generateFilterComplex — volume ramp', () => {
       0,
       15,
     )
-    expect(filterComplexString).toContain('0.250')
-    expect(filterComplexString).toContain('0.750')
+    // ramp = startVolume + (endVolume - startVolume) * progress
+    expect(filterComplexString).toContain("volume='0.2500+(0.5000)*clip(")
   })
 
   test('carry-over event uses its startVolume (mid-ramp)', async () => {

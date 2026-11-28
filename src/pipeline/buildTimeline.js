@@ -1,5 +1,6 @@
 import { normalizeSets } from '../utils/audio.js'
 import {
+  buildVolumeEnvelope,
   calculateFrequenciesAndCounts,
   getInterpolatedLayerData,
 } from '../utils/intensity.js'
@@ -25,7 +26,15 @@ export function buildTimeline(mainConfig, filesData) {
   const { config } = mainConfig
   const layers = {}
   for (const [name, data] of Object.entries(mainConfig.layers)) {
-    layers[name] = { ...data, sets: normalizeSets(data.sets) }
+    const sets = normalizeSets(data.sets)
+    // A buffered layer plays one sound at a time, so with several sets and
+    // no explicit cycleMode its sets take turns in order.
+    const cycleMode =
+      data.cycleMode ??
+      (data.bufferBetweenSounds && Object.keys(sets).length > 1
+        ? 'sets'
+        : undefined)
+    layers[name] = { ...data, sets, cycleMode }
   }
 
   const intensityLog = []
@@ -100,6 +109,20 @@ export function buildTimeline(mainConfig, filesData) {
         config,
         intensityAt,
       )
+      // Automate each event's volume along its whole length while the
+      // director state for this activation is current.
+      for (const event of events) {
+        event.volumeEnvelope = buildVolumeEnvelope(
+          layerData,
+          event.set,
+          event.start,
+          event.duration,
+          (t) => intensityAt(layerName, t),
+          config.volumeAutomationStep ?? 1,
+        )
+        event.startVolume = event.volumeEnvelope[0].volume
+        event.endVolume = event.volumeEnvelope.at(-1).volume
+      }
       timeline.push(...events)
 
       if (setToggled) {

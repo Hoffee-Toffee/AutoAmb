@@ -43,6 +43,9 @@ export default {
       variance: 0,
       frequency: 0,
       bufferBetweenSounds: true,
+      // The four files are layers of one track: play them together, aligned,
+      // with each set's volume following its `<set>_volume` keys.
+      cycleMode: 'stems',
     },
     // bg: {
     //   isConstant: true,

@@ -76,7 +76,7 @@ describe('frequency — non-buffered (start-to-start interval)', () => {
     const { timeline } = run(
       { d: layer({ variance: 1 }) },
       { d: files(['main'], 0.1) },
-      { duration: 600 },
+      { duration: 600, granularity: 0.1 },
     )
     const gaps = startGaps(timeline)
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(1 - 1e-6)
@@ -100,7 +100,7 @@ describe('frequency — buffered (gap after the previous sound ends)', () => {
     const { timeline } = run(
       { d: buffered({ intensity: { 0: { volume: 1, frequency: 0.5 } }, variance: 2 }) },
       { d: files(['main'], 1) },
-      { duration: 600 },
+      { duration: 3000, granularity: 0.1 },
     )
     const gaps = silentGaps(timeline)
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(2 - 1e-6)
@@ -141,12 +141,13 @@ describe('intensity → volume', () => {
         }),
       },
       { d: files(['main'], 5) },
-      { director: { maxLayers: 1, minDuration: 60, maxDuration: 60 } },
+      { director: { maxLayers: 1, minDuration: 60, maxDuration: 60, fadeOutDuration: 0 } },
     )
     expect(timeline.length).toBeGreaterThan(3)
-    for (const e of timeline) {
+    // Sounds ending after retirement are covered by the envelope tests.
+    for (const e of timeline.filter((e) => e.start + e.duration < 60)) {
       expect(e.startVolume).toBeCloseTo(e.start / 60, 2)
-      expect(e.endVolume).toBeCloseTo(Math.min(1, (e.start + e.duration) / 60), 2)
+      expect(e.endVolume).toBeCloseTo((e.start + e.duration) / 60, 2)
     }
   })
 })
@@ -204,7 +205,206 @@ describe('sets and per-set config', () => {
     timeline.forEach((e, i) => expect(e.set).toBe(i % 2 === 0 ? 'a' : 'b'))
   })
 
-  // Needs a decision on intended behaviour — see the review notes.
-  test.todo('multiple sets with bufferBetweenSounds and no cycleMode (mus stems)')
-  test.todo('layer.volume is a baseline multiplied by the intensity volume')
+  test('buffered sets with no cycleMode take turns in order, one at a time', () => {
+    const sets = { 0: 'a.wav', 1: 'b.wav', 2: 'c.wav', 3: 'd.wav' }
+    const { timeline } = run(
+      {
+        mus: layer({
+          sets,
+          bufferBetweenSounds: true,
+          intensity: { 0: { volume: 1, frequency: 0 } },
+        }),
+      },
+      { mus: files(Object.keys(sets), 10) },
+      { duration: 120 },
+    )
+    expect(timeline.map((e) => e.set)).toEqual(
+      Array.from({ length: 12 }, (_, i) => String(i % 4)),
+    )
+    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(0, 6)
+  })
+})
+
+describe('volume — layer baseline × intensity volume', () => {
+  const vol = (overrides, set = 'main') => {
+    const { timeline } = run(
+      {
+        d: layer({
+          bufferBetweenSounds: true,
+          sets: { main: 'main.wav', solo: 'solo.wav' },
+          cycleMode: 'sets',
+          ...overrides,
+        }),
+      },
+      { d: files(['main', 'solo'], 1) },
+      { duration: 10 },
+    )
+    return timeline.find((e) => e.set === set).startVolume
+  }
+
+  test('layer volume multiplies the intensity volume', () => {
+    expect(vol({ volume: 0.1, intensity: { 0: { volume: 0.5, frequency: 1 } } })).toBeCloseTo(0.05, 6)
+  })
+
+  test('per-set intensity volume is multiplied by the layer volume', () => {
+    expect(
+      vol({ volume: 0.5, intensity: { 0: { volume: 1, solo_volume: 4, frequency: 1 } } }, 'solo'),
+    ).toBeCloseTo(2, 6)
+  })
+
+  test('layer volume alone applies when intensity keys set no volume', () => {
+    expect(vol({ volume: 0.3, intensity: { 0: { frequency: 1 } } })).toBeCloseTo(0.3, 6)
+  })
+
+  test('layer-level per-set volume is part of the baseline', () => {
+    expect(
+      vol({ volume: 0.5, solo_volume: 0.5, intensity: { 0: { volume: 2, frequency: 1 } } }, 'solo'),
+    ).toBeCloseTo(0.5, 6)
+  })
+})
+
+describe('director — intensity envelope', () => {
+  const single = (director) =>
+    run(
+      { d: layer({ intensity: { 0: { volume: 1, frequency: 1 } } }) },
+      { d: files(['main'], 0.5) },
+      { duration: 100, granularity: 0.1, director: { maxLayers: 1, ...director } },
+    ).intensityLog
+
+  test('rises to the peak, then fades to 0 by retirement', () => {
+    const log = single({ minDuration: 50, maxDuration: 50, fadeOutDuration: 10 })
+    const at = (t) => log.find((e) => Math.abs(e.time - t) < 1e-6).intensity
+    expect(at(0)).toBeCloseTo(0, 6)
+    expect(at(20)).toBeCloseTo(1, 6) // halfway through the 40 s rise
+    expect(at(40)).toBeCloseTo(2, 1) // peak
+    expect(at(45)).toBeCloseTo(1, 6) // halfway through the fade
+    expect(at(49.9)).toBeLessThan(0.05)
+  })
+
+  test('intensity never jumps, including across retirement and reactivation', () => {
+    const log = single({ minDuration: 20, maxDuration: 40 })
+    for (let i = 1; i < log.length; i++) {
+      expect(Math.abs(log[i].intensity - log[i - 1].intensity)).toBeLessThan(0.1)
+    }
+  })
+
+  test('peakIntensity sets the top of the envelope', () => {
+    const log = single({ minDuration: 50, maxDuration: 50, fadeOutDuration: 10, peakIntensity: 1.5 })
+    expect(Math.max(...log.map((e) => e.intensity))).toBeCloseTo(1.5, 1)
+  })
+
+  test('sounds still playing at retirement ramp toward the intensity-0 volume', () => {
+    const { timeline } = run(
+      {
+        d: layer({
+          bufferBetweenSounds: true,
+          intensity: { 0: { volume: 0, frequency: 0 }, 2: { volume: 1, frequency: 0 } },
+        }),
+      },
+      { d: files(['main'], 8) },
+      { duration: 30, director: { maxLayers: 1, minDuration: 30, maxDuration: 30, fadeOutDuration: 10 } },
+    )
+    const last = timeline.at(-1)
+    expect(last.start + last.duration).toBeGreaterThan(30 - 1e-6)
+    expect(last.endVolume).toBeCloseTo(0, 6)
+  })
+})
+
+describe('cycleMode "stems" — layered parts of one piece', () => {
+  const stemSets = { 0: 's0', 1: 's1', 2: 's2', 3: 's3' }
+  const stems = (o = {}) =>
+    layer({
+      sets: stemSets,
+      cycleMode: 'stems',
+      bufferBetweenSounds: true,
+      frequency: 0,
+      intensity: {
+        0: { '0_volume': 2, '1_volume': 0, '2_volume': 0, '3_volume': 0 },
+        2: { '0_volume': 2, '1_volume': 2, '2_volume': 1, '3_volume': 0 },
+      },
+      ...o,
+    })
+
+  test('all stems start together and loop together, gaplessly', () => {
+    const { timeline } = run({ mus: stems() }, { mus: files(Object.keys(stemSets), 10) }, { duration: 35 })
+    const starts = [...new Set(timeline.map((e) => +e.start.toFixed(9)))]
+    expect(starts).toEqual([0, 10, 20, 30])
+    for (const s of starts) {
+      const atStart = timeline.filter((e) => Math.abs(e.start - s) < 1e-9)
+      expect(atStart.map((e) => e.set).sort()).toEqual(['0', '1', '2', '3'])
+    }
+  })
+
+  test('the next cycle waits for the longest stem', () => {
+    const fd = files(Object.keys(stemSets), 10)
+    fd.durations['2'] = [12]
+    const { timeline } = run({ mus: stems() }, { mus: fd }, { duration: 30 })
+    expect([...new Set(timeline.map((e) => e.start))]).toEqual([0, 12, 24])
+  })
+
+  test('with several pieces, every set uses the same piece', () => {
+    const fd = {
+      validFiles: Object.fromEntries(Object.keys(stemSets).map((s) => [s, [`A_${s}.wav`, `B_${s}.wav`]])),
+      playCounts: Object.fromEntries(Object.keys(stemSets).map((s) => [s, {}])),
+      lastPlayedFiles: Object.fromEntries(Object.keys(stemSets).map((s) => [s, null])),
+      durations: Object.fromEntries(Object.keys(stemSets).map((s) => [s, [5, 5]])),
+    }
+    const { timeline } = run({ mus: stems() }, { mus: fd }, { duration: 60 })
+    const byStart = Map.groupBy(timeline, (e) => e.start)
+    for (const group of byStart.values()) {
+      expect(new Set(group.map((e) => e.filename[0])).size).toBe(1)
+    }
+  })
+
+  test('each stem follows its own volume curve as intensity rises', () => {
+    // Active for 100 s with no fade: intensity = t / 50.
+    const { timeline } = run(
+      { mus: stems() },
+      { mus: files(Object.keys(stemSets), 100) },
+      { duration: 100, director: { maxLayers: 1, minDuration: 100, maxDuration: 100, fadeOutDuration: 0 } },
+    )
+    const env = (set) => timeline.find((e) => e.set === set).volumeEnvelope
+    const at = (set, t) => env(set).find((p) => Math.abs(p.time - t) < 1e-6).volume
+    expect(at('0', 0)).toBeCloseTo(2, 6)
+    expect(at('0', 50)).toBeCloseTo(2, 6) // constant stem
+    expect(at('1', 0)).toBeCloseTo(0, 6)
+    expect(at('1', 50)).toBeCloseTo(1, 6) // intensity 1 → halfway 0 → 2
+    expect(at('2', 50)).toBeCloseTo(0.5, 6)
+    expect(at('3', 50)).toBeCloseTo(0, 6)
+  })
+})
+
+describe('volume automation (envelope)', () => {
+  test('a long sound follows the rise, peak and fade within its length', () => {
+    const { timeline } = run(
+      {
+        d: layer({
+          bufferBetweenSounds: true,
+          intensity: { 0: { volume: 0, frequency: 0 }, 2: { volume: 1, frequency: 0 } },
+        }),
+      },
+      { d: files(['main'], 60) },
+      { duration: 60, director: { maxLayers: 1, minDuration: 50, maxDuration: 50, fadeOutDuration: 10 } },
+    )
+    const env = timeline[0].volumeEnvelope
+    const at = (t) => env.find((p) => Math.abs(p.time - t) < 1e-6).volume
+    expect(at(0)).toBeCloseTo(0, 6)
+    expect(at(20)).toBeCloseTo(0.5, 6)
+    expect(at(40)).toBeCloseTo(1, 6) // peak inside the sound
+    expect(at(45)).toBeCloseTo(0.5, 6)
+    expect(at(50)).toBeCloseTo(0, 6) // retired: intensity-0 volume
+    expect(env.at(-1).time).toBeCloseTo(60, 6)
+  })
+
+  test('volumeAutomationStep sets the spacing of envelope points', () => {
+    const { timeline } = buildTimeline(
+      {
+        config: { audioDir: '/a', duration: 20, chunkDuration: 15, scheduleGranularity: 0.1, frequencyUnit: 1, volume: 1, volumeAutomationStep: 0.5 },
+        director: { maxLayers: 1, minDuration: 1e6, maxDuration: 1e6 },
+        layers: { d: layer({ bufferBetweenSounds: true, intensity: { 0: { volume: 1, frequency: 0 } } }) },
+      },
+      { d: files(['main'], 10) },
+    )
+    expect(timeline[0].volumeEnvelope).toHaveLength(21)
+  })
 })

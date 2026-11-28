@@ -18,6 +18,7 @@ import {
   levelDb,
   durationOf,
   makeTone,
+  differenceDb,
 } from '../helpers/audioProbe.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -256,5 +257,74 @@ describe.skipIf(!hasFfmpeg)('render — pitch / speed', () => {
     expect(levelDb(file, { start: 0, duration: 1.9 })).toBeLessThan(-80)
     expect(levelDb(file, { start: 2.1, duration: 1.8 })).toBeGreaterThan(-40)
     expect(levelDb(file, { start: 4.15, duration: 0.8 })).toBeLessThan(-80)
+  })
+})
+
+describe.skipIf(!hasFfmpeg)('render — stems and volume automation', () => {
+  let tones
+  beforeAll(() => {
+    outDir = makeTempDir()
+    tones = {
+      a: makeTone(outDir, { freq: 440, seconds: 10 }),
+      inv: makeTone(outDir, { freq: 440, seconds: 10, invert: true }),
+      mp3: makeTone(outDir, { freq: 440, seconds: 10, ext: 'mp3' }),
+    }
+  })
+  afterAll(() => rmSync(outDir, { recursive: true, force: true }))
+
+  const stem = (file, o = {}) =>
+    event({ file, filename: path.basename(file), start: 1.3, duration: 10, ...o })
+
+  test('stems stay sample-aligned across chunk boundaries', async () => {
+    // A tone plus its inverted copy cancels only if every sample lines up,
+    // including after each carry-over resumes in the next chunk.
+    const { file } = await renderTimeline([stem(tones.a), stem(tones.inv)], 12, 4)
+    const alone = levelDb((await renderTimeline([stem(tones.a)], 12, 4)).file)
+    expect(alone).toBeGreaterThan(-40)
+    expect(levelDb(file)).toBeLessThan(-80)
+  })
+
+  test('an MP3 resumed across chunks matches one continuous render', async () => {
+    // Guards against inexact seeking in compressed files.
+    const chunked = await renderTimeline([stem(tones.mp3)], 12, 4)
+    const whole = await renderTimeline([stem(tones.mp3)], 12, 12)
+    expect(differenceDb(chunked.file, whole.file)).toBeLessThan(-80)
+  })
+
+  test('volume follows the envelope through a peak, across chunks', async () => {
+    // 0 → 1 → 0 over 10 s, peaking at 6.3 s (5 s into the sound).
+    const volumeEnvelope = [
+      { time: 1.3, volume: 0 },
+      { time: 6.3, volume: 1 },
+      { time: 11.3, volume: 0 },
+    ]
+    const { file } = await renderTimeline(
+      [stem(tones.a, { volumeEnvelope, startVolume: 0, endVolume: 0 })],
+      12,
+      4,
+    )
+    const source = levelDb(tones.a)
+    const at = (t) => levelDb(file, { start: t - 0.1, duration: 0.2 }) - source
+    expect(at(6.3)).toBeCloseTo(0, 0) // peak
+    expect(at(3.8)).toBeCloseTo(20 * Math.log10(0.5), 0) // halfway up
+    expect(at(8.8)).toBeCloseTo(20 * Math.log10(0.5), 0) // halfway down
+  })
+
+  test('two stems keep their own volume curves inside the mix', async () => {
+    const up = [{ time: 0, volume: 0 }, { time: 10, volume: 1 }]
+    const flat = [{ time: 0, volume: 0.5 }, { time: 10, volume: 0.5 }]
+    const { file } = await renderTimeline(
+      [
+        event({ file: tones.a, duration: 10, volumeEnvelope: flat }),
+        event({ file: TONE_1320_3S, duration: 3, start: 7, volumeEnvelope: [{ time: 7, volume: 0.7 }, { time: 10, volume: 1 }] }),
+        event({ file: TONE_880_10S, duration: 10, volumeEnvelope: up }),
+      ],
+      10,
+      4,
+    )
+    const at = (t, freq) => levelDb(file, { start: t - 0.1, duration: 0.2, freq })
+    // Flat stem: same level early and late. Rising stem: +6 dB from 4.5 s to 9 s.
+    expect(at(9, 440) - at(4.5, 440)).toBeCloseTo(0, 0)
+    expect(at(9, 880) - at(4.5, 880)).toBeCloseTo(20 * Math.log10(0.9 / 0.45), 0)
   })
 })

@@ -69,9 +69,11 @@ export async function generateSoundscape(mainConfig, isPlanOnly = false) {
     if (isPlanOnly) {
       const timelineLog = timeline.map((event) => ({
         layer: event.layer,
+        set: event.set,
         start: event.start,
         file: event.file,
-        volume: event.volume,
+        startVolume: event.startVolume,
+        endVolume: event.endVolume,
         duration: event.duration,
       }))
       await fs.writeFile(

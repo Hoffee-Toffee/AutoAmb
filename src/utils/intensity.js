@@ -80,6 +80,26 @@ export function getInterpolatedValue(
   return lowerValue ?? upperValue
 }
 
+/**
+ * Effective volume = baseline × intensity volume.
+ *
+ * Baseline: layer `volume` × layer-level `<set>_volume` (each defaults to 1).
+ * Intensity volume: interpolated between intensity keys, where each key uses
+ * `<set>_volume`, else `volume`, else 1. The baseline is never used as an
+ * intensity fallback, so it is applied exactly once.
+ */
+export function getLayerVolume(layerData, setName, { lowerKey, upperKey, weight }) {
+  const baseline =
+    (layerData.volume ?? 1) * (layerData[`${setName}_volume`] ?? 1)
+  const atKey = (key) => {
+    const level = layerData.intensity?.[key] ?? {}
+    return level[`${setName}_volume`] ?? level.volume ?? 1
+  }
+  const intensityVolume =
+    (1 - weight) * atKey(lowerKey) + weight * atKey(upperKey)
+  return baseline * intensityVolume
+}
+
 export function getInterpolatedLayerData(layerData, intensity, setName) {
   const { lowerKey, upperKey, weight } = interpolateIntensity(
     layerData,
@@ -87,12 +107,7 @@ export function getInterpolatedLayerData(layerData, intensity, setName) {
   )
   const interpolationArgs = { lowerKey, upperKey, weight }
 
-  const volume = getInterpolatedValue(
-    layerData,
-    setName,
-    'volume',
-    interpolationArgs
-  )
+  const volume = getLayerVolume(layerData, setName, interpolationArgs)
   const frequency = getInterpolatedValue(
     layerData,
     setName,
@@ -160,4 +175,34 @@ export function calculateFrequenciesAndCounts(layerData, intensity, config) {
   }
 
   return { frequencies, scaledFrequencies, counts }
+}
+
+/**
+ * Samples an event's volume over its length so it can follow intensity
+ * changes (rises, peaks, fades) instead of a single start→end ramp.
+ * Returns [{ time, volume }] in absolute timeline seconds, starting at
+ * `start` and ending at `start + duration`, at most `step` seconds apart.
+ *
+ * @param {(time: number) => number} intensityOf intensity of the layer at a time
+ */
+export function buildVolumeEnvelope(
+  layerData,
+  setName,
+  start,
+  duration,
+  intensityOf,
+  step = 1,
+) {
+  const segments = Math.max(1, Math.ceil(duration / step))
+  const points = []
+  for (let i = 0; i <= segments; i++) {
+    const time = start + (duration * i) / segments
+    const { volume } = getInterpolatedLayerData(
+      layerData,
+      intensityOf(time),
+      setName,
+    )
+    points.push({ time, volume })
+  }
+  return points
 }

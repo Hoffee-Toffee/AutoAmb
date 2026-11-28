@@ -5,6 +5,7 @@ import {
   updateActiveLayers,
   getIntensity,
   getActiveLayers,
+  createActivation,
 } from '../../src/director/director.js'
 
 const makeLayers = () => ({
@@ -142,27 +143,61 @@ describe('getIntensity', () => {
     expect(getIntensity(layers, activeLayers, 'bg', 0)).toBe(1)
   })
 
-  test('intensity ramps from 0 to 2 over full duration', () => {
-    const layers = makeLayers()
-    const activeLayers = new Map([
+  const activation = (extra = {}) =>
+    new Map([
       [
         'mus',
-        { intensity: 0, retirement: 20, activationTime: 0, duration: 20 },
+        {
+          intensity: 0,
+          retirement: 20,
+          activationTime: 0,
+          duration: 20,
+          peakIntensity: 2,
+          fadeOutDuration: 4,
+          ...extra,
+        },
       ],
     ])
+
+  test('intensity rises from 0 to the peak, then fades to 0 at retirement', () => {
+    const layers = makeLayers()
+    const activeLayers = activation()
     expect(getIntensity(layers, activeLayers, 'mus', 0)).toBeCloseTo(0)
-    expect(getIntensity(layers, activeLayers, 'mus', 10)).toBeCloseTo(1)
-    expect(getIntensity(layers, activeLayers, 'mus', 20)).toBeCloseTo(2)
+    expect(getIntensity(layers, activeLayers, 'mus', 8)).toBeCloseTo(1)
+    expect(getIntensity(layers, activeLayers, 'mus', 16)).toBeCloseTo(2)
+    expect(getIntensity(layers, activeLayers, 'mus', 18)).toBeCloseTo(1)
+    expect(getIntensity(layers, activeLayers, 'mus', 20)).toBe(0)
   })
 
-  test('intensity is clamped at max 2', () => {
-    const layers = makeLayers()
-    const activeLayers = new Map([
-      [
-        'mus',
-        { intensity: 0, retirement: 20, activationTime: 0, duration: 20 },
-      ],
-    ])
-    expect(getIntensity(layers, activeLayers, 'mus', 100)).toBe(2)
+  test('intensity is 0 after retirement', () => {
+    expect(getIntensity(makeLayers(), activation(), 'mus', 100)).toBe(0)
+  })
+
+  test('fadeOutDuration 0 rises over the whole duration', () => {
+    const activeLayers = activation({ fadeOutDuration: 0 })
+    expect(getIntensity(makeLayers(), activeLayers, 'mus', 10)).toBeCloseTo(1)
+    expect(getIntensity(makeLayers(), activeLayers, 'mus', 19.9)).toBeCloseTo(1.99)
+  })
+})
+
+describe('createActivation', () => {
+  test('defaults: peak 2, fade-out is 20% of the duration', () => {
+    seedRng('activation-defaults')
+    const a = createActivation({ minDuration: 100, maxDuration: 100 }, 5)
+    expect(a).toMatchObject({
+      activationTime: 5,
+      duration: 100,
+      retirement: 105,
+      peakIntensity: 2,
+      fadeOutDuration: 20,
+    })
+  })
+
+  test('fadeOutDuration is clamped to the activation duration', () => {
+    const a = createActivation(
+      { minDuration: 10, maxDuration: 10, fadeOutDuration: 50 },
+      0,
+    )
+    expect(a.fadeOutDuration).toBe(10)
   })
 })

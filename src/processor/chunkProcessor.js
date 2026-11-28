@@ -20,6 +20,50 @@ export async function ensureOutputDir(outputDir = defaultOutputDir) {
   }
 }
 
+/**
+ * FFmpeg volume expression for one event within a chunk (t = chunk time).
+ *
+ * With a volumeEnvelope ([{ time, volume }] in timeline seconds) the result
+ * is piecewise linear: v0 + Σ (v[i+1] - v[i]) · clip((t - t[i]) / (t[i+1] - t[i]), 0, 1),
+ * keeping only the segments that overlap this chunk. Without one, it is a
+ * single ramp from startVolume to endVolume over the remaining length.
+ */
+export function volumeExpression(
+  event,
+  chunkStartTime,
+  chunkDuration,
+  t_start,
+  remaining,
+) {
+  const n = (x) => x.toFixed(4)
+  const env = event.volumeEnvelope
+  if (!env || env.length < 2) {
+    const span = Math.max(0.001, remaining)
+    const vs = event.startVolume
+    const ve = event.endVolume
+    return `${n(vs)}+(${n(ve - vs)})*clip((t-${n(t_start)})/${n(span)},0,1)`
+  }
+
+  const pts = env.map((p) => ({ t: p.time - chunkStartTime, v: p.volume }))
+  const segments = []
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i]
+    const b = pts[i + 1]
+    if (b.t > 0 && a.t < chunkDuration && b.t > a.t) segments.push([a, b])
+  }
+  if (segments.length === 0) {
+    // Entirely before or after this chunk: hold the nearest end value.
+    return n(pts[0].t >= chunkDuration ? pts[0].v : pts.at(-1).v)
+  }
+  const terms = segments
+    .filter(([a, b]) => b.v !== a.v)
+    .map(
+      ([a, b]) =>
+        `(${n(b.v - a.v)})*clip((t-${n(a.t)})/${n(b.t - a.t)},0,1)`,
+    )
+  return [n(segments[0][0].v), ...terms].join('+')
+}
+
 export async function generateFilterComplex(
   allEvents,
   chunkStartTime,
@@ -83,15 +127,15 @@ export async function generateFilterComplex(
               3,
             )}*c1[a${index}_pan]`
           : ''
-      // Linear ramp over the event's whole remaining length — not clipped to
-      // the chunk, or a ramp would hit endVolume at every chunk boundary.
       // eval=frame is required: FFmpeg's default (once) evaluates at init
       // where t is NaN, which silently ignored every per-event volume.
-      const ts = t_start.toFixed(3)
-      const span = Math.max(0.001, remaining).toFixed(3)
-      const vs = volume_start.toFixed(4)
-      const ve = volume_end.toFixed(4)
-      const volumeFilter = `volume='${vs}+(${ve}-${vs})*clip((t-${ts})/${span},0,1)':eval=frame[a${index}]`
+      const volumeFilter = `volume='${volumeExpression(
+        event,
+        chunkStartTime,
+        actualChunkDuration,
+        t_start,
+        remaining,
+      )}':eval=frame[a${index}]`
       const formattedDelay = (delay * 1000).toFixed(6)
       const delayFilter = `adelay=${formattedDelay}|${formattedDelay}[a${index}_delay]`
       const padFilter = `apad=whole_dur=${actualChunkDuration.toFixed(6)}[a${index}_pad]`
@@ -99,11 +143,21 @@ export async function generateFilterComplex(
       let currentInputLabel
       const chainParts = []
 
+      currentInputLabel = `${index}:a`
+
+      // Resume carry-overs by decoding and trimming, not input seeking:
+      // `-ss` can land off by a frame or more on MP3/OGG, which would pull
+      // aligned stems apart.
+      if (event.offset) {
+        chainParts.push(
+          `[${currentInputLabel}]atrim=start=${event.offset.toFixed(6)},asetpts=PTS-STARTPTS[a${index}_trim]`,
+        )
+        currentInputLabel = `a${index}_trim`
+      }
+
       if (preprocessFilter) {
-        chainParts.push(`[${index}:a]${preprocessFilter}`)
+        chainParts.push(`[${currentInputLabel}]${preprocessFilter}`)
         currentInputLabel = `a${index}_pre`
-      } else {
-        currentInputLabel = `${index}:a`
       }
 
       chainParts.push(`[${currentInputLabel}]${formatFilter}`)
@@ -198,9 +252,6 @@ export async function processChunk(
         }
 
         const inputEntry = { path: event.file, options: [] }
-        if (event.offset) {
-          inputEntry.options.push('-ss', event.offset.toFixed(3))
-        }
         inputs.push(inputEntry)
       }
 
