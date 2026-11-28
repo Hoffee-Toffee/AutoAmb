@@ -4,7 +4,7 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "start": "node director.js",
+    "start": "node src/index.js",
     "run": "node src/index.js",
     "run:fresh": "node src/index.js --no-cache",
     "plan": "node src/index.js --plan-only",

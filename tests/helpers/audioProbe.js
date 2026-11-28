@@ -1,0 +1,69 @@
+/**
+ * Measurement helpers for render tests. They run the real FFmpeg binary on
+ * rendered files and report loudness, so tests can assert what is audible,
+ * where and when.
+ *
+ * The fixture tones each use a distinct frequency (440/880/1320/1760 Hz), so a
+ * narrow band-pass at a layer's frequency isolates that layer inside a mix.
+ */
+import { spawnSync } from 'child_process'
+import { existsSync, mkdtempSync } from 'fs'
+import os from 'os'
+import path from 'path'
+import { ffmpegPath, ffprobePath } from '../../src/utils/ffmpeg.js'
+
+export const hasFfmpeg = existsSync(ffmpegPath) && existsSync(ffprobePath)
+
+export function makeTempDir() {
+  return mkdtempSync(path.join(os.tmpdir(), 'autoamb-'))
+}
+
+function run(bin, args) {
+  const r = spawnSync(bin, args, { encoding: 'utf8' })
+  if (r.error) throw r.error
+  if (r.status !== 0) throw new Error(`${bin} failed: ${r.stderr}`)
+  return r
+}
+
+/**
+ * Mean level in dB of `file`, optionally limited to a time window, a single
+ * channel ('L' | 'R') and/or a frequency band centred on `freq` Hz.
+ * Returns -Infinity for digital silence.
+ */
+export function levelDb(file, { start, duration, channel, freq } = {}) {
+  const filters = []
+  if (channel) filters.push(`pan=mono|c0=${channel === 'L' ? 'c0' : 'c1'}`)
+  if (freq) filters.push(`bandpass=f=${freq}:width_type=q:w=20`)
+  filters.push('volumedetect')
+  const args = ['-hide_banner', '-nostats']
+  if (start !== undefined) args.push('-ss', String(start))
+  if (duration !== undefined) args.push('-t', String(duration))
+  args.push('-i', file, '-af', filters.join(','), '-f', 'null', '-')
+  const { stderr } = run(ffmpegPath, args)
+  const m = stderr.match(/mean_volume: (-?[\d.]+|-inf) dB/)
+  if (!m) throw new Error(`No volumedetect output for ${file}:\n${stderr}`)
+  return m[1] === '-inf' ? -Infinity : parseFloat(m[1])
+}
+
+export function durationOf(file) {
+  const { stdout } = run(ffprobePath, [
+    '-v', 'error',
+    '-show_entries', 'format=duration',
+    '-of', 'csv=p=0',
+    file,
+  ])
+  return parseFloat(stdout.trim())
+}
+
+/** Generate a sine tone fixture (e.g. a 48 kHz file) into `dir`. */
+export function makeTone(dir, { freq, seconds, rate = 44100, channels = 2 }) {
+  const file = path.join(dir, `tone_${freq}Hz_${seconds}s_${rate}.wav`)
+  run(ffmpegPath, [
+    '-hide_banner', '-y',
+    '-f', 'lavfi',
+    '-i', `sine=frequency=${freq}:sample_rate=${rate}:duration=${seconds}`,
+    '-ac', String(channels),
+    file,
+  ])
+  return file
+}

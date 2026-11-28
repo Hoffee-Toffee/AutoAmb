@@ -1,14 +1,12 @@
 import { promises as fs } from 'fs'
 import path from 'path'
-import { fileURLToPath } from 'url'
-import { ensureOutputDir } from './chunkProcessor.js'
+import { ensureOutputDir, resolveOutputDir } from './chunkProcessor.js'
 import { concatenateFilesCli } from '../utils/ffmpeg.js'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const outputDir = path.join(__dirname, '../../out')
 
 export async function concatenateChunks(tempFiles, config) {
-  await ensureOutputDir()
+  const outputDir = resolveOutputDir(config)
+  await ensureOutputDir(outputDir)
 
   if (!tempFiles || tempFiles.length === 0) {
     console.warn('No temporary files to concatenate.')
@@ -45,7 +43,15 @@ export async function concatenateChunks(tempFiles, config) {
     await concatenateFilesCli(
       validTempFiles,
       outputFile,
-      ['-c:a', 'libmp3lame', '-ar', '44100', '-ac', '2'], // encode WAV chunks → single MP3
+      [
+        ...(path.extname(outputFile).toLowerCase() === '.mp3'
+          ? ['-c:a', 'libmp3lame']
+          : []),
+        '-ar',
+        '44100',
+        '-ac',
+        '2',
+      ],
     )
     const stats = await fs.stat(outputFile)
     console.log(

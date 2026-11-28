@@ -5,9 +5,13 @@ import { getAudioDuration, getAudioChannels } from '../utils/audio.js'
 import { processAudioChunk as processAudioChunkCli } from '../utils/ffmpeg.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const outputDir = path.join(__dirname, '../../out')
+const defaultOutputDir = path.join(__dirname, '../../out')
 
-export async function ensureOutputDir() {
+export function resolveOutputDir(config) {
+  return config?.outDir ?? defaultOutputDir
+}
+
+export async function ensureOutputDir(outputDir = defaultOutputDir) {
   try {
     await fs.mkdir(outputDir, { recursive: true })
   } catch (err) {
@@ -32,8 +36,10 @@ export async function generateFilterComplex(
       const processingStartTime = Date.now()
       const delay = event.isCarryOver ? 0 : event.start - chunkStartTime
 
+      // A carry-over event resumes `offset` seconds into its file, so only the
+      // remainder plays (and ramps) from here.
+      const remaining = Math.max(0, duration - (event.offset || 0))
       const t_start = event.isCarryOver ? 0 : delay
-      const t_end = Math.min(t_start + duration, actualChunkDuration)
 
       const volume_start = event.startVolume
       const volume_end = event.endVolume
@@ -56,8 +62,10 @@ export async function generateFilterComplex(
       })
 
       const channels = await getAudioChannels(event.file)
-      const leftGain = event.pan !== undefined ? (1 - event.pan) / 2 : 0.5
-      const rightGain = event.pan !== undefined ? (1 + event.pan) / 2 : 0.5
+      // Balance law: centre (0) leaves both channels at unity, so panned and
+      // unpanned events are equally loud; ±1 silences the opposite side.
+      const leftGain = event.pan !== undefined ? Math.min(1, 1 - event.pan) : 1
+      const rightGain = event.pan !== undefined ? Math.min(1, 1 + event.pan) : 1
       let preprocessFilter = ''
 
       if (channels === 'quad') {
@@ -75,7 +83,15 @@ export async function generateFilterComplex(
               3,
             )}*c1[a${index}_pan]`
           : ''
-      const volumeFilter = `volume='if(between(t,${t_start.toFixed(3)},${t_end.toFixed(3)}),${volume_start.toFixed(3)} + (${volume_end.toFixed(3)} - ${volume_start.toFixed(3)})*(t - ${t_start.toFixed(3)})/(${t_end.toFixed(3)} - ${t_start.toFixed(3)}),1)'[a${index}]`
+      // Linear ramp over the event's whole remaining length — not clipped to
+      // the chunk, or a ramp would hit endVolume at every chunk boundary.
+      // eval=frame is required: FFmpeg's default (once) evaluates at init
+      // where t is NaN, which silently ignored every per-event volume.
+      const ts = t_start.toFixed(3)
+      const span = Math.max(0.001, remaining).toFixed(3)
+      const vs = volume_start.toFixed(4)
+      const ve = volume_end.toFixed(4)
+      const volumeFilter = `volume='${vs}+(${ve}-${vs})*clip((t-${ts})/${span},0,1)':eval=frame[a${index}]`
       const formattedDelay = (delay * 1000).toFixed(6)
       const delayFilter = `adelay=${formattedDelay}|${formattedDelay}[a${index}_delay]`
       const padFilter = `apad=whole_dur=${actualChunkDuration.toFixed(6)}[a${index}_pad]`
@@ -93,6 +109,16 @@ export async function generateFilterComplex(
       chainParts.push(`[${currentInputLabel}]${formatFilter}`)
       currentInputLabel = `a${index}_fmt`
 
+      // Pitch before the delay so the delay is not stretched. Resample to a
+      // known rate first: asetrate assumes it, and sources may be 48 kHz.
+      if (event.pitchSpeedFactor && event.pitchSpeedFactor !== 1) {
+        const f = event.pitchSpeedFactor
+        chainParts.push(
+          `[${currentInputLabel}]aresample=44100,asetrate=${Math.round(44100 * f)},aresample=44100,atempo=${(1 / f).toFixed(6)}[a${index}_pitch]`,
+        )
+        currentInputLabel = `a${index}_pitch`
+      }
+
       chainParts.push(`[${currentInputLabel}]${delayFilter}`)
       currentInputLabel = `a${index}_delay`
 
@@ -102,18 +128,6 @@ export async function generateFilterComplex(
       if (panFilter) {
         chainParts.push(`[${currentInputLabel}]${panFilter}`)
         currentInputLabel = `a${index}_pan`
-      }
-
-      if (event.pitchSpeedFactor && event.pitchSpeedFactor !== 1) {
-        const pitchFactor = event.pitchSpeedFactor
-        const sampleRate = 44100 * pitchFactor
-        const pitchFilter = `asetrate=${sampleRate.toFixed(0)}[a${index}_pitch]`
-        chainParts.push(`[${currentInputLabel}]${pitchFilter}`)
-        currentInputLabel = `a${index}_pitch`
-
-        const tempoFilter = `atempo=${(1 / pitchFactor).toFixed(3)}[a${index}_tempo]`
-        chainParts.push(`[${currentInputLabel}]${tempoFilter}`)
-        currentInputLabel = `a${index}_tempo`
       }
 
       chainParts.push(`[${currentInputLabel}]${volumeFilter}`)
@@ -145,7 +159,8 @@ export async function processChunk(
   carryOverEvents = [],
   config,
 ) {
-  await ensureOutputDir()
+  const outputDir = resolveOutputDir(config.config)
+  await ensureOutputDir(outputDir)
   const tempFile = path.join(outputDir, `temp_chunk_${chunkIndex}.wav`)
   const actualChunkDuration = chunkEndTime - chunkStartTime
   const nextChunkEvents = []
@@ -158,15 +173,17 @@ export async function processChunk(
 
       for (const event of allEvents) {
         const duration = event.duration ?? (await getAudioDuration(event.file))
-        const eventEndTime = event.start + duration - (event.offset || 0)
+        const offset = event.offset || 0
+        const remaining = duration - offset
+        const eventEndTime = event.start + remaining
 
         if (eventEndTime > chunkEndTime) {
-          const durationInCurrentChunk =
-            chunkEndTime - event.start + (event.offset || 0)
-          const totalDuration =
-            event.duration ?? (await getAudioDuration(event.file))
-          const progressAtHandoff =
-            totalDuration > 0 ? durationInCurrentChunk / totalDuration : 0
+          // Seconds of this event played in the current chunk. `start` is the
+          // chunk start for carry-overs, so this never re-adds the old offset.
+          const playedHere = chunkEndTime - event.start
+          // startVolume → endVolume spans the remaining part, so the handoff
+          // point is measured against that, not the whole file.
+          const progressAtHandoff = remaining > 0 ? playedHere / remaining : 0
           const volumeAtHandoff =
             event.startVolume +
             (event.endVolume - event.startVolume) *
@@ -174,7 +191,7 @@ export async function processChunk(
           nextChunkEvents.push({
             ...event,
             startVolume: volumeAtHandoff,
-            offset: (event.offset || 0) + durationInCurrentChunk,
+            offset: offset + playedHere,
             start: chunkEndTime,
             isCarryOver: true,
           })

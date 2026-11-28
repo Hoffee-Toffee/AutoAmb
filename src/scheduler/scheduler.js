@@ -1,7 +1,6 @@
 import { generatePosition, selectFile } from '../utils/audio.js'
 import {
   getInterpolatedLayerData,
-  getIntensityAtTime,
 } from '../utils/intensity.js'
 import { random } from '../utils/rng.js'
 import path from 'path'
@@ -103,11 +102,11 @@ function calculateDynamicVolumes(
   setName,
   layerData,
   config,
-  intensityLog,
+  intensityAt,
 ) {
   const endTime = startTime + duration
-  const startIntensity = getIntensityAtTime(layerName, startTime, intensityLog)
-  const endIntensity = getIntensityAtTime(layerName, endTime, intensityLog)
+  const startIntensity = intensityAt(layerName, startTime)
+  const endIntensity = intensityAt(layerName, endTime)
   const { volume: startVolume } = getInterpolatedLayerData(
     layerData,
     startIntensity,
@@ -136,7 +135,7 @@ export function generateTimelineEvents(
   layerLastScheduledEventStartTimes,
   lastEventEndTimes,
   config,
-  intensityLog,
+  intensityAt,
 ) {
   const events = []
   let setToggled = false
@@ -150,7 +149,16 @@ export function generateTimelineEvents(
         lastEventEndTimes[layerName][setName] = 0
       }
 
-      if (subBlockStartTime >= lastEventEndTimes[layerName][setName]) {
+      // Loop seamlessly: the next file starts exactly when the previous ends,
+      // not at the next sub-block boundary.
+      const startTime = Math.max(
+        lastEventEndTimes[layerName][setName],
+        subBlockStartTime,
+      )
+      if (
+        startTime < subBlockStartTime + config.scheduleGranularity &&
+        startTime < config.duration
+      ) {
         const { pitchSpeedRange, directionality } = getInterpolatedLayerData(
           layerData,
           intensity,
@@ -170,13 +178,13 @@ export function generateTimelineEvents(
 
         if (selectedFileDetails) {
           const { startVolume, endVolume } = calculateDynamicVolumes(
-            subBlockStartTime,
+            startTime,
             selectedFileDetails.duration,
             layerName,
             setName,
             layerData,
             config,
-            intensityLog,
+            intensityAt,
           )
 
           const position =
@@ -186,7 +194,7 @@ export function generateTimelineEvents(
           const event = createAudioEvent(
             selectedFileDetails.path,
             selectedFileDetails.name,
-            subBlockStartTime,
+            startTime,
             selectedFileDetails.duration,
             startVolume,
             endVolume,
@@ -197,13 +205,13 @@ export function generateTimelineEvents(
           )
           events.push(event)
           lastEventEndTimes[layerName][setName] =
-            subBlockStartTime + selectedFileDetails.duration
+            startTime + selectedFileDetails.duration
 
           const startChunk = Math.floor(
-            subBlockStartTime / config.chunkDuration,
+            startTime / config.chunkDuration,
           )
           const endChunk = Math.floor(
-            (subBlockStartTime + selectedFileDetails.duration) /
+            (startTime + selectedFileDetails.duration) /
               config.chunkDuration,
           )
           for (let i = startChunk; i <= endChunk; i++) {
@@ -280,7 +288,7 @@ export function generateTimelineEvents(
         currentSet,
         layerData,
         config,
-        intensityLog,
+        intensityAt,
       )
 
       const position =
@@ -364,225 +372,138 @@ export function generateTimelineEvents(
         currentFileCycleGlobalIndex = setIndex
       }
 
-      let referenceTime
-      let bufferTrackerKey = null
+      const subBlockEnd = subBlockStartTime + config.scheduleGranularity
+      // A pending time older than one sub-block means the layer was inactive
+      // (retired) in between, so restart from now instead of the past.
+      const isStale = (t) => t < subBlockStartTime - config.scheduleGranularity
 
-      if (layerData.bufferBetweenSounds) {
-        bufferTrackerKey =
+      const selectFor = () =>
+        selectAndPrepareFile(
+          validFiles[setName],
+          playCounts[setName],
+          lastPlayedFiles[setName],
+          layerData.cycleMode === 'files',
+          currentFileCycleGlobalIndex,
+          durations[setName],
+          config.audioDir,
+          layerData.category,
+        )
+
+      const emit = (startTime, details) => {
+        const { startVolume, endVolume } = calculateDynamicVolumes(
+          startTime,
+          details.duration,
+          layerName,
+          setName,
+          layerData,
+          config,
+          intensityAt,
+        )
+        events.push(
+          createAudioEvent(
+            details.path,
+            details.name,
+            startTime,
+            details.duration,
+            startVolume,
+            endVolume,
+            layerName,
+            setName,
+            position,
+            pitchSpeedRange,
+          ),
+        )
+        lastPlayedFiles[setName] = details.name
+        const chunkIndex = Math.floor(startTime / config.chunkDuration)
+        if (chunkCounts?.[layerName] && chunkIndex < chunkCounts[layerName].length) {
+          chunkCounts[layerName][chunkIndex]++
+        }
+        if (
           layerData.cycleMode === 'sets' ||
           layerData.cycleMode === 'files' ||
-          (layerData.bufferBetweenSounds &&
-            Object.keys(layerData.sets).length > 1)
+          (layerData.bufferBetweenSounds && !layerData.cycleMode)
+        ) {
+          setToggled = true
+        }
+      }
+
+      if (layerData.bufferBetweenSounds) {
+        // Buffered: `frequency` sets the silence after the previous sound
+        // ends (1 / frequency seconds, 0 = gapless), plus 0..variance jitter.
+        const bufferTrackerKey =
+          layerData.cycleMode === 'sets' ||
+          layerData.cycleMode === 'files' ||
+          Object.keys(layerData.sets).length > 1
             ? '_layerCycle'
             : setName
-        if (!lastEventEndTimes[layerName][bufferTrackerKey]) {
-          lastEventEndTimes[layerName][bufferTrackerKey] = 0
-        }
-        referenceTime = lastEventEndTimes[layerName][bufferTrackerKey]
+        const state = lastEventEndTimes[layerName]
+        const pendingKey = `${bufferTrackerKey}:nextStart`
+        if (state[bufferTrackerKey] === undefined) state[bufferTrackerKey] = 0
 
         if (frequencyValue < 0) {
-          console.warn(
+          warnOnce(
+            `${layerName}/${setName}/negative`,
             `Negative frequency rate (${frequencyValue}) for set ${setName} in layer ${layerName} (buffered mode). Skipping set.`,
           )
           continue
         }
 
-        let calculatedInterval
-        if (frequencyValue === 0 && layerData.bufferBetweenSounds) {
-          calculatedInterval = random() * setVariance
-        } else {
-          calculatedInterval = 1.0 / frequencyValue + random() * setVariance
+        // Roll the gap once per sound. Re-rolling every sub-block would keep
+        // taking the first small roll, collapsing the variance.
+        if (state[pendingKey] === undefined || isStale(state[pendingKey])) {
+          const lastEnd = isStale(state[bufferTrackerKey])
+            ? subBlockStartTime
+            : state[bufferTrackerKey]
+          const gap = frequencyValue > 0 ? 1 / frequencyValue : 0
+          state[pendingKey] = lastEnd + Math.max(0, gap + random() * setVariance)
         }
 
-        calculatedInterval = Math.max(0.001, calculatedInterval)
-
-        let potentialNextEventStartTime = referenceTime + calculatedInterval
-
-        const eventSchedulingCondition =
-          potentialNextEventStartTime < config.duration &&
-          potentialNextEventStartTime <
-            subBlockStartTime + config.scheduleGranularity &&
-          (layerData.bufferBetweenSounds ||
-            potentialNextEventStartTime >= subBlockStartTime)
-
-        if (eventSchedulingCondition) {
-          const selectedFileDetails = selectAndPrepareFile(
-            validFiles[setName],
-            playCounts[setName],
-            lastPlayedFiles[setName],
-            layerData.cycleMode === 'files',
-            currentFileCycleGlobalIndex,
-            durations[setName],
-            config.audioDir,
-            layerData.category,
-          )
-
-          if (
-            selectedFileDetails &&
-            potentialNextEventStartTime < config.duration
-          ) {
-            const { startVolume, endVolume } = calculateDynamicVolumes(
-              potentialNextEventStartTime,
-              selectedFileDetails.duration,
-              layerName,
-              setName,
-              layerData,
-              config,
-              intensityLog,
-            )
-
-            const event = createAudioEvent(
-              selectedFileDetails.path,
-              selectedFileDetails.name,
-              potentialNextEventStartTime,
-              selectedFileDetails.duration,
-              startVolume,
-              endVolume,
-              layerName,
-              setName,
-              position,
-              pitchSpeedRange,
-            )
-            events.push(event)
-            lastPlayedFiles[setName] = selectedFileDetails.name
-
-            const chunkIndex = Math.floor(
-              potentialNextEventStartTime / config.chunkDuration,
-            )
-            if (
-              chunkCounts &&
-              chunkCounts[layerName] &&
-              chunkIndex < chunkCounts[layerName].length
-            ) {
-              chunkCounts[layerName][chunkIndex]++
-            }
-
-            if (layerData.bufferBetweenSounds && bufferTrackerKey) {
-              lastEventEndTimes[layerName][bufferTrackerKey] =
-                potentialNextEventStartTime + selectedFileDetails.duration
-            }
-
-            if (
-              layerData.cycleMode === 'sets' ||
-              layerData.cycleMode === 'files' ||
-              (layerData.bufferBetweenSounds && !layerData.cycleMode)
-            ) {
-              setToggled = true
-            }
+        const startTime = state[pendingKey]
+        if (startTime < subBlockEnd && startTime < config.duration) {
+          const details = selectFor()
+          if (details) {
+            emit(startTime, details)
+            state[bufferTrackerKey] = startTime + details.duration
+            delete state[pendingKey]
           }
         }
       } else {
-        let actualLastStartTime =
-          layerLastScheduledEventStartTimes[layerName]?.[setName] ?? 0
-
+        // Non-buffered: an event starts every frequencyUnit / frequency
+        // seconds (start to start), plus 0..variance jitter.
         if (frequencyValue <= 0) {
-          console.warn(
+          warnOnce(
+            `${layerName}/${setName}/zero`,
             `Invalid or zero base rate (${frequencyValue}) for set ${setName} in layer ${layerName} (non-buffered). Skipping set.`,
           )
           continue
         }
-        const currentInterval = config.frequencyUnit / frequencyValue
-        const jitter = random() * setVariance
-        let effectiveInterval = currentInterval + jitter
-        effectiveInterval = Math.max(0.001, effectiveInterval)
-
-        let potentialEventStartTime = actualLastStartTime + effectiveInterval
-        potentialEventStartTime = Math.max(0, potentialEventStartTime)
-
-        const tolerance = Math.max(0.001, setVariance * 0.5)
-        if (
-          potentialEventStartTime >= subBlockStartTime - tolerance &&
-          potentialEventStartTime <
-            subBlockStartTime + config.scheduleGranularity + tolerance &&
-          potentialEventStartTime < config.duration
-        ) {
-          const adjustedStartTime = Math.max(
-            subBlockStartTime,
-            Math.min(
-              potentialEventStartTime,
-              subBlockStartTime + config.scheduleGranularity,
-            ),
+        const roll = () =>
+          Math.max(
+            0.001,
+            config.frequencyUnit / frequencyValue + random() * setVariance,
           )
+        const state = layerLastScheduledEventStartTimes[layerName]
+        let next = state[setName]
+        if (next === undefined || isStale(next)) next = subBlockStartTime + roll()
 
-          const selectedFileDetails = selectAndPrepareFile(
-            validFiles[setName],
-            playCounts[setName],
-            lastPlayedFiles[setName],
-            layerData.cycleMode === 'files',
-            currentFileCycleGlobalIndex,
-            durations[setName],
-            config.audioDir,
-            layerData.category,
-          )
-
-          if (
-            selectedFileDetails &&
-            adjustedStartTime + selectedFileDetails.duration <= config.duration
-          ) {
-            const { startVolume, endVolume } = calculateDynamicVolumes(
-              adjustedStartTime,
-              selectedFileDetails.duration,
-              layerName,
-              setName,
-              layerData,
-              config,
-              intensityLog,
-            )
-            const event = createAudioEvent(
-              selectedFileDetails.path,
-              selectedFileDetails.name,
-              adjustedStartTime,
-              selectedFileDetails.duration,
-              startVolume,
-              endVolume,
-              layerName,
-              setName,
-              position,
-              pitchSpeedRange,
-            )
-            events.push(event)
-
-            layerLastScheduledEventStartTimes[layerName][setName] =
-              adjustedStartTime
-
-            lastPlayedFiles[setName] = selectedFileDetails.name
-
-            const chunkIndex = Math.floor(
-              adjustedStartTime / config.chunkDuration,
-            )
-            if (
-              chunkCounts &&
-              chunkCounts[layerName] &&
-              chunkIndex < chunkCounts[layerName].length
-            ) {
-              chunkCounts[layerName][chunkIndex]++
-            }
-
-            if (
-              layerData.cycleMode === 'sets' ||
-              layerData.cycleMode === 'files' ||
-              (layerData.bufferBetweenSounds && !layerData.cycleMode)
-            ) {
-              setToggled = true
-            }
+        // Loop so rates above one event per sub-block are not dropped.
+        while (next < subBlockEnd && next < config.duration) {
+          const details = selectFor()
+          if (details && next + details.duration <= config.duration) {
+            emit(next, details)
           }
+          next += roll()
         }
-
-        if (
-          potentialEventStartTime <=
-          subBlockStartTime + config.scheduleGranularity
-        ) {
-          const intervalsToAdvance = Math.ceil(
-            (subBlockStartTime +
-              config.scheduleGranularity -
-              actualLastStartTime) /
-              effectiveInterval,
-          )
-          layerLastScheduledEventStartTimes[layerName][setName] =
-            actualLastStartTime + intervalsToAdvance * effectiveInterval
-        }
+        state[setName] = next
       }
     }
   }
   return { events, setToggled }
+}
+
+const warned = new Set()
+function warnOnce(key, message) {
+  if (warned.has(key)) return
+  warned.add(key)
+  console.warn(message)
 }

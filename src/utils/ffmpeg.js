@@ -1,10 +1,13 @@
 import { spawn } from 'child_process'
-// import ffmpegPathInstaller from '@ffmpeg-installer/ffmpeg'
-// import ffprobePathInstaller from '@ffprobe-installer/ffprobe'
+import { promises as fs } from 'fs'
+import path from 'path'
 
-// import ffmpegPath from 'ffmpeg-static'
-const ffmpegPath = 'C:\\Users\\Admin\\Downloads\\FFmpeg\\bin\\ffmpeg.exe'
-const ffprobePath = 'C:\\Users\\Admin\\Downloads\\FFmpeg\\bin\\ffprobe.exe'
+// Override with FFMPEG_PATH / FFPROBE_PATH; defaults to the local FFmpeg build.
+export const ffmpegPath =
+  process.env.FFMPEG_PATH ?? 'C:/Users/Admin/Downloads/FFmpeg/bin/ffmpeg.exe'
+export const ffprobePath =
+  process.env.FFPROBE_PATH ??
+  'C:/Users/Admin/Downloads/FFmpeg/bin/ffprobe.exe'
 
 /**
  * Executes a spawned process and returns a promise.
@@ -190,7 +193,7 @@ export async function processAudioChunk(
 }
 
 /**
- * Concatenates multiple audio files into a single output file using ffmpeg's concat protocol.
+ * Concatenates multiple audio files into a single output file using ffmpeg's concat demuxer.
  * @param {string[]} tempFiles An array of absolute paths to the temporary audio files to be concatenated.
  * @param {string} outputPath The absolute path for the final concatenated output file.
  * @param {string[]} outputOptions Optional array of output options for ffmpeg (e.g., ['-ar', '44100']). Default is ['-c', 'copy'].
@@ -199,18 +202,28 @@ export async function processAudioChunk(
 export async function concatenateFilesCli(
   tempFiles,
   outputPath,
-  outputOptions = ['-c', 'copy']
+  outputOptions = ['-c', 'copy'],
 ) {
   if (!tempFiles || tempFiles.length === 0) {
     throw new Error('No temporary files provided for concatenation.')
   }
 
-  const concatInput = `concat:${tempFiles.join('|')}`
+  // Use the concat *demuxer* (a list file), not the `concat:` protocol. The
+  // protocol byte-joins files, so with WAV only the first file's header is
+  // read and every chunk after the first is dropped.
+  const listFile = `${outputPath}.concat.txt`
+  const escape = (p) =>
+    path.resolve(p).replace(/\\/g, '/').replace(/'/g, "'\\''")
+  await fs.writeFile(
+    listFile,
+    tempFiles.map((f) => `file '${escape(f)}'`).join('\n') + '\n',
+  )
 
   const args = [
-    '-y', // Overwrite output file if it exists
-    '-i',
-    concatInput,
+    '-y',
+    '-f', 'concat',
+    '-safe', '0',
+    '-i', listFile,
     ...outputOptions,
     outputPath,
   ]
@@ -219,7 +232,9 @@ export async function concatenateFilesCli(
     await spawnPromise(ffmpegPath, args, 'ffmpeg (concatenateFilesCli)')
     return true
   } catch (error) {
-    console.error(`Concatenation error. Input string: ${concatInput}`)
+    console.error(`Concatenation error. List file: ${listFile}`)
     throw error
+  } finally {
+    await fs.unlink(listFile).catch(() => {})
   }
 }

@@ -112,7 +112,7 @@ describe('generateFilterComplex — volume ramp', () => {
 
 describe('generateFilterComplex — panning', () => {
   test('pan filter applies left/right gain splits', async () => {
-    const event = { ...baseEvent, pan: 0.5 } // pan=0.5 → left=0.25, right=0.75
+    const event = { ...baseEvent, pan: 0.5 } // pan=0.5 → left=0.5, right=1 (balance law)
     const { filterComplexString } = await generateFilterComplex(
       [event],
       0,
@@ -120,9 +120,9 @@ describe('generateFilterComplex — panning', () => {
       0,
       15,
     )
-    // leftGain = (1 - 0.5) / 2 = 0.250, rightGain = (1 + 0.5) / 2 = 0.750
-    expect(filterComplexString).toContain('0.250*c0')
-    expect(filterComplexString).toContain('0.750*c1')
+    // leftGain = min(1, 1 - 0.5) = 0.5, rightGain = min(1, 1 + 0.5) = 1
+    expect(filterComplexString).toContain('0.500*c0')
+    expect(filterComplexString).toContain('1.000*c1')
   })
 
   test('no pan filter when pan is undefined', async () => {

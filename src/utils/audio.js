@@ -135,9 +135,10 @@ export async function loadAudioFiles(layerName, layerData, config) {
         parsedCache.validFiles &&
         parsedCache.lastPlayedFiles &&
         parsedCache.durations &&
-        Object.keys(parsedCache.validFiles).every((set) =>
-          Object.keys(layerData.sets).includes(set),
-        )
+        // Regenerate when the set patterns or folder change, not only when
+        // set names change — otherwise edited regexes keep stale file lists.
+        parsedCache.category === layerData.category &&
+        JSON.stringify(parsedCache.sets) === JSON.stringify(layerData.sets)
       ) {
         const playCounts = {}
         for (const set in parsedCache.validFiles) {
@@ -210,7 +211,17 @@ export async function loadAudioFiles(layerName, layerData, config) {
       await fs.mkdir(cacheDir, { recursive: true })
       await fs.writeFile(
         cacheFile,
-        JSON.stringify({ validFiles, lastPlayedFiles, durations }, null, 2),
+        JSON.stringify(
+          {
+            category: layerData.category,
+            sets: layerData.sets,
+            validFiles,
+            lastPlayedFiles,
+            durations,
+          },
+          null,
+          2,
+        ),
       )
       console.log(`Saved audio data cache for ${layerName} to ${cacheFile}`)
     } catch (error) {

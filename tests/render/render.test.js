@@ -1,0 +1,260 @@
+/**
+ * Render tests — run the real chunk processor / joiner through FFmpeg and
+ * measure the audio that comes out. These catch bugs that filter-string
+ * tests cannot: an expression FFmpeg ignores, a join that drops chunks, a
+ * seek that skips audio.
+ *
+ * Skipped automatically when FFmpeg is not installed (see FFMPEG_PATH).
+ */
+import { describe, test, expect, beforeAll, afterAll } from 'vitest'
+import { rmSync } from 'fs'
+import path from 'path'
+import { fileURLToPath } from 'url'
+import { processChunk } from '../../src/processor/chunkProcessor.js'
+import { concatenateChunks } from '../../src/processor/chunkJoiner.js'
+import {
+  hasFfmpeg,
+  makeTempDir,
+  levelDb,
+  durationOf,
+  makeTone,
+} from '../helpers/audioProbe.js'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const AUDIO = path.join(__dirname, '../fixtures/audio')
+const TONE_440_5S = path.join(AUDIO, 'mus', '440Hz_5s.wav')
+const TONE_880_10S = path.join(AUDIO, 'amb', '880Hz_10s.wav')
+const TONE_1320_3S = path.join(AUDIO, 'drp', '1320Hz_3s.wav')
+
+let outDir
+let chunkSeq = 0
+const cfg = () => ({ config: { volume: 1, outDir, outputFile: 'out.wav' } })
+
+function event(overrides = {}) {
+  return {
+    file: TONE_440_5S,
+    filename: '440Hz_5s.wav',
+    start: 0,
+    duration: 5,
+    startVolume: 1,
+    endVolume: 1,
+    layer: 'test',
+    set: 'main',
+    ...overrides,
+  }
+}
+
+/** Render a single chunk [start, end) and return its file + carry-overs. */
+async function render(events, start = 0, end = 5, carry = []) {
+  const r = await processChunk(chunkSeq++, events, start, end, carry, cfg())
+  return { file: r.tempFile, carry: r.nextChunkEvents }
+}
+
+/** Render consecutive chunks the way src/index.js does, then join them. */
+async function renderTimeline(events, totalDuration, chunkDuration) {
+  const files = []
+  const carryLog = []
+  let carry = []
+  for (let s = 0; s < totalDuration; s += chunkDuration) {
+    const e = Math.min(s + chunkDuration, totalDuration)
+    const inChunk = events.filter((ev) => ev.start >= s && ev.start < e)
+    const r = await render(inChunk, s, e, carry)
+    files.push(r.file)
+    carry = r.carry
+    carryLog.push(carry.map((c) => +c.offset.toFixed(3)))
+  }
+  const config = { outDir, outputFile: `joined_${chunkSeq++}.wav` }
+  await concatenateChunks(files, config)
+  return { file: path.join(outDir, config.outputFile), carryLog }
+}
+
+describe.skipIf(!hasFfmpeg)('render — per-event volume', () => {
+  beforeAll(() => (outDir = makeTempDir()))
+  afterAll(() => rmSync(outDir, { recursive: true, force: true }))
+
+  test('volume 0.1 is 20 dB quieter than volume 1', async () => {
+    const full = levelDb((await render([event()])).file)
+    const tenth = levelDb(
+      (await render([event({ startVolume: 0.1, endVolume: 0.1 })])).file,
+    )
+    expect(full - tenth).toBeCloseTo(20, 0)
+  })
+
+  test('volume 0 is silent', async () => {
+    const r = await render([event({ startVolume: 0, endVolume: 0 })])
+    expect(levelDb(r.file)).toBeLessThan(-80)
+  })
+
+  test('a 0 → 1 ramp rises over the event', async () => {
+    const { file } = await render([event({ startVolume: 0, endVolume: 1 })])
+    const first = levelDb(file, { start: 0, duration: 1 })
+    const last = levelDb(file, { start: 4, duration: 1 })
+    expect(last - first).toBeGreaterThan(10)
+  })
+
+  test('master config volume scales the whole mix', async () => {
+    const base = levelDb((await render([event()])).file)
+    const r = await processChunk(chunkSeq++, [event()], 0, 5, [], {
+      config: { volume: 0.5, outDir },
+    })
+    expect(base - levelDb(r.tempFile)).toBeCloseTo(6, 0)
+  })
+})
+
+describe.skipIf(!hasFfmpeg)('render — panning', () => {
+  beforeAll(() => (outDir = makeTempDir()))
+  afterAll(() => rmSync(outDir, { recursive: true, force: true }))
+
+  test('centre pan is as loud as no pan', async () => {
+    const none = levelDb((await render([event()])).file)
+    const centre = levelDb((await render([event({ pan: 0 })])).file)
+    expect(centre).toBeCloseTo(none, 0)
+  })
+
+  test('hard left pan silences the right channel', async () => {
+    const { file } = await render([event({ pan: -1 })])
+    expect(levelDb(file, { channel: 'R' })).toBeLessThan(-80)
+    expect(levelDb(file, { channel: 'L' })).toBeGreaterThan(-40)
+  })
+
+  test('hard right pan silences the left channel', async () => {
+    const { file } = await render([event({ pan: 1 })])
+    expect(levelDb(file, { channel: 'L' })).toBeLessThan(-80)
+  })
+})
+
+describe.skipIf(!hasFfmpeg)('render — mixing layers', () => {
+  beforeAll(() => (outDir = makeTempDir()))
+  afterAll(() => rmSync(outDir, { recursive: true, force: true }))
+
+  test('each layer keeps its own volume inside a mix', async () => {
+    const { file } = await render([
+      event({ file: TONE_440_5S, startVolume: 1, endVolume: 1 }),
+      event({
+        file: TONE_1320_3S,
+        duration: 3,
+        startVolume: 0.1,
+        endVolume: 0.1,
+      }),
+    ])
+    const a = levelDb(file, { start: 0, duration: 3, freq: 440 })
+    const b = levelDb(file, { start: 0, duration: 3, freq: 1320 })
+    expect(a - b).toBeCloseTo(20, 0)
+  })
+
+  test('mixing does not normalise: adding a layer leaves the first unchanged', async () => {
+    const alone = levelDb((await render([event()])).file, { freq: 440 })
+    const mixed = levelDb(
+      (
+        await render([
+          event(),
+          event({ file: TONE_1320_3S, duration: 3 }),
+        ])
+      ).file,
+      { start: 0, duration: 3, freq: 440 },
+    )
+    expect(mixed).toBeCloseTo(alone, 0)
+  })
+
+  test('an event is silent before its start time', async () => {
+    const { file } = await render([event({ start: 2, duration: 3 })])
+    expect(levelDb(file, { start: 0, duration: 1.9 })).toBeLessThan(-80)
+    expect(levelDb(file, { start: 2.1, duration: 2.8 })).toBeGreaterThan(-40)
+  })
+})
+
+describe.skipIf(!hasFfmpeg)('render — chunk joining', () => {
+  beforeAll(() => (outDir = makeTempDir()))
+  afterAll(() => rmSync(outDir, { recursive: true, force: true }))
+
+  test('joined output is as long as all chunks together', async () => {
+    const { file } = await renderTimeline(
+      [event({ start: 0 }), event({ start: 5 }), event({ start: 10 })],
+      15,
+      5,
+    )
+    expect(durationOf(file)).toBeCloseTo(15, 1)
+  })
+
+  test('audio from later chunks survives the join', async () => {
+    const { file } = await renderTimeline(
+      [event({ start: 10, file: TONE_440_5S })],
+      15,
+      5,
+    )
+    expect(levelDb(file, { start: 10.2, duration: 4.6 })).toBeGreaterThan(-40)
+  })
+})
+
+describe.skipIf(!hasFfmpeg)('render — sounds spanning chunks', () => {
+  beforeAll(() => (outDir = makeTempDir()))
+  afterAll(() => rmSync(outDir, { recursive: true, force: true }))
+
+  const long = () =>
+    event({ file: TONE_880_10S, filename: '880Hz_10s.wav', start: 1, duration: 10 })
+
+  test('carry-over offsets advance by the time played in each chunk', async () => {
+    const { carryLog } = await renderTimeline([long()], 12, 4)
+    expect(carryLog).toEqual([[3], [7], []])
+  })
+
+  test('a 10 s sound plays continuously across three chunks', async () => {
+    const { file } = await renderTimeline([long()], 12, 4)
+    const source = levelDb(TONE_880_10S)
+    // Inside each chunk the tone should be at full level...
+    for (const [s, d] of [[1.1, 2.8], [4.1, 3.8], [8.1, 2.8]]) {
+      expect(levelDb(file, { start: s, duration: d })).toBeCloseTo(source, 0)
+    }
+    // ...and silent after it ends at 11 s.
+    expect(levelDb(file, { start: 11.1, duration: 0.8 })).toBeLessThan(-80)
+  })
+
+  test('a volume ramp continues smoothly across chunk boundaries', async () => {
+    // 0 → 1 over 10 s; at the 5 s and 9 s marks the gain should be ~0.4 and ~0.8.
+    const { file } = await renderTimeline(
+      [{ ...long(), startVolume: 0, endVolume: 1 }],
+      12,
+      4,
+    )
+    const source = levelDb(TONE_880_10S)
+    const at = (t) => levelDb(file, { start: t - 0.1, duration: 0.2 }) - source
+    expect(at(5)).toBeCloseTo(20 * Math.log10(0.4), 0)
+    expect(at(9)).toBeCloseTo(20 * Math.log10(0.8), 0)
+  })
+})
+
+describe.skipIf(!hasFfmpeg)('render — pitch / speed', () => {
+  let tones
+  beforeAll(() => {
+    outDir = makeTempDir()
+    tones = {
+      r44: makeTone(outDir, { freq: 440, seconds: 4, rate: 44100 }),
+      r48: makeTone(outDir, { freq: 440, seconds: 4, rate: 48000 }),
+    }
+  })
+  afterAll(() => rmSync(outDir, { recursive: true, force: true }))
+
+  for (const rate of ['r44', 'r48']) {
+    test(`pitch factor 1.5 moves a 440 Hz ${rate} tone to 660 Hz`, async () => {
+      const { file } = await render([
+        event({ file: tones[rate], duration: 4, pitchSpeedFactor: 1.5 }),
+      ])
+      const window = { start: 0.5, duration: 3 }
+      expect(
+        levelDb(file, { ...window, freq: 660 }) -
+          levelDb(file, { ...window, freq: 440 }),
+      ).toBeGreaterThan(20)
+    })
+  }
+
+  test('pitch shift keeps the event start time and length', async () => {
+    const { file } = await render(
+      [event({ start: 2, duration: 2, file: makeTone(outDir, { freq: 440, seconds: 2 }), pitchSpeedFactor: 1.2 })],
+      0,
+      5,
+    )
+    expect(levelDb(file, { start: 0, duration: 1.9 })).toBeLessThan(-80)
+    expect(levelDb(file, { start: 2.1, duration: 1.8 })).toBeGreaterThan(-40)
+    expect(levelDb(file, { start: 4.15, duration: 0.8 })).toBeLessThan(-80)
+  })
+})

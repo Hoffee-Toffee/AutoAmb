@@ -1,4 +1,19 @@
 {
+  "category": "mus",
+  "sets": {
+    "0": [
+      "37. Ch03 Outer Decon Room 01.mp3"
+    ],
+    "1": [
+      "38. Ch03 Outer Decon Room 02.mp3"
+    ],
+    "2": [
+      "39. Ch03 Outer Decon Room 03.mp3"
+    ],
+    "3": [
+      "40. Ch03 Outer Decon Room 04.mp3"
+    ]
+  },
   "validFiles": {
     "0": [
       "37. Ch03 Outer Decon Room 01.mp3"
