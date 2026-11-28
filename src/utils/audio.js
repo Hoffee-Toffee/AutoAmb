@@ -7,6 +7,7 @@ import {
   validateAudioFile as validateAudioFileCli,
 } from './ffmpeg.js'
 import { gaussianClamp } from './math.js'
+import { random } from './rng.js'
 import { fileURLToPath } from 'url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 export function normalizeSets(sets) {
@@ -38,14 +39,14 @@ export async function getAudioDuration(filePath) {
     const duration = await getAudioDurationCli(filePath)
     if (duration <= 0) {
       console.warn(
-        `Invalid duration (${duration}) for ${filePath} from CLI util.`
+        `Invalid duration (${duration}) for ${filePath} from CLI util.`,
       )
       return 0
     }
     return duration
   } catch (err) {
     console.warn(
-      `Failed to get duration for ${filePath} using CLI util: ${err.message}`
+      `Failed to get duration for ${filePath} using CLI util: ${err.message}`,
     )
     return 0
   }
@@ -57,7 +58,7 @@ export async function getAudioChannels(filePath) {
     return channelLayout
   } catch (err) {
     console.warn(
-      `Failed to get channels for ${filePath} using CLI util: ${err.message}`
+      `Failed to get channels for ${filePath} using CLI util: ${err.message}`,
     )
     return 'unknown'
   }
@@ -71,13 +72,13 @@ export function weightedRandomFile(files, playCounts, lastPlayed) {
 
   const totalWeight = weights.reduce((sum, w) => sum + w, 0)
   if (totalWeight === 0) {
-    return files[Math.floor(Math.random() * files.length)]
+    return files[Math.floor(random() * files.length)]
   }
 
-  let random = Math.random() * totalWeight
+  let r = random() * totalWeight
   for (let i = 0; i < files.length; i++) {
-    random -= weights[i]
-    if (random <= 0) return files[i]
+    r -= weights[i]
+    if (r <= 0) return files[i]
   }
   return files[files.length - 1]
 }
@@ -87,7 +88,7 @@ export function selectFile(
   playCounts,
   lastPlayed,
   cycleFiles,
-  setIndex
+  setIndex,
 ) {
   if (!files || files.length === 0) {
     console.warn('No valid files provided to selectFile')
@@ -105,13 +106,13 @@ export async function validateAudioFile(filePath) {
     const isValid = await validateAudioFileCli(filePath)
     if (!isValid) {
       console.warn(
-        `Validation failed for ${filePath} (as reported by CLI util).`
+        `Validation failed for ${filePath} (as reported by CLI util).`,
       )
     }
     return isValid
   } catch (error) {
     console.warn(
-      `Error during validation for ${filePath} with CLI util: ${error.message}`
+      `Error during validation for ${filePath} with CLI util: ${error.message}`,
     )
     return false
   }
@@ -135,7 +136,7 @@ export async function loadAudioFiles(layerName, layerData, config) {
         parsedCache.lastPlayedFiles &&
         parsedCache.durations &&
         Object.keys(parsedCache.validFiles).every((set) =>
-          Object.keys(layerData.sets).includes(set)
+          Object.keys(layerData.sets).includes(set),
         )
       ) {
         const playCounts = {}
@@ -164,14 +165,14 @@ export async function loadAudioFiles(layerName, layerData, config) {
     for (const set of sets) {
       const regexes = layerData.sets[set]
       const setFiles = filesInDir.filter((file) =>
-        regexes.some((regex) => new RegExp(`^${regex}$`).test(file))
+        regexes.some((regex) => new RegExp(`^${regex}$`).test(file)),
       )
 
       if (setFiles.length === 0) {
         console.warn(
           `No files found for ${layerName} set: ${set} in directory ${layerDir} with regexes ${regexes.join(
-            ', '
-          )}`
+            ', ',
+          )}`,
         )
       }
 
@@ -186,12 +187,12 @@ export async function loadAudioFiles(layerName, layerData, config) {
             durations[set].push(duration)
           } else {
             console.warn(
-              `Skipping ${layerName} ${set} audio file ${file}: Invalid duration (${duration})`
+              `Skipping ${layerName} ${set} audio file ${file}: Invalid duration (${duration})`,
             )
           }
         } else {
           console.warn(
-            `Skipping invalid ${layerName} ${set} audio file: ${file}`
+            `Skipping invalid ${layerName} ${set} audio file: ${file}`,
           )
         }
       }
@@ -209,7 +210,7 @@ export async function loadAudioFiles(layerName, layerData, config) {
       await fs.mkdir(cacheDir, { recursive: true })
       await fs.writeFile(
         cacheFile,
-        JSON.stringify({ validFiles, lastPlayedFiles, durations }, null, 2)
+        JSON.stringify({ validFiles, lastPlayedFiles, durations }, null, 2),
       )
       console.log(`Saved audio data cache for ${layerName} to ${cacheFile}`)
     } catch (error) {
@@ -217,7 +218,7 @@ export async function loadAudioFiles(layerName, layerData, config) {
     }
   } catch (error) {
     console.error(
-      `Error reading directory for ${layerName} (${layerDir}): ${error.message}`
+      `Error reading directory for ${layerName} (${layerDir}): ${error.message}`,
     )
     for (const set of sets) {
       validFiles[set] = []
@@ -232,7 +233,7 @@ export async function loadAudioFiles(layerName, layerData, config) {
 
 export function generatePosition() {
   return {
-    pan: gaussianClamp(0.5, 0.25) * (Math.random() < 0.5 ? -1 : 1),
+    pan: gaussianClamp(0.5, 0.25) * (random() < 0.5 ? -1 : 1),
     dist: gaussianClamp(0.75, 0.25),
   }
 }

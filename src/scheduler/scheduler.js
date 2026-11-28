@@ -3,6 +3,7 @@ import {
   getInterpolatedLayerData,
   getIntensityAtTime,
 } from '../utils/intensity.js'
+import { random } from '../utils/rng.js'
 import path from 'path'
 
 function createAudioEvent(
@@ -15,7 +16,7 @@ function createAudioEvent(
   layerName,
   setName,
   position,
-  pitchSpeedRange
+  pitchSpeedRange,
 ) {
   const event = {
     file: filePath,
@@ -30,8 +31,7 @@ function createAudioEvent(
   }
   if (pitchSpeedRange) {
     event.pitchSpeedFactor =
-      Math.random() * (pitchSpeedRange[1] - pitchSpeedRange[0]) +
-      pitchSpeedRange[0]
+      random() * (pitchSpeedRange[1] - pitchSpeedRange[0]) + pitchSpeedRange[0]
   }
   return event
 }
@@ -44,14 +44,14 @@ function selectAndPrepareFile(
   currentFileCycleIndex,
   durationsForSet,
   audioDir,
-  categoryName
+  categoryName,
 ) {
   const selectedFileName = selectFile(
     filesForSet,
     playCountsForSet,
     lastPlayedFileInSet,
     isFileCyclingMode,
-    isFileCyclingMode ? currentFileCycleIndex : 0
+    isFileCyclingMode ? currentFileCycleIndex : 0,
   )
 
   if (!selectedFileName) return null
@@ -63,7 +63,7 @@ function selectAndPrepareFile(
     durationsForSet[fileIndexInSet] === undefined
   ) {
     console.warn(
-      `Selected file ${selectedFileName} not found in set's file list or duration missing.`
+      `Selected file ${selectedFileName} not found in set's file list or duration missing.`,
     )
     return null
   }
@@ -103,24 +103,20 @@ function calculateDynamicVolumes(
   setName,
   layerData,
   config,
-  intensityLog
+  intensityLog,
 ) {
   const endTime = startTime + duration
-  const startIntensity = getIntensityAtTime(
-    layerName,
-    startTime,
-    intensityLog
-  )
+  const startIntensity = getIntensityAtTime(layerName, startTime, intensityLog)
   const endIntensity = getIntensityAtTime(layerName, endTime, intensityLog)
   const { volume: startVolume } = getInterpolatedLayerData(
     layerData,
     startIntensity,
-    setName
+    setName,
   )
   const { volume: endVolume } = getInterpolatedLayerData(
     layerData,
     endIntensity,
-    setName
+    setName,
   )
   return { startVolume, endVolume }
 }
@@ -140,7 +136,7 @@ export function generateTimelineEvents(
   layerLastScheduledEventStartTimes,
   lastEventEndTimes,
   config,
-  intensityLog
+  intensityLog,
 ) {
   const events = []
   let setToggled = false
@@ -158,7 +154,7 @@ export function generateTimelineEvents(
         const { pitchSpeedRange, directionality } = getInterpolatedLayerData(
           layerData,
           intensity,
-          setName
+          setName,
         )
 
         const selectedFileDetails = selectAndPrepareFile(
@@ -169,7 +165,7 @@ export function generateTimelineEvents(
           0,
           durations[setName],
           config.audioDir,
-          layerData.category
+          layerData.category,
         )
 
         if (selectedFileDetails) {
@@ -180,13 +176,13 @@ export function generateTimelineEvents(
             setName,
             layerData,
             config,
-            intensityLog
+            intensityLog,
           )
 
           const position =
             directionality === 'unique'
               ? generatePosition()
-              : sharedPosition ?? {}
+              : (sharedPosition ?? {})
           const event = createAudioEvent(
             selectedFileDetails.path,
             selectedFileDetails.name,
@@ -197,16 +193,18 @@ export function generateTimelineEvents(
             layerName,
             setName,
             position,
-            pitchSpeedRange
+            pitchSpeedRange,
           )
           events.push(event)
           lastEventEndTimes[layerName][setName] =
             subBlockStartTime + selectedFileDetails.duration
 
-          const startChunk = Math.floor(subBlockStartTime / config.chunkDuration)
+          const startChunk = Math.floor(
+            subBlockStartTime / config.chunkDuration,
+          )
           const endChunk = Math.floor(
             (subBlockStartTime + selectedFileDetails.duration) /
-              config.chunkDuration
+              config.chunkDuration,
           )
           for (let i = startChunk; i <= endChunk; i++) {
             if (
@@ -265,7 +263,7 @@ export function generateTimelineEvents(
         0,
         durations[currentSet],
         config.audioDir,
-        layerData.category
+        layerData.category,
       )
 
       if (
@@ -282,11 +280,13 @@ export function generateTimelineEvents(
         currentSet,
         layerData,
         config,
-        intensityLog
+        intensityLog,
       )
 
       const position =
-        directionality === 'unique' ? generatePosition() : sharedPosition ?? {}
+        directionality === 'unique'
+          ? generatePosition()
+          : (sharedPosition ?? {})
 
       const event = createAudioEvent(
         selectedFileDetails.path,
@@ -294,11 +294,11 @@ export function generateTimelineEvents(
         nextEventTime,
         selectedFileDetails.duration,
         startVolume,
-            endVolume,
+        endVolume,
         layerName,
         currentSet,
         position,
-        pitchSpeedRange
+        pitchSpeedRange,
       )
       events.push(event)
       lastPlayedFiles[currentSet] = selectedFileDetails.name
@@ -320,10 +320,10 @@ export function generateTimelineEvents(
       const { frequency: freqRate } = getInterpolatedLayerData(
         layerData,
         intensity,
-        nextSet
+        nextSet,
       )
       let interval = freqRate > 0 ? config.frequencyUnit / freqRate : 0
-      const jitter = Math.random() * setVariance
+      const jitter = random() * setVariance
       interval = Math.max(0.001, interval + jitter)
 
       nextEventTime += interval
@@ -343,7 +343,7 @@ export function generateTimelineEvents(
         !durations[setName]
       ) {
         console.warn(
-          `No valid files or duration data for set ${setName} in layer ${layerName}. Skipping.`
+          `No valid files or duration data for set ${setName} in layer ${layerName}. Skipping.`,
         )
         continue
       }
@@ -356,7 +356,9 @@ export function generateTimelineEvents(
       } = getInterpolatedLayerData(layerData, intensity, setName)
 
       const position =
-        directionality === 'unique' ? generatePosition() : sharedPosition ?? {}
+        directionality === 'unique'
+          ? generatePosition()
+          : (sharedPosition ?? {})
       let currentFileCycleGlobalIndex = 0
       if (layerData.cycleMode === 'files') {
         currentFileCycleGlobalIndex = setIndex
@@ -369,7 +371,8 @@ export function generateTimelineEvents(
         bufferTrackerKey =
           layerData.cycleMode === 'sets' ||
           layerData.cycleMode === 'files' ||
-          (layerData.bufferBetweenSounds && Object.keys(layerData.sets).length > 1)
+          (layerData.bufferBetweenSounds &&
+            Object.keys(layerData.sets).length > 1)
             ? '_layerCycle'
             : setName
         if (!lastEventEndTimes[layerName][bufferTrackerKey]) {
@@ -379,17 +382,16 @@ export function generateTimelineEvents(
 
         if (frequencyValue < 0) {
           console.warn(
-            `Negative frequency rate (${frequencyValue}) for set ${setName} in layer ${layerName} (buffered mode). Skipping set.`
+            `Negative frequency rate (${frequencyValue}) for set ${setName} in layer ${layerName} (buffered mode). Skipping set.`,
           )
           continue
         }
 
         let calculatedInterval
         if (frequencyValue === 0 && layerData.bufferBetweenSounds) {
-          calculatedInterval = Math.random() * setVariance
+          calculatedInterval = random() * setVariance
         } else {
-          calculatedInterval =
-            1.0 / frequencyValue + Math.random() * setVariance
+          calculatedInterval = 1.0 / frequencyValue + random() * setVariance
         }
 
         calculatedInterval = Math.max(0.001, calculatedInterval)
@@ -412,7 +414,7 @@ export function generateTimelineEvents(
             currentFileCycleGlobalIndex,
             durations[setName],
             config.audioDir,
-            layerData.category
+            layerData.category,
           )
 
           if (
@@ -426,7 +428,7 @@ export function generateTimelineEvents(
               setName,
               layerData,
               config,
-              intensityLog
+              intensityLog,
             )
 
             const event = createAudioEvent(
@@ -439,13 +441,13 @@ export function generateTimelineEvents(
               layerName,
               setName,
               position,
-              pitchSpeedRange
+              pitchSpeedRange,
             )
             events.push(event)
             lastPlayedFiles[setName] = selectedFileDetails.name
 
             const chunkIndex = Math.floor(
-              potentialNextEventStartTime / config.chunkDuration
+              potentialNextEventStartTime / config.chunkDuration,
             )
             if (
               chunkCounts &&
@@ -475,12 +477,12 @@ export function generateTimelineEvents(
 
         if (frequencyValue <= 0) {
           console.warn(
-            `Invalid or zero base rate (${frequencyValue}) for set ${setName} in layer ${layerName} (non-buffered). Skipping set.`
+            `Invalid or zero base rate (${frequencyValue}) for set ${setName} in layer ${layerName} (non-buffered). Skipping set.`,
           )
           continue
         }
         const currentInterval = config.frequencyUnit / frequencyValue
-        const jitter = Math.random() * setVariance
+        const jitter = random() * setVariance
         let effectiveInterval = currentInterval + jitter
         effectiveInterval = Math.max(0.001, effectiveInterval)
 
@@ -498,8 +500,8 @@ export function generateTimelineEvents(
             subBlockStartTime,
             Math.min(
               potentialEventStartTime,
-              subBlockStartTime + config.scheduleGranularity
-            )
+              subBlockStartTime + config.scheduleGranularity,
+            ),
           )
 
           const selectedFileDetails = selectAndPrepareFile(
@@ -510,7 +512,7 @@ export function generateTimelineEvents(
             currentFileCycleGlobalIndex,
             durations[setName],
             config.audioDir,
-            layerData.category
+            layerData.category,
           )
 
           if (
@@ -524,7 +526,7 @@ export function generateTimelineEvents(
               setName,
               layerData,
               config,
-              intensityLog
+              intensityLog,
             )
             const event = createAudioEvent(
               selectedFileDetails.path,
@@ -536,7 +538,7 @@ export function generateTimelineEvents(
               layerName,
               setName,
               position,
-              pitchSpeedRange
+              pitchSpeedRange,
             )
             events.push(event)
 
@@ -546,7 +548,7 @@ export function generateTimelineEvents(
             lastPlayedFiles[setName] = selectedFileDetails.name
 
             const chunkIndex = Math.floor(
-              adjustedStartTime / config.chunkDuration
+              adjustedStartTime / config.chunkDuration,
             )
             if (
               chunkCounts &&
@@ -574,7 +576,7 @@ export function generateTimelineEvents(
             (subBlockStartTime +
               config.scheduleGranularity -
               actualLastStartTime) /
-              effectiveInterval
+              effectiveInterval,
           )
           layerLastScheduledEventStartTimes[layerName][setName] =
             actualLastStartTime + intervalsToAdvance * effectiveInterval

@@ -23,14 +23,14 @@ export async function concatenateChunks(tempFiles, config) {
       // Log the problematic file path
       console.error(`Error accessing temporary file: ${file}`, err)
       throw new Error(
-        `Temporary file not found: ${file}. Concatenation cannot proceed.`
+        `Temporary file not found: ${file}. Concatenation cannot proceed.`,
       )
     }
   }
 
   if (tempFiles.length === 0) {
     console.log(
-      'No chunks to concatenate. Output file will not be created by concatenation process.'
+      'No chunks to concatenate. Output file will not be created by concatenation process.',
     )
     return
   }
@@ -45,11 +45,11 @@ export async function concatenateChunks(tempFiles, config) {
     await concatenateFilesCli(
       validTempFiles,
       outputFile,
-      ['-c', 'copy', '-ar', '44100', '-ac', '2'] // Original output options
+      ['-c:a', 'libmp3lame', '-ar', '44100', '-ac', '2'], // encode WAV chunks → single MP3
     )
     const stats = await fs.stat(outputFile)
     console.log(
-      `Concatenation complete: ${outputFile}, size: ${stats.size} bytes`
+      `Concatenation complete: ${outputFile}, size: ${stats.size} bytes`,
     )
   } catch (error) {
     throw error

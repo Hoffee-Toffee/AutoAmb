@@ -10,7 +10,9 @@
     "plan": "node src/index.js --plan-only",
     "plan:fresh": "node src/index.js --plan-only --no-cache",
     "cli": "node src/cli.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:ui": "vitest --ui"
   },
   "author": "",
   "license": "ISC",
@@ -22,7 +24,9 @@
   },
   "devDependencies": {
     "@types/node": "^22.15.18",
+    "seedrandom": "^3.0.5",
     "ts-node": "^10.9.2",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "vitest": "^4.1.7"
   }
 }

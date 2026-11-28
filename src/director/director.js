@@ -1,3 +1,5 @@
+import { random } from '../utils/rng.js'
+
 export function initializeDirector(layers, config) {
   const activeLayers = new Map()
   const layerActivationQueue = []
@@ -10,7 +12,7 @@ export function initializeDirector(layers, config) {
     }
   }
   // Shuffle the queue
-  layerActivationQueue.sort(() => Math.random() - 0.5)
+  layerActivationQueue.sort(() => random() - 0.5)
   updateActiveLayers(layers, config, activeLayers, layerActivationQueue, 0)
   return { activeLayers, layerActivationQueue }
 }
@@ -20,7 +22,7 @@ export function updateActiveLayers(
   config,
   activeLayers,
   layerActivationQueue,
-  time
+  time,
 ) {
   // Retire completed layers
   for (const [name, state] of Array.from(activeLayers.entries())) {
@@ -32,20 +34,17 @@ export function updateActiveLayers(
 
   // Activate new layers if there's space
   const dynamicLayerCount = Array.from(activeLayers.keys()).filter(
-    (name) => !layers[name].isConstant
+    (name) => !layers[name].isConstant,
   ).length
 
-  const maxDynamicLayers =
-    config.maxDynamicLayers || Math.floor(Math.random() * 3) + 2
+  const directorConfig = config.director ?? {}
+  const maxDynamicLayers = directorConfig.maxLayers ?? 4
 
   if (dynamicLayerCount < maxDynamicLayers && layerActivationQueue.length > 0) {
     const layerToActivate = layerActivationQueue.shift()
-    const duration =
-      (config.layerDurationRange &&
-        config.layerDurationRange.min +
-          Math.random() *
-            (config.layerDurationRange.max - config.layerDurationRange.min)) ||
-      Math.random() * 150 + 150
+    const minDuration = directorConfig.minDuration ?? 150
+    const maxDuration = directorConfig.maxDuration ?? 300
+    const duration = minDuration + random() * (maxDuration - minDuration)
     activeLayers.set(layerToActivate, {
       intensity: 0,
       retirement: time + duration,

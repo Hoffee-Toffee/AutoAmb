@@ -21,7 +21,7 @@ export async function generateFilterComplex(
   chunkStartTime,
   config,
   chunkIndex,
-  actualChunkDuration
+  actualChunkDuration,
 ) {
   const eventTimes = []
   const timelineLogEntries = []
@@ -30,7 +30,7 @@ export async function generateFilterComplex(
     allEvents.map(async (event, index) => {
       const duration = event.duration ?? (await getAudioDuration(event.file))
       const processingStartTime = Date.now()
-      const delay = event.isCarryOver ? 0 : (event.start - chunkStartTime)
+      const delay = event.isCarryOver ? 0 : event.start - chunkStartTime
 
       const t_start = event.isCarryOver ? 0 : delay
       const t_end = Math.min(t_start + duration, actualChunkDuration)
@@ -72,7 +72,7 @@ export async function generateFilterComplex(
       const panFilter =
         event.pan !== undefined
           ? `pan=stereo|c0=${leftGain.toFixed(3)}*c0|c1=${rightGain.toFixed(
-              3
+              3,
             )}*c1[a${index}_pan]`
           : ''
       const volumeFilter = `volume='if(between(t,${t_start.toFixed(3)},${t_end.toFixed(3)}),${volume_start.toFixed(3)} + (${volume_end.toFixed(3)} - ${volume_start.toFixed(3)})*(t - ${t_start.toFixed(3)})/(${t_end.toFixed(3)} - ${t_start.toFixed(3)}),1)'[a${index}]`
@@ -119,12 +119,12 @@ export async function generateFilterComplex(
       chainParts.push(`[${currentInputLabel}]${volumeFilter}`)
 
       return chainParts.filter(Boolean).join(';')
-    })
+    }),
   )
 
   const filterChainString = filters.join(';')
   const mixInputs = eventTimes.map((_, index) => `[a${index}]`).join('')
-  const mixFilter = `${mixInputs}amix=inputs=${eventTimes.length}:duration=longest[amixed]`
+  const mixFilter = `${mixInputs}amix=inputs=${eventTimes.length}:duration=longest:normalize=0[amixed]`
   const finalVolumeFilter = `[amixed]volume=${config.config.volume}[a]`
 
   const fullFilterComplex = [filterChainString, mixFilter, finalVolumeFilter]
@@ -143,10 +143,10 @@ export async function processChunk(
   chunkStartTime,
   chunkEndTime,
   carryOverEvents = [],
-  config
+  config,
 ) {
   await ensureOutputDir()
-  const tempFile = path.join(outputDir, `temp_chunk_${chunkIndex}.mp3`)
+  const tempFile = path.join(outputDir, `temp_chunk_${chunkIndex}.wav`)
   const actualChunkDuration = chunkEndTime - chunkStartTime
   const nextChunkEvents = []
   const allEvents = [...carryOverEvents, ...chunkEvents]
@@ -163,8 +163,17 @@ export async function processChunk(
         if (eventEndTime > chunkEndTime) {
           const durationInCurrentChunk =
             chunkEndTime - event.start + (event.offset || 0)
+          const totalDuration =
+            event.duration ?? (await getAudioDuration(event.file))
+          const progressAtHandoff =
+            totalDuration > 0 ? durationInCurrentChunk / totalDuration : 0
+          const volumeAtHandoff =
+            event.startVolume +
+            (event.endVolume - event.startVolume) *
+              Math.max(0, Math.min(1, progressAtHandoff))
           nextChunkEvents.push({
             ...event,
+            startVolume: volumeAtHandoff,
             offset: (event.offset || 0) + durationInCurrentChunk,
             start: chunkEndTime,
             isCarryOver: true,
@@ -184,13 +193,13 @@ export async function processChunk(
           chunkStartTime,
           config,
           chunkIndex,
-          actualChunkDuration
+          actualChunkDuration,
         )
       finalTimelineLog = timelineLogEntries
 
       if (!filterComplexString || eventTimes.length === 0) {
         console.log(
-          `Generating empty chunk ${chunkIndex} (no valid filterable events)`
+          `Generating empty chunk ${chunkIndex} (no valid filterable events)`,
         )
         const silentInput = [
           { path: 'anullsrc=r=44100:cl=stereo', options: ['-f', 'lavfi'] },
@@ -201,7 +210,7 @@ export async function processChunk(
           null,
           actualChunkDuration,
           [],
-          ['-ar', '44100', '-ac', '2']
+          ['-ar', '44100', '-ac', '2'],
         )
       } else {
         await processAudioChunkCli(
@@ -210,13 +219,13 @@ export async function processChunk(
           filterComplexString,
           actualChunkDuration,
           ['-guess_layout_max', '0'],
-          ['-map', '[a]', '-ar', '44100', '-ac', '2']
+          ['-map', '[a]', '-ar', '44100', '-ac', '2'],
         )
       }
 
       const stats = await fs.stat(tempFile)
       console.log(
-        `Chunk ${chunkIndex} processed: ${tempFile}, size: ${stats.size} bytes`
+        `Chunk ${chunkIndex} processed: ${tempFile}, size: ${stats.size} bytes`,
       )
       return { tempFile, timelineLog: finalTimelineLog, nextChunkEvents }
     } else {
@@ -230,11 +239,11 @@ export async function processChunk(
         null,
         actualChunkDuration,
         [],
-        ['-ar', '44100', '-ac', '2']
+        ['-ar', '44100', '-ac', '2'],
       )
       const stats = await fs.stat(tempFile)
       console.log(
-        `Empty chunk ${chunkIndex} generated: ${tempFile}, size: ${stats.size} bytes`
+        `Empty chunk ${chunkIndex} generated: ${tempFile}, size: ${stats.size} bytes`,
       )
       return { tempFile, timelineLog: [], nextChunkEvents: [] }
     }
