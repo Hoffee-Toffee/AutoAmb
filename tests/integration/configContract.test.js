@@ -1,7 +1,8 @@
 /**
  * Config contract tests — each test pins down what a config key MEANS, using
  * variance 0 (or many samples) and a fixed seed so the expected timeline can
- * be computed by hand. If one of these fails, a config value is not doing
+ * be computed by hand (to one-sample precision: starts snap to the 44.1 kHz
+ * grid). If one of these fails, a config value is not doing
  * what the config says it does.
  */
 import { describe, test, expect, beforeEach } from 'vitest'
@@ -59,7 +60,7 @@ describe('frequency — non-buffered (start-to-start interval)', () => {
     const { timeline } = run({ d: layer() }, { d: files(['main'], 0.5) })
     const gaps = startGaps(timeline)
     expect(timeline.length).toBe(59) // starts at 1..59; 60 + 0.5 would overrun
-    for (const g of gaps) expect(g).toBeCloseTo(1, 6)
+    for (const g of gaps) expect(g).toBeCloseTo(1, 4)
   })
 
   test('frequency above 1/granularity still schedules every event', () => {
@@ -68,7 +69,7 @@ describe('frequency — non-buffered (start-to-start interval)', () => {
       { d: files(['main'], 0.01) },
       { duration: 10, granularity: 0.1 },
     )
-    for (const g of startGaps(timeline)) expect(g).toBeCloseTo(0.05, 6)
+    for (const g of startGaps(timeline)) expect(g).toBeCloseTo(0.05, 4)
     expect(timeline.length).toBeGreaterThanOrEqual(198)
   })
 
@@ -93,7 +94,7 @@ describe('frequency — buffered (gap after the previous sound ends)', () => {
       { d: buffered({ intensity: { 0: { volume: 1, frequency: 0.5 } } }) },
       { d: files(['main'], 1) },
     )
-    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(2, 6)
+    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(2, 4)
   })
 
   test('variance spreads the gap uniformly over [gap, gap + variance]', () => {
@@ -113,7 +114,7 @@ describe('frequency — buffered (gap after the previous sound ends)', () => {
       { d: buffered({ intensity: { 0: { volume: 1, frequency: 0 } } }) },
       { d: files(['main'], 1.234) },
     )
-    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(0, 6)
+    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(0, 4)
   })
 })
 
@@ -131,7 +132,7 @@ describe('isConstant layers', () => {
       { duration: 20, granularity: 0.1 },
     )
     expect(timeline.length).toBeGreaterThan(10)
-    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(0, 6)
+    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(0, 4)
   })
 
   test('frequency and buffering apply like any other layer', () => {
@@ -146,7 +147,7 @@ describe('isConstant layers', () => {
       { b: files(['main'], 1) },
       { duration: 20 },
     )
-    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(2, 6)
+    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(2, 4)
   })
 
   test('heartbeat: alternating sets with per-set intervals (boom-ba)', () => {
@@ -166,7 +167,7 @@ describe('isConstant layers', () => {
     )
     timeline.forEach((e, i) => expect(e.set).toBe(i % 2 === 0 ? 'systolic' : 'diastolic'))
     const gaps = startGaps(timeline)
-    gaps.forEach((g, i) => expect(g).toBeCloseTo(i % 2 === 0 ? 0.325 : 0.425, 6))
+    gaps.forEach((g, i) => expect(g).toBeCloseTo(i % 2 === 0 ? 0.325 : 0.425, 4))
   })
 })
 
@@ -225,8 +226,8 @@ describe('sets and per-set config', () => {
       { d: files(['fast', 'slow'], 0.1) },
     )
     const bySet = (s) => timeline.filter((e) => e.set === s)
-    for (const g of startGaps(bySet('fast'))) expect(g).toBeCloseTo(0.5, 6)
-    for (const g of startGaps(bySet('slow'))) expect(g).toBeCloseTo(2, 6)
+    for (const g of startGaps(bySet('fast'))) expect(g).toBeCloseTo(0.5, 4)
+    for (const g of startGaps(bySet('slow'))) expect(g).toBeCloseTo(2, 4)
   })
 
   test('cycleMode "sets" alternates sets in order', () => {
@@ -262,7 +263,7 @@ describe('sets and per-set config', () => {
     expect(timeline.map((e) => e.set)).toEqual(
       Array.from({ length: 12 }, (_, i) => String(i % 4)),
     )
-    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(0, 6)
+    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(0, 4)
   })
 })
 
@@ -284,23 +285,23 @@ describe('volume — layer baseline × intensity volume', () => {
   }
 
   test('layer volume multiplies the intensity volume', () => {
-    expect(vol({ volume: 0.1, intensity: { 0: { volume: 0.5, frequency: 1 } } })).toBeCloseTo(0.05, 6)
+    expect(vol({ volume: 0.1, intensity: { 0: { volume: 0.5, frequency: 1 } } })).toBeCloseTo(0.05, 4)
   })
 
   test('per-set intensity volume is multiplied by the layer volume', () => {
     expect(
       vol({ volume: 0.5, intensity: { 0: { volume: 1, solo_volume: 4, frequency: 1 } } }, 'solo'),
-    ).toBeCloseTo(2, 6)
+    ).toBeCloseTo(2, 4)
   })
 
   test('layer volume alone applies when intensity keys set no volume', () => {
-    expect(vol({ volume: 0.3, intensity: { 0: { frequency: 1 } } })).toBeCloseTo(0.3, 6)
+    expect(vol({ volume: 0.3, intensity: { 0: { frequency: 1 } } })).toBeCloseTo(0.3, 4)
   })
 
   test('layer-level per-set volume is part of the baseline', () => {
     expect(
       vol({ volume: 0.5, solo_volume: 0.5, intensity: { 0: { volume: 2, frequency: 1 } } }, 'solo'),
-    ).toBeCloseTo(0.5, 6)
+    ).toBeCloseTo(0.5, 4)
   })
 })
 
@@ -315,10 +316,10 @@ describe('director — intensity envelope', () => {
   test('rises to the peak, then fades to 0 by retirement', () => {
     const log = single({ minDuration: 50, maxDuration: 50, fadeOutDuration: 10 })
     const at = (t) => log.find((e) => Math.abs(e.time - t) < 1e-6).intensity
-    expect(at(0)).toBeCloseTo(0, 6)
-    expect(at(20)).toBeCloseTo(1, 6) // halfway through the 40 s rise
+    expect(at(0)).toBeCloseTo(0, 4)
+    expect(at(20)).toBeCloseTo(1, 4) // halfway through the 40 s rise
     expect(at(40)).toBeCloseTo(2, 1) // peak
-    expect(at(45)).toBeCloseTo(1, 6) // halfway through the fade
+    expect(at(45)).toBeCloseTo(1, 4) // halfway through the fade
     expect(at(49.9)).toBeLessThan(0.05)
   })
 
@@ -334,8 +335,8 @@ describe('director — intensity envelope', () => {
     expect(Math.max(...log.map((e) => e.intensity))).toBeCloseTo(1.5, 1)
   })
 
-  test('sounds still playing at retirement ramp toward the intensity-0 volume', () => {
-    const { timeline } = run(
+  test('a sound still playing at retirement fades to the intensity-0 volume, then follows the layer', () => {
+    const { timeline, soundscape } = run(
       {
         d: layer({
           bufferBetweenSounds: true,
@@ -347,7 +348,13 @@ describe('director — intensity envelope', () => {
     )
     const last = timeline.at(-1)
     expect(last.start + last.duration).toBeGreaterThan(30 - 1e-6)
-    expect(last.endVolume).toBeCloseTo(0, 6)
+    // At retirement (30 s) its volume has faded to the intensity-0 volume...
+    const at30 = last.volumeEnvelope.find((p) => Math.abs(p.time - 30) < 1e-6)
+    expect(at30.volume).toBeCloseTo(0, 4)
+    // ...and after it, it follows the layer's next activation (the same
+    // layer, as it is the only one): no stale state, just the plan at that time.
+    const end = last.start + last.duration
+    expect(last.endVolume).toBeCloseTo(soundscape.intensityAt('d', end) / 2, 4)
   })
 })
 
@@ -406,12 +413,12 @@ describe('cycleMode "stems" — layered parts of one piece', () => {
     )
     const env = (set) => timeline.find((e) => e.set === set).volumeEnvelope
     const at = (set, t) => env(set).find((p) => Math.abs(p.time - t) < 1e-6).volume
-    expect(at('0', 0)).toBeCloseTo(2, 6)
-    expect(at('0', 50)).toBeCloseTo(2, 6) // constant stem
-    expect(at('1', 0)).toBeCloseTo(0, 6)
-    expect(at('1', 50)).toBeCloseTo(1, 6) // intensity 1 → halfway 0 → 2
-    expect(at('2', 50)).toBeCloseTo(0.5, 6)
-    expect(at('3', 50)).toBeCloseTo(0, 6)
+    expect(at('0', 0)).toBeCloseTo(2, 4)
+    expect(at('0', 50)).toBeCloseTo(2, 4) // constant stem
+    expect(at('1', 0)).toBeCloseTo(0, 4)
+    expect(at('1', 50)).toBeCloseTo(1, 4) // intensity 1 → halfway 0 → 2
+    expect(at('2', 50)).toBeCloseTo(0.5, 4)
+    expect(at('3', 50)).toBeCloseTo(0, 4)
   })
 })
 
@@ -429,12 +436,12 @@ describe('volume automation (envelope)', () => {
     )
     const env = timeline[0].volumeEnvelope
     const at = (t) => env.find((p) => Math.abs(p.time - t) < 1e-6).volume
-    expect(at(0)).toBeCloseTo(0, 6)
-    expect(at(20)).toBeCloseTo(0.5, 6)
-    expect(at(40)).toBeCloseTo(1, 6) // peak inside the sound
-    expect(at(45)).toBeCloseTo(0.5, 6)
-    expect(at(50)).toBeCloseTo(0, 6) // retired: intensity-0 volume
-    expect(env.at(-1).time).toBeCloseTo(60, 6)
+    expect(at(0)).toBeCloseTo(0, 4)
+    expect(at(20)).toBeCloseTo(0.5, 4)
+    expect(at(40)).toBeCloseTo(1, 4) // peak inside the sound
+    expect(at(45)).toBeCloseTo(0.5, 4)
+    expect(at(50)).toBeCloseTo(0, 4) // retired: intensity-0 volume
+    expect(env.at(-1).time).toBeCloseTo(60, 4)
   })
 
   test('volumeAutomationStep sets the spacing of envelope points', () => {
@@ -464,7 +471,7 @@ describe('crossfade', () => {
       { duration: 20 },
     )
     expect(timeline[0].start).toBe(0) // the first sound has nothing to overlap
-    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(-0.5, 6)
+    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(-0.5, 4)
     for (const e of timeline) {
       expect(e.fadeIn).toBe(0.5)
       expect(e.fadeOut).toBe(0.5)

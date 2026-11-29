@@ -5,7 +5,8 @@ import mainConfig from './config.js'
 import { loadAudioFiles, normalizeSets } from './utils/audio.js'
 import { PerfLog, logPerformanceSummary } from './utils/logging.js'
 import { buildTimeline } from './pipeline/buildTimeline.js'
-import { processChunk } from './processor/chunkProcessor.js'
+import { renderChunk } from './engine/renderChunk.js'
+import { resolveStartTime } from './engine/soundscape.js'
 import { concatenateChunks } from './processor/chunkJoiner.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -54,7 +55,7 @@ export async function generateSoundscape(mainConfig, isPlanOnly = false) {
     perfLog.start('scheduler')
     const built = buildTimeline(mainConfig, filesData)
     const { intensityLog, chunkCounts } = built
-    let timeline = built.timeline
+    const timeline = built.timeline
     perfLog.end('scheduler')
 
     console.log('Event counts per chunk (before processing):', chunkCounts)
@@ -87,45 +88,32 @@ export async function generateSoundscape(mainConfig, isPlanOnly = false) {
     const tempFiles = []
     const timelineLog = []
     const totalChunks = Math.ceil(config.duration / config.chunkDuration)
-    let carryOverEvents = []
+    const t0 = resolveStartTime(config)
 
+    // Each chunk is planned and rendered on its own (stateless), resuming any
+    // sounds already playing at its start.
     for (let i = 0; i < totalChunks; i++) {
       perfLog.start('processor')
-      const chunkStartTime = i * config.chunkDuration
+      const chunkStartTime = t0 + i * config.chunkDuration
       const chunkEndTime = Math.min(
         chunkStartTime + config.chunkDuration,
-        config.duration,
-      )
-      const chunkEventsInScope = timeline.filter(
-        (event) =>
-          event && event.start >= chunkStartTime && event.start < chunkEndTime,
-      )
-
-      timeline = timeline.filter(
-        (event) =>
-          event &&
-          (event.start < chunkStartTime || event.start >= chunkEndTime),
-      )
-
-      console.log(
-        `Processing chunk ${i} with ${chunkEventsInScope.length} events`,
+        t0 + config.duration,
       )
       const {
         tempFile,
         timelineLog: chunkTimelineLog,
-        nextChunkEvents,
-      } = await processChunk(
+        events,
+      } = await renderChunk(
+        built.soundscape,
+        mainConfig,
         i,
-        chunkEventsInScope,
         chunkStartTime,
         chunkEndTime,
-        carryOverEvents,
-        mainConfig,
       )
+      console.log(`Processed chunk ${i} with ${events} events`)
       if (tempFile) tempFiles.push(tempFile)
       timelineLog.push(...chunkTimelineLog)
-      carryOverEvents = nextChunkEvents
-      perfLog.end('processor', chunkEventsInScope.length)
+      perfLog.end('processor', events)
     }
 
     await fs.writeFile(

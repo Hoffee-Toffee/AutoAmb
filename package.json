@@ -11,6 +11,7 @@
     "plan:fresh": "node src/index.js --plan-only --no-cache",
     "cli": "node src/cli.js",
     "review": "node scripts/review-pack.js",
+    "stream-test": "node scripts/stream-test.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui"

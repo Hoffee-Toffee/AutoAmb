@@ -28,6 +28,20 @@ export function resetRng() {
 }
 
 /**
+ * Run `fn` with `rngFn` as the source for random(), then restore the
+ * previous source. Used to replay a scheduling chain from its own seed.
+ */
+export function withRng(rngFn, fn) {
+  const previous = _rng
+  _rng = rngFn
+  try {
+    return fn()
+  } finally {
+    _rng = previous
+  }
+}
+
+/**
  * Returns a pseudo-random number in [0, 1).
  */
 export function random() {

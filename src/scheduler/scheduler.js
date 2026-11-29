@@ -175,7 +175,16 @@ export function generateTimelineEvents(
     }
 
     let currentSet = lastEventEndTimes[layerName].nextSet || allSetKeys[0]
-    let nextEventTime = lastEventEndTimes[layerName].nextEventTime || 0
+    // No history, or stale after the layer was inactive: start from now (not
+    // from t = 0, which at absolute timestamps meant scheduling every event
+    // since 1970 in one step).
+    let nextEventTime = lastEventEndTimes[layerName].nextEventTime
+    if (
+      nextEventTime === undefined ||
+      nextEventTime < subBlockStartTime - config.scheduleGranularity
+    ) {
+      nextEventTime = subBlockStartTime
+    }
     const subBlockEnd = subBlockStartTime + config.scheduleGranularity
 
     while (nextEventTime < subBlockEnd && nextEventTime < config.duration) {

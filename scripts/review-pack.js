@@ -18,6 +18,9 @@ import { buildTimeline } from '../src/pipeline/buildTimeline.js'
 import { processChunk } from '../src/processor/chunkProcessor.js'
 import { concatenateChunks } from '../src/processor/chunkJoiner.js'
 import { generateSoundscape } from '../src/index.js'
+import { createSoundscape, resolveStartTime } from '../src/engine/soundscape.js'
+import { renderChunk } from '../src/engine/renderChunk.js'
+import { loadAudioFiles, normalizeSets } from '../src/utils/audio.js'
 import { seedRng } from '../src/utils/rng.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -105,17 +108,49 @@ async function renderScheduled(caseName, { layers, files, duration, director = {
   const cfgLayers = Object.fromEntries(
     Object.entries(layers).map(([k, l]) => [k, { category: '', variance: 0, ...l }]),
   )
-  const { timeline } = buildTimeline(
-    { config, director: { maxLayers: 4, minDuration: 1e6, maxDuration: 1e6, ...director }, layers: cfgLayers },
-    files,
-  )
+  const mc = { config: { ...config, seed: caseName, outDir: WORK }, director: { maxLayers: 4, minDuration: 1e6, maxDuration: 1e6, ...director }, layers: cfgLayers }
+  const { timeline, soundscape } = buildTimeline(mc, files)
   await writeLog(caseName, timeline)
-  await renderEvents(caseName, timeline, duration, chunk)
+  await renderWindow(caseName, soundscape, mc, 0, duration, chunk)
 }
+
+/** Render [from, to) of a soundscape with the stateless chunk renderer. */
+async function renderWindow(caseName, soundscape, mc, from, to, chunk, { soundscapeAt } = {}) {
+  const files = []
+  for (let s = from, i = 0; s < to - 1e-9; s += chunk, i++) {
+    const ss = soundscapeAt ? soundscapeAt(s) : soundscape
+    files.push((await renderChunk(ss, mc, i, s, Math.min(s + chunk, to))).tempFile)
+  }
+  await concatenateChunks(files, { outDir: OUT, outputFile: `${caseName}.mp3` })
+  await Promise.all(files.map((f) => fs.unlink(f)))
+}
+
+/** Load the real library's files for a set of layers. */
+async function libraryFiles(layers) {
+  const out = {}
+  for (const [name, layer] of Object.entries(layers)) {
+    out[name] = await loadAudioFiles(name, { ...layer, sets: normalizeSets(layer.sets) }, { audioDir: LIB })
+  }
+  return out
+}
+
+const fullMix = () => ({
+  ...lib,
+  mus: musStems({
+    0: { '0_volume': 1, '1_volume': 0, '2_volume': 0, '3_volume': 0 },
+    0.6: { '0_volume': 0.7, '1_volume': 1, '2_volume': 0, '3_volume': 0 },
+    1.2: { '0_volume': 0.5, '1_volume': 0.7, '2_volume': 1, '3_volume': 0 },
+    1.8: { '0_volume': 0.35, '1_volume': 0.5, '2_volume': 0.7, '3_volume': 1 },
+  }),
+})
+const fullMixConfig = (seed, extra = {}) => ({
+  config: { ...mainConfig.config, audioDir: LIB, volume: 1, seed, outDir: WORK, ...extra },
+  director: { ...mainConfig.director, maxLayers: 3, minDuration: 45, maxDuration: 90 },
+  layers: structuredClone(fullMix()),
+})
 
 /** Run the full app pipeline on the real library with a given config. */
 async function renderLibrary(caseName, { layers, duration, director = {}, volume = 1, seed = caseName }) {
-  seedRng(seed)
   const outDir = path.join(LOGS, caseName)
   await fs.mkdir(outDir, { recursive: true })
   const cfg = {
@@ -126,6 +161,7 @@ async function renderLibrary(caseName, { layers, duration, director = {}, volume
       volume,
       outDir,
       outputFile: `${caseName}.mp3`,
+      seed,
     },
     director: { ...mainConfig.director, ...director },
     layers: structuredClone(layers),
@@ -185,8 +221,8 @@ const lib = {
   },
   room: {
     category: 'amb', volume: 1, sets: { norm: 'amb_generic_room_tone_\\d{2}.exa.ogg' },
-    intensity: { 0: { volume: 0.1, frequency: 1 }, 2: { volume: 0.1, frequency: 1 } },
-    variance: 0, directionality: 'none', bufferBetweenSounds: true,
+    intensity: { 0: { volume: 0.1, frequency: 0 }, 2: { volume: 0.1, frequency: 0 } },
+    variance: 0, directionality: 'none', bufferBetweenSounds: true, crossfade: 2,
   },
   clang: {
     category: 'met', volume: 1,
@@ -340,6 +376,28 @@ const cases = {
       duration: 180,
       director: { maxLayers: 3, minDuration: 45, maxDuration: 90 },
     }),
+
+  // ── stateless engine ──
+  async '30_restart_at_30s'() {
+    // 0:00–0:30 by one engine instance, 0:30–1:00 by a brand-new one (as if
+    // the server restarted). A correct stateless engine makes the join inaudible.
+    const T = 1_764_000_000
+    const mc = fullMixConfig('restart-demo', { chunkDuration: 15 })
+    const files = await libraryFiles(mc.layers)
+    const first = createSoundscape(mc, files)
+    let second = null
+    await renderWindow('30_restart_at_30s', null, mc, T, T + 60, 15, {
+      soundscapeAt: (s) => (s < T + 30 ? first : (second ??= createSoundscape(mc, files))),
+    })
+  },
+  async '31_live_now'() {
+    // What the stream would be playing right now (UTC), 3 minutes of it.
+    const mc = fullMixConfig('autoamb-live', { startTime: 'now' })
+    const files = await libraryFiles(mc.layers)
+    const start = resolveStartTime(mc.config)
+    console.error(`  (31 starts at ${new Date(start * 1000).toISOString()})`)
+    await renderWindow('31_live_now', createSoundscape(mc, files), mc, start, start + 180, 15)
+  },
 }
 
 // ── run ────────────────────────────────────────────────────────────────────

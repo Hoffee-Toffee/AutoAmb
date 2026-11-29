@@ -42,7 +42,7 @@ describe('generateFilterComplex — amix normalize', () => {
 })
 
 describe('generateFilterComplex — delays', () => {
-  test('delay is calculated relative to chunk start (event at 5s, chunk at 0s → 5000ms)', async () => {
+  test('delay is calculated relative to chunk start (event at 5s, chunk at 0s → 220500 samples)', async () => {
     const { filterComplexString } = await generateFilterComplex(
       [{ ...baseEvent, start: 5.0 }],
       0,
@@ -50,10 +50,10 @@ describe('generateFilterComplex — delays', () => {
       0,
       15,
     )
-    expect(filterComplexString).toContain('adelay=5000.000000|5000.000000')
+    expect(filterComplexString).toContain('adelay=220500S|220500S')
   })
 
-  test('delay accounts for chunk start offset (event at 10s, chunk at 5s → 5000ms)', async () => {
+  test('delay accounts for chunk start offset (event at 10s, chunk at 5s → 220500 samples)', async () => {
     const { filterComplexString } = await generateFilterComplex(
       [{ ...baseEvent, start: 10.0 }],
       5,
@@ -61,7 +61,7 @@ describe('generateFilterComplex — delays', () => {
       1,
       15,
     )
-    expect(filterComplexString).toContain('adelay=5000.000000|5000.000000')
+    expect(filterComplexString).toContain('adelay=220500S|220500S')
   })
 
   test('carry-over events have zero delay', async () => {
@@ -72,7 +72,7 @@ describe('generateFilterComplex — delays', () => {
       1,
       15,
     )
-    expect(filterComplexString).toContain('adelay=0.000000|0.000000')
+    expect(filterComplexString).toContain('adelay=0S|0S')
   })
 })
 

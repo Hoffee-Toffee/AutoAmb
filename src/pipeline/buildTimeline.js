@@ -1,162 +1,58 @@
-import { normalizeSets } from '../utils/audio.js'
-import {
-  buildVolumeEnvelope,
-  calculateFrequenciesAndCounts,
-  getInterpolatedLayerData,
-} from '../utils/intensity.js'
-import { generateTimelineEvents } from '../scheduler/scheduler.js'
-import {
-  initializeDirector,
-  updateActiveLayers,
-  getIntensity,
-  getActiveLayers,
-} from '../director/director.js'
-import { generatePosition } from '../utils/audio.js'
+import { createSoundscape, resolveStartTime } from '../engine/soundscape.js'
+import { getInterpolatedLayerData } from '../utils/intensity.js'
 
 /**
- * Runs the director + scheduler over the whole duration and returns the
- * planned timeline. Pure apart from the RNG: no file or FFmpeg access, so it
- * is the single entry point used by both src/index.js and the tests.
+ * Plans the window [startTime, startTime + duration) of a soundscape. A thin
+ * wrapper over the stateless engine (src/engine/soundscape.js), used by the
+ * batch renderer and the tests.
+ *
+ * config.startTime: absolute start in seconds (default 0), or 'now' (UTC).
  *
  * @param {object} mainConfig { config, director, layers }
- * @param {object} filesData  { [layer]: { validFiles, playCounts, lastPlayedFiles, durations } }
- * @returns {{ timeline: object[], intensityLog: object[], chunkCounts: object }}
+ * @param {object} filesData  { [layer]: { validFiles, durations, ... } }
+ * @returns {{
+ *   timeline: object[],    sounds starting inside the window
+ *   carryIn: object[],     sounds already playing at the window start
+ *   intensityLog: object[], per-sub-block intensity of each active layer
+ *   chunkCounts: object,   sounds starting per chunk, per layer
+ *   soundscape: object,
+ * }}
  */
-export function buildTimeline(mainConfig, filesData) {
+export function buildTimeline(mainConfig, filesData, { withCarryIn = false } = {}) {
   const { config } = mainConfig
-  const layers = {}
-  for (const [name, data] of Object.entries(mainConfig.layers)) {
-    const sets = normalizeSets(data.sets)
-    // A buffered layer plays one sound at a time, so with several sets and
-    // no explicit cycleMode its sets take turns in order.
-    const cycleMode =
-      data.cycleMode ??
-      (data.bufferBetweenSounds && Object.keys(sets).length > 1
-        ? 'sets'
-        : undefined)
-    layers[name] = { ...data, sets, cycleMode }
-  }
+  const soundscape = createSoundscape(mainConfig, filesData)
+  const t0 = resolveStartTime(config)
+  const t1 = t0 + config.duration
+
+  const events = soundscape.eventsInWindow(t0, t1, { includeEarlier: withCarryIn })
+  const timeline = events.filter((e) => e.start >= t0)
+  const carryIn = events.filter((e) => e.start < t0)
 
   const intensityLog = []
-  const timeline = []
-  const lastEventEndTimes = {}
-  const layerLastScheduledEventStartTimes = {}
-  const sharedPositions = {}
-  const setIndices = {}
+  const granularity = config.scheduleGranularity
+  const subBlocks = Math.floor(config.duration / granularity)
+  for (let i = 0; i < subBlocks; i++) {
+    const time = t0 + i * granularity
+    for (const layer of Object.keys(soundscape.layers)) {
+      if (!soundscape.director.isActive(layer, time)) continue
+      const intensity = soundscape.intensityAt(layer, time)
+      const { volume } = getInterpolatedLayerData(
+        soundscape.layers[layer],
+        intensity,
+      )
+      intensityLog.push({ subBlock: i, time, layer, intensity, volume })
+    }
+  }
+
   const chunkCounts = {}
   const totalChunks = Math.ceil(config.duration / config.chunkDuration)
-
-  for (const [name, layerData] of Object.entries(layers)) {
-    setIndices[name] = 0
-    chunkCounts[name] = Array(totalChunks).fill(0)
-    lastEventEndTimes[name] = {}
-    layerLastScheduledEventStartTimes[name] = {}
-    if (layerData.directionality === 'shared') {
-      sharedPositions[name] = generatePosition()
-    }
+  for (const layer of Object.keys(soundscape.layers)) {
+    chunkCounts[layer] = Array(totalChunks).fill(0)
+  }
+  for (const e of timeline) {
+    const chunk = Math.floor((e.start - t0) / config.chunkDuration)
+    if (chunk < totalChunks) chunkCounts[e.layer][chunk]++
   }
 
-  const { activeLayers, layerActivationQueue } = initializeDirector(
-    layers,
-    mainConfig,
-  )
-  const intensityAt = (layerName, time) =>
-    getIntensity(layers, activeLayers, layerName, time)
-
-  const subBlocks = Math.floor(config.duration / config.scheduleGranularity)
-  for (let i = 0; i < subBlocks; i++) {
-    const subBlockStartTime = i * config.scheduleGranularity
-    updateActiveLayers(
-      layers,
-      mainConfig,
-      activeLayers,
-      layerActivationQueue,
-      subBlockStartTime,
-    )
-
-    for (const layerName of getActiveLayers(activeLayers)) {
-      const layerData = layers[layerName]
-      const intensity = intensityAt(layerName, subBlockStartTime)
-
-      const { frequencies, scaledFrequencies, counts } =
-        calculateFrequenciesAndCounts(layerData, intensity, config)
-      const { volume } = getInterpolatedLayerData(layerData, intensity)
-      intensityLog.push({
-        subBlock: i,
-        time: subBlockStartTime,
-        layer: layerName,
-        intensity,
-        ...frequencies,
-        ...scaledFrequencies,
-        ...counts,
-        volume,
-      })
-
-      const { events, setToggled } = generateTimelineEvents(
-        layerName,
-        layerData,
-        filesData[layerName].validFiles,
-        filesData[layerName].playCounts,
-        filesData[layerName].lastPlayedFiles,
-        setIndices[layerName],
-        subBlockStartTime,
-        intensity,
-        chunkCounts,
-        filesData[layerName].durations,
-        sharedPositions[layerName],
-        layerLastScheduledEventStartTimes,
-        lastEventEndTimes,
-        config,
-        intensityAt,
-      )
-      // Automate each event's volume along its whole length while the
-      // director state for this activation is current.
-      for (const event of events) {
-        event.volumeEnvelope = buildVolumeEnvelope(
-          layerData,
-          event.set,
-          event.start,
-          event.duration,
-          (t) => intensityAt(layerName, t),
-          config.volumeAutomationStep ?? 1,
-        )
-        event.startVolume = event.volumeEnvelope[0].volume
-        event.endVolume = event.volumeEnvelope.at(-1).volume
-        // Per-file fades in seconds: `<set>_fadeIn` overrides `fadeIn`, and
-        // a `crossfade` layer fades both ends by that length unless set.
-        const fadeIn =
-          layerData[`${event.set}_fadeIn`] ??
-          layerData.fadeIn ??
-          layerData.crossfade
-        const fadeOut =
-          layerData[`${event.set}_fadeOut`] ??
-          layerData.fadeOut ??
-          layerData.crossfade
-        if (fadeIn > 0) event.fadeIn = Math.min(fadeIn, event.duration)
-        if (fadeOut > 0) event.fadeOut = Math.min(fadeOut, event.duration)
-      }
-      timeline.push(...events)
-
-      if (setToggled) {
-        switch (layerData.cycleMode) {
-          case 'sets':
-            setIndices[layerName] =
-              (setIndices[layerName] + 1) % Object.keys(layerData.sets).length
-            break
-          case 'files': {
-            const totalFiles = Object.values(
-              filesData[layerName].validFiles,
-            ).reduce((sum, files) => sum + files.length, 0)
-            if (totalFiles > 0) {
-              setIndices[layerName] = (setIndices[layerName] + 1) % totalFiles
-            }
-            break
-          }
-        }
-      }
-    }
-  }
-
-  timeline.sort((a, b) => a.start - b.start)
-  return { timeline, intensityLog, chunkCounts }
+  return { timeline, carryIn, intensityLog, chunkCounts, soundscape }
 }

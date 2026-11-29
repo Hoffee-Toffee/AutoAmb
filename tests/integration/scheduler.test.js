@@ -103,11 +103,10 @@ describe('scheduler — determinism', () => {
   })
 
   test('different seeds produce different timelines', () => {
-    seedRng('sched-seed-A')
-    const a = runSchedulerOnly(testConfig, makeFilesData())
-
-    seedRng('sched-seed-B')
-    const b = runSchedulerOnly(testConfig, makeFilesData())
+    // The plan is seeded by config.seed (each soundscape has its own).
+    const withSeed = (seed) => ({ ...testConfig, config: { ...testConfig.config, seed } })
+    const a = runSchedulerOnly(withSeed('sched-seed-A'), makeFilesData())
+    const b = runSchedulerOnly(withSeed('sched-seed-B'), makeFilesData())
 
     // At least one event start should differ
     const aStarts = a.map((e) => e.start).join(',')

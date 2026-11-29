@@ -7,6 +7,12 @@ import { processAudioChunk as processAudioChunkCli } from '../utils/ffmpeg.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const defaultOutputDir = path.join(__dirname, '../../out')
 
+// Rendering runs at 44.1 kHz. Times are converted to exact sample counts:
+// at absolute (UTC) timestamps, seconds-based filter options can round a
+// sound a sample early or late, which breaks sample-exact resumes.
+const SAMPLE_RATE = 44100
+const samples = (seconds) => Math.max(0, Math.round(seconds * SAMPLE_RATE))
+
 export function resolveOutputDir(config) {
   return config?.outDir ?? defaultOutputDir
 }
@@ -31,10 +37,10 @@ export function fadeFilters(event, duration) {
   const parts = []
   const fadeIn = Math.min(event.fadeIn ?? 0, duration)
   const fadeOut = Math.min(event.fadeOut ?? 0, duration)
-  if (fadeIn > 0) parts.push(`afade=t=in:st=0:d=${fadeIn.toFixed(6)}`)
+  if (fadeIn > 0) parts.push(`afade=t=in:start_sample=0:nb_samples=${samples(fadeIn)}`)
   if (fadeOut > 0) {
     parts.push(
-      `afade=t=out:st=${(duration - fadeOut).toFixed(6)}:d=${fadeOut.toFixed(6)}`,
+      `afade=t=out:start_sample=${samples(duration - fadeOut)}:nb_samples=${samples(fadeOut)}`,
     )
   }
   return parts.join(',')
@@ -156,30 +162,33 @@ export async function generateFilterComplex(
         t_start,
         remaining,
       )}':eval=frame[a${index}]`
-      const formattedDelay = (delay * 1000).toFixed(6)
-      const delayFilter = `adelay=${formattedDelay}|${formattedDelay}[a${index}_delay]`
-      const padFilter = `apad=whole_dur=${actualChunkDuration.toFixed(6)}[a${index}_pad]`
+      const delaySamples = samples(delay)
+      const delayFilter = `adelay=${delaySamples}S|${delaySamples}S[a${index}_delay]`
+      const padFilter = `apad=whole_len=${samples(actualChunkDuration)}[a${index}_pad]`
 
       let currentInputLabel
       const chainParts = []
 
       currentInputLabel = `${index}:a`
 
-      const fades = fadeFilters(event, duration)
-      if (fades) {
-        chainParts.push(`[${currentInputLabel}]${fades}[a${index}_fade]`)
-        currentInputLabel = `a${index}_fade`
-      }
+      // Everything up to the resume trim below runs on the whole sound from
+      // its first sample, identically in every chunk. That makes a sound
+      // resumed mid-way (stateless chunks, restarts) sample-identical to a
+      // continuous render: resampling and pitch/tempo processing depend on
+      // where they start.
 
-      // Resume carry-overs by decoding and trimming, not input seeking:
-      // `-ss` can land off by a frame or more on MP3/OGG, which would pull
-      // aligned stems apart.
-      if (event.offset) {
-        chainParts.push(
-          `[${currentInputLabel}]atrim=start=${event.offset.toFixed(6)},asetpts=PTS-STARTPTS[a${index}_trim]`,
-        )
-        currentInputLabel = `a${index}_trim`
-      }
+      // A known rate first (sources may be 48 kHz; asetrate assumes 44.1k).
+      // Then shape: end at the event's duration (sounds can be cut short,
+      // e.g. at a constant layer's epoch handover), then fades.
+      const shape = [
+        'aresample=44100',
+        `atrim=end_sample=${samples(duration)}`,
+        fadeFilters(event, duration),
+      ]
+        .filter(Boolean)
+        .join(',')
+      chainParts.push(`[${currentInputLabel}]${shape}[a${index}_fade]`)
+      currentInputLabel = `a${index}_fade`
 
       if (preprocessFilter) {
         chainParts.push(`[${currentInputLabel}]${preprocessFilter}`)
@@ -189,14 +198,23 @@ export async function generateFilterComplex(
       chainParts.push(`[${currentInputLabel}]${formatFilter}`)
       currentInputLabel = `a${index}_fmt`
 
-      // Pitch before the delay so the delay is not stretched. Resample to a
-      // known rate first: asetrate assumes it, and sources may be 48 kHz.
+      // Pitch before the delay so the delay is not stretched.
       if (event.pitchSpeedFactor && event.pitchSpeedFactor !== 1) {
         const f = event.pitchSpeedFactor
         chainParts.push(
-          `[${currentInputLabel}]aresample=44100,asetrate=${Math.round(44100 * f)},aresample=44100,atempo=${(1 / f).toFixed(6)}[a${index}_pitch]`,
+          `[${currentInputLabel}]asetrate=${Math.round(44100 * f)},aresample=44100,atempo=${(1 / f).toFixed(6)}[a${index}_pitch]`,
         )
         currentInputLabel = `a${index}_pitch`
+      }
+
+      // Resume by decoding and trimming, not input seeking: `-ss` can land
+      // off by a frame or more on MP3/OGG, which would pull aligned stems
+      // apart.
+      if (event.offset) {
+        chainParts.push(
+          `[${currentInputLabel}]atrim=start_sample=${samples(event.offset)},asetpts=PTS-STARTPTS[a${index}_trim]`,
+        )
+        currentInputLabel = `a${index}_trim`
       }
 
       chainParts.push(`[${currentInputLabel}]${delayFilter}`)
@@ -210,7 +228,10 @@ export async function generateFilterComplex(
         currentInputLabel = `a${index}_pan`
       }
 
-      chainParts.push(`[${currentInputLabel}]${volumeFilter}`)
+      // 10 ms frames: the volume expression updates once per frame, and with
+      // chunk starts on a 10 ms grid every render steps the gain at the same
+      // absolute moments (and more smoothly than the default ~23 ms).
+      chainParts.push(`[${currentInputLabel}]asetnsamples=n=441:p=0,${volumeFilter}`)
 
       return chainParts.filter(Boolean).join(';')
     }),

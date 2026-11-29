@@ -154,12 +154,13 @@ export default {
     //     norm: 'amb_generic_room_tone_\\d{2}.exa.ogg',
     //   },
     //   intensity: {
-    //     0: { volume: 0.1, frequency: 1 },
-    //     2: { volume: 0.1, frequency: 1 },
+    //     0: { volume: 0.1, frequency: 0 },
+    //     2: { volume: 0.1, frequency: 0 },
     //   },
     //   variance: 0,
     //   directionality: 'none',
     //   bufferBetweenSounds: true,
+    //   crossfade: 2, // back-to-back room tones blend into each other
     // },
     // clang: {
     //   category: 'met',
