@@ -21,6 +21,7 @@ import { generateSoundscape } from '../src/index.js'
 import { createSoundscape, resolveStartTime } from '../src/engine/soundscape.js'
 import { renderChunk } from '../src/engine/renderChunk.js'
 import { loadAudioFiles, normalizeSets } from '../src/utils/audio.js'
+import { differenceDb } from '../tests/helpers/audioProbe.js'
 import { seedRng } from '../src/utils/rng.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -108,7 +109,9 @@ async function renderScheduled(caseName, { layers, files, duration, director = {
   const cfgLayers = Object.fromEntries(
     Object.entries(layers).map(([k, l]) => [k, { category: '', variance: 0, ...l }]),
   )
-  const mc = { config: { ...config, seed: caseName, outDir: WORK }, director: { maxLayers: 4, minDuration: 1e6, maxDuration: 1e6, ...director }, layers: cfgLayers }
+  // Layers stay on for these short cases: a 10 min slot, no fade. (A huge slot
+  // would make resuming at t = 0 replay the whole previous slot.)
+  const mc = { config: { ...config, seed: caseName, outDir: WORK }, director: { maxLayers: 4, minDuration: 600, maxDuration: 600, fadeOutDuration: 0, ...director }, layers: cfgLayers }
   const { timeline, soundscape } = buildTimeline(mc, files)
   await writeLog(caseName, timeline)
   await renderWindow(caseName, soundscape, mc, 0, duration, chunk)
@@ -389,6 +392,13 @@ const cases = {
     await renderWindow('30_restart_at_30s', null, mc, T, T + 60, 15, {
       soundscapeAt: (s) => (s < T + 30 ? first : (second ??= createSoundscape(mc, files))),
     })
+    // Self-check: the same minute from one uninterrupted instance must match.
+    await renderWindow('30_check_continuous', createSoundscape(mc, files), mc, T, T + 60, 15)
+    const cont = path.join(OUT, '30_check_continuous.mp3')
+    const diff = differenceDb(path.join(OUT, '30_restart_at_30s.mp3'), cont)
+    await fs.mkdir(LOGS, { recursive: true })
+    await fs.rename(cont, path.join(LOGS, '30_check_continuous.mp3'))
+    console.error(`  (30 vs uninterrupted render: difference ${diff} dB; -91 = identical)`)
   },
   async '31_live_now'() {
     // What the stream would be playing right now (UTC), 3 minutes of it.
