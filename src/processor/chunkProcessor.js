@@ -21,6 +21,26 @@ export async function ensureOutputDir(outputDir = defaultOutputDir) {
 }
 
 /**
+ * Sample-accurate fade filters for an event, placed on the source file's own
+ * timeline (before any carry-over trim), so a fade lands correctly however
+ * the event is split across chunks. Not done in the volume expression: FFmpeg
+ * evaluates that once per audio frame (~23 ms), which turns short fades into
+ * hard gain steps.
+ */
+export function fadeFilters(event, duration) {
+  const parts = []
+  const fadeIn = Math.min(event.fadeIn ?? 0, duration)
+  const fadeOut = Math.min(event.fadeOut ?? 0, duration)
+  if (fadeIn > 0) parts.push(`afade=t=in:st=0:d=${fadeIn.toFixed(6)}`)
+  if (fadeOut > 0) {
+    parts.push(
+      `afade=t=out:st=${(duration - fadeOut).toFixed(6)}:d=${fadeOut.toFixed(6)}`,
+    )
+  }
+  return parts.join(',')
+}
+
+/**
  * FFmpeg volume expression for one event within a chunk (t = chunk time).
  *
  * With a volumeEnvelope ([{ time, volume }] in timeline seconds) the result
@@ -144,6 +164,12 @@ export async function generateFilterComplex(
       const chainParts = []
 
       currentInputLabel = `${index}:a`
+
+      const fades = fadeFilters(event, duration)
+      if (fades) {
+        chainParts.push(`[${currentInputLabel}]${fades}[a${index}_fade]`)
+        currentInputLabel = `a${index}_fade`
+      }
 
       // Resume carry-overs by decoding and trimming, not input seeking:
       // `-ss` can land off by a frame or more on MP3/OGG, which would pull
@@ -278,7 +304,7 @@ export async function processChunk(
           null,
           actualChunkDuration,
           [],
-          ['-ar', '44100', '-ac', '2'],
+          ['-ar', '44100', '-ac', '2', '-c:a', 'pcm_f32le'],
         )
       } else {
         await processAudioChunkCli(
@@ -287,7 +313,7 @@ export async function processChunk(
           filterComplexString,
           actualChunkDuration,
           ['-guess_layout_max', '0'],
-          ['-map', '[a]', '-ar', '44100', '-ac', '2'],
+          ['-map', '[a]', '-ar', '44100', '-ac', '2', '-c:a', 'pcm_f32le'],
         )
       }
 
@@ -307,7 +333,7 @@ export async function processChunk(
         null,
         actualChunkDuration,
         [],
-        ['-ar', '44100', '-ac', '2'],
+        ['-ar', '44100', '-ac', '2', '-c:a', 'pcm_f32le'],
       )
       const stats = await fs.stat(tempFile)
       console.log(

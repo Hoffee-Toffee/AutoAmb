@@ -30,18 +30,41 @@ function run(bin, args) {
  * channel ('L' | 'R') and/or a frequency band centred on `freq` Hz.
  * Returns -Infinity for digital silence.
  */
-export function levelDb(file, { start, duration, channel, freq } = {}) {
+export function levelDb(
+  file,
+  { start, duration, channel, freq, highpass, peak = false } = {},
+) {
   const filters = []
   if (channel) filters.push(`pan=mono|c0=${channel === 'L' ? 'c0' : 'c1'}`)
   if (freq) filters.push(`bandpass=f=${freq}:width_type=q:w=20`)
+  if (highpass) filters.push(`highpass=f=${highpass},highpass=f=${highpass}`)
+  // Cut the window AFTER filtering (an abrupt cut before a filter is itself a
+  // click), and with atrim, not -ss: input seeking is inexact on compressed
+  // files and can return no samples at all for short windows.
+  if (start !== undefined || duration !== undefined) {
+    const parts = []
+    if (start !== undefined) parts.push(`start=${start}`)
+    if (duration !== undefined) parts.push(`duration=${duration}`)
+    filters.push(`atrim=${parts.join(':')}`)
+  }
   filters.push('volumedetect')
   const args = ['-hide_banner', '-nostats']
-  if (start !== undefined) args.push('-ss', String(start))
-  if (duration !== undefined) args.push('-t', String(duration))
   args.push('-i', file, '-af', filters.join(','), '-f', 'null', '-')
   const { stderr } = run(ffmpegPath, args)
-  const m = stderr.match(/mean_volume: (-?[\d.]+|-inf) dB/)
+  const m = stderr.match(
+    peak ? /max_volume: (-?[\d.]+|-inf) dB/ : /mean_volume: (-?[\d.]+|-inf) dB/,
+  )
   if (!m) throw new Error(`No volumedetect output for ${file}:\n${stderr}`)
+  return m[1] === '-inf' ? -Infinity : parseFloat(m[1])
+}
+
+/** Peak sample level in dBFS (0 = full scale). */
+export function peakDb(file) {
+  const { stderr } = run(ffmpegPath, [
+    '-hide_banner', '-nostats', '-i', file,
+    '-af', 'volumedetect', '-f', 'null', '-',
+  ])
+  const m = stderr.match(/max_volume: (-?[\d.]+|-inf) dB/)
   return m[1] === '-inf' ? -Infinity : parseFloat(m[1])
 }
 

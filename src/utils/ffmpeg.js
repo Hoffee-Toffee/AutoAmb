@@ -54,32 +54,31 @@ function spawnPromise(command, args, commandName = 'process') {
   })
 }
 
+/**
+ * Exact playable length in seconds, found by decoding the first audio stream
+ * and counting samples. Container/header durations can be wrong: MP3s with
+ * cover art or encoder padding report e.g. 86.04 s for 86.00 s of audio,
+ * which left a 40 ms hole every time a loop restarted.
+ */
 export async function getAudioDuration(filePath) {
-  const args = [
-    '-v',
-    'error',
-    '-show_entries',
-    'format=duration',
-    '-of',
-    'default=noprint_wrappers=1:nokey=1',
-    filePath,
-  ]
-  try {
-    const { stdout, stderr } = await spawnPromise(
-      ffprobePath,
-      args,
-      'ffprobe (getAudioDuration)'
-    )
-    const duration = parseFloat(stdout.trim())
-    if (isNaN(duration)) {
-      throw new Error(
-        `ffprobe output parsing failed for duration: "${stdout.trim()}". stderr: ${stderr}`
-      )
-    }
-    return duration
-  } catch (error) {
-    throw error
+  const { stderr } = await spawnPromise(
+    ffmpegPath,
+    [
+      '-hide_banner',
+      '-nostats',
+      '-i', filePath,
+      '-map', '0:a:0',
+      '-af', 'astats=measure_overall=Number_of_samples:measure_perchannel=none',
+      '-f', 'null', '-',
+    ],
+    'ffmpeg (getAudioDuration)',
+  )
+  const rate = stderr.match(/Audio: [^\n]*?(\d+) Hz/)
+  const samples = stderr.match(/Number of samples: (\d+)/)
+  if (!rate || !samples) {
+    throw new Error(`Could not measure duration of ${filePath}: ${stderr}`)
   }
+  return parseInt(samples[1], 10) / parseInt(rate[1], 10)
 }
 
 export async function getAudioChannels(filePath) {

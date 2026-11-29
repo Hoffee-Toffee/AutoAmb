@@ -6,7 +6,9 @@ export default {
     chunkDuration: 15,
     scheduleGranularity: 0.01,
     frequencyUnit: 1,
-    volume: 2,
+    // Master gain. Keep at 1 and set levels per layer; a -1 dBFS limiter
+    // (config.limiter) catches any overs on the final output.
+    volume: 1,
   },
   director: {
     minLayers: 4,
@@ -26,15 +28,15 @@ export default {
       },
       intensity: {
         0: {
-          '0_volume': 2,
+          '0_volume': 1,
           '1_volume': 0,
           '2_volume': 0,
           '3_volume': 0,
           volume: 1,
         },
         1.5: {
-          '0_volume': 2,
-          '1_volume': 2,
+          '0_volume': 1,
+          '1_volume': 1,
           '2_volume': 0,
           '3_volume': 0,
           volume: 1,
@@ -46,12 +48,16 @@ export default {
       // The four files are layers of one track: play them together, aligned,
       // with each set's volume following its `<set>_volume` keys.
       cycleMode: 'stems',
+      // The files' end doesn't flow sample-perfectly into their start (a
+      // click at every loop); overlap loops by 50 ms to hide the seam.
+      crossfade: 0.05,
     },
     // bg: {
     //   isConstant: true,
     //   category: 'amb',
     //   volume: 1,
     //   sets: 'amb_mainframe_inactive.exa.ogg',
+    //   crossfade: 0.05, // hides the seam where the loop restarts
     //   intensity: {
     //     0: { volume: 0.5, frequency: 0 },
     //   },
@@ -61,7 +67,7 @@ export default {
     // },
     // drip: {
     //   category: 'drp',
-    //   volume: 0.1,
+    //   volume: 1,
     //   sets: {
     //     solo: 'water_drips_((0[4-9])|([1-9][0-9])).ogg',
     //     norm: 'water_drips_0[0-3].ogg',
@@ -79,7 +85,7 @@ export default {
     // breath: {
     //   isConstant: true,
     //   category: 'isc',
-    //   volume: 5,
+    //   volume: 1,
     //   sets: {
     //     in: [
     //       'isac_vx_breathing_hlmt01_(0[0-4]).ogg',
@@ -117,22 +123,22 @@ export default {
     //   },
     //   intensity: {
     //     0.5: {
-    //       volume: 1,
+    //       volume: 0.12,
     //       systolic_frequency: 1 / 0.6,
     //       diastolic_frequency: 1 / 0.4,
     //     },
     //     1: {
-    //       volume: 2,
+    //       volume: 0.25,
     //       systolic_frequency: 1 / 0.425,
     //       diastolic_frequency: 1 / 0.325,
     //     },
     //     1.5: {
-    //       volume: 4,
+    //       volume: 0.5,
     //       systolic_frequency: 1 / 0.32,
     //       diastolic_frequency: 1 / 0.28,
     //     },
     //     2: {
-    //       volume: 6,
+    //       volume: 0.7,
     //       systolic_frequency: 1 / 0.18,
     //       diastolic_frequency: 1 / 0.22,
     //     },
@@ -143,7 +149,7 @@ export default {
     // },
     // room: {
     //   category: 'amb',
-    //   volume: 0.01,
+    //   volume: 1,
     //   sets: {
     //     norm: 'amb_generic_room_tone_\\d{2}.exa.ogg',
     //   },
@@ -157,7 +163,7 @@ export default {
     // },
     // clang: {
     //   category: 'met',
-    //   volume: 0.1,
+    //   volume: 1,
     //   sets: [
     //     'amb_air_release_\\d{2}.ogg',
     //     'amb_glass_stress_\\d{2}.ogg',
@@ -179,9 +185,9 @@ export default {
     //     'zerog_z01_\\d{2}.ogg',
     //   ],
     //   intensity: {
-    //     0: { volume: 0.5, frequency: 1 / 20 },
-    //     1.5: { volume: 1, frequency: 1 / 10 },
-    //     2: { volume: 2, frequency: 1 / 5 },
+    //     0: { volume: 0.25, frequency: 1 / 20 },
+    //     1.5: { volume: 0.5, frequency: 1 / 10 },
+    //     2: { volume: 0.7, frequency: 1 / 5 },
     //   },
     //   variance: 0.5,
     //   directionality: 'unique',
@@ -189,7 +195,7 @@ export default {
     // },
     // annc: {
     //   category: 'sfx',
-    //   volume: 0.25,
+    //   volume: 1,
     //   sets: 'audio_pa_02_04.exa.ogg',
     //   intensity: {
     //     0: { volume: 0.15, frequency: 1 / 45 },
@@ -200,7 +206,7 @@ export default {
     // },
     // guide_annc: {
     //   category: 'npc',
-    //   volume: 2,
+    //   volume: 1,
     //   sets: 'audio_pa_03_\\d{2}.exa.ogg',
     //   intensity: {
     //     0: { volume: 0.25, frequency: 1 / 2 },
@@ -212,7 +218,7 @@ export default {
     // },
     // crazy: {
     //   category: 'npc',
-    //   volume: 0.25,
+    //   volume: 1,
     //   sets: 'observation_z01_\\d{2}.ogg',
     //   intensity: { 0: { volume: 0.25, frequency: 1 } },
     //   bufferBetweenSounds: true,

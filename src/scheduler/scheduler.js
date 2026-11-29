@@ -382,11 +382,16 @@ export function generateTimelineEvents(
         // Roll the gap once per sound. Re-rolling every sub-block would keep
         // taking the first small roll, collapsing the variance.
         if (state[pendingKey] === undefined || isStale(state[pendingKey])) {
-          const lastEnd = isStale(state[bufferTrackerKey])
-            ? subBlockStartTime
-            : state[bufferTrackerKey]
+          const stale = isStale(state[bufferTrackerKey])
+          const lastEnd = stale ? subBlockStartTime : state[bufferTrackerKey]
           const gap = frequencyValue > 0 ? 1 / frequencyValue : 0
-          state[pendingKey] = lastEnd + Math.max(0, gap + random() * setVariance)
+          // crossfade: overlap the previous sound's tail (only when there is
+          // a previous sound still in this run of the layer).
+          const overlap = stale
+            ? 0
+            : crossfadeFor(layerData, state[`${bufferTrackerKey}:lastDuration`])
+          state[pendingKey] =
+            lastEnd - overlap + Math.max(0, gap + random() * setVariance)
         }
 
         const startTime = state[pendingKey]
@@ -395,6 +400,7 @@ export function generateTimelineEvents(
           if (details) {
             emit(startTime, details)
             state[bufferTrackerKey] = startTime + details.duration
+            state[`${bufferTrackerKey}:lastDuration`] = details.duration
             delete state[pendingKey]
           }
         }
@@ -476,16 +482,17 @@ function scheduleStems(
   const isStale = (t) => t < subBlockStartTime - config.scheduleGranularity
 
   if (state.stemsNextStart === undefined || isStale(state.stemsNextStart)) {
-    const lastEnd =
-      state.stemsLastEnd === undefined || isStale(state.stemsLastEnd)
-        ? subBlockStartTime
-        : state.stemsLastEnd
+    const fresh =
+      state.stemsLastEnd !== undefined && !isStale(state.stemsLastEnd)
+    const lastEnd = fresh ? state.stemsLastEnd : subBlockStartTime
+    const overlap = fresh ? crossfadeFor(layerData, state.stemsLastDuration) : 0
     const { frequency = 0, variance = 0 } = getInterpolatedLayerData(
       layerData,
       intensity,
     )
     const gap = frequency > 0 ? 1 / frequency : 0
-    state.stemsNextStart = lastEnd + Math.max(0, gap + random() * variance)
+    state.stemsNextStart =
+      lastEnd - overlap + Math.max(0, gap + random() * variance)
   }
 
   const startTime = state.stemsNextStart
@@ -539,6 +546,18 @@ function scheduleStems(
   }
 
   state.stemsLastEnd = startTime + longest
+  state.stemsLastDuration = longest
   delete state.stemsNextStart
   return { events, setToggled: false }
+}
+
+/**
+ * Seconds the next sound overlaps the previous one (`crossfade` layer
+ * option), capped at half the previous sound so overlaps never stack.
+ * buildTimeline gives crossfading layers matching fade-in/out by default.
+ */
+function crossfadeFor(layerData, previousDuration) {
+  const crossfade = layerData.crossfade ?? 0
+  if (!(crossfade > 0) || !(previousDuration > 0)) return 0
+  return Math.min(crossfade, previousDuration / 2)
 }

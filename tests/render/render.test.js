@@ -12,6 +12,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { processChunk } from '../../src/processor/chunkProcessor.js'
 import { concatenateChunks } from '../../src/processor/chunkJoiner.js'
+import { getAudioDuration } from '../../src/utils/ffmpeg.js'
 import {
   hasFfmpeg,
   makeTempDir,
@@ -19,6 +20,7 @@ import {
   durationOf,
   makeTone,
   differenceDb,
+  peakDb,
 } from '../helpers/audioProbe.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -326,5 +328,91 @@ describe.skipIf(!hasFfmpeg)('render — stems and volume automation', () => {
     // Flat stem: same level early and late. Rising stem: +6 dB from 4.5 s to 9 s.
     expect(at(9, 440) - at(4.5, 440)).toBeCloseTo(0, 0)
     expect(at(9, 880) - at(4.5, 880)).toBeCloseTo(20 * Math.log10(0.9 / 0.45), 0)
+  })
+})
+
+describe.skipIf(!hasFfmpeg)('render — durations, limiter and fades', () => {
+  beforeAll(() => (outDir = makeTempDir()))
+  afterAll(() => rmSync(outDir, { recursive: true, force: true }))
+
+  test('durations are measured from decoded audio, not the header', async () => {
+    // 1.2345 s at 48 kHz = 59256 samples exactly.
+    const wav = makeTone(outDir, { freq: 300, seconds: 1.2345, rate: 48000 })
+    expect(await getAudioDuration(wav)).toBeCloseTo(59256 / 48000, 9)
+    const mp3 = makeTone(outDir, { freq: 300, seconds: 1.2345, rate: 48000, ext: 'mp3' })
+    expect(Math.abs((await getAudioDuration(mp3)) - 1.2345)).toBeLessThan(0.002)
+  })
+
+  test('back-to-back MP3 loops join with no gap', async () => {
+    const t = makeTone(outDir, { freq: 220, seconds: 2.5, ext: 'mp3' })
+    const d = await getAudioDuration(t)
+    const { file } = await renderTimeline(
+      [0, 1, 2].map((i) => event({ file: t, duration: d, start: i * d })),
+      7.5,
+      4,
+    )
+    // 20 ms windows straddling each join stay at full level.
+    for (const j of [d, 2 * d]) {
+      expect(levelDb(file, { start: j - 0.01, duration: 0.02 })).toBeCloseTo(levelDb(t), 0)
+    }
+  })
+
+  test('the master limiter keeps peaks under the -1 dBFS ceiling', async () => {
+    // 4x gain on a -21 dBFS-peak tone, plus three more layers: ~+3 dB over.
+    const loud = [0, 1, 2, 3].map(() => event({ startVolume: 4, endVolume: 4 }))
+    const { file } = await renderTimeline(loud, 5, 5)
+    expect(peakDb(file)).toBeLessThanOrEqual(-0.9)
+  })
+
+  test('the limiter leaves material below the ceiling untouched', async () => {
+    const { file } = await renderTimeline([event()], 5, 5)
+    expect(levelDb(file)).toBeCloseTo(levelDb(TONE_440_5S), 1)
+  })
+
+  test('fade in and out shape the start and end, across chunk joins', async () => {
+    const long = event({
+      file: TONE_880_10S, duration: 10, start: 1, fadeIn: 2, fadeOut: 4,
+    })
+    const { file } = await renderTimeline([long], 12, 4)
+    const source = levelDb(TONE_880_10S)
+    const at = (t) => levelDb(file, { start: t - 0.05, duration: 0.1 }) - source
+    expect(at(2)).toBeCloseTo(20 * Math.log10(0.5), 0) // halfway through fade-in
+    expect(at(5)).toBeCloseTo(0, 0) // full level in the middle
+    expect(at(9)).toBeCloseTo(20 * Math.log10(0.5), 0) // halfway through fade-out (crosses 8 s join)
+    expect(levelDb(file, { start: 10.9, duration: 0.1 })).toBeLessThan(-40)
+  })
+})
+
+describe.skipIf(!hasFfmpeg)('render — clicks', () => {
+  beforeAll(() => (outDir = makeTempDir()))
+  afterAll(() => rmSync(outDir, { recursive: true, force: true }))
+
+  // Pure tones have no energy above 6 kHz, so any there is a click.
+  const clickDb = (file) => levelDb(file, { highpass: 6000, peak: true })
+  // 554 Hz × 0.4 s ends mid-cycle: a hard edge (click) at both ends.
+  const edgy = () => makeTone(outDir, { freq: 554, seconds: 0.4 })
+
+  test('short fades remove clicks at abrupt file edges', async () => {
+    const t = edgy()
+    const evs = (o) => [0.5, 1.5, 2.5].map((s) => event({ file: t, duration: 0.4, start: s, ...o }))
+    const raw = (await renderTimeline(evs({}), 4, 4)).file
+    const faded = (await renderTimeline(evs({ fadeIn: 0.005, fadeOut: 0.005 }), 4, 4)).file
+    expect(clickDb(raw)).toBeGreaterThan(-50)
+    expect(clickDb(faded)).toBeLessThan(clickDb(raw) - 30)
+  })
+
+  test('a crossfaded loop hides a seam between the end and start of a file', async () => {
+    const t = edgy()
+    const d = 0.4
+    const hard = [0, 1, 2, 3].map((i) => event({ file: t, duration: d, start: i * d }))
+    const xf = 0.02
+    const soft = [0, 1, 2, 3].map((i) =>
+      event({ file: t, duration: d, start: i * (d - xf), fadeIn: xf, fadeOut: xf }),
+    )
+    const window = { start: 0.45, duration: 0.8 } // contains two joins, no outer edges
+    const hardDb = levelDb((await renderTimeline(hard, 2, 2)).file, { ...window, highpass: 6000, peak: true })
+    const softDb = levelDb((await renderTimeline(soft, 2, 2)).file, { ...window, highpass: 6000, peak: true })
+    expect(hardDb).toBeGreaterThan(-50)
+    expect(softDb).toBeLessThan(hardDb - 30)
   })
 })

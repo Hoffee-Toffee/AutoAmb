@@ -118,6 +118,9 @@ export async function validateAudioFile(filePath) {
   }
 }
 
+// Bump when cached data changes meaning (v2: durations measured by decoding).
+const CACHE_VERSION = 2
+
 export async function loadAudioFiles(layerName, layerData, config) {
   const cacheDir = path.join(__dirname, '..', '..', 'cache')
   const cacheFile = path.join(cacheDir, `${layerName}_audio_cache.json`)
@@ -132,6 +135,7 @@ export async function loadAudioFiles(layerName, layerData, config) {
 
       // Validate cache structure
       if (
+        parsedCache.version === CACHE_VERSION &&
         parsedCache.validFiles &&
         parsedCache.lastPlayedFiles &&
         parsedCache.durations &&
@@ -213,6 +217,7 @@ export async function loadAudioFiles(layerName, layerData, config) {
         cacheFile,
         JSON.stringify(
           {
+            version: CACHE_VERSION,
             category: layerData.category,
             sets: layerData.sets,
             validFiles,

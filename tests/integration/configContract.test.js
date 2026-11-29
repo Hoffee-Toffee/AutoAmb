@@ -449,3 +449,61 @@ describe('volume automation (envelope)', () => {
     expect(timeline[0].volumeEnvelope).toHaveLength(21)
   })
 })
+
+describe('crossfade', () => {
+  test('buffered loops overlap by the crossfade and get matching fades', () => {
+    const { timeline } = run(
+      {
+        d: layer({
+          bufferBetweenSounds: true,
+          crossfade: 0.5,
+          intensity: { 0: { volume: 1, frequency: 0 } },
+        }),
+      },
+      { d: files(['main'], 4) },
+      { duration: 20 },
+    )
+    expect(timeline[0].start).toBe(0) // the first sound has nothing to overlap
+    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(-0.5, 6)
+    for (const e of timeline) {
+      expect(e.fadeIn).toBe(0.5)
+      expect(e.fadeOut).toBe(0.5)
+    }
+  })
+
+  test('stems crossfade together and stay aligned', () => {
+    const sets = { 0: 'a', 1: 'b' }
+    const { timeline } = run(
+      {
+        mus: layer({
+          sets,
+          cycleMode: 'stems',
+          bufferBetweenSounds: true,
+          crossfade: 0.05,
+          intensity: { 0: { volume: 1, frequency: 0 } },
+        }),
+      },
+      { mus: files(Object.keys(sets), 10) },
+      { duration: 35 },
+    )
+    const starts = [...new Set(timeline.map((e) => +e.start.toFixed(9)))]
+    expect(starts).toEqual([0, 9.95, 19.9, 29.85])
+  })
+
+  test('explicit fadeIn / fadeOut win over crossfade', () => {
+    const { timeline } = run(
+      {
+        d: layer({
+          bufferBetweenSounds: true,
+          crossfade: 0.5,
+          fadeIn: 0.1,
+          intensity: { 0: { volume: 1, frequency: 0 } },
+        }),
+      },
+      { d: files(['main'], 4) },
+      { duration: 10 },
+    )
+    expect(timeline[1].fadeIn).toBe(0.1)
+    expect(timeline[1].fadeOut).toBe(0.5)
+  })
+})

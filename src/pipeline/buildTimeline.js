@@ -122,6 +122,18 @@ export function buildTimeline(mainConfig, filesData) {
         )
         event.startVolume = event.volumeEnvelope[0].volume
         event.endVolume = event.volumeEnvelope.at(-1).volume
+        // Per-file fades in seconds: `<set>_fadeIn` overrides `fadeIn`, and
+        // a `crossfade` layer fades both ends by that length unless set.
+        const fadeIn =
+          layerData[`${event.set}_fadeIn`] ??
+          layerData.fadeIn ??
+          layerData.crossfade
+        const fadeOut =
+          layerData[`${event.set}_fadeOut`] ??
+          layerData.fadeOut ??
+          layerData.crossfade
+        if (fadeIn > 0) event.fadeIn = Math.min(fadeIn, event.duration)
+        if (fadeOut > 0) event.fadeOut = Math.min(fadeOut, event.duration)
       }
       timeline.push(...events)
 

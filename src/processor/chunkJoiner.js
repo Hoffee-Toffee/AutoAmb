@@ -44,6 +44,7 @@ export async function concatenateChunks(tempFiles, config) {
       validTempFiles,
       outputFile,
       [
+        ...masterFilterArgs(config),
         ...(path.extname(outputFile).toLowerCase() === '.mp3'
           ? ['-c:a', 'libmp3lame']
           : []),
@@ -60,4 +61,26 @@ export async function concatenateChunks(tempFiles, config) {
   } catch (error) {
     throw error
   }
+}
+
+/**
+ * Master bus processing applied once over the whole joined output (never per
+ * chunk, which would reset its state at every boundary and pump).
+ *
+ * config.limiter:
+ *   undefined / true   brick-wall limiter with a -1 dBFS ceiling (default)
+ *   { ceilingDb: n }   limiter with a custom ceiling
+ *   false              no limiter (overs will clip in fixed-point outputs)
+ *
+ * Chunks are rendered as 32-bit float, so overs survive until this stage.
+ */
+export function masterFilterArgs(config) {
+  const limiter = config?.limiter ?? true
+  if (limiter === false) return []
+  const ceilingDb = limiter.ceilingDb ?? -1
+  const limit = Math.min(1, Math.max(0.0625, 10 ** (ceilingDb / 20)))
+  return [
+    '-af',
+    `alimiter=limit=${limit.toFixed(4)}:attack=5:release=50:level=disabled:latency=1`,
+  ]
 }

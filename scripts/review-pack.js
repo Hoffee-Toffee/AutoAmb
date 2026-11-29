@@ -152,11 +152,11 @@ async function writeLog(caseName, timeline) {
 
 const lib = {
   bg: {
-    isConstant: true, category: 'amb', volume: 1, sets: 'amb_mainframe_inactive.exa.ogg',
+    isConstant: true, category: 'amb', volume: 1, sets: 'amb_mainframe_inactive.exa.ogg', crossfade: 0.05,
     intensity: { 0: { volume: 0.5, frequency: 0 } }, variance: 0, bufferBetweenSounds: true,
   },
   drip: {
-    category: 'drp', volume: 0.1,
+    category: 'drp', volume: 1,
     sets: { solo: 'water_drips_((0[4-9])|([1-9][0-9])).ogg', norm: 'water_drips_0[0-3].ogg' },
     intensity: {
       0: { volume: 0.1, solo_frequency: 1 / 10, norm_frequency: 1 / 10 },
@@ -167,7 +167,7 @@ const lib = {
     variance: 0.25, directionality: 'unique', pitchSpeedRange: [0.9, 1.1],
   },
   breath: {
-    isConstant: true, category: 'isc', volume: 5,
+    isConstant: true, category: 'isc', volume: 1,
     sets: { in: ['isac_vx_breathing_hlmt01_(0[0-4]).ogg'], out: ['isac_vx_breathing_hlmt01_(0[5-9]).ogg'] },
     intensity: { 0: { volume: 1, frequency: 1 / 2.5 }, 2: { volume: 5, frequency: 2 } },
     variance: 0.1, directionality: 'none', cycleMode: 'sets', bufferBetweenSounds: true,
@@ -176,20 +176,20 @@ const lib = {
     isConstant: true, category: 'isc', volume: 1,
     sets: { systolic: 'marker_heartbeat_01_boom_ba_seq_00.ogg', diastolic: 'marker_heartbeat_01_boom_ba_seq_01.ogg' },
     intensity: {
-      0.5: { volume: 1, systolic_frequency: 1 / 0.6, diastolic_frequency: 1 / 0.4 },
-      1: { volume: 2, systolic_frequency: 1 / 0.425, diastolic_frequency: 1 / 0.325 },
-      1.5: { volume: 4, systolic_frequency: 1 / 0.32, diastolic_frequency: 1 / 0.28 },
-      2: { volume: 6, systolic_frequency: 1 / 0.18, diastolic_frequency: 1 / 0.22 },
+      0.5: { volume: 0.12, systolic_frequency: 1 / 0.6, diastolic_frequency: 1 / 0.4 },
+      1: { volume: 0.25, systolic_frequency: 1 / 0.425, diastolic_frequency: 1 / 0.325 },
+      1.5: { volume: 0.5, systolic_frequency: 1 / 0.32, diastolic_frequency: 1 / 0.28 },
+      2: { volume: 0.7, systolic_frequency: 1 / 0.18, diastolic_frequency: 1 / 0.22 },
     },
     variance: 0.1, directionality: 'none', cycleMode: 'sets',
   },
   room: {
-    category: 'amb', volume: 0.01, sets: { norm: 'amb_generic_room_tone_\\d{2}.exa.ogg' },
+    category: 'amb', volume: 1, sets: { norm: 'amb_generic_room_tone_\\d{2}.exa.ogg' },
     intensity: { 0: { volume: 0.1, frequency: 1 }, 2: { volume: 0.1, frequency: 1 } },
     variance: 0, directionality: 'none', bufferBetweenSounds: true,
   },
   clang: {
-    category: 'met', volume: 0.1,
+    category: 'met', volume: 1,
     sets: [
       'amb_air_release_\\d{2}.ogg', 'amb_glass_stress_\\d{2}.ogg', 'amb_ship_damage_\\d{2}.ogg',
       'amb_quadshot_airvent_scuffles_\\d{2}.exa.ogg',
@@ -201,9 +201,19 @@ const lib = {
       'sonar_room_z01_\\d{2}.ogg', 'ssfx_bing_stairwell_\\d{2}.exa.ogg', 'ssfx_ship_creak_\\d{2}.exa.ogg',
       'zerog_z01_\\d{2}.ogg',
     ],
-    intensity: { 0: { volume: 0.5, frequency: 1 / 20 }, 1.5: { volume: 1, frequency: 1 / 10 }, 2: { volume: 2, frequency: 1 / 5 } },
+    intensity: { 0: { volume: 0.25, frequency: 1 / 20 }, 1.5: { volume: 0.5, frequency: 1 / 10 }, 2: { volume: 0.7, frequency: 1 / 5 } },
     variance: 0.5, directionality: 'unique', pitchSpeedRange: [0.9, 1.1],
   },
+}
+
+async function arpeggio(caseName, fades) {
+  const notes = [440, 554, 659, 880].map((f) => tone(`n${f}`, { freq: f, seconds: 0.4 }))
+  await renderScheduled(caseName, {
+    layers: { arp: { volume: 0.8, sets: { a: notes[0].name, b: notes[1].name, c: notes[2].name, d: notes[3].name },
+      bufferBetweenSounds: true, intensity: { 0: { volume: 1, frequency: 1 / 0.1 } }, ...fades } },
+    files: { arp: filesData({ a: [notes[0]], b: [notes[1]], c: [notes[2]], d: [notes[3]] }) },
+    duration: 12,
+  })
 }
 
 const musStems = (intensity) => ({ ...mainConfig.layers.mus, intensity })
@@ -277,15 +287,8 @@ const cases = {
       duration: 10,
     })
   },
-  async '10_sets_take_turns'() {
-    const notes = [440, 554, 659, 880].map((f) => tone(`n${f}`, { freq: f, seconds: 0.4 }))
-    await renderScheduled('10_sets_take_turns', {
-      layers: { arp: { volume: 0.8, sets: { a: notes[0].name, b: notes[1].name, c: notes[2].name, d: notes[3].name },
-        bufferBetweenSounds: true, intensity: { 0: { volume: 1, frequency: 1 / 0.1 } } } },
-      files: { arp: filesData({ a: [notes[0]], b: [notes[1]], c: [notes[2]], d: [notes[3]] }) },
-      duration: 12,
-    })
-  },
+  '10_sets_take_turns': () => arpeggio('10_sets_take_turns', { fadeIn: 0.005, fadeOut: 0.005 }),
+  '10b_sets_take_turns_no_fades': () => arpeggio('10b_sets_take_turns_no_fades', {}),
   async '11_director_envelope'() {
     const t = tone('a440_2s', { seconds: 2 })
     await renderScheduled('11_director_envelope', {
@@ -313,9 +316,9 @@ const cases = {
     renderLibrary('21_mus_stems_build_and_release', {
       layers: { mus: musStems({
         0: { '0_volume': 1, '1_volume': 0, '2_volume': 0, '3_volume': 0 },
-        0.6: { '0_volume': 1, '1_volume': 1, '2_volume': 0, '3_volume': 0 },
-        1.2: { '0_volume': 1, '1_volume': 1, '2_volume': 1, '3_volume': 0 },
-        1.8: { '0_volume': 1, '1_volume': 1, '2_volume': 1, '3_volume': 1 },
+        0.6: { '0_volume': 0.7, '1_volume': 1, '2_volume': 0, '3_volume': 0 },
+        1.2: { '0_volume': 0.5, '1_volume': 0.7, '2_volume': 1, '3_volume': 0 },
+        1.8: { '0_volume': 0.35, '1_volume': 0.5, '2_volume': 0.7, '3_volume': 1 },
       }) },
       duration: 180,
       director: { maxLayers: 1, minDuration: 180, maxDuration: 180, fadeOutDuration: 60 },
