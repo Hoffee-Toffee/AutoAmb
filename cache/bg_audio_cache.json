@@ -1,4 +1,10 @@
 {
+  "category": "amb",
+  "sets": {
+    "main": [
+      "amb_mainframe_inactive.exa.ogg"
+    ]
+  },
   "validFiles": {
     "main": [
       "amb_mainframe_inactive.exa.ogg"

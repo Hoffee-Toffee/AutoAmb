@@ -1,0 +1,360 @@
+/**
+ * Renders a folder of listening cases through the real pipeline, for review
+ * by ear. Synthetic cases use generated tones so each behaviour is easy to
+ * judge; library cases use the real audio in config.audioDir.
+ *
+ *   npm run review              all cases
+ *   npm run review -- 03 21     only cases whose name starts with these ids
+ *
+ * Output: out/review/<case>.mp3, with per-case logs in out/review/logs/.
+ */
+import { spawnSync } from 'child_process'
+import { promises as fs } from 'fs'
+import path from 'path'
+import { fileURLToPath } from 'url'
+import mainConfig from '../src/config.js'
+import { ffmpegPath } from '../src/utils/ffmpeg.js'
+import { buildTimeline } from '../src/pipeline/buildTimeline.js'
+import { processChunk } from '../src/processor/chunkProcessor.js'
+import { concatenateChunks } from '../src/processor/chunkJoiner.js'
+import { generateSoundscape } from '../src/index.js'
+import { seedRng } from '../src/utils/rng.js'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const OUT = path.join(__dirname, '../out/review')
+const SRC = path.join(OUT, '_src')
+const WORK = path.join(OUT, '_work')
+const LOGS = path.join(OUT, 'logs')
+const LIB = mainConfig.config.audioDir
+
+// ── helpers ────────────────────────────────────────────────────────────────
+
+function ffmpeg(args) {
+  const r = spawnSync(ffmpegPath, ['-hide_banner', '-v', 'error', '-y', ...args], {
+    encoding: 'utf8',
+  })
+  if (r.status !== 0) throw new Error(r.stderr || String(r.error))
+}
+
+/** Generate a tone (or blip) into _src and return { file, name, duration }. */
+function tone(name, { freq = 440, seconds = 2, rate = 44100, invert = false, blip = false }) {
+  const file = path.join(SRC, `${name}.wav`)
+  const filters = []
+  if (blip) filters.push(`afade=t=out:st=${seconds / 2}:d=${seconds / 2}`)
+  if (invert) filters.push('volume=-1')
+  ffmpeg([
+    '-f', 'lavfi',
+    '-i', `sine=frequency=${freq}:sample_rate=${rate}:duration=${seconds}`,
+    ...(filters.length ? ['-af', filters.join(',')] : []),
+    '-ac', '2',
+    file,
+  ])
+  return { file, name: `${name}.wav`, duration: seconds }
+}
+
+const ev = (t, o) => ({
+  file: t.file,
+  filename: t.name,
+  duration: t.duration,
+  startVolume: 1,
+  endVolume: 1,
+  layer: 'review',
+  set: 'main',
+  ...o,
+})
+
+/** Render hand-made events through the real chunk processor + joiner. */
+async function renderEvents(caseName, events, total, chunk = 4, masterVolume = 1) {
+  const files = []
+  let carry = []
+  for (let s = 0, i = 0; s < total; s += chunk, i++) {
+    const e = Math.min(s + chunk, total)
+    const inChunk = events.filter((x) => x.start >= s && x.start < e)
+    const r = await processChunk(i, inChunk, s, e, carry, {
+      config: { volume: masterVolume, outDir: WORK },
+    })
+    files.push(r.tempFile)
+    carry = r.nextChunkEvents
+  }
+  await concatenateChunks(files, { outDir: OUT, outputFile: `${caseName}.mp3` })
+  await Promise.all(files.map((f) => fs.unlink(f)))
+}
+
+/** filesData for buildTimeline from generated tones: { set: [tone, ...] }. */
+function filesData(sets) {
+  const per = (fn) => Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, fn(v)]))
+  return {
+    validFiles: per((ts) => ts.map((t) => t.name)),
+    playCounts: per(() => ({})),
+    lastPlayedFiles: per(() => null),
+    durations: per((ts) => ts.map((t) => t.duration)),
+  }
+}
+
+/** Schedule synthetic layers with buildTimeline, then render. */
+async function renderScheduled(caseName, { layers, files, duration, director = {}, chunk = 15 }) {
+  seedRng(caseName)
+  const config = {
+    audioDir: SRC,
+    duration,
+    chunkDuration: chunk,
+    scheduleGranularity: 0.01,
+    frequencyUnit: 1,
+    volume: 1,
+  }
+  const cfgLayers = Object.fromEntries(
+    Object.entries(layers).map(([k, l]) => [k, { category: '', variance: 0, ...l }]),
+  )
+  const { timeline } = buildTimeline(
+    { config, director: { maxLayers: 4, minDuration: 1e6, maxDuration: 1e6, ...director }, layers: cfgLayers },
+    files,
+  )
+  await writeLog(caseName, timeline)
+  await renderEvents(caseName, timeline, duration, chunk)
+}
+
+/** Run the full app pipeline on the real library with a given config. */
+async function renderLibrary(caseName, { layers, duration, director = {}, volume = 1, seed = caseName }) {
+  seedRng(seed)
+  const outDir = path.join(LOGS, caseName)
+  await fs.mkdir(outDir, { recursive: true })
+  const cfg = {
+    config: {
+      ...mainConfig.config,
+      audioDir: LIB,
+      duration,
+      volume,
+      outDir,
+      outputFile: `${caseName}.mp3`,
+    },
+    director: { ...mainConfig.director, ...director },
+    layers: structuredClone(layers),
+  }
+  await generateSoundscape(cfg)
+  await fs.rename(path.join(outDir, `${caseName}.mp3`), path.join(OUT, `${caseName}.mp3`))
+}
+
+async function writeLog(caseName, timeline) {
+  await fs.mkdir(LOGS, { recursive: true })
+  const rows = timeline.map((e) => ({
+    start: +e.start.toFixed(3),
+    set: e.set,
+    file: e.filename,
+    duration: e.duration,
+    startVolume: +e.startVolume.toFixed(3),
+    endVolume: +e.endVolume.toFixed(3),
+    pan: e.pan,
+  }))
+  await fs.writeFile(path.join(LOGS, `${caseName}.json`), JSON.stringify(rows, null, 2))
+}
+
+// ── real-library layer configs (from the commented examples in config.js) ──
+
+const lib = {
+  bg: {
+    isConstant: true, category: 'amb', volume: 1, sets: 'amb_mainframe_inactive.exa.ogg',
+    intensity: { 0: { volume: 0.5, frequency: 0 } }, variance: 0, bufferBetweenSounds: true,
+  },
+  drip: {
+    category: 'drp', volume: 0.1,
+    sets: { solo: 'water_drips_((0[4-9])|([1-9][0-9])).ogg', norm: 'water_drips_0[0-3].ogg' },
+    intensity: {
+      0: { volume: 0.1, solo_frequency: 1 / 10, norm_frequency: 1 / 10 },
+      0.5: { volume: 0.5, solo_frequency: 1 / 4, norm_frequency: 1 / 10 },
+      1: { volume: 1, solo_frequency: 1 / 2, norm_frequency: 1 / 10 },
+      2: { volume: 3, solo_frequency: 1 / 2, norm_frequency: 1 / 2 },
+    },
+    variance: 0.25, directionality: 'unique', pitchSpeedRange: [0.9, 1.1],
+  },
+  breath: {
+    isConstant: true, category: 'isc', volume: 5,
+    sets: { in: ['isac_vx_breathing_hlmt01_(0[0-4]).ogg'], out: ['isac_vx_breathing_hlmt01_(0[5-9]).ogg'] },
+    intensity: { 0: { volume: 1, frequency: 1 / 2.5 }, 2: { volume: 5, frequency: 2 } },
+    variance: 0.1, directionality: 'none', cycleMode: 'sets', bufferBetweenSounds: true,
+  },
+  heartbeat: {
+    isConstant: true, category: 'isc', volume: 1,
+    sets: { systolic: 'marker_heartbeat_01_boom_ba_seq_00.ogg', diastolic: 'marker_heartbeat_01_boom_ba_seq_01.ogg' },
+    intensity: {
+      0.5: { volume: 1, systolic_frequency: 1 / 0.6, diastolic_frequency: 1 / 0.4 },
+      1: { volume: 2, systolic_frequency: 1 / 0.425, diastolic_frequency: 1 / 0.325 },
+      1.5: { volume: 4, systolic_frequency: 1 / 0.32, diastolic_frequency: 1 / 0.28 },
+      2: { volume: 6, systolic_frequency: 1 / 0.18, diastolic_frequency: 1 / 0.22 },
+    },
+    variance: 0.1, directionality: 'none', cycleMode: 'sets',
+  },
+  room: {
+    category: 'amb', volume: 0.01, sets: { norm: 'amb_generic_room_tone_\\d{2}.exa.ogg' },
+    intensity: { 0: { volume: 0.1, frequency: 1 }, 2: { volume: 0.1, frequency: 1 } },
+    variance: 0, directionality: 'none', bufferBetweenSounds: true,
+  },
+  clang: {
+    category: 'met', volume: 0.1,
+    sets: [
+      'amb_air_release_\\d{2}.ogg', 'amb_glass_stress_\\d{2}.ogg', 'amb_ship_damage_\\d{2}.ogg',
+      'amb_quadshot_airvent_scuffles_\\d{2}.exa.ogg',
+      'amb_quadshot_pipe_stress_(lite|med|lrg)_[a-z]_\\d{2}\\.exa\\.ogg',
+      'aud_church_hallways_01_\\d{2}.ogg', 'aud_indoc_center_01_\\d{2}.ogg',
+      'aud_observation_center_01_\\d{2}.ogg', 'aud_pastor_vent_01_\\d{2}.ogg',
+      'bing_stairwell_\\d{2}.exa.ogg', 'creepy_tram_metal_lt_\\d{2}.ogg',
+      'crypt_coldsuit_room_\\d{2}.ogg', 'prop_pipe_plates_thunk_01_\\d{2}.ogg', 'safe_room_\\d{2}.ogg',
+      'sonar_room_z01_\\d{2}.ogg', 'ssfx_bing_stairwell_\\d{2}.exa.ogg', 'ssfx_ship_creak_\\d{2}.exa.ogg',
+      'zerog_z01_\\d{2}.ogg',
+    ],
+    intensity: { 0: { volume: 0.5, frequency: 1 / 20 }, 1.5: { volume: 1, frequency: 1 / 10 }, 2: { volume: 2, frequency: 1 / 5 } },
+    variance: 0.5, directionality: 'unique', pitchSpeedRange: [0.9, 1.1],
+  },
+}
+
+const musStems = (intensity) => ({ ...mainConfig.layers.mus, intensity })
+const soloStem = (n) =>
+  musStems({ 0: Object.fromEntries([0, 1, 2, 3].map((i) => [`${i}_volume`, i === n ? 1 : 0])) })
+
+// ── cases ──────────────────────────────────────────────────────────────────
+
+const cases = {
+  async '01_volume_steps'() {
+    const t = tone('a440_2s', { seconds: 2 })
+    const vols = [1, 0.5, 0.25, 0.1, 0]
+    await renderEvents('01_volume_steps',
+      vols.map((v, i) => ev(t, { start: i * 2.5, startVolume: v, endVolume: v })), 12.5)
+  },
+  async '02_pan'() {
+    const t = tone('a440_2s', { seconds: 2 })
+    const pans = [-1, 0, 1, undefined]
+    await renderEvents('02_pan', pans.map((pan, i) => ev(t, { start: i * 2.5, pan })), 10)
+  },
+  async '03_fade_across_chunks'() {
+    const t = tone('a440_12s', { seconds: 12 })
+    await renderEvents('03_fade_across_chunks', [
+      ev(t, { start: 0, volumeEnvelope: [{ time: 0, volume: 0 }, { time: 6, volume: 1 }, { time: 12, volume: 0 }] }),
+    ], 12, 4)
+  },
+  async '04_stems_alignment'() {
+    const a = tone('a440_8s', { seconds: 8 })
+    const inv = tone('a440_8s_inv', { seconds: 8, invert: true })
+    await renderEvents('04_stems_alignment', [
+      ev(a, { start: 0.3 }), ev(inv, { start: 0.3 }), ev(a, { start: 9 }),
+    ], 17.5, 4)
+  },
+  async '05_long_sound_across_chunks'() {
+    const t = tone('a880_10s', { freq: 880, seconds: 10 })
+    await renderEvents('05_long_sound_across_chunks', [ev(t, { start: 1 })], 12, 4)
+  },
+  async '06_pitch'() {
+    const t = tone('a440_1_5s', { seconds: 1.5 })
+    const t48 = tone('a440_1_5s_48k', { seconds: 1.5, rate: 48000 })
+    const factors = [0.9, 1, 1.1, 1.5]
+    await renderEvents('06_pitch', [
+      ...factors.map((f, i) => ev(t, { start: i * 2, pitchSpeedFactor: f })),
+      ev(t48, { start: 8, pitchSpeedFactor: 1.5 }),
+    ], 10)
+  },
+  async '07_layer_mix'() {
+    const low = tone('a220_12s', { freq: 220, seconds: 12 })
+    const high = tone('a1320_3s', { freq: 1320, seconds: 3 })
+    const mid = tone('a660_12s', { freq: 660, seconds: 12 })
+    await renderEvents('07_layer_mix', [
+      ev(low, { start: 0, startVolume: 0.5, endVolume: 0.5 }),
+      ev(high, { start: 3, startVolume: 0.3, endVolume: 0.3 }),
+      ev(mid, { start: 0, volumeEnvelope: [{ time: 0, volume: 0 }, { time: 12, volume: 0.5 }] }),
+    ], 12, 4)
+  },
+  async '08_buffered_variance'() {
+    const b = tone('blip', { freq: 1000, seconds: 0.06, blip: true })
+    await renderScheduled('08_buffered_variance', {
+      layers: { blips: { volume: 1, sets: { main: b.name }, bufferBetweenSounds: true,
+        intensity: { 0: { volume: 1, frequency: 2 } }, variance: 1 } },
+      files: { blips: filesData({ main: [b] }) },
+      duration: 20,
+    })
+  },
+  async '09_steady_rate'() {
+    const b = tone('blip', { freq: 1000, seconds: 0.06, blip: true })
+    await renderScheduled('09_steady_rate', {
+      layers: { blips: { volume: 1, sets: { main: b.name }, intensity: { 0: { volume: 1, frequency: 4 } } } },
+      files: { blips: filesData({ main: [b] }) },
+      duration: 10,
+    })
+  },
+  async '10_sets_take_turns'() {
+    const notes = [440, 554, 659, 880].map((f) => tone(`n${f}`, { freq: f, seconds: 0.4 }))
+    await renderScheduled('10_sets_take_turns', {
+      layers: { arp: { volume: 0.8, sets: { a: notes[0].name, b: notes[1].name, c: notes[2].name, d: notes[3].name },
+        bufferBetweenSounds: true, intensity: { 0: { volume: 1, frequency: 1 / 0.1 } } } },
+      files: { arp: filesData({ a: [notes[0]], b: [notes[1]], c: [notes[2]], d: [notes[3]] }) },
+      duration: 12,
+    })
+  },
+  async '11_director_envelope'() {
+    const t = tone('a440_2s', { seconds: 2 })
+    await renderScheduled('11_director_envelope', {
+      layers: { pulse: { volume: 1, sets: { main: t.name }, bufferBetweenSounds: true,
+        intensity: { 0: { volume: 0.05, frequency: 0 }, 2: { volume: 1, frequency: 0 } } } },
+      files: { pulse: filesData({ main: [t] }) },
+      duration: 75,
+      director: { maxLayers: 1, minDuration: 60, maxDuration: 60, fadeOutDuration: 15 },
+    })
+  },
+  async '12_heartbeat_synthetic'() {
+    const s = tone('boom', { freq: 60, seconds: 0.12, blip: true })
+    const d = tone('ba', { freq: 90, seconds: 0.1, blip: true })
+    await renderScheduled('12_heartbeat_synthetic', {
+      layers: { heartbeat: { ...lib.heartbeat, category: '', variance: 0, sets: { systolic: s.name, diastolic: d.name } } },
+      files: { heartbeat: filesData({ systolic: [s], diastolic: [d] }) },
+      duration: 10,
+    })
+  },
+
+  // ── real library ──
+  '20_mus_as_configured': () =>
+    renderLibrary('20_mus_as_configured', { layers: { mus: mainConfig.layers.mus }, duration: 300, volume: mainConfig.config.volume, seed: 'mus' }),
+  '21_mus_stems_build_and_release': () =>
+    renderLibrary('21_mus_stems_build_and_release', {
+      layers: { mus: musStems({
+        0: { '0_volume': 1, '1_volume': 0, '2_volume': 0, '3_volume': 0 },
+        0.6: { '0_volume': 1, '1_volume': 1, '2_volume': 0, '3_volume': 0 },
+        1.2: { '0_volume': 1, '1_volume': 1, '2_volume': 1, '3_volume': 0 },
+        1.8: { '0_volume': 1, '1_volume': 1, '2_volume': 1, '3_volume': 1 },
+      }) },
+      duration: 180,
+      director: { maxLayers: 1, minDuration: 180, maxDuration: 180, fadeOutDuration: 60 },
+    }),
+  '22_mus_stem_0_solo': () => renderLibrary('22_mus_stem_0_solo', { layers: { mus: soloStem(0) }, duration: 30 }),
+  '23_mus_stem_1_solo': () => renderLibrary('23_mus_stem_1_solo', { layers: { mus: soloStem(1) }, duration: 30 }),
+  '24_mus_stem_2_solo': () => renderLibrary('24_mus_stem_2_solo', { layers: { mus: soloStem(2) }, duration: 30 }),
+  '25_mus_stem_3_solo': () => renderLibrary('25_mus_stem_3_solo', { layers: { mus: soloStem(3) }, duration: 30 }),
+  '26_heartbeat': () => renderLibrary('26_heartbeat', { layers: { heartbeat: lib.heartbeat }, duration: 20 }),
+  '27_breath': () => renderLibrary('27_breath', { layers: { breath: lib.breath }, duration: 40 }),
+  '28_drips': () =>
+    renderLibrary('28_drips', {
+      layers: { drip: lib.drip }, duration: 90,
+      director: { maxLayers: 1, minDuration: 90, maxDuration: 90, fadeOutDuration: 0 },
+    }),
+  '29_ambience_mix': () =>
+    renderLibrary('29_ambience_mix', {
+      layers: { bg: lib.bg, room: lib.room, heartbeat: lib.heartbeat, breath: lib.breath, drip: lib.drip, clang: lib.clang },
+      duration: 180,
+      director: { maxLayers: 3, minDuration: 45, maxDuration: 90 },
+    }),
+}
+
+// ── run ────────────────────────────────────────────────────────────────────
+
+const only = process.argv.slice(2)
+await fs.mkdir(SRC, { recursive: true })
+await fs.mkdir(WORK, { recursive: true })
+for (const [name, run] of Object.entries(cases)) {
+  if (only.length && !only.some((id) => name.startsWith(id))) continue
+  const t0 = Date.now()
+  process.stdout.write(`${name} ... `)
+  try {
+    await run()
+    await fs.access(path.join(OUT, `${name}.mp3`))
+    console.log(`ok (${((Date.now() - t0) / 1000).toFixed(1)}s)`)
+  } catch (err) {
+    console.log(`FAILED: ${err.message}`)
+  }
+}
+await fs.rm(WORK, { recursive: true, force: true })
+console.log(`\nWrote ${OUT}`)

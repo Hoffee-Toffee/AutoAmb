@@ -92,3 +92,6 @@ intensity_log.json
 timeline_log.json
 
 *.mp3
+
+# Generated audio, logs and review packs
+out/

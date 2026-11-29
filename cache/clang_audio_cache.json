@@ -1,4 +1,27 @@
 {
+  "category": "met",
+  "sets": {
+    "main": [
+      "amb_air_release_\\d{2}.ogg",
+      "amb_glass_stress_\\d{2}.ogg",
+      "amb_ship_damage_\\d{2}.ogg",
+      "amb_quadshot_airvent_scuffles_\\d{2}.exa.ogg",
+      "amb_quadshot_pipe_stress_(lite|med|lrg)_[a-z]_\\d{2}\\.exa\\.ogg",
+      "aud_church_hallways_01_\\d{2}.ogg",
+      "aud_indoc_center_01_\\d{2}.ogg",
+      "aud_observation_center_01_\\d{2}.ogg",
+      "aud_pastor_vent_01_\\d{2}.ogg",
+      "bing_stairwell_\\d{2}.exa.ogg",
+      "creepy_tram_metal_lt_\\d{2}.ogg",
+      "crypt_coldsuit_room_\\d{2}.ogg",
+      "prop_pipe_plates_thunk_01_\\d{2}.ogg",
+      "safe_room_\\d{2}.ogg",
+      "sonar_room_z01_\\d{2}.ogg",
+      "ssfx_bing_stairwell_\\d{2}.exa.ogg",
+      "ssfx_ship_creak_\\d{2}.exa.ogg",
+      "zerog_z01_\\d{2}.ogg"
+    ]
+  },
   "validFiles": {
     "main": [
       "amb_air_release_00.ogg",

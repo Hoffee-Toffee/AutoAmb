@@ -1,4 +1,10 @@
 {
+  "category": "amb",
+  "sets": {
+    "norm": [
+      "amb_generic_room_tone_\\d{2}.exa.ogg"
+    ]
+  },
   "validFiles": {
     "norm": [
       "amb_generic_room_tone_01.exa.ogg",

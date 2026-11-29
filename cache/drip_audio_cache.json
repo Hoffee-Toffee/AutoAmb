@@ -1,4 +1,13 @@
 {
+  "category": "drp",
+  "sets": {
+    "solo": [
+      "water_drips_((0[4-9])|([1-9][0-9])).ogg"
+    ],
+    "norm": [
+      "water_drips_0[0-3].ogg"
+    ]
+  },
   "validFiles": {
     "solo": [
       "water_drips_04.ogg",

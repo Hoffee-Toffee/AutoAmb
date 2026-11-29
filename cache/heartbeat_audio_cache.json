@@ -1,4 +1,13 @@
 {
+  "category": "isc",
+  "sets": {
+    "systolic": [
+      "marker_heartbeat_01_boom_ba_seq_00.ogg"
+    ],
+    "diastolic": [
+      "marker_heartbeat_01_boom_ba_seq_01.ogg"
+    ]
+  },
   "validFiles": {
     "systolic": [
       "marker_heartbeat_01_boom_ba_seq_00.ogg"

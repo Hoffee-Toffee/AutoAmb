@@ -118,14 +118,55 @@ describe('frequency — buffered (gap after the previous sound ends)', () => {
 })
 
 describe('isConstant layers', () => {
-  test('loop back-to-back with no gap, at any granularity', () => {
+  test('buffered with frequency 0 loops back-to-back, at any granularity', () => {
     const { timeline } = run(
-      { b: layer({ isConstant: true, bufferBetweenSounds: true }) },
+      {
+        b: layer({
+          isConstant: true,
+          bufferBetweenSounds: true,
+          intensity: { 0: { volume: 1, frequency: 0 } },
+        }),
+      },
       { b: files(['main'], 1.234) },
       { duration: 20, granularity: 0.1 },
     )
     expect(timeline.length).toBeGreaterThan(10)
     for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(0, 6)
+  })
+
+  test('frequency and buffering apply like any other layer', () => {
+    const { timeline } = run(
+      {
+        b: layer({
+          isConstant: true,
+          bufferBetweenSounds: true,
+          intensity: { 0: { volume: 1, frequency: 0.5 } },
+        }),
+      },
+      { b: files(['main'], 1) },
+      { duration: 20 },
+    )
+    for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(2, 6)
+  })
+
+  test('heartbeat: alternating sets with per-set intervals (boom-ba)', () => {
+    // Constant layers sit at intensity 1: systolic → diastolic after
+    // 1 / diastolic_frequency, diastolic → systolic after 1 / systolic_frequency.
+    const { timeline } = run(
+      {
+        heartbeat: layer({
+          isConstant: true,
+          sets: { systolic: 's.ogg', diastolic: 'd.ogg' },
+          cycleMode: 'sets',
+          intensity: { 1: { volume: 2, systolic_frequency: 1 / 0.425, diastolic_frequency: 1 / 0.325 } },
+        }),
+      },
+      { heartbeat: files(['systolic', 'diastolic'], 0.29) },
+      { duration: 10 },
+    )
+    timeline.forEach((e, i) => expect(e.set).toBe(i % 2 === 0 ? 'systolic' : 'diastolic'))
+    const gaps = startGaps(timeline)
+    gaps.forEach((g, i) => expect(g).toBeCloseTo(i % 2 === 0 ? 0.325 : 0.425, 6))
   })
 })
 
