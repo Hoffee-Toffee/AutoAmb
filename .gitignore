@@ -105,3 +105,6 @@ projects/*/cache/
 
 # Throwaway dev scripts
 scripts/_xdev*
+
+# Built Studio web app (npm run studio:build)
+studio/dist/

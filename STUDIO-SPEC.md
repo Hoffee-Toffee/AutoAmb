@@ -435,3 +435,62 @@ the Changes example matches the saved file, and the marks count is consistent.
   - Marks & Packs sit in Listen's left column, not a separate place.
   - The full-size Library is the drawer expanded, not a fourth place.
   - The Plays with and Why / when panels must fit the ~330 px side tab, or open wider.
+
+## Engine config audit (2026-12-04): refinements to fold into the implementation
+
+A small audit of the engine's config model (not the UI), looking for options that are clunky, one-off or
+overlapping. The engine is in decent shape. Most of the clunkiness comes from two or three names for one idea,
+and from presets that compile into hidden or overwriting values. Several fields are dead on all 56 layers (set
+`weight`, point `directionality`/`pitch`, `follow`/`restIntensity`, `flies.holdFile: false`, `director.minLayers`),
+so reshaping them now costs no migration. Only one proposal is audible: `room` gets the bed's slow fades, which
+is the owner's own rule.
+
+**Decision: renames land before the new Studio ships**, so its labels and the JSON match from v1, with one
+migration and a "compiles the same" test.
+
+| # | Refinement | Layers / migration | Audible | Effort |
+| --- | --- | --- | --- | --- |
+| R1 | **Presets as data** (model below): `expandPreset()`; bed `tiers`, stem levels and heartbeat `bpm` expand into sparse points that *merge* with the layer's own (needs E1, E6, E16); test that `compileLayer(expandPreset(j))` equals `compileLayer(j)` for all 26 preset layers | none | no | M |
+| R2 | Merge play `parallel` into `together` once E4 stops spacing from implying play order; stems = together + in sync by piece | bed preset only | no | S (with E4) |
+| R3 | `holdFile` + `holdSet` → one `hold: "file" \| "set" \| ["set", "file"]`; later it applies to a set group (E10, annc near/far by area) | bg, room, annc, flies (drop its no-op `false`); preset defaults | no | S |
+| R4 | Always-on knobs become the general activation model (with E15): an always-on layer is back-to-back activations of `activationLength` (bg 300 s) with a `handover` crossfade (today `epochCrossfade`); `rhythm` → `continuous: true`. The same fields give music longer activations | bg, breath, heartbeat | no | M (part of E15) |
+| R5 | Heartbeat: `bpm`/`systole` expand to the two sets' spacing at each point; BPM is a *view* in the Studio; with E4 the start-spacing in-turn path becomes the normal one (on/off, pairs, burst work) | heartbeat | no | S |
+| R6 | `pickWeight` gets one rule, "expected share": whole places plus one more by chance for the fraction (1.4 → 1 place + 40 %) | 20 layers, same result for every value in use | no | S |
+| R7 | `follow` + `restIntensity` → `intensityRange: [atGlobal0, atGlobal2]` ("this layer spans 0.3–1.4"); ramp-in stays separate | none use them | no | S |
+| R8 | One table of which level each field works at. "Sound" fields (volume, spacing, jitter, pitch, later burst count) at layer, set, point and point-set; "behaviour" fields (position, hold, burst gap, fades) at layer or set. Drop point `directionality` and set/point `weight` (`on` covers it) | none use the dropped fields | no | S |
+| R9 | An "Enter / leave" group in the Studio (fade speed, ramp-in, whole files, on cut, trigger); trigger layers default to whole files instead of a special case; decide whether speech finishes its line over a stinger (today it does) | stinger (implicit) | no | S |
+| R10 | `room` and `bg` on the bed preset (one tier); `room` gets slow fades, `bg` keeps always, normalize and its handover | room, bg | room only (intended) | S |
+| R11 | `directionality` → `position` (same 3 values) plus `spread` (pan width) and an optional fixed `pan`; defaults reproduce today (the "typing always from one side" mark) | 30 layers, rename | no (until used) | S–M |
+| R12 | Tag pair rules stored once (`never` / `less` / `more` / `always`), with `excludes` compiling to `never` (with E8); consider secondary tags that don't count toward limits | music | no | M (with E8) |
+| R13 | Labels only: `normalize` as a 3-way choice (stems evened per piece); `crossfade` = "loop crossfade"; "spacing + up to jitter" (spacing is a minimum: annc averages 47.5 s, not 40); burst gap is "between starts"; delete `minLayers` (or make it a floor) | none | no | S |
+| R14 | Design note for E9: `phases` and heartbeat's pair compile to chains, with pairs as a shortcut, so chains don't add a fourth "order" mechanism | breath | no | — |
+
+**Preset model** (presets can be switched freely, and a layer can go fully custom without losing anything):
+1. **Defaults only.** A preset gives defaults for general fields that a plain layer can also set. The layer's own
+   fields always win, and nothing a preset produces is unreachable without it.
+2. **Shorthands expand losslessly.** `tiers`, `stemFiles`, stem levels and `bpm` + `systole` expand into general
+   fields, merged into points (E1 sparse points), never replacing them.
+3. **Switching** a preset keeps the layer's fields and changes only defaults, with a diff of resolved values first.
+   **Make custom** writes `expandPreset(json)` and drops `preset`, and the sound is identical (checked by comparing
+   event lists for the same seed).
+4. **Custom presets are data.** `project.json` gains `presets: { name: { …defaults } }`, with "save layer as
+   preset" (e.g. a "speech" preset for annc, computer and guide_annc). Built-in code presets remain only for the
+   shorthands (bed, stems, pulse).
+5. Each value set by a preset shows a "from preset" source badge.
+
+**Missing options, noted:**
+- More trigger types (`trigger: { on, minLevel }`: start or peak of a high, another layer starting or stopping).
+- Per-layer activation length (E15, merged with R4).
+- Layer count by intensity, or minimums per kind ("1–2 rooms at all times"; the "vibe" level).
+- Stem levels per piece or family, and an entry gain in dB.
+- Burst count per point.
+
+**Flows to add to the implementation:**
+- "Apply preset" and "Make custom", both showing a resolved-value diff and running an automatic sound-identical check.
+- "Ignored here" checks driven by engine rules:
+  - `phases` without in-turn;
+  - `holdSet` with one set;
+  - burst on stems;
+  - whole files on an always-on layer;
+  - `holdFile: false`;
+  - `minLayers`.

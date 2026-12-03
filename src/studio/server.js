@@ -22,6 +22,7 @@ import { runStream } from '../stream/streamer.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
+const WEB = path.join(HERE, '..', '..', 'studio', 'dist')
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`)
   return i >= 0 ? process.argv[i + 1] : fallback
@@ -423,7 +424,7 @@ const api = {
 }
 
 // ── static files ──
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav' }
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav' }
 function sendFile(req, res, file) {
   if (!existsSync(file) || !statSync(file).isFile()) {
     res.writeHead(404).end('not found')
@@ -468,7 +469,16 @@ const server = http.createServer(async (req, res) => {
       const file = under(RENDERS, p.slice('/renders/'.length))
       return file ? sendFile(req, res, file) : res.writeHead(404).end()
     }
-    const file = under(PUBLIC, p === '/' ? 'index.html' : p.slice(1))
+    // The new Studio (studio/, built to studio/dist) at /, once built; the classic
+    // plain-JS Studio stays at /classic/ until the new one covers everything.
+    if (p === '/classic') return res.writeHead(301, { Location: '/classic/' }).end()
+    if (p.startsWith('/classic/')) {
+      const rest = p.slice('/classic'.length).replace(/^\//, '')
+      const file = under(PUBLIC, rest || 'index.html')
+      return file ? sendFile(req, res, file) : res.writeHead(404).end()
+    }
+    const root = existsSync(path.join(WEB, 'index.html')) ? WEB : PUBLIC
+    const file = under(root, p === '/' ? 'index.html' : p.slice(1))
     return file ? sendFile(req, res, file) : res.writeHead(404).end()
   } catch (err) {
     res.writeHead(err.status ?? 500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: err.message }))

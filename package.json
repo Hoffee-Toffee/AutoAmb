@@ -22,7 +22,10 @@
     "coverage": "node scripts/coverage.js",
     "studio": "node src/studio/server.js",
     "duplicates": "node scripts/duplicates.js",
-    "exclude-duplicates": "node scripts/exclude-duplicates.js"
+    "exclude-duplicates": "node scripts/exclude-duplicates.js",
+    "studio:dev": "vite --config studio/vite.config.ts",
+    "studio:build": "vite build --config studio/vite.config.ts",
+    "studio:typecheck": "tsc -p studio/tsconfig.json"
   },
   "author": "",
   "license": "ISC",
@@ -34,10 +37,24 @@
     "chalk": "^5.4.1"
   },
   "devDependencies": {
+    "@mantine/core": "^9.8.3",
+    "@mantine/hooks": "^9.8.3",
+    "@tanstack/react-query": "^5.108.4",
     "@types/node": "^22.15.18",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "immer": "^11.2.14",
+    "postcss": "^8.5.34",
+    "postcss-preset-mantine": "^1.18.0",
+    "postcss-simple-vars": "^7.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "seedrandom": "^3.0.5",
     "ts-node": "^10.9.2",
     "typescript": "^5.8.3",
-    "vitest": "^4.1.7"
+    "vite": "^8.4.1",
+    "vitest": "^4.1.7",
+    "zustand": "^5.1.0"
   }
 }
