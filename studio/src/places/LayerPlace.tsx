@@ -107,6 +107,7 @@ export function LayerPlace({ name }: { name: string }) {
         <Text size="xs" c="dimmed" tt="uppercase">Response · what it does at each intensity</Text>
         <ResponseView
           layer={layer}
+          name={name}
           onPoints={(points, what) =>
             edit(`${name}: ${what}`, (d) => {
               const l = d[path] as LayerJson

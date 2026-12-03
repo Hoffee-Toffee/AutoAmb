@@ -568,3 +568,43 @@ migration and a "compiles the same" test.
   multi-file save in stage 3).
 - **Next: stage 2.** First measure short mix chunks (section 7); then the transport plays drafts in short chunks,
   with compare, variants and measured loudness.
+
+### 2026-12-04, stage 2: transport (first pass)
+
+**Measurement (section 7).** 3 s mix chunks render in 0.3–1.9 s, slowest when a sound resumes deep in a long
+file (`hum` 345 s in: 1.9 s). Decoding is not the bottleneck: **planning** is. A new soundscape plans each layer
+from its activation or epoch start (breath 2 s, drip and hum 1.2 s each; 5.7 s for the mix), and the solo setup
+planned a whole hour before the shape began (10–15 s). E17 (decoded-audio cache) is **not needed**. Instead:
+- **Plan cache** (`createSoundscape` `options.planCache`): versions share planned sounds for every layer an edit
+  didn't touch. Keyed per layer by the layer, its files, config, seed and what the director reads
+  (`DIRECTOR_FIELDS`, exported from `stateless.js`; `tests/integration/planCache.test.js` checks the list is
+  complete and that cached plans equal fresh ones).
+- **`options.notBefore`** for solo shapes (nothing is planned before the shape starts); solo drops rhythm splicing.
+- Mix solo/mute filter sounds rather than replanning; the project seed's plan is warmed when the server starts.
+
+Measured after: solo first chunk 0.1–1.6 s, solo edit 1.3 s; mix first chunk ~2 s (project seed), mix edit
+2.2–3.7 s, mute 0.6 s. A new mix seed still takes ~9 s for its first chunk (said in the seed popover).
+
+**Built.**
+- Server: `POST /api/version` (draft files → compiled version, kept 12), `POST /api/chunk` (WAV, before the
+  limiter; solo along keys or mix with solo/mute), `POST /api/events` (scheduled sounds without rendering).
+- `studio/src/transport/`:
+  - `player.ts`: 3 s chunks on a fixed grid, rendered chunks cached in the browser (seek and replay reuse them),
+    seek part-way into a chunk, version switches at the next unstarted chunk with a 50 ms crossfade, errors shown
+    (a seek or refresh retries).
+  - `loudness.ts`: BS.1770 meter (momentary, short-term, gated integrated); matches FFmpeg ebur128 within 0.2 LU
+    (`tests/render/loudness.test.js`).
+  - `transport.ts` / `TransportBar.tsx`:
+    - layer alone along steps / sweep / rise / fall / a high / hold at; the mix from now / the next high / cut;
+    - Saved / Draft / up to 4 variants; held step (turns every 3–12 s on absolute time) and loudness matching
+      (the gain each version played with is shown);
+    - seed (project by default; "new take");
+    - render time, gaps, M/S/I LUFS.
+  - The mini shape is clickable (seek, or play from there) and shows the scheduled sounds under it (by set,
+    brighter = louder) with a count and the next one, to tell "too quiet" from "nothing scheduled".
+- The response view marks the intensity playing now with a labelled flag on the axis (not a time playhead).
+
+**Not yet:**
+- build-up (needs "pin a piece or set", E13);
+- the scheduled-sounds strip for the mix (that is the Listen place, stage 4);
+- the mix ladder and per-sound estimated levels (section 9).

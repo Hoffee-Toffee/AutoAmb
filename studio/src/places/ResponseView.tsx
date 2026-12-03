@@ -12,6 +12,7 @@ import { Group, Paper, Table, Text } from '@mantine/core'
 import { compileLayer } from '@engine/project/compile.js'
 import { valueAt, volumeAt, weightAt } from '@engine/utils/intensity.js'
 import { kindOf, type LayerJson } from '../model/kinds'
+import { useTransport, intensityNow } from '../transport/transport'
 import { moveKey, setKey, setOnFrom, getValue, type Point, type Track } from '../model/points'
 
 const W = 900, LEFT = 120, RIGHT = 16
@@ -25,7 +26,11 @@ const VOL_H = 110, ROW = 16, SP_H = 90, MIN_DB = -40, MAX_DB = 6
 
 interface Drag { track: Track; at: number; spMin: number; spMax: number }
 
-export function ResponseView({ layer, onPoints }: { layer: LayerJson; onPoints?: (points: Point[], label: string) => void }) {
+export function ResponseView({ layer, name, onPoints }: { layer: LayerJson; name?: string; onPoints?: (points: Point[], label: string) => void }) {
+  // While this layer plays alone, where along intensity it is now.
+  const playingHere = useTransport((s) => Boolean(name) && s.playing?.layer === name && s.status.pos !== null)
+  useTransport((s) => s.status.pos)
+  const now = playingHere ? intensityNow() : null
   const [probe, setProbe] = useState<number | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
@@ -63,7 +68,8 @@ export function ResponseView({ layer, onPoints }: { layer: LayerJson; onPoints?:
   const spMin = drag?.spMin ?? Math.max(0.05, Math.min(...spacings, 1))
   const spMax = drag?.spMax ?? Math.max(...spacings, 2)
   const span = Math.log(spMax / spMin || 2)
-  const ySp = (s: number) => spTop + 4 + (1 - Math.log(s / spMin) / span) * (SP_H - 8)
+  // Spacing 0 (back to back) sits at the bottom of the scale.
+  const ySp = (s: number) => spTop + 4 + (1 - Math.log(Math.max(spMin, Math.min(spMax, s || spMin)) / spMin) / span) * (SP_H - 8)
   const yToSp = (py: number) => spMin * Math.exp((1 - (py - spTop - 4) / (SP_H - 8)) * span)
   const line = (f: (i: number) => number, y: (v: number) => number) => grid.map((i) => `${x(i).toFixed(1)},${y(f(i)).toFixed(1)}`).join(' ')
 
@@ -210,6 +216,15 @@ export function ResponseView({ layer, onPoints }: { layer: LayerJson; onPoints?:
           </circle>
         ))}
         {[0, 0.5, 1, 1.5, 2].map((i) => <text key={i} x={x(i) - 6} y={H - 6} fill="#909296" fontSize={10}>{i}</text>)}
+        {now !== null && (
+          <g pointerEvents="none">
+            {/* Where along intensity the layer plays now: a marker on the intensity axis, not a time playhead. */}
+            <rect x={x(now) - 3} y={4} width={6} height={H - 24} fill="#fab005" opacity={0.12} />
+            <path d={`M ${x(now) - 6} ${H - 20} L ${x(now) + 6} ${H - 20} L ${x(now)} ${H - 28} Z`} fill="#fab005" />
+            <rect x={x(now) - 22} y={H - 19} width={44} height={14} rx={3} fill="#fab005" />
+            <text x={x(now)} y={H - 8} textAnchor="middle" fontSize={10} fontWeight={700} fill="#1a1b1e">{now.toFixed(2)}</text>
+          </g>
+        )}
         {probe !== null && <line x1={x(probe)} x2={x(probe)} y1={4} y2={H - 20} stroke="#4dabf7" strokeWidth={1.5} pointerEvents="none" />}
       </svg>
 

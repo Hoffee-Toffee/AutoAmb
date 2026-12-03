@@ -1,7 +1,7 @@
 import { normalizeSets, generatePosition } from '../utils/audio.js'
 import { buildVolumeEnvelope } from '../utils/intensity.js'
 import { generateTimelineEvents } from '../scheduler/scheduler.js'
-import { createDirector } from '../director/stateless.js'
+import { createDirector, DIRECTOR_FIELDS } from '../director/stateless.js'
 import { makeRng } from '../utils/hash.js'
 import { withRng } from '../utils/rng.js'
 import { normalizeGains } from './normalize.js'
@@ -31,6 +31,16 @@ const SAMPLE_RATE = 44100
  * options.director replaces the stateless director with any object offering
  * the same calls (activationsInRange, intensityAt): e.g. a scripted intensity
  * sweep for listening tests, or a future director.
+ *
+ * options.notBefore (the Studio's solo along a shape): nothing exists before
+ * this time, so no chain is planned there just to find sounds still playing.
+ *
+ * options.planCache (the Studio): a { chains, rhythm } pair of Maps shared by
+ * soundscapes of different versions of a project. A layer's planned sounds
+ * are reused when everything they depend on is the same: the layer, its
+ * files, the config, the seed and what the director reads (DIRECTOR_FIELDS of
+ * every layer, and its own settings). A custom options.director must then
+ * give options.directorKey, a string that changes whenever its answers do.
  */
 export function createSoundscape(mainConfig, filesData, options = {}) {
   const { config } = mainConfig
@@ -56,13 +66,18 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
   const gains = {}
   const gainOf = (name) => (gains[name] ??= normalizeGains(layers[name], filesData[name], config.normalize))
 
-  const chains = new Map()
+  const shared = options.planCache ?? null
+  const memoLimit = shared ? 8192 : 1024
+  const chains = shared?.chains ?? new Map()
+  const planKey = shared ? planKeys(mainConfig, layers, filesData, seed, options) : null
+  const memoKey = (layerName, key) => (planKey ? `${planKey[layerName]}|${key}` : key)
   function chainFor(key, layerName, start, end, isEpoch) {
-    let chain = chains.get(key)
+    const k = memoKey(layerName, key)
+    let chain = chains.get(k)
     if (!chain) {
       chain = createChain(layerName, start, end, key, isEpoch)
-      chains.set(key, chain)
-      if (chains.size > 1024) chains.delete(chains.keys().next().value)
+      chains.set(k, chain)
+      if (chains.size > memoLimit) chains.delete(chains.keys().next().value)
     }
     return chain
   }
@@ -212,13 +227,13 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
    * on epochs k-1 and k, never on older history, and stays stateless.
    */
   const RHYTHM_LEAD = 30
-  const rhythmMemo = new Map()
+  const rhythmMemo = shared?.rhythm ?? new Map()
   function rhythmChain(layerName, k) {
     const start = k * constantEpoch
     return chainFor(`${layerName}:r${k}`, layerName, start - RHYTHM_LEAD, start + constantEpoch + RHYTHM_LEAD, false)
   }
   function rhythmEpoch(layerName, k) {
-    const key = `${layerName}:${k}`
+    const key = memoKey(layerName, `${layerName}:${k}`)
     if (rhythmMemo.has(key)) return rhythmMemo.get(key)
     const S = k * constantEpoch
     const half = constantEpoch / 2
@@ -265,14 +280,14 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
       },
     }
     rhythmMemo.set(key, epoch)
-    if (rhythmMemo.size > 1024) rhythmMemo.delete(rhythmMemo.keys().next().value)
+    if (rhythmMemo.size > memoLimit) rhythmMemo.delete(rhythmMemo.keys().next().value)
     return epoch
   }
 
   /** Chains that can hold sounds playing during [t0, t1). */
   function chainsFor(layerName, t0, t1, lookback) {
     const out = []
-    const from = lookback ? t0 - longestFile[layerName] : t0
+    const from = Math.max(lookback ? t0 - longestFile[layerName] : t0, options.notBefore ?? -Infinity)
     if (layers[layerName].isConstant && layers[layerName].rhythm) {
       for (let k = Math.floor(from / constantEpoch); k * constantEpoch < t1; k++) out.push(rhythmEpoch(layerName, k))
     } else if (layers[layerName].isConstant) {
@@ -324,6 +339,41 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
   }
 
   return { seed, layers, director, intensityAt, eventsInWindow }
+}
+
+/** Small, fast string hash (cyrb53) for memo keys. */
+function hash53(str) {
+  let h1 = 0xdeadbeef
+  let h2 = 0x41c6ce57
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 2654435761)
+    h2 = Math.imul(h2 ^ c, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
+}
+
+/** Per layer, a key for everything its planned sounds depend on (options.planCache). */
+function planKeys(mainConfig, layers, filesData, seed, options) {
+  const { outDir, startTime, ...config } = mainConfig.config
+  const directorKey = options.director
+    ? options.directorKey
+    : JSON.stringify([
+        mainConfig.director,
+        Object.keys(layers)
+          .sort()
+          .map((n) => [n, DIRECTOR_FIELDS.map((f) => layers[n][f])]),
+      ])
+  if (directorKey === undefined) throw new Error('planCache with a custom director needs options.directorKey')
+  const common = hash53(JSON.stringify([seed, config, mainConfig.director?.slotCrossfade, directorKey]))
+  const out = {}
+  for (const [n, l] of Object.entries(layers)) {
+    const f = filesData[n]
+    out[n] = `${n}:${common}:${hash53(JSON.stringify([l, f?.validFiles, f?.durations]))}`
+  }
+  return out
 }
 
 export function normalizeLayers(rawLayers) {

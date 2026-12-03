@@ -1,0 +1,168 @@
+// The transport's state (STUDIO-SPEC.md section 7): what is heard (a layer
+// alone along a test shape, or the mix from a moment), which version (Saved,
+// Draft or a named variant), held-step A/B, loudness matching and the seed.
+// One Player plays it; edits to the draft while playing are heard from the
+// next chunk.
+import { create } from 'zustand'
+import { useDraft, type Files } from '../state/draft'
+import { Player, type Pick, type Status } from './player'
+import { levelAt, shapeOf, type ShapeId } from './shapes'
+
+export interface Variant { name: string; files: Files }
+export type Moment = 'now' | 'next-high' | 'next-cut'
+
+interface TransportState {
+  hearing: 'alone' | 'mix'
+  shape: ShapeId
+  holdAt: number
+  moment: Moment
+  seed: string
+  version: string // 'Saved', 'Draft' or a variant's name
+  variants: Variant[]
+  held: { on: boolean; every: number; labels: string[] }
+  matched: boolean
+  status: Status
+  /** What is playing: the layer (alone) and the shape's keys, for the response view. */
+  playing: { layer: string | null; keys: [number, number][] | null; from: number } | null
+  set: (patch: Partial<Omit<TransportState, 'set' | 'play' | 'seek' | 'stop' | 'addVariant' | 'removeVariant' | 'newTake'>>) => void
+  /** Play; a layer alone can start part-way along its shape (`start` seconds). */
+  play: (layer: string | null, start?: number) => Promise<void>
+  /** Move the playhead along the shape (starts playing the layer alone if stopped). */
+  seek: (layer: string | null, at: number) => void
+  stop: () => void
+  addVariant: (name: string) => void
+  removeVariant: (name: string) => void
+  newTake: () => void
+}
+
+export const player = new Player()
+const IDLE: Status = { playing: false, waiting: false, pos: null, label: null, renderMs: null, stalls: 0, momentary: -Infinity, shortTerm: -Infinity, integrated: -Infinity, byLabel: {}, gainDb: {}, error: null }
+const randomSeed = () => Math.random().toString(36).slice(2, 8)
+
+/** The draft's changed files (what a "Draft" version sends). */
+function draftFiles(): Files {
+  const d = useDraft.getState()
+  return Object.fromEntries(d.dirty().map((p) => [p, d.draft[p] ?? null]))
+}
+
+// Versions the server knows, by their files (it compiles each once).
+const registered = new Map<string, string>()
+export async function versionFor(files: Files): Promise<string> {
+  if (!Object.keys(files).length) return 'saved'
+  const k = JSON.stringify(files)
+  const hit = registered.get(k)
+  if (hit) return hit
+  const res = await fetch('/api/version', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files }) })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error ?? res.statusText)
+  if (data.error) throw new Error(`This version doesn't compile: ${data.error}`)
+  registered.set(k, data.version)
+  return data.version
+}
+export const filesOf = (label: string): Files =>
+  label === 'Saved' ? {} : label === 'Draft' ? draftFiles() : (useTransport.getState().variants.find((v) => v.name === label)?.files ?? {})
+
+/** dB → gain, matching each version to the first one measured (±12 dB). */
+function matchGain(label: string): number {
+  const { matched, status, held, version } = useTransport.getState()
+  if (!matched) return 1
+  const labels = held.on ? held.labels : [version]
+  const ref = labels.map((l) => status.byLabel[l]).find((v) => Number.isFinite(v))
+  const own = status.byLabel[label]
+  if (ref === undefined || !Number.isFinite(own)) return 1
+  return 10 ** (Math.max(-12, Math.min(12, ref - own)) / 20)
+}
+
+async function startOf(moment: Moment, seed: string): Promise<number> {
+  const now = Math.floor(Date.now() / 1000)
+  if (moment === 'now') return now
+  const t = await (await fetch(`/api/timeline?from=${now}&to=${now + 6 * 3600}&step=3600&seed=${encodeURIComponent(seed)}`)).json()
+  const times: number[] = moment === 'next-cut' ? (t.cuts ?? []).map((c: { time: number }) => c.time) : (t.highs ?? []).map((h: { start?: number; time?: number }) => h.start ?? h.time ?? NaN)
+  const next = times.filter((x) => Number.isFinite(x) && x > now + 20).sort((a, b) => a - b)[0]
+  if (next === undefined) throw new Error(`No ${moment === 'next-cut' ? 'cut' : 'high'} in the next 6 hours for this seed.`)
+  return Math.floor(next - 20) // a little before, to hear it arrive
+}
+
+export const useTransport = create<TransportState>((set, get) => ({
+  hearing: 'alone',
+  shape: 'steps',
+  holdAt: 1,
+  moment: 'now',
+  seed: '', // the project's own seed (its plan is warmed when the server starts)
+  version: 'Draft',
+  variants: [],
+  held: { on: false, every: 6, labels: ['Saved', 'Draft'] },
+  matched: false,
+  status: IDLE,
+  playing: null,
+  set: (patch) => {
+    set(patch)
+    // Changes to which version plays (or its level) apply from the next chunk.
+    if (player.playing && ('version' in patch || 'held' in patch || 'matched' in patch)) player.refresh()
+  },
+  seek: (layer, at) => {
+    const p = get().playing
+    if (player.playing && p?.layer && p.layer === layer) player.seek(at)
+    else void get().play(layer, at)
+  },
+  play: async (layer, start) => {
+    const s = get()
+    const alone = s.hearing === 'alone' && layer
+    try {
+      const shape = shapeOf(s.shape, s.holdAt)
+      const from = alone ? Math.max(0, Math.min(shape.length - 0.5, Math.round((start ?? 0) * 100) / 100)) : await startOf(s.moment, s.seed)
+      const what = alone ? ({ mode: 'solo', layer, keys: shape.keys } as const) : ({ mode: 'mix' } as const)
+      const pick = async (pos: number): Promise<Pick> => {
+        const st = get()
+        const label = st.held.on && st.held.labels.length ? st.held.labels[Math.floor(pos / st.held.every + 1e-6) % st.held.labels.length] : st.version
+        return { version: await versionFor(filesOf(label)), label, gain: matchGain(label) }
+      }
+      await player.play({ what, seed: s.seed, from, to: alone ? shape.length : undefined }, pick)
+      // After play(): its own stop() of what was playing clears this.
+      set({ playing: { layer: alone ? layer : null, keys: alone ? shape.keys : null, from } })
+    } catch (err) {
+      set({ status: { ...IDLE, error: err instanceof Error ? err.message : String(err) } })
+    }
+  },
+  stop: () => {
+    player.stop()
+    set({ playing: null })
+  },
+  addVariant: (name) => {
+    const files = draftFiles()
+    set({ variants: [...get().variants.filter((v) => v.name !== name), { name, files }], version: name })
+    if (player.playing) player.refresh()
+  },
+  removeVariant: (name) => {
+    const s = get()
+    set({ variants: s.variants.filter((v) => v.name !== name), version: s.version === name ? 'Draft' : s.version, held: { ...s.held, labels: s.held.labels.filter((l) => l !== name) } })
+    if (player.playing) player.refresh()
+  },
+  newTake: () => {
+    set({ seed: randomSeed() })
+    const p = get().playing
+    if (player.playing) void get().play(p?.layer ?? null)
+  },
+}))
+
+player.subscribe((status) => {
+  useTransport.setState({ status, ...(status.playing ? {} : { playing: null }) })
+})
+
+/** The intensity the layer alone is playing at now (for the response view). */
+export function intensityNow(): number | null {
+  const s = useTransport.getState()
+  if (!s.playing?.keys || s.status.pos === null) return null
+  return levelAt(s.playing.keys, s.status.pos)
+}
+
+// Edits to the draft while the Draft plays: heard from the next chunk (debounced).
+let timer: ReturnType<typeof setTimeout> | null = null
+useDraft.subscribe((now, before) => {
+  if (now.draft === before.draft || !player.playing) return
+  const s = useTransport.getState()
+  const uses = s.held.on ? s.held.labels.includes('Draft') : s.version === 'Draft'
+  if (!uses) return
+  if (timer) clearTimeout(timer)
+  timer = setTimeout(() => player.refresh(), 400)
+})

@@ -41,6 +41,13 @@ import { createGlobalIntensity } from './globalIntensity.js'
  *   `transitions` { fast: [min, max], slow: [min, max] }, per the layer's
  *   `transition`: 'fast', 'slow' or 'any' (either, chosen per activation).
  */
+/**
+ * The only layer fields the director reads (with the layer names and its own
+ * settings). The Studio's plan cache relies on this list: a field the
+ * director starts reading must be added here (tests/unit/planCache.test.js).
+ */
+export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'tags', 'onCut', 'restIntensity', 'follow', 'buildIn', 'transition', 'wholeFiles']
+
 export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   // Trigger layers (`trigger: 'cut'`, e.g. stingers) are never picked for a
   // lane: they play one sound when something happens (see triggerActivations).

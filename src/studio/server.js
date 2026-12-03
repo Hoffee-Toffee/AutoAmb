@@ -19,6 +19,8 @@ import { createDirector } from '../director/stateless.js'
 import { createSoundscape, normalizeLayers } from '../engine/soundscape.js'
 import { loadAudioFiles, normalizeSets, measurementStore } from '../utils/audio.js'
 import { runStream } from '../stream/streamer.js'
+import { renderChunk } from '../engine/renderChunk.js'
+import { readFile, unlink } from 'fs/promises'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PUBLIC = path.join(HERE, 'public')
@@ -92,6 +94,135 @@ function directorOf(s, seed) {
   if (!s.directors.has(key)) s.directors.set(key, createDirector(normalizeLayers(s.compiled.layers), s.compiled.director, key))
   return s.directors.get(key)
 }
+
+// ── versions (stage 2: the transport plays drafts) ──
+// A version is the project on disk with some files replaced by the page's
+// draft ({ "layers/x.json": json | null, "tags.json": ..., "project.json": ... }).
+// Each is compiled once and kept (a few at a time); "saved" is the disk itself.
+const versions = new Map() // key → { key, read, compiled, error }
+const VERSIONS_KEPT = 12
+function versionOf(key) {
+  if (!key || key === 'saved') return current()
+  const v = versions.get(key)
+  if (!v) throw httpError(410, 'that version is gone: send the draft again')
+  return v
+}
+function makeVersion(files) {
+  const s = current()
+  const read = { ...s.read, layers: { ...s.read.layers } }
+  for (const [p, json] of Object.entries(files ?? {})) {
+    if (p === 'project.json') read.project = json
+    else if (p === 'tags.json') read.tags = json
+    else if (/^layers\/[a-z0-9_-]+\.json$/i.test(p)) {
+      const name = p.slice(7, -5)
+      if (json == null) delete read.layers[name]
+      else read.layers[name] = json
+    } else throw httpError(400, `can't play a draft of ${p}`)
+  }
+  const full = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers])).digest('hex')
+  if (full === s.key) return { key: 'saved', s }
+  const key = full.slice(0, 16)
+  if (!versions.has(key)) {
+    let compiled = null
+    let error = null
+    try {
+      compiled = compileProject(read, { audioDir: s.audioDir, cacheDir: path.join(DIR, 'cache') })
+    } catch (err) {
+      error = err.message
+    }
+    versions.set(key, { key, read, compiled, error, audioDir: s.audioDir })
+    while (versions.size > VERSIONS_KEPT) versions.delete(versions.keys().next().value)
+  }
+  return { key, s: versions.get(key) }
+}
+// Loaded files depend only on a layer's folder and sets, so versions share them.
+const loaded = new Map()
+function filesFor(compiled, name) {
+  const layer = compiled.layers[name]
+  const sets = normalizeSets(layer.sets)
+  const k = JSON.stringify([layer.category, sets])
+  if (!loaded.has(k)) {
+    const p = quietly(() => loadAudioFiles(name, { ...layer, sets }, compiled.config))
+    p.catch(() => loaded.delete(k))
+    loaded.set(k, p)
+  }
+  return loaded.get(k)
+}
+/**
+ * One layer alone along a drawn shape (keys [[seconds, intensity], ...],
+ * joined by straight lines, held past the ends), not the director: always on,
+ * one epoch; a trigger layer (stingers) plays its sounds in turn, 2 s apart,
+ * so the shape picks the sets.
+ */
+const SHAPE_T = 1_764_000_000 // on the chunk and epoch grids
+function soloSetup(compiled, name, keys, seed) {
+  const base = compiled.layers[name]
+  if (!base) throw httpError(400, `no layer '${name}'`)
+  const level = (t) => {
+    const x = t - SHAPE_T
+    if (x <= keys[0][0]) return keys[0][1]
+    for (let i = 1; i < keys.length; i++) {
+      const [t0, v0] = keys[i - 1]
+      const [t1, v1] = keys[i]
+      if (x <= t1) return t1 > t0 ? v0 + ((v1 - v0) * (x - t0)) / (t1 - t0) : v1
+    }
+    return keys.at(-1)[1]
+  }
+  // No rhythm splicing: there is no earlier epoch to line up with (and
+  // planning one would cost a whole hour of the layer before the first sound).
+  let layer = { ...base, isConstant: true, trigger: undefined, rhythm: undefined }
+  if (base.trigger) {
+    const intensity = Object.fromEntries(Object.entries(base.intensity ?? { 0: {} }).map(([k, v]) => [k, { ...v, frequency: 1 / 2 }]))
+    layer = { ...layer, bufferBetweenSounds: true, variance: 0, intensity }
+  }
+  const cfg = {
+    ...compiled,
+    director: {},
+    layers: { [name]: layer },
+    config: { ...compiled.config, seed, startTime: SHAPE_T, constantEpoch: 3600, outDir: path.join(RENDERS, '_chunks') },
+  }
+  const director = { intensityAt: (_, t) => level(t), activationsInRange: () => [] }
+  return { cfg, director }
+}
+const cleanKeys = (keys, len = 3600) =>
+  (keys?.length ? keys : [[0, 1]])
+    .map(([t, v]) => [Math.max(0, Math.min(len, Number(t))), Math.max(0, Math.min(2, Number(v)))])
+    .sort((a, b) => a[0] - b[0])
+// Soundscapes per (version, what, seed): their planning caches make the next
+// chunk cheaper, so the recent ones are kept.
+const scapes = new Map()
+// Planned sounds shared across versions: an edit replans only what it touched.
+const planCache = { chains: new Map(), rhythm: new Map() }
+async function scapeFor(v, what, seed) {
+  const k = JSON.stringify([v.key, what, seed])
+  if (scapes.has(k)) {
+    const hit = scapes.get(k)
+    scapes.delete(k)
+    scapes.set(k, hit)
+    return hit
+  }
+  const c = v.compiled
+  let out
+  if (what.mode === 'solo') {
+    const { cfg, director } = soloSetup(c, what.layer, cleanKeys(what.keys), seed)
+    const files = { [what.layer]: await filesFor(c, what.layer) }
+    out = { cfg, sc: createSoundscape(cfg, files, { director, planCache, directorKey: JSON.stringify(['shape', what.keys]), notBefore: SHAPE_T }), offset: SHAPE_T }
+  } else {
+    // Solo / mute leave the plan alone (so it is shared) and drop sounds.
+    const solo = what.solo?.length ? new Set(what.solo) : null
+    const mute = new Set(what.mute ?? [])
+    const cfg = { ...c, config: { ...c.config, seed, outDir: path.join(RENDERS, '_chunks') } }
+    const files = {}
+    for (const n of Object.keys(c.layers)) files[n] = await filesFor(c, n)
+    const full = createSoundscape(cfg, files, { planCache })
+    const keep = (e) => !mute.has(e.layer) && (!solo || solo.has(e.layer))
+    out = { cfg, sc: solo || mute.size ? { eventsInWindow: (t0, t1) => full.eventsInWindow(t0, t1).filter(keep) } : full, offset: 0 }
+  }
+  scapes.set(k, out)
+  while (scapes.size > 8) scapes.delete(scapes.keys().next().value)
+  return out
+}
+let chunkCounter = 0
 
 // ── files ↔ layers ──
 const AUDIO = /\.(ogg|mp3|wav|flac)$/i
@@ -333,6 +464,56 @@ const api = {
     const latest = readdirSync(dir).filter((f) => f.endsWith('.json')).sort().at(-1)
     return latest ? JSON.parse(readFileSync(path.join(dir, latest), 'utf8')) : []
   },
+  /** Register a draft to play: its version key, and why it can't compile (if so). */
+  'POST /api/version': async (q, body) => {
+    const { key, s } = makeVersion(body?.files)
+    return { version: key, error: s.error ?? null }
+  },
+  /**
+   * One short chunk of a version, as WAV (before the master limiter).
+   * what: { mode: "solo", layer, keys } (from = seconds along the shape) or
+   * { mode: "mix", solo?, mute? } (from = absolute time). On a 10 ms grid.
+   */
+  'POST /api/chunk': async (q, body) => {
+    const v = versionOf(body.version)
+    if (!v.compiled) throw httpError(400, v.error ?? 'project has problems')
+    const what = body.what ?? { mode: 'mix' }
+    const seed = seedOf(v, body.seed)
+    const from = Math.round(Number(body.from) * 100) / 100
+    const seconds = Math.min(10, Math.max(0.5, Math.round(Number(body.seconds ?? 3) * 100) / 100))
+    if (!Number.isFinite(from)) throw httpError(400, 'from: a number of seconds')
+    const t0 = performance.now()
+    const { cfg, sc, offset } = await scapeFor(v, what, seed)
+    mkdirSync(cfg.config.outDir, { recursive: true })
+    const r = await quietly(() => renderChunk(sc, cfg, `studio_${process.pid}_${chunkCounter++}`, offset + from, offset + from + seconds))
+    const wav = await readFile(r.tempFile)
+    unlink(r.tempFile).catch(() => {})
+    return { binary: wav, type: 'audio/wav', headers: { 'X-Render-Ms': String(Math.round(performance.now() - t0)), 'X-Events': String(r.events), 'X-Seed': seed } }
+  },
+  /**
+   * The sounds a version schedules in [from, to) (solo: seconds along the
+   * shape), without rendering: start, length, set, file and peak level (the
+   * layer's volume at that moment, before loudness evening). Lets the
+   * transport show whether a quiet stretch has sounds at all.
+   */
+  'POST /api/events': async (q, body) => {
+    const v = versionOf(body.version)
+    if (!v.compiled) throw httpError(400, v.error ?? 'project has problems')
+    const what = body.what ?? { mode: 'mix' }
+    const seed = seedOf(v, body.seed)
+    const from = Number(body.from ?? 0)
+    const to = Math.min(from + 600, Number(body.to ?? from + 120))
+    const { sc, offset } = await scapeFor(v, what, seed)
+    const events = sc.eventsInWindow(offset + from, offset + to)
+    return events.slice(0, 2000).map((e) => ({
+      layer: e.layer,
+      set: e.set,
+      file: e.filename,
+      start: Math.round((e.start - offset) * 1000) / 1000,
+      duration: Math.round(e.duration * 1000) / 1000,
+      peak: Math.round(Math.max(0, ...(e.volumeEnvelope ?? []).map((p) => p.volume)) * 1e4) / 1e4,
+    }))
+  },
   'POST /api/render': async (q, body) => {
     const s = current()
     if (!s.compiled) throw httpError(400, s.error ?? 'project has problems')
@@ -456,6 +637,10 @@ const server = http.createServer(async (req, res) => {
         body = JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null')
       }
       const out = await route(Object.fromEntries(url.searchParams), body)
+      if (out?.binary) {
+        res.writeHead(200, { 'Content-Type': out.type, 'Content-Length': out.binary.length, 'Cache-Control': 'no-store', ...out.headers }).end(out.binary)
+        return
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(out))
       return
     }
@@ -484,6 +669,16 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(err.status ?? 500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: err.message }))
   }
 })
+// Warm the saved project's plan around now (the transport's default mix), so
+// the first mix chunk doesn't wait for it.
+async function warm() {
+  const s = current()
+  if (!s.compiled) return
+  const { sc } = await scapeFor(s, { mode: 'mix' }, seedOf(s))
+  const now = Math.floor(Date.now() / 1000)
+  await quietly(async () => sc.eventsInWindow(now, now + 30))
+}
 server.listen(PORT, '127.0.0.1', () => {
+  setTimeout(() => warm().catch(() => {}), 100)
   console.log(`AutoAmb Studio: http://localhost:${PORT}  (project ${path.relative(REPO, DIR)})`)
 })
