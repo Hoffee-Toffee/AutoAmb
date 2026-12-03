@@ -23,6 +23,8 @@ import { renderChunk } from '../src/engine/renderChunk.js'
 import { loadAudioFiles, normalizeSets } from '../src/utils/audio.js'
 import { differenceDb } from '../tests/helpers/audioProbe.js'
 import { seedRng } from '../src/utils/rng.js'
+import { runStream } from '../src/stream/streamer.js'
+import { buildFrame, buildVideoLoop } from '../src/stream/visuals.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const OUT = path.join(__dirname, '../out/review')
@@ -137,17 +139,9 @@ async function libraryFiles(layers) {
   return out
 }
 
-const fullMix = () => ({
-  ...lib,
-  mus: musStems({
-    0: { '0_volume': 1, '1_volume': 0, '2_volume': 0, '3_volume': 0 },
-    0.6: { '0_volume': 0.7, '1_volume': 1, '2_volume': 0, '3_volume': 0 },
-    1.2: { '0_volume': 0.5, '1_volume': 0.7, '2_volume': 1, '3_volume': 0 },
-    1.8: { '0_volume': 0.35, '1_volume': 0.5, '2_volume': 0.7, '3_volume': 1 },
-  }),
-})
+const fullMix = () => mainConfig.layers
 const fullMixConfig = (seed, extra = {}) => ({
-  config: { ...mainConfig.config, audioDir: LIB, volume: 1, seed, outDir: WORK, ...extra },
+  config: { ...mainConfig.config, audioDir: LIB, seed, outDir: WORK, ...extra },
   director: { ...mainConfig.director, maxLayers: 3, minDuration: 45, maxDuration: 90 },
   layers: structuredClone(fullMix()),
 })
@@ -187,63 +181,9 @@ async function writeLog(caseName, timeline) {
   await fs.writeFile(path.join(LOGS, `${caseName}.json`), JSON.stringify(rows, null, 2))
 }
 
-// ── real-library layer configs (from the commented examples in config.js) ──
+// ── real-library layers: the soundscape's own config ──
 
-const lib = {
-  bg: {
-    isConstant: true, category: 'amb', volume: 1, sets: 'amb_mainframe_inactive.exa.ogg', crossfade: 0.05,
-    intensity: { 0: { volume: 0.5, frequency: 0 } }, variance: 0, bufferBetweenSounds: true,
-  },
-  drip: {
-    category: 'drp', volume: 1,
-    sets: { solo: 'water_drips_((0[4-9])|([1-9][0-9])).ogg', norm: 'water_drips_0[0-3].ogg' },
-    intensity: {
-      0: { volume: 0.1, solo_frequency: 1 / 10, norm_frequency: 1 / 10 },
-      0.5: { volume: 0.5, solo_frequency: 1 / 4, norm_frequency: 1 / 10 },
-      1: { volume: 1, solo_frequency: 1 / 2, norm_frequency: 1 / 10 },
-      2: { volume: 3, solo_frequency: 1 / 2, norm_frequency: 1 / 2 },
-    },
-    variance: 0.25, directionality: 'unique', pitchSpeedRange: [0.9, 1.1],
-  },
-  breath: {
-    isConstant: true, category: 'isc', volume: 1,
-    sets: { in: ['isac_vx_breathing_hlmt01_(0[0-4]).ogg'], out: ['isac_vx_breathing_hlmt01_(0[5-9]).ogg'] },
-    intensity: { 0: { volume: 1, frequency: 1 / 2.5 }, 2: { volume: 5, frequency: 2 } },
-    variance: 0.1, directionality: 'none', cycleMode: 'sets', bufferBetweenSounds: true,
-  },
-  heartbeat: {
-    isConstant: true, category: 'isc', volume: 1,
-    sets: { systolic: 'marker_heartbeat_01_boom_ba_seq_00.ogg', diastolic: 'marker_heartbeat_01_boom_ba_seq_01.ogg' },
-    intensity: {
-      0.5: { volume: 0.12, systolic_frequency: 1 / 0.6, diastolic_frequency: 1 / 0.4 },
-      1: { volume: 0.25, systolic_frequency: 1 / 0.425, diastolic_frequency: 1 / 0.325 },
-      1.5: { volume: 0.5, systolic_frequency: 1 / 0.32, diastolic_frequency: 1 / 0.28 },
-      2: { volume: 0.7, systolic_frequency: 1 / 0.18, diastolic_frequency: 1 / 0.22 },
-    },
-    variance: 0.1, directionality: 'none', cycleMode: 'sets',
-  },
-  room: {
-    category: 'amb', volume: 1, sets: { norm: 'amb_generic_room_tone_\\d{2}.exa.ogg' },
-    intensity: { 0: { volume: 0.1, frequency: 0 }, 2: { volume: 0.1, frequency: 0 } },
-    variance: 0, directionality: 'none', bufferBetweenSounds: true, crossfade: 2,
-  },
-  clang: {
-    category: 'met', volume: 1,
-    sets: [
-      'amb_air_release_\\d{2}.ogg', 'amb_glass_stress_\\d{2}.ogg', 'amb_ship_damage_\\d{2}.ogg',
-      'amb_quadshot_airvent_scuffles_\\d{2}.exa.ogg',
-      'amb_quadshot_pipe_stress_(lite|med|lrg)_[a-z]_\\d{2}\\.exa\\.ogg',
-      'aud_church_hallways_01_\\d{2}.ogg', 'aud_indoc_center_01_\\d{2}.ogg',
-      'aud_observation_center_01_\\d{2}.ogg', 'aud_pastor_vent_01_\\d{2}.ogg',
-      'bing_stairwell_\\d{2}.exa.ogg', 'creepy_tram_metal_lt_\\d{2}.ogg',
-      'crypt_coldsuit_room_\\d{2}.ogg', 'prop_pipe_plates_thunk_01_\\d{2}.ogg', 'safe_room_\\d{2}.ogg',
-      'sonar_room_z01_\\d{2}.ogg', 'ssfx_bing_stairwell_\\d{2}.exa.ogg', 'ssfx_ship_creak_\\d{2}.exa.ogg',
-      'zerog_z01_\\d{2}.ogg',
-    ],
-    intensity: { 0: { volume: 0.25, frequency: 1 / 20 }, 1.5: { volume: 0.5, frequency: 1 / 10 }, 2: { volume: 0.7, frequency: 1 / 5 } },
-    variance: 0.5, directionality: 'unique', pitchSpeedRange: [0.9, 1.1],
-  },
-}
+const lib = mainConfig.layers
 
 async function arpeggio(caseName, fades) {
   const notes = [440, 554, 659, 880].map((f) => tone(`n${f}`, { freq: f, seconds: 0.4 }))
@@ -410,6 +350,115 @@ const cases = {
   },
 }
 
+// ── intensity flows: one layer alone, intensity swept 0 → 2 → 0 ──
+
+/**
+ * Intensity sweep: 0 → 2 over `up` s, hold at 2 for `hold` s, back to 0 over
+ * `down` s. A scripted director replaces the real one, and the layer plays
+ * throughout, so what you hear is only how the layer's config responds.
+ */
+const sweep = ({ up, hold, down }) => (t) =>
+  t <= 0 ? 0 : t < up ? (2 * t) / up : t < up + hold ? 2 : t < up + hold + down ? 2 * (1 - (t - up - hold) / down) : 0
+
+async function renderSweep(caseName, layerName, shape, configExtra = {}) {
+  const T = 1_764_000_000 // on the constant-epoch grid
+  const total = shape.up + shape.hold + shape.down
+  const level = sweep(shape)
+  const layer = { ...structuredClone(mainConfig.layers[layerName]), isConstant: true }
+  const mc = {
+    config: { ...mainConfig.config, audioDir: LIB, seed: caseName, outDir: WORK, constantEpoch: 600, ...configExtra },
+    director: {},
+    layers: { [layerName]: layer },
+  }
+  const files = await libraryFiles(mc.layers)
+  const director = { intensityAt: (_, t) => level(t - T), activationsInRange: () => [] }
+  const ss = createSoundscape(mc, files, { director })
+  await renderWindow(caseName, ss, mc, T, T + total, 15)
+  // Log: intensity and what played, per 10 s.
+  const rows = []
+  for (let t = 0; t < total; t += 10) {
+    const events = ss.eventsInWindow(T + t, T + t + 10, { includeEarlier: false })
+    const sets = {}
+    for (const e of events) sets[e.set] = (sets[e.set] ?? 0) + 1
+    rows.push(
+      `${String(Math.floor(t / 60)).padStart(1)}:${String(t % 60).padStart(2, '0')}  ` +
+        `intensity ${level(t).toFixed(2)} → ${level(t + 10).toFixed(2)}  ` +
+        `${events.length} sound(s)  ${Object.entries(sets).map(([k, v]) => `${k} ${v}`).join(', ')}`,
+    )
+  }
+  await fs.mkdir(LOGS, { recursive: true })
+  await fs.writeFile(path.join(LOGS, `${caseName}.txt`), rows.join('\n') + '\n')
+}
+
+const SWEEP = { up: 100, hold: 20, down: 40 }
+const LONG_SWEEP = { up: 120, hold: 40, down: 60 } // music and beds: longer loops
+
+// One sweep per layer in the config, numbered in config order.
+const sweepCases = {}
+Object.keys(mainConfig.layers).forEach((name, i) => {
+  const id = `S${String(i + 1).padStart(2, '0')}_${name}`
+  const layer = mainConfig.layers[name]
+  const long = layer.cycleMode === 'stems' || layer.cycleMode === 'parallel'
+  sweepCases[id] = () => renderSweep(id, name, long ? LONG_SWEEP : SWEEP)
+})
+
+Object.assign(cases, {
+  ...sweepCases,
+  // Breath variant: asphyxiation gasps on their own at the top, slower,
+  // instead of gasp-in / heavy-out pairs.
+  // bg holds one room tone per 5 minutes; this tours the pool instead: a new
+  // tone every 30 s for 3 minutes, with the 4 s crossfades between them.
+  'S09b_bg_tour': () => renderSweep('S09b_bg_tour', 'bg', { up: 90, hold: 0, down: 90 }, { constantEpoch: 30 }),
+
+  async 'S01b_breath_gasps_alone'() {
+    const original = mainConfig.layers.breath
+    const top = original.intensity['1.85']
+    mainConfig.layers.breath = {
+      ...original,
+      asphyx_frequency: 1 / 1.4,
+      intensity: {
+        ...original.intensity,
+        1.85: { ...top, asphyx_volume: 0.3, heavy_out_weight: 0 },
+      },
+    }
+    try {
+      await renderSweep('S01b_breath_gasps_alone', 'breath', SWEEP)
+    } finally {
+      mainConfig.layers.breath = original
+    }
+  },
+
+  // ── the stream: full mix with the animated bar ──
+  async 'S99_stream_full_mix'() {
+    // Three minutes of every layer through the real stream path, with the
+    // yellow bar and animated logo. Still the current (V1) director. The
+    // .m4a beside it is the same audio track, copied out untouched.
+    const mc = fullMixConfig('autoamb-live', { startTime: 'now' })
+    const files = await libraryFiles(mc.layers)
+    const root = path.join(__dirname, '..')
+    const frame = await buildFrame({
+      background: path.join(root, 'assets/deadspace-background.jpg'),
+      title: path.join(root, 'assets/autoamb-title.png'),
+      out: path.join(WORK, 'frame.png'),
+    })
+    const videoLoop = await buildVideoLoop({
+      frame,
+      gear: path.join(root, 'assets/autoamb-gear.png'),
+      out: path.join(WORK, 'loop.mp4'),
+    })
+    const out = path.join(OUT, 'S99_stream_full_mix.mp4')
+    const r = await runStream({
+      soundscape: createSoundscape(mc, files), mainConfig: mc, output: out, videoLoop,
+      seconds: 180, workers: 2, bufferChunks: 4,
+    })
+    ffmpeg(['-i', out, '-map', '0:a', '-c', 'copy', path.join(OUT, 'S99_stream_full_mix.m4a')])
+    console.error(
+      `  (S99 starts at ${new Date(resolveStartTime(mc.config) * 1000).toISOString()}; ` +
+        `startup ${r.startupSeconds.toFixed(1)}s, rendered at ${r.renderSpeed.toFixed(1)}x real time)`,
+    )
+  },
+})
+
 // ── run ────────────────────────────────────────────────────────────────────
 
 const only = process.argv.slice(2)
@@ -421,7 +470,7 @@ for (const [name, run] of Object.entries(cases)) {
   process.stdout.write(`${name} ... `)
   try {
     await run()
-    await fs.access(path.join(OUT, `${name}.mp3`))
+    await fs.access(path.join(OUT, `${name}.mp3`)).catch(() => fs.access(path.join(OUT, `${name}.mp4`)))
     console.log(`ok (${((Date.now() - t0) / 1000).toFixed(1)}s)`)
   } catch (err) {
     console.log(`FAILED: ${err.message}`)

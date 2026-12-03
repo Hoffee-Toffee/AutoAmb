@@ -1,0 +1,18 @@
+{
+  "notes": "Blizzard (Dead Space 3): a breeze to a storm.",
+  "preset": "bed",
+  "folder": "amb",
+  "tags": ["room"],
+  "sets": {
+    "light": {
+      "files": ["amb_blizzard_(small_01|interior_small_01|tent_int_01|cave_int_0[1-3]).exa.ogg"]
+    },
+    "medium": { "files": ["amb_blizzard_medium_0[1-8].exa.ogg"] },
+    "storm": { "files": ["amb_blizzard_(large_0[1-6]|canyon_01|combat_01).exa.ogg"] }
+  },
+  "tiers": [
+    { "at": 0, "set": "light", "volume": 0.2 },
+    { "at": 0.8, "set": "medium", "volume": 0.2 },
+    { "at": 1.6, "set": "storm", "volume": 0.2 }
+  ]
+}

@@ -14,7 +14,15 @@
     "stream-test": "node scripts/stream-test.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:ui": "vitest --ui"
+    "test:ui": "vitest --ui",
+    "stream": "node scripts/stream.js",
+    "pack": "node scripts/pack.js",
+    "device": "node scripts/device.js",
+    "replay": "node scripts/replay.js",
+    "coverage": "node scripts/coverage.js",
+    "studio": "node src/studio/server.js",
+    "duplicates": "node scripts/duplicates.js",
+    "exclude-duplicates": "node scripts/exclude-duplicates.js"
   },
   "author": "",
   "license": "ISC",
@@ -22,6 +30,7 @@
   "dependencies": {
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@ffprobe-installer/ffprobe": "^2.1.2",
+    "ajv": "^8.20.0",
     "chalk": "^5.4.1"
   },
   "devDependencies": {

@@ -1,0 +1,19 @@
+{
+  "notes": "Unsorted: the three Leviathan Stage tracks. They differ in length, so they are separate tracks rather than stems; played as a bed, stage 1 to 3 with intensity.",
+  "preset": "bed",
+  "folder": "mus",
+  "tags": ["music"],
+  "onCut": "stop",
+  "crossfade": 4,
+  "pickWeight": 1,
+  "sets": {
+    "stage1": { "files": ["\\d+\\. Leviathan Stage 01\\.mp3"] },
+    "stage2": { "files": ["\\d+\\. Leviathan Stage 02\\.mp3"] },
+    "stage3": { "files": ["\\d+\\. Leviathan Stage 03\\.mp3"] }
+  },
+  "tiers": [
+    { "at": 0, "set": "stage1", "volume": 0.25 },
+    { "at": 0.9, "set": "stage2", "volume": 0.3 },
+    { "at": 1.6, "set": "stage3", "volume": 0.35 }
+  ]
+}

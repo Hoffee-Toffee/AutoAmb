@@ -1,0 +1,35 @@
+{
+  "notes": "The hunter: its voice, regenerating coughs, roars at the highs. One hunter, one place.",
+  "folder": "nec",
+  "tags": ["necro"],
+  "volume": 1,
+  "jitter": 3,
+  "directionality": "shared",
+  "pickWeight": 0.2,
+  "sets": {
+    "vox": { "files": ["cfs_hunter_\\d{2}\\.exa\\.ogg"] },
+    "regen": { "files": ["vox_hunter_regen_cough_0\\d\\.ogg"] },
+    "roar": { "files": ["hunter_quad_roar_0\\d\\.exa\\.ogg"] }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.2, "on": ["vox"], "sets": { "vox": { "spacing": 25 } } },
+    {
+      "at": 0.8,
+      "volume": 0.3,
+      "on": ["vox", "regen"],
+      "sets": { "vox": { "spacing": 18 }, "regen": { "spacing": 30 } }
+    },
+    {
+      "at": 1.4,
+      "volume": 0.4,
+      "on": ["vox", "roar"],
+      "sets": { "vox": { "spacing": 14 }, "roar": { "spacing": 16 } }
+    },
+    {
+      "at": 2,
+      "volume": 0.45,
+      "on": ["vox", "roar", "regen"],
+      "sets": { "vox": { "spacing": 10 }, "roar": { "spacing": 10 }, "regen": { "spacing": 25 } }
+    }
+  ]
+}

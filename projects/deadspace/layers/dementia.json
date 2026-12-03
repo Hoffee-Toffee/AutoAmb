@@ -1,0 +1,16 @@
+{
+  "notes": "A whispering bed: a faint hum of whispers to full dementia.",
+  "preset": "bed",
+  "folder": "amb",
+  "tags": ["whisper", "room"],
+  "sets": {
+    "faint": { "files": ["amb_decon_room_quad_01.exa.ogg"] },
+    "voices": { "files": ["(chapter08_intro_whispers_0[12]|chapter02_tram_dementia).exa.ogg"] },
+    "dementia": { "files": ["(amb_dementia_01|dementia_quad_01|amb_dementialand_v01).exa.ogg"] }
+  },
+  "tiers": [
+    { "at": 0, "set": "faint", "volume": 0.35 },
+    { "at": 0.8, "set": "voices", "volume": 0.25 },
+    { "at": 1.5, "set": "dementia", "volume": 0.12 }
+  ]
+}

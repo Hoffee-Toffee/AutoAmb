@@ -1,0 +1,31 @@
+{
+  "notes": "Swarmers and tube beetles: scurrying in quick runs, a skittering bed as it builds.",
+  "folder": "nec",
+  "tags": ["necro"],
+  "volume": 1,
+  "jitter": 3,
+  "directionality": "unique",
+  "pickWeight": 0.2,
+  "sets": {
+    "scurry": {
+      "files": ["swarm_\\d{2}\\.ogg", "tube_beetle_(move|swell)_\\d{2}\\.ogg"],
+      "burst": { "count": [2, 5], "gap": [0.15, 0.6] }
+    },
+    "bed": { "files": ["swarm_skitter_01\\.exa\\.ogg"] }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.2, "on": ["scurry"], "sets": { "scurry": { "spacing": 10 } } },
+    {
+      "at": 0.8,
+      "volume": 0.3,
+      "on": ["scurry", "bed"],
+      "sets": { "scurry": { "spacing": 7 }, "bed": { "spacing": 60 } }
+    },
+    {
+      "at": 2,
+      "volume": 0.45,
+      "on": ["scurry", "bed"],
+      "sets": { "scurry": { "spacing": 3 }, "bed": { "spacing": 30 } }
+    }
+  ]
+}

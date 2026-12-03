@@ -1,0 +1,18 @@
+{
+  "alarm": { "limit": 1 },
+  "clarke": {},
+  "creature": { "limit": 1 },
+  "eerie": { "limit": 1 },
+  "electric": {},
+  "fire": { "limit": 1 },
+  "machine": { "limit": 1 },
+  "metal": { "limit": 2 },
+  "music": { "limit": 1, "excludes": ["vocal", "speech"] },
+  "necro": { "limit": 1 },
+  "room": { "limit": 2 },
+  "stinger": { "notes": "played at cuts (trigger: cut), never picked by the director" },
+  "speech": { "limit": 1, "notes": "announcements and computer voices never overlap" },
+  "vocal": { "limit": 2, "notes": "screams, panic, moans, babble may overlap" },
+  "water": {},
+  "whisper": { "limit": 1 }
+}

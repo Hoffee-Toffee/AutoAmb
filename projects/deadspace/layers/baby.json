@@ -1,0 +1,11 @@
+{
+  "notes": "A baby crying somewhere it shouldn't be.",
+  "folder": "npc",
+  "tags": ["vocal"],
+  "volume": 1,
+  "normalize": -30,
+  "jitter": 5,
+  "directionality": "shared",
+  "sets": { "main": { "files": ["amb_baby_cry_0[0-8].ogg"] } },
+  "intensity": [{ "at": 0, "volume": 0.6, "spacing": 20 }, { "at": 2, "volume": 1, "spacing": 8 }]
+}

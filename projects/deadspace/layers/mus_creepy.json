@@ -1,0 +1,12 @@
+{
+  "notes": "Creepy pieces 01a-05, each with its own stems (01a and 01b share some).",
+  "preset": "stems",
+  "folder": "mus",
+  "tags": ["music"],
+  "onCut": "stop",
+  "volume": 0.4,
+  "stemFiles": "\\d+\\. Creepy \\d+[ab]?[ -]0{n}\\.mp3",
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 2
+}

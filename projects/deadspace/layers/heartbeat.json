@@ -1,0 +1,22 @@
+{
+  "notes": "Calm 45 BPM to 140 BPM highly stressed, 40:60 systole:diastole. Volume rises so it becomes prominent, peaking at 0.5 (2026-12-02: the old resting 0.5 is the right level for the peak).",
+  "preset": "heartbeat",
+  "folder": "isc",
+  "tags": ["clarke"],
+  "always": true,
+  "rhythm": true,
+  "volume": 1,
+  "jitter": 0.02,
+  "directionality": "none",
+  "sets": {
+    "systolic": { "files": ["marker_heartbeat_01_boom_ba_seq_00.ogg"] },
+    "diastolic": { "files": ["marker_heartbeat_01_boom_ba_seq_01.ogg"] }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.07, "bpm": 45 },
+    { "at": 0.5, "volume": 0.11, "bpm": 60 },
+    { "at": 1, "volume": 0.18, "bpm": 90 },
+    { "at": 1.5, "volume": 0.32, "bpm": 115 },
+    { "at": 2, "volume": 0.5, "bpm": 140 }
+  ]
+}

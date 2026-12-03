@@ -1,0 +1,23 @@
+{
+  "preset": "bed",
+  "folder": "amb",
+  "tags": ["room"],
+  "normalize": -28,
+  "sets": {
+    "drift": {
+      "files": [
+        "amb_(ch_10_space_distant|spaceship_hall_01|pod_halo_01|pod_01|pod_hallway_01|gravity_room_massive_01).exa.ogg"
+      ],
+      "exclude": ["amb_ch_10_space_distant.exa.ogg", "amb_gravity_room_massive_01.exa.ogg"]
+    },
+    "strain": {
+      "files": ["amb_(grav_tether_shake_quad|ch10_earthquake_01).exa.ogg"],
+      "include": ["amb_ch_10_space_distant.exa.ogg", "amb_gravity_room_massive_01.exa.ogg"]
+    }
+  },
+  "tiers": [
+    { "at": 0, "set": "drift", "volume": 1 },
+    { "at": 0.8, "set": "drift", "volume": 1 },
+    { "at": 1.6, "set": "strain", "volume": 1 }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "folder": "drp",
+  "tags": ["water"],
+  "volume": 1,
+  "jitter": 0.25,
+  "directionality": "shared",
+  "pitch": [0.9, 1.1],
+  "sets": {
+    "solo": { "files": ["water_drips_((0[4-9])|([1-9][0-9])).ogg"] },
+    "norm": { "files": ["water_drips_0[0-3].ogg"] }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.1, "sets": { "solo": { "spacing": 10 }, "norm": { "spacing": 10 } } },
+    { "at": 0.5, "volume": 0.5, "sets": { "solo": { "spacing": 4 }, "norm": { "spacing": 10 } } },
+    { "at": 1, "volume": 1, "sets": { "solo": { "spacing": 2 }, "norm": { "spacing": 10 } } },
+    { "at": 2, "volume": 2, "sets": { "solo": { "spacing": 2 }, "norm": { "spacing": 2 } } }
+  ]
+}

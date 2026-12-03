@@ -1,0 +1,19 @@
+{
+  "notes": "Single drone tracks: moody, then tense, then horror.",
+  "preset": "bed",
+  "folder": "mus",
+  "tags": ["music"],
+  "onCut": "stop",
+  "crossfade": 4,
+  "pickWeight": 2,
+  "sets": {
+    "moody": { "files": ["\\d+\\. (Drone Ominous Moody 0[12]|Neutral)\\.mp3"] },
+    "tense": { "files": ["\\d+\\. (Drone Ominous Tense|Drone Mallice)\\.mp3"] },
+    "horror": { "files": ["\\d+\\. (Hive Mind|Horrific)\\.mp3"] }
+  },
+  "tiers": [
+    { "at": 0, "set": "moody", "volume": 0.15 },
+    { "at": 0.9, "set": "tense", "volume": 0.25 },
+    { "at": 1.7, "set": "horror", "volume": 0.35 }
+  ]
+}

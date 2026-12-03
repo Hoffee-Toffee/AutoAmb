@@ -1,0 +1,15 @@
+{
+  "preset": "bed",
+  "folder": "amb",
+  "tags": ["room"],
+  "normalize": -28,
+  "sets": {
+    "city": { "files": ["amb_alien_city_[abc]_0[12].exa.ogg"] },
+    "machine": { "files": ["amb_alien_machine_climb_0[12].exa.ogg"] }
+  },
+  "tiers": [
+    { "at": 0, "set": "city", "volume": 1 },
+    { "at": 0.8, "set": "city", "volume": 1 },
+    { "at": 1.6, "set": "machine", "volume": 1 }
+  ]
+}

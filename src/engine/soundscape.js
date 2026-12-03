@@ -4,6 +4,7 @@ import { generateTimelineEvents } from '../scheduler/scheduler.js'
 import { createDirector } from '../director/stateless.js'
 import { makeRng } from '../utils/hash.js'
 import { withRng } from '../utils/rng.js'
+import { normalizeGains } from './normalize.js'
 
 const SAMPLE_RATE = 44100
 
@@ -22,26 +23,38 @@ const SAMPLE_RATE = 44100
  *   sets, stems, crossfades, variance) carries over unchanged.
  * - Chains extend lazily and are memoised; recomputing is cheap and bounded
  *   by the chain length, never by how long the stream has been running.
- * - Constant layers crossfade between epochs (`director.slotCrossfade`,
+ * - Constant layers crossfade between epochs (a layer's `epochCrossfade`,
+ *   else `director.slotCrossfade`,
  *   default 1 s): the last sound of an epoch is cut with a fade-out as the
  *   next epoch's first sound fades in.
+ *
+ * options.director replaces the stateless director with any object offering
+ * the same calls (activationsInRange, intensityAt): e.g. a scripted intensity
+ * sweep for listening tests, or a future director.
  */
-export function createSoundscape(mainConfig, filesData) {
+export function createSoundscape(mainConfig, filesData, options = {}) {
   const { config } = mainConfig
   const seed = config.seed ?? 'autoamb'
   const layers = normalizeLayers(mainConfig.layers)
-  const director = createDirector(layers, mainConfig.director, seed)
+  const director = options.director ?? createDirector(layers, mainConfig.director, seed)
   const granularity = config.scheduleGranularity ?? 0.01
   const constantEpoch = config.constantEpoch ?? 300
   const slotCrossfade = mainConfig.director?.slotCrossfade ?? 1
+  const epochCrossfade = (layerName) => layers[layerName]?.epochCrossfade ?? slotCrossfade
   const automationStep = config.volumeAutomationStep ?? 1
   const intensityAt = (layer, t) => director.intensityAt(layer, t)
+  // Director V2: a volume factor while a layer comes in or goes out.
+  const presenceAt = director.presenceAt ? (layer, t) => director.presenceAt(layer, t) : null
 
   const longestFile = {}
   for (const name of Object.keys(layers)) {
     const all = Object.values(filesData[name]?.durations ?? {}).flat()
     longestFile[name] = all.length ? Math.max(...all) : 0
   }
+
+  // Per-layer file gains (normalize), worked out once.
+  const gains = {}
+  const gainOf = (name) => (gains[name] ??= normalizeGains(layers[name], filesData[name], config.normalize))
 
   const chains = new Map()
   function chainFor(key, layerName, start, end, isEpoch) {
@@ -55,9 +68,25 @@ export function createSoundscape(mainConfig, filesData) {
   }
 
   function createChain(layerName, start, end, key, isEpoch) {
-    const layerData = layers[layerName]
     const files = filesData[layerName]
     const rng = makeRng(seed, 'chain', layerName, key)
+    // holdSet: this activation plays one set (picked from the chain's seed).
+    let layerData = layers[layerName]
+    if (layerData.holdSet) {
+      const names = Object.keys(layerData.sets).filter((s) => files.validFiles[s]?.length)
+      if (names.length > 1) {
+        const held = names[Math.floor(rng() * names.length)]
+        layerData = { ...layerData, sets: { [held]: layerData.sets[held] } }
+      }
+    }
+    // Trigger layers (e.g. stingers): their one sound starts on the trigger,
+    // whatever spacing the layer has.
+    if (layerData.trigger) {
+      const intensity = Object.fromEntries(
+        Object.entries(layerData.intensity ?? { 0: {} }).map(([k, v]) => [k, { ...v, frequency: 0 }]),
+      )
+      layerData = { ...layerData, bufferBetweenSounds: true, variance: 0, frequency: 0, intensity }
+    }
     const fresh = (fn) =>
       Object.fromEntries(Object.keys(files.validFiles).map((s) => [s, fn()]))
     const chain = {
@@ -85,7 +114,7 @@ export function createSoundscape(mainConfig, filesData) {
       withRng(rng, () => {
         while (chain.next < limit) {
           const t = chain.start + chain.step * granularity
-          const { events, setToggled } = generateTimelineEvents(
+          const { events, setToggled, setIndex: used } = generateTimelineEvents(
             layerName,
             layerData,
             files.validFiles,
@@ -103,9 +132,13 @@ export function createSoundscape(mainConfig, filesData) {
             intensityAt,
           )
           for (const e of events) {
-            if (e.start < chain.end) chain.events.push(finishEvent(e, layerData, layerName))
+            // wholeFiles: a file that would run past the activation's end is not started.
+            let fits = layerData.wholeFiles && !isEpoch ? e.start + e.duration <= chain.end : e.start < chain.end
+            // A trigger layer (e.g. a stinger) plays one sound per trigger.
+            if (layerData.trigger && chain.events.length > 0) fits = false
+            if (fits) chain.events.push(finishEvent(e, layerData, layerName, layerData.wholeFiles && !isEpoch ? chain.end : Infinity))
           }
-          if (setToggled) chain.setIndex = advanceSet(layerData, files, chain.setIndex)
+          if (setToggled) chain.setIndex = advanceSet(layerData, files, used ?? chain.setIndex)
           chain.step++
           chain.next = chain.start + chain.step * granularity
         }
@@ -113,11 +146,20 @@ export function createSoundscape(mainConfig, filesData) {
     }
 
     chain.eventsFor = () =>
-      isEpoch ? chain.events.map((e) => cutAtEpochEnd(e, chain.end)) : chain.events
+      isEpoch ? chain.events.map((e) => cutAtEpochEnd(e, chain.end, epochCrossfade(layerName))) : chain.events
     return chain
   }
 
-  function finishEvent(event, layerData, layerName) {
+  /** Envelope points a cut needs to be exact: the cut and the moment it has stopped a layer. */
+  function cutTimes(t0, t1) {
+    if (!director.cutsInRange) return []
+    return director.cutsInRange(t0 - 1, t1).flatMap((c) => [c.time - 1e-3, c.time, c.time + 0.3])
+  }
+
+  function finishEvent(event, layerData, layerName, until = Infinity) {
+    // wholeFiles: a file may end exactly as its activation does; read its
+    // level just inside the activation, so its last moment isn't silenced.
+    const at = (t) => Math.min(t, until - 1e-3)
     // Snap to the output sample grid so a sound starts on the same sample
     // whether it is delayed into a chunk or resumed part-way through one.
     event.start = Math.round(event.start * SAMPLE_RATE) / SAMPLE_RATE
@@ -126,9 +168,14 @@ export function createSoundscape(mainConfig, filesData) {
       event.set,
       event.start,
       event.duration,
-      (t) => intensityAt(layerName, t),
+      (t) => intensityAt(layerName, at(t)),
       automationStep,
+      presenceAt && ((t) => presenceAt(layerName, at(t))),
+      cutTimes(event.start, event.start + event.duration),
     )
+    // normalize: even out files recorded at different levels (see normalize.js).
+    const gain = gainOf(layerName)(event.set, event.filename)
+    if (gain !== 1) event.volumeEnvelope = event.volumeEnvelope.map((p) => ({ ...p, volume: p.volume * gain }))
     event.startVolume = event.volumeEnvelope[0].volume
     event.endVolume = event.volumeEnvelope.at(-1).volume
     // Per-file fades in seconds: `<set>_fadeIn` overrides `fadeIn`, and a
@@ -143,21 +190,92 @@ export function createSoundscape(mainConfig, filesData) {
   }
 
   /** Epoch chains hand over with a crossfade instead of overlapping. */
-  function cutAtEpochEnd(event, epochEnd) {
-    const cutAt = epochEnd + slotCrossfade
+  function cutAtEpochEnd(event, epochEnd, crossfade) {
+    const cutAt = epochEnd + crossfade
     let e = event
     if (e.start + e.duration > cutAt) {
       const duration = cutAt - e.start
-      e = { ...e, duration, fadeOut: Math.min(duration, Math.max(slotCrossfade, 0)) }
+      e = { ...e, duration, fadeOut: Math.min(duration, Math.max(crossfade, 0)) }
     }
     return e
+  }
+
+  /**
+   * Rhythm layers (`rhythm: true`, constant layers such as heartbeat and
+   * breath) keep their rhythm across epochs instead of restarting it. Each
+   * epoch's chain is generated from a little before its start (`RHYTHM_LEAD`)
+   * and then time-shifted so its first sound lands exactly where the
+   * previous epoch's chain would have played its next sound, with the same
+   * set (a beat follows a beat, an exhale an inhale). The shift eases to 0
+   * over the first half of the epoch, so the second half of every epoch is
+   * the chain's own unshifted timing: the splice into epoch k only depends
+   * on epochs k-1 and k, never on older history, and stays stateless.
+   */
+  const RHYTHM_LEAD = 30
+  const rhythmMemo = new Map()
+  function rhythmChain(layerName, k) {
+    const start = k * constantEpoch
+    return chainFor(`${layerName}:r${k}`, layerName, start - RHYTHM_LEAD, start + constantEpoch + RHYTHM_LEAD, false)
+  }
+  function rhythmEpoch(layerName, k) {
+    const key = `${layerName}:${k}`
+    if (rhythmMemo.has(key)) return rhythmMemo.get(key)
+    const S = k * constantEpoch
+    const half = constantEpoch / 2
+    const own = rhythmChain(layerName, k)
+    let splice = null
+    const spliceOf = () => {
+      if (splice) return splice
+      const prev = rhythmChain(layerName, k - 1)
+      prev.ensure(S + RHYTHM_LEAD)
+      own.ensure(S + RHYTHM_LEAD)
+      const q = prev.events.find((e) => e.start >= S) // where prev would play next
+      let best = -1
+      if (q) {
+        own.events.forEach((e, i) => {
+          if (e.set !== q.set || Math.abs(e.start - q.start) >= RHYTHM_LEAD) return
+          if (best < 0 || Math.abs(e.start - q.start) < Math.abs(own.events[best].start - q.start)) best = i
+        })
+      }
+      if (best < 0) {
+        // Nothing to line up with (e.g. a set switched off): start fresh.
+        best = own.events.findIndex((e) => e.start >= S)
+        splice = { from: best < 0 ? Infinity : best, at: best < 0 ? 0 : own.events[best].start, delta: 0 }
+      } else {
+        splice = { from: best, at: own.events[best].start, delta: q.start - own.events[best].start }
+      }
+      return splice
+    }
+    const shifted = new Map() // index → event
+    const epoch = {
+      ensure: (until) => own.ensure(Math.min(until, S + constantEpoch)),
+      eventsFor: () => {
+        const { from, at, delta } = spliceOf()
+        const out = []
+        for (let i = from; i < own.events.length; i++) {
+          const e = own.events[i]
+          if (e.start >= S + constantEpoch) break // the next epoch takes over
+          if (!shifted.has(i)) {
+            const w = Math.max(0, 1 - (e.start - at) / half)
+            shifted.set(i, delta && w > 0 ? finishEvent({ ...e, start: e.start + delta * w }, layers[layerName], layerName) : e)
+          }
+          out.push(shifted.get(i))
+        }
+        return out
+      },
+    }
+    rhythmMemo.set(key, epoch)
+    if (rhythmMemo.size > 1024) rhythmMemo.delete(rhythmMemo.keys().next().value)
+    return epoch
   }
 
   /** Chains that can hold sounds playing during [t0, t1). */
   function chainsFor(layerName, t0, t1, lookback) {
     const out = []
     const from = lookback ? t0 - longestFile[layerName] : t0
-    if (layers[layerName].isConstant) {
+    if (layers[layerName].isConstant && layers[layerName].rhythm) {
+      for (let k = Math.floor(from / constantEpoch); k * constantEpoch < t1; k++) out.push(rhythmEpoch(layerName, k))
+    } else if (layers[layerName].isConstant) {
       for (let k = Math.floor(from / constantEpoch); k * constantEpoch < t1; k++) {
         const start = k * constantEpoch
         const chain = chainFor(`${layerName}:c${k}`, layerName, start, start + constantEpoch, true)
@@ -188,8 +306,9 @@ export function createSoundscape(mainConfig, filesData) {
           if (e.start >= t1 || end <= t0) continue
           if (!includeEarlier && e.start < t0) continue
           // Constant epochs: the first sound of a later epoch fades in.
-          if (chain.epochIndex !== undefined && e.start === chain.start && slotCrossfade > 0) {
-            out.push({ ...e, fadeIn: Math.max(e.fadeIn ?? 0, Math.min(slotCrossfade, e.duration)) })
+          const xf = epochCrossfade(layerName)
+          if (chain.epochIndex !== undefined && e.start === chain.start && xf > 0) {
+            out.push({ ...e, fadeIn: Math.max(e.fadeIn ?? 0, Math.min(xf, e.duration)) })
           } else {
             out.push({ ...e })
           }

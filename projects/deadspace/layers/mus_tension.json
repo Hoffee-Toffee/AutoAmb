@@ -1,0 +1,12 @@
+{
+  "notes": "Tension pieces 01-06, each with its own stems.",
+  "preset": "stems",
+  "folder": "mus",
+  "tags": ["music"],
+  "onCut": "stop",
+  "volume": 0.4,
+  "stemFiles": "\\d+\\. Tension 0\\d-0{n}\\.mp3",
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 2
+}

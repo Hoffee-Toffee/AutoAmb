@@ -1,0 +1,35 @@
+{
+  "notes": "Waterphone and whisperphone: bowed metal and breathy swells. Shares the eerie tag with eerie_tones, so only one plays at a time.",
+  "folder": "sfx",
+  "tags": ["eerie"],
+  "volume": 1,
+  "jitter": 5,
+  "directionality": "unique",
+  "pickWeight": 0.6,
+  "sets": {
+    "waterphone": {
+      "files": ["amb_waterphone_\\d{2}\\.ogg", "amb_church_waterphone_01_\\d{2}\\.ogg"]
+    },
+    "whisperphone": {
+      "files": ["amb_whisperphone_\\d{2}\\.ogg"],
+      "notes": "The _lt files are copies of five of these."
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.2,
+      "sets": { "waterphone": { "spacing": 22 }, "whisperphone": { "spacing": 30 } }
+    },
+    {
+      "at": 1,
+      "volume": 0.3,
+      "sets": { "waterphone": { "spacing": 13 }, "whisperphone": { "spacing": 18 } }
+    },
+    {
+      "at": 2,
+      "volume": 0.45,
+      "sets": { "waterphone": { "spacing": 8 }, "whisperphone": { "spacing": 11 } }
+    }
+  ]
+}

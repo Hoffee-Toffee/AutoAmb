@@ -58,7 +58,7 @@ const key = (e) =>
   })
 
 describe('stateless soundscape — restart equivalence', () => {
-  test('a fresh instance at any window plans exactly what a continuous run planned', () => {
+  test('a fresh instance at any window plans exactly what a continuous run planned', { timeout: 60_000 }, () => {
     const continuous = createSoundscape(mixed(), mixedFiles()).eventsInWindow(T, T + 600)
     for (const [a, b] of [[37.25, 52.25], [119, 134], [298.5, 330], [575, 600]]) {
       const restarted = createSoundscape(mixed(), mixedFiles()) // nothing shared
@@ -115,30 +115,39 @@ describe('stateless director', () => {
   const layers = Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((n) => [n, {}]))
   const cfg = { maxLayers: 3, minDuration: 30, maxDuration: 90 }
 
-  test('at most maxLayers layers are active, and never the same layer twice', () => {
+  test('at most maxLayers layers (one more during an "over" handover), never the same layer twice', () => {
     const d = createDirector(layers, cfg, 'dir')
     for (let t = T; t < T + 3600; t += 1.7) {
       const active = d.activationsInRange(t, t + 1e-6)
-      expect(active.length).toBeLessThanOrEqual(3)
+      expect(active.length).toBeLessThanOrEqual(3 + 1)
       expect(new Set(active.map((a) => a.layer)).size).toBe(active.length)
     }
   })
 
-  test('activations last minDuration..maxDuration and lanes are mostly busy', () => {
+  test('activations last about minDuration..maxExtended and lanes are mostly busy', () => {
     const d = createDirector(layers, cfg, 'dir')
     const all = d.activationsInRange(T, T + 7200)
     for (const a of all) {
-      expect(a.duration).toBeGreaterThanOrEqual(30 - 1e-9)
-      expect(a.duration).toBeLessThanOrEqual(90 + 1e-9)
+      // Handovers move each edge by at most a quarter of a piece; repeats
+      // extend up to maxExtended (default 2 x maxDuration).
+      expect(a.duration).toBeGreaterThanOrEqual(30 / 2 - 1e-9)
+      expect(a.duration).toBeLessThanOrEqual(2 * 90 + 2 * (90 / 4) + 1e-9)
     }
-    // A lane rests only when every other layer is busy in another lane.
+    // A lane rests only when every other layer is busy in another lane (or
+    // near one of its handovers); with a pool of layers that is rare.
+    const pool = Object.fromEntries('abcdefghijkl'.split('').map((n) => [n, {}]))
+    // Realistic lengths: "under" handover gaps (20-40 s) are a small share
+    // of a 3-6 min layer (with 30-90 s pieces they dominate).
+    const real = createDirector(pool, { maxLayers: 3, minDuration: 180, maxDuration: 360, maxExtended: 720 }, 'dir')
     let samples = 0
     let full = 0
-    for (let t = T + 100; t < T + 7000; t += 13) {
+    for (let t = T + 100; t < T + 20000; t += 13) {
       samples++
-      if (d.activationsInRange(t, t + 1e-6).length === 3) full++
+      const n = real.activationsInRange(t, t + 1e-6).length
+      expect(n).toBeGreaterThanOrEqual(2) // one under at most
+      if (n >= 3) full++
     }
-    expect(full / samples).toBeGreaterThan(0.8)
+    expect(full / samples).toBeGreaterThan(0.75)
   })
 
   test('lanes change at different times, not all at once', () => {

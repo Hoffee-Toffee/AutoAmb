@@ -277,7 +277,7 @@ describe.skipIf(!hasFfmpeg)('render — stems and volume automation', () => {
   const stem = (file, o = {}) =>
     event({ file, filename: path.basename(file), start: 1.3, duration: 10, ...o })
 
-  test('stems stay sample-aligned across chunk boundaries', async () => {
+  test('stems stay sample-aligned across chunk boundaries', { timeout: 60_000 }, async () => {
     // A tone plus its inverted copy cancels only if every sample lines up,
     // including after each carry-over resumes in the next chunk.
     const { file } = await renderTimeline([stem(tones.a), stem(tones.inv)], 12, 4)

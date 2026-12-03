@@ -1,0 +1,17 @@
+{
+  "notes": "Someone at a keyboard: runs of single keypresses (0.1 s files), then a pause. Spacing is start to start between runs.",
+  "folder": "sfx",
+  "tags": ["machine"],
+  "volume": 1,
+  "jitter": 3,
+  "directionality": "shared",
+  "pitch": [0.94, 1.06],
+  "pickWeight": 0.6,
+  "burst": { "count": [4, 14], "gap": [0.08, 0.34] },
+  "sets": { "keys": { "files": ["prop_npc_computer_typing_\\d{2}\\.ogg"] } },
+  "intensity": [
+    { "at": 0, "volume": 0.75, "spacing": 9 },
+    { "at": 1, "volume": 0.95, "spacing": 6 },
+    { "at": 2, "volume": 1.15, "spacing": 3.5 }
+  ]
+}

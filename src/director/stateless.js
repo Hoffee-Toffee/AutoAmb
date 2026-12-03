@@ -1,5 +1,6 @@
-import { makeRng } from '../utils/hash.js'
+import { makeRng, hashFloat } from '../utils/hash.js'
 import { activationIntensityAt } from './director.js'
+import { createGlobalIntensity } from './globalIntensity.js'
 
 /**
  * Stateless director: which layers are active, and how intense, at any time
@@ -11,28 +12,115 @@ import { activationIntensityAt } from './director.js'
  * - Each lane cuts time into slots of `slotDuration` (default: maxDuration).
  *   Lane j's slots are offset by j/lanes of a slot, so lanes don't all
  *   change at the same moment.
- * - A lane slot is split into activations of minDuration..maxDuration that
+ * - A lane slot is split into pieces of minDuration..maxDuration that
  *   exactly fill it, each hashed from (seed, lane, slot).
- * - Lane j never picks a layer that lanes 0..j-1 play during that time, so a
- *   layer is never active twice at once; with no free layer the lane rests.
+ * - Each lane walks a seeded shuffle of the layers, taking the next one that
+ *   is free (not playing in a lower lane) and within the tag limits.
+ * - A repeat pick extends the layer: back-to-back pieces of one layer become
+ *   one activation, up to `maxExtended` seconds.
+ * - Handovers are never a straight swap: the new layer comes in before the
+ *   old one leaves ("over") or after it ("under"), alternating so the count
+ *   of layers balances out, and no two starts/ends anywhere fall within
+ *   `transitionSpacing` seconds of each other.
  *
  * director config: maxLayers, minDuration, maxDuration, slotDuration,
+ * maxExtended, transitionGap [min, max], transitionSpacing, tagLimits, tagExclusions,
  * peakIntensity, fadeOutDuration (see createActivation in director.js).
+ *
+ * Intensity modes (director config `mode`):
+ * - 'activation' (default, V1): each activation ramps its layer 0 → peak →
+ *   0 on its own; constant layers sit at 1.
+ * - 'v2': one global intensity (globalIntensity.js, config `global`) that
+ *   every layer follows, constant layers included:
+ *     layer intensity = rest + follow × (global − rest)
+ *   (layer `follow` 0-1, default 1; `restIntensity`, default 0.5), capped
+ *   while a layer builds in (layer `buildIn`: seconds to climb from 0 to
+ *   2 after it starts, e.g. music stems entering one by one).
+ *   Coming in and going out is a separate volume fade ("presence", 0-1):
+ *   each activation fades in and out over times drawn from
+ *   `transitions` { fast: [min, max], slow: [min, max] }, per the layer's
+ *   `transition`: 'fast', 'slow' or 'any' (either, chosen per activation).
  */
 export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
+  // Trigger layers (`trigger: 'cut'`, e.g. stingers) are never picked for a
+  // lane: they play one sound when something happens (see triggerActivations).
+  const triggered = Object.keys(layers).filter((name) => layers[name].trigger)
   const dynamic = Object.keys(layers)
-    .filter((name) => !layers[name].isConstant)
+    .filter((name) => !layers[name].isConstant && !layers[name].trigger)
     .sort()
+  const constants = Object.keys(layers).filter((name) => layers[name].isConstant)
+  // pickWeight: how often a layer is picked relative to others (default 1).
+  // A layer with weight w takes round(w) places in each lane's running order,
+  // so it comes round about w times as often. Below 1, w is the chance the
+  // layer takes part in a round at all (e.g. one of several variant layers
+  // sharing what used to be one layer's turn). (Not `weight`: that is a set
+  // weight.) Back-to-back places of one layer extend it, as any repeat does.
+  const pool = dynamic.flatMap((name) =>
+    Array(Math.max(1, Math.round(layers[name].pickWeight ?? 1))).fill(name),
+  )
+  const tagLimits = directorConfig.tagLimits ?? {}
+  // tagExclusions: [['music', 'vocal'], ...]: layers with one tag never play
+  // alongside layers with the other (except a lane's own brief handover).
+  const excluded = {}
+  for (const [a, b] of directorConfig.tagExclusions ?? []) {
+    ;(excluded[a] ??= new Set()).add(b)
+    ;(excluded[b] ??= new Set()).add(a)
+  }
   const lanes = Math.max(0, Math.min(directorConfig.maxLayers ?? 4, dynamic.length))
   const minDuration = directorConfig.minDuration ?? 150
   const maxDuration = Math.max(minDuration, directorConfig.maxDuration ?? 300)
   const slot = directorConfig.slotDuration ?? maxDuration
+  const maxExtended = Math.max(maxDuration, directorConfig.maxExtended ?? maxDuration)
+  const [gapMin, gapMax] = directorConfig.transitionGap ?? [20, 40]
+  const spacing = directorConfig.transitionSpacing ?? 20
   const peakIntensity = directorConfig.peakIntensity ?? 2
+  const v2 = directorConfig.mode === 'v2'
+  const global = createGlobalIntensity(directorConfig.global, seed)
+  const transitions = {
+    fast: directorConfig.transitions?.fast ?? [4, 15],
+    slow: directorConfig.transitions?.slow ?? [25, 60],
+  }
   const fadeOutFraction = 0.2
+  // How far a handover can move its layers' edges from the planned boundary.
+  const SHIFTS = [0, 1, -1, 2, -2].map((k) => k * spacing)
+  const REACH = gapMax / 2 + Math.max(...SHIFTS) + spacing
+  // The furthest any edge can move (gap and shift, capped at a quarter of
+  // a piece); a layer is busy for this long either side of a lower lane's
+  // piece, as both pieces' edges may move toward each other.
+  const MOVE = Math.min(gapMax / 2 + Math.max(...SHIFTS), maxDuration / 4)
+  const BUSY_MARGIN = 2 * MOVE
 
   const phase = (lane) => (lane * slot) / Math.max(1, lanes)
   const slotOf = (lane, t) => Math.floor((t - phase(lane)) / slot)
-  const memo = new Map()
+
+  const tagsOf = (name) => layers[name]?.tags ?? []
+  const limited = (tag) => tagLimits[tag] !== undefined
+
+  // ── picking: pieces per lane slot ──────────────────────────────────────
+
+  // Pieces per slot are at most ceil(slot / minDuration); each slot takes
+  // that many positions in its lane's running order.
+  const stride = Math.ceil(slot / Math.max(1e-9, minDuration)) + 1
+  const orders = new Map()
+  /** A lane's shuffled layer order for one round (Fisher-Yates, seeded). */
+  function laneOrder(lane, round) {
+    const key = `${lane}:${round}`
+    if (orders.has(key)) return orders.get(key)
+    const rng = makeRng(seed, 'order', lane, round)
+    const order = [...pool]
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1))
+      ;[order[i], order[j]] = [order[j], order[i]]
+    }
+    // pickWeight < 1: sit this round out with chance 1 - w (the place stays,
+    // so the next layer in the order takes it).
+    order.absent = new Set(
+      dynamic.filter((name) => (layers[name].pickWeight ?? 1) < 1 && rng() >= layers[name].pickWeight),
+    )
+    orders.set(key, order)
+    if (orders.size > 1024) orders.delete(orders.keys().next().value)
+    return order
+  }
 
   /** Durations within [min, max] that sum to `total` (one piece if impossible). */
   function partition(rng, total) {
@@ -54,52 +142,59 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     return pieces
   }
 
+  const memo = new Map()
+  /** The pieces (raw picks, before merging and handovers) of one lane slot. */
   function laneSlot(lane, index) {
     const key = `${lane}:${index}`
     if (memo.has(key)) return memo.get(key)
     const rng = makeRng(seed, 'director', lane, index)
-    const activations = []
-    let t = index * slot + phase(lane)
-    let previous = null
-    partition(rng, slot).forEach((duration, n) => {
+    const pieces = []
+    const slotStart = index * slot + phase(lane)
+    const slotEnd = (index + 1) * slot + phase(lane)
+    const lengths = partition(rng, slot)
+    let t = slotStart
+    lengths.forEach((duration, n) => {
       const start = t
-      const end = t + duration
+      // The last piece ends exactly where the next slot starts: at UTC-epoch
+      // magnitudes, summing lengths drifts by microseconds, and boundaries
+      // that don't touch were never treated as handovers.
+      const end = n === lengths.length - 1 ? slotEnd : t + duration
       t = end
+      // Busy: layers in lower lanes around this piece. The margin covers
+      // handovers moving edges, so a layer is never on in two lanes at once.
       const busy = new Set()
       for (let other = 0; other < lane; other++) {
-        for (const a of laneActivations(other, start, end)) busy.add(a.layer)
+        for (const a of rawLaneActivations(other, start - BUSY_MARGIN, end + BUSY_MARGIN)) busy.add(a.layer)
       }
-      let candidates = dynamic.filter((name) => !busy.has(name))
-      const fresh = candidates.filter((name) => name !== previous)
-      if (fresh.length > 0) candidates = fresh
-      const pick = rng()
-      if (candidates.length === 0) {
-        previous = null
-        return
+      // Tag limits: count each tag among the busy and constant layers, and
+      // skip any layer that would take a tag past its limit.
+      const tagCount = {}
+      for (const name of [...busy, ...constants]) {
+        for (const tag of tagsOf(name)) tagCount[tag] = (tagCount[tag] ?? 0) + 1
       }
-      const layer = candidates[Math.floor(pick * candidates.length)]
-      previous = layer
-      activations.push({
-        id: `${lane}.${index}.${n}`,
-        layer,
-        lane,
-        activationTime: start,
-        retirement: end,
-        duration,
-        peakIntensity,
-        fadeOutDuration: Math.min(
-          duration,
-          Math.max(0, directorConfig.fadeOutDuration ?? duration * fadeOutFraction),
-        ),
-      })
+      const fits = (name) =>
+        tagsOf(name).every(
+          (tag) =>
+            (tagCount[tag] ?? 0) < (tagLimits[tag] ?? Infinity) &&
+            ![...(excluded[tag] ?? [])].some((other) => (tagCount[other] ?? 0) > 0),
+        )
+      const p = index * stride + n
+      const round = Math.floor(p / pool.length)
+      const offset = p - round * pool.length
+      const order = laneOrder(lane, round)
+      const layer = [...order.slice(offset), ...order.slice(0, offset)].find(
+        (name) => !order.absent.has(name) && !busy.has(name) && fits(name),
+      )
+      if (!layer) return
+      pieces.push({ id: `${lane}.${index}.${n}`, layer, lane, activationTime: start, retirement: end })
     })
-    memo.set(key, activations)
+    memo.set(key, pieces)
     if (memo.size > 4096) memo.delete(memo.keys().next().value)
-    return activations
+    return pieces
   }
 
-  /** Activations in one lane overlapping [t0, t1). */
-  function laneActivations(lane, t0, t1) {
+  /** Raw pieces in one lane overlapping [t0, t1). */
+  function rawLaneActivations(lane, t0, t1) {
     const out = []
     for (let i = slotOf(lane, t0); i <= slotOf(lane, t1 - 1e-9); i++) {
       for (const a of laneSlot(lane, i)) {
@@ -109,15 +204,251 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     return out
   }
 
-  /** All dynamic-layer activations overlapping [t0, t1). */
+  // ── neighbours in a lane ───────────────────────────────────────────────
+
+  const snap = (t) => Math.round(t * 1000) / 1000
+  const contiguous = (a, b) => Math.abs(a.retirement - b.activationTime) < 1e-3
+  const rawAt = (lane, [i, k]) => laneSlot(lane, i)[k]
+  function rawPrev(lane, [i, k]) {
+    if (k > 0) return [i, k - 1]
+    const prev = laneSlot(lane, i - 1)
+    return prev.length ? [i - 1, prev.length - 1] : null
+  }
+  function rawNext(lane, [i, k]) {
+    if (k < laneSlot(lane, i).length - 1) return [i, k + 1]
+    return laneSlot(lane, i + 1).length ? [i + 1, 0] : null
+  }
+  /** The piece right before / after one, if it touches it. */
+  const touchingPrev = (lane, pos) => {
+    const p = rawPrev(lane, pos)
+    return p && contiguous(rawAt(lane, p), rawAt(lane, pos)) ? p : null
+  }
+  const touchingNext = (lane, pos) => {
+    const n = rawNext(lane, pos)
+    return n && contiguous(rawAt(lane, pos), rawAt(lane, n)) ? n : null
+  }
+
+  // ── repeats extend: pieces → blocks ────────────────────────────────────
+  // Back-to-back pieces of one layer in a lane are one block (one activation)
+  // unless an "anchor" slot starts in between: every K-th slot, K =
+  // maxExtended / slot. So any piece finds its block by looking back at most
+  // K slots, every query agrees on the blocks, and no block outgrows
+  // maxExtended, however long a layer keeps being picked.
+  const K = Math.max(1, Math.floor(maxExtended / slot + 1e-9))
+  const anchorStart = ([i, k]) => k === 0 && ((i % K) + K) % K === 0
+  const sameLayer = (lane, p, q) => rawAt(lane, p).layer === rawAt(lane, q).layer
+  const blockMemo = new Map()
+  /** The block containing the piece at pos: { first, last } positions. */
+  function blockOf(lane, pos) {
+    let first = pos
+    while (!anchorStart(first)) {
+      const p = touchingPrev(lane, first)
+      if (!p || !sameLayer(lane, p, pos)) break
+      first = p
+    }
+    const key = `${lane}:${rawAt(lane, first).id}`
+    if (blockMemo.has(key)) return blockMemo.get(key)
+    let last = first
+    for (;;) {
+      const n = touchingNext(lane, last)
+      if (!n || anchorStart(n) || !sameLayer(lane, n, first)) break
+      last = n
+    }
+    const block = { first, last }
+    blockMemo.set(key, block)
+    if (blockMemo.size > 4096) blockMemo.delete(blockMemo.keys().next().value)
+    return block
+  }
+
+  // ── handovers: over or under, spaced apart ─────────────────────────────
+
+  /** Raw boundaries (where one block hands over to the next) of a lane in [t0, t1). */
+  function laneBoundaries(lane, t0, t1) {
+    const out = []
+    for (let i = slotOf(lane, t0); i <= slotOf(lane, t1); i++) {
+      laneSlot(lane, i).forEach((piece, k) => {
+        const t = piece.retirement
+        if (t < t0 || t >= t1) return
+        const next = touchingNext(lane, [i, k])
+        if (!next) return
+        const blockEnd = blockOf(lane, [i, k]).last
+        if (blockEnd[0] !== i || blockEnd[1] !== k) return // inside a block
+        out.push({ lane, t, from: piece, to: rawAt(lane, next) })
+      })
+    }
+    return out
+  }
+
+  const handoverMemo = new Map()
+  /**
+   * Where a handover actually puts the old layer's end and the new one's
+   * start. "Over" overlaps them, "under" leaves a gap, alternating in the
+   * order handovers happen within each hour (all lanes), so over and under
+   * balance out. Layers sharing a limited tag always go under (never two
+   * music layers at once). Edges keep `spacing` clear of every lower lane's
+   * edges, shifting the handover a little if they must.
+   */
+  function handover(raw) {
+    // Both sides of a handover (the old layer's end, the new one's start)
+    // ask for it with boundary times that can differ by float drift; round
+    // so they always resolve to the same handover.
+    const b = { ...raw, t: snap(raw.t) }
+    const key = `${b.lane}:${b.t}`
+    if (handoverMemo.has(key)) return handoverMemo.get(key)
+    // A long run of one layer cut at an anchor: carry straight on (it acts
+    // as an extension), no gap or overlap.
+    if (b.from.layer === b.to.layer) {
+      const same = { end: b.t, start: b.t, over: false }
+      handoverMemo.set(key, same)
+      return same
+    }
+    const hour = Math.floor(b.t / 3600) * 3600
+    let order = 0
+    for (let l = 0; l < lanes; l++) {
+      for (const o of laneBoundaries(l, hour, b.t + 1e-3)) {
+        const t = snap(o.t)
+        if (t < b.t || (t === b.t && o.lane < b.lane)) order++
+      }
+    }
+    const clash = tagsOf(b.from.layer).some((tag) => limited(tag) && tagsOf(b.to.layer).includes(tag))
+    const preferOver = !clash && order % 2 === 0
+    const taken = []
+    for (let l = 0; l < b.lane; l++) {
+      for (const o of laneBoundaries(l, b.t - 2 * REACH, b.t + 2 * REACH)) {
+        const h = handover(o)
+        taken.push(h.end, h.start)
+      }
+    }
+    const clear = (t) => taken.every((x) => Math.abs(x - t) >= spacing - 1e-6)
+    const rng = makeRng(seed, 'handover', b.lane, b.t)
+    // Edges move at most a quarter of the shorter piece either side, so
+    // every piece keeps at least half its length and a lane's pieces never
+    // reach past each other, however short they are.
+    const room = Math.min(b.from.retirement - b.from.activationTime, b.to.retirement - b.to.activationTime) / 4
+    const gap = Math.min(gapMin + rng() * (gapMax - gapMin), 2 * room)
+    const fits = (t) => Math.abs(t - b.t) <= room + 1e-6
+    let result = null
+    for (const shift of SHIFTS) {
+      for (const over of clash ? [false] : [preferOver, !preferOver]) {
+        const mid = b.t + shift
+        const end = over ? mid + gap / 2 : mid - gap / 2
+        const start = over ? mid - gap / 2 : mid + gap / 2
+        if (fits(end) && fits(start) && clear(end) && clear(start)) {
+          result = { end, start, over }
+          break
+        }
+      }
+      if (result) break
+    }
+    result ??= { end: b.t - gap / 2, start: b.t + gap / 2, over: false }
+    handoverMemo.set(key, result)
+    if (handoverMemo.size > 4096) handoverMemo.delete(handoverMemo.keys().next().value)
+    return result
+  }
+
+  // ── activations: blocks with their handover edges ──────────────────────
+
+  const activationMemo = new Map()
+  function activation(lane, pos) {
+    const block = blockOf(lane, pos)
+    const first = rawAt(lane, block.first)
+    const last = rawAt(lane, block.last)
+    const key = `${lane}:${first.id}`
+    if (activationMemo.has(key)) return activationMemo.get(key)
+    let start = first.activationTime
+    let end = last.retirement
+    const before = touchingPrev(lane, block.first)
+    if (before) {
+      const prev = rawAt(lane, before)
+      start = handover({ lane, t: start, from: prev, to: first }).start
+    }
+    const after = touchingNext(lane, block.last)
+    if (after) end = handover({ lane, t: end, from: last, to: rawAt(lane, after) }).end
+    const duration = end - start
+    const a = {
+      id: first.id,
+      layer: first.layer,
+      lane,
+      activationTime: start,
+      retirement: end,
+      duration,
+      peakIntensity,
+      fadeOutDuration: Math.min(
+        duration,
+        Math.max(0, directorConfig.fadeOutDuration ?? duration * fadeOutFraction),
+      ),
+    }
+    activationMemo.set(key, a)
+    if (activationMemo.size > 4096) activationMemo.delete(activationMemo.keys().next().value)
+    return a
+  }
+
+  /** Activations in one lane overlapping [t0, t1). */
+  function laneActivations(lane, t0, t1) {
+    const out = new Map()
+    for (let i = slotOf(lane, t0 - REACH); i <= slotOf(lane, t1 + REACH); i++) {
+      laneSlot(lane, i).forEach((_, k) => {
+        const a = activation(lane, [i, k])
+        if (a.activationTime < t1 && a.retirement > t0) out.set(a.id, a)
+      })
+    }
+    return [...out.values()]
+  }
+
+  /** All dynamic-layer activations overlapping [t0, t1), trigger layers included. */
   function activationsInRange(t0, t1) {
     const out = []
     for (let lane = 0; lane < lanes; lane++) out.push(...laneActivations(lane, t0, t1))
+    out.push(...triggerActivations(t0, t1))
     return out.sort((a, b) => a.activationTime - b.activationTime)
+  }
+
+  // ── cuts and trigger layers (V2) ───────────────────────────────────────
+
+  const onCut = (layer) => layers[layer]?.onCut ?? 'ease'
+  const CUT_STOP = 0.3 // seconds: how fast an onCut 'stop' layer goes
+  const TRIGGER_WINDOW = 30 // seconds a trigger activation lasts (its one sound may run on)
+
+  /**
+   * Cuts in [t0, t1) that stop something: an onCut 'stop' layer was playing
+   * (e.g. music). Only those fire trigger layers, so a stinger never plays
+   * over silence.
+   */
+  function cutsInRange(t0, t1) {
+    if (!v2) return []
+    const stoppers = Object.keys(layers).filter((n) => onCut(n) === 'stop')
+    // Clearly playing just before: presence × intensity (capped at 1) at
+    // least `cut.audible`, so not still building in, fading in or out, or
+    // already stopped by an earlier cut. A stinger over near-silence sounds
+    // like it came from nowhere.
+    const audible = directorConfig.global?.highs?.cut?.audible ?? 0.6
+    return global.cutsInRange(t0, t1).filter((c) =>
+      stoppers.some((n) => presenceAt(n, c.time - 1e-3) * Math.min(1, intensityAt(n, c.time - 1e-3)) >= audible),
+    )
+  }
+
+  function triggerActivations(t0, t1) {
+    if (!triggered.length) return []
+    const out = []
+    for (const c of cutsInRange(t0 - TRIGGER_WINDOW, t1)) {
+      for (const layer of triggered) {
+        if (layers[layer].trigger !== 'cut') continue
+        const a = { id: `cut${c.slot}`, layer, lane: -1, activationTime: c.time, retirement: c.time + TRIGGER_WINDOW, duration: TRIGGER_WINDOW, cutLevel: c.level }
+        if (a.activationTime < t1 && a.retirement > t0) out.push(a)
+      }
+    }
+    return out
   }
 
   /** The activation of `layer` covering time t, if any. */
   function activationAt(layer, t) {
+    // (A real window: at epoch-second magnitudes t + 1e-9 === t.)
+    if (layers[layer]?.trigger) {
+      return triggerActivations(t - 1, t + 1).find((a) => a.layer === layer && a.activationTime <= t && t < a.retirement) ?? null
+    }
+    return laneActivationAt(layer, t)
+  }
+  function laneActivationAt(layer, t) {
     for (let lane = 0; lane < lanes; lane++) {
       for (const a of laneActivations(lane, t, t + 1e-9)) {
         if (a.layer === layer) return a
@@ -130,11 +461,83 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     return Boolean(layers[layer]?.isConstant) || activationAt(layer, t) !== null
   }
 
+  /** V2: a layer's intensity from the global level (see the header). */
+  function followGlobal(layer, t, a) {
+    const l = layers[layer] ?? {}
+    const rest = l.restIntensity ?? 0.5
+    // onCut 'instant' follows a cut's drop exactly; others see a quick fall.
+    const g = onCut(layer) === 'instant' ? global.at(t) : global.softAt(t)
+    let i = rest + (l.follow ?? 1) * (g - rest)
+    if (a && l.buildIn > 0) i = Math.min(i, (2 * (t - a.activationTime)) / l.buildIn)
+    return Math.max(0, Math.min(2, i))
+  }
+
   function intensityAt(layer, t) {
+    if (v2) {
+      if (layers[layer]?.isConstant) return followGlobal(layer, t, null)
+      const a = activationAt(layer, t)
+      // A trigger layer plays at the level of the high that fired it.
+      if (a?.cutLevel !== undefined) return a.cutLevel
+      return a ? followGlobal(layer, t, a) : 0
+    }
     if (layers[layer]?.isConstant) return 1
     const a = activationAt(layer, t)
     return a ? activationIntensityAt(a, t) : 0
   }
 
-  return { slot, lanes, activationsInRange, activationAt, isActive, intensityAt }
+  /** An activation's fade-in and fade-out lengths (V2), seeded per activation. */
+  function fadesOf(a) {
+    const kind = layers[a.layer]?.transition ?? 'any'
+    const pick = (end) => {
+      const slow = kind === 'slow' || (kind === 'any' && hashFloat(seed, 'fade-kind', a.layer, a.id, end) < 0.5)
+      const [lo, hi] = slow ? transitions.slow : transitions.fast
+      return Math.min(a.duration / 2, lo + hashFloat(seed, 'fade-len', a.layer, a.id, end) * (hi - lo))
+    }
+    return { fadeIn: pick('in'), fadeOut: pick('out') }
+  }
+
+  /**
+   * How present a layer is at t, 0-1: a volume factor for coming in and
+   * going out (V2). Constant layers, and every layer in V1, are always 1
+   * (V1 fades through intensity instead).
+   */
+  function presenceAt(layer, t) {
+    if (!v2 || layers[layer]?.isConstant) return 1
+    const a = activationAt(layer, t)
+    if (!a) return 0
+    // Trigger layers and wholeFiles: no fades (the soundscape only starts
+    // whole files that fit).
+    if (layers[layer]?.trigger || layers[layer]?.wholeFiles) return 1
+    let p = presenceBeforeCut(a, t)
+    // onCut 'stop': gone within CUT_STOP of a cut during the activation, and
+    // silent for the rest of it.
+    if (onCut(layer) === 'stop' && p > 0) {
+      const cut = global.cutsInRange(a.activationTime, t + 1e-9)[0]
+      if (cut) p = t >= cut.time + CUT_STOP - 1e-6 ? 0 : p * Math.max(0, 1 - (t - cut.time) / CUT_STOP)
+    }
+    return p
+  }
+
+  /** Presence from the activation's own fades (ignoring cuts). */
+  function presenceBeforeCut(a, t) {
+    const { fadeIn, fadeOut } = fadesOf(a)
+    const ease = (x) => Math.sin((Math.PI / 2) * Math.max(0, Math.min(1, x)))
+    const inP = fadeIn > 0 ? ease((t - a.activationTime) / fadeIn) : 1
+    const outP = fadeOut > 0 ? ease((a.retirement - t) / fadeOut) : 1
+    return Math.min(inP, outP)
+  }
+
+  return {
+    slot,
+    lanes,
+    activationsInRange,
+    activationAt,
+    isActive,
+    intensityAt,
+    presenceAt,
+    globalAt: (t) => (v2 ? global.at(t) : null),
+    highsInRange: global.highsInRange,
+    cutsInRange,
+    fadesOf,
+  }
 }

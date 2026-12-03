@@ -1,0 +1,17 @@
+{
+  "preset": "bed",
+  "folder": "amb",
+  "tags": ["room"],
+  "normalize": -28,
+  "sets": {
+    "chapel": { "files": ["amb_unitology_(sml|med)_01.exa.ogg"] },
+    "church": {
+      "files": ["amb_(unitology_lrg_01|unitology_gen_01|uni_church_01|unitology).exa.ogg"]
+    }
+  },
+  "tiers": [
+    { "at": 0, "set": "chapel", "volume": 1 },
+    { "at": 0.6, "set": "chapel", "volume": 1 },
+    { "at": 1.6, "set": "church", "volume": 1 }
+  ]
+}

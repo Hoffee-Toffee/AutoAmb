@@ -1,0 +1,15 @@
+{
+  "notes": "The morgue's murmuring voices.",
+  "folder": "npc",
+  "tags": ["vocal"],
+  "volume": 1,
+  "jitter": 3,
+  "directionality": "unique",
+  "sets": { "main": { "files": ["amb_morgue_voices_lt_0[0-6]\\.ogg"] } },
+  "intensity": [
+    { "at": 0, "volume": 0.2, "spacing": 12 },
+    { "at": 1, "volume": 0.32, "spacing": 7 },
+    { "at": 2, "volume": 0.5, "spacing": 3.5 }
+  ],
+  "pickWeight": 0.6
+}

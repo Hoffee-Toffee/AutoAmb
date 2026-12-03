@@ -95,3 +95,13 @@ timeline_log.json
 
 # Generated audio, logs and review packs
 out/
+
+# This machine only: library paths, default project
+autoamb.local.json
+
+# Measurement caches (durations, loudness, fingerprints): rebuilt from the library on each machine
+cache/
+projects/*/cache/
+
+# Throwaway dev scripts
+scripts/_xdev*

@@ -1,0 +1,437 @@
+# AutoAmb Studio: design spec (draft 3, 2026-12-04)
+
+The written design that each round is audited against before any visual redesign. Draft 2 answered audit 1;
+draft 3 makes the fixes from audit 2 (pass with minor fixes). Both audits are kept at the end. Older notes (settings audit, design rounds 2 and 3) are in STUDIO.md for history.
+
+**Goal.** The owner sets up, experiments with and reviews soundscape config alone: every setting understandable
+from its label and one line of help, changes heard within seconds, and still usable as new rules arrive
+(tag affinities, chains, distance/occlusion, manual mode). Claude is for new engine features, not for tuning.
+
+**Principles.**
+1. **What you see is what plays.** Curves, ranges and plans are computed by the engine's own code. Anything
+   estimated (e.g. loudness before a render) is labelled "estimate" and defined.
+2. **Hear before you save.** Every edit is a draft; every listening tool plays the draft.
+3. **One place per decision**, and every value shows where it comes from (engine default, preset, project
+   default, layer, set, point) and what overrides it.
+4. **Each kind of layer gets its own response editor**; sets, files, inspector and transport look the same everywhere.
+5. **Not built yet is said plainly**: features the engine lacks appear (if at all) as "not built yet", never as controls.
+6. **Settings come from the schema**: a new rule's *inspector fields* appear from its schema block (label, help,
+   level, show-when, unit). Chart lanes and graph editors are custom code, added per feature.
+
+## 1. Glossary
+
+| Term | Meaning |
+| --- | --- |
+| Soundscape / project | One complete config and library (Dead Space) |
+| Layer | One sound source the director turns on and off, with one intensity |
+| Set | A named group of a layer's files (patterns plus include/exclude) |
+| Kind | How a layer schedules its sounds (section 3); decides its response editor |
+| When it plays | Picked by the director, always on, or on an event (a cut) |
+| Play order | For one-shot and sequence layers: sets together, in turn, in pairs, files in turn |
+| Pair | Breath-style sets `<name>_in` + `<name>_out` that always follow each other (engine: `phases`) |
+| Bed tier | A bed's set that peaks at one intensity and crossfades into its neighbours (engine: `tiers`) |
+| Stem / piece | Stems: parts of one music piece played together; a piece is one stem group by name |
+| Intensity | 0 (calm) to 2 (peak). Global: the soundscape's; layer: what that layer does now |
+| Point (key) | A value pinned at an intensity on one track; values blend between points |
+| High / cut | A rise and fall of global intensity / a high that ends by dropping at once (stops music, fires a stinger) |
+| Activation | One stretch of a layer being on (fade in, play, fade out) |
+| Take | One render with a given seed; "new take" changes the seed |
+| Draft / variant | Unsaved edits / a named snapshot of a layer's draft, for comparing |
+| Mark | A time and a note logged on the phone, tied to the pack it was heard on |
+
+## 2. Structure
+
+Three places, two drawers, Marks & Packs, and one transport bar.
+
+| Place | For |
+| --- | --- |
+| **Layer** | Building and tuning one layer: header, sets, response editor, inspector, "plays with", "why / when it plays" |
+| **Listen** | Hearing and inspecting real moments: a timeline around a mark, a time, a cut, a join or a layer's next activation; manual mode |
+| **Rules** | How the soundscape moves and how layers relate: director, tags, project defaults |
+
+- **Library drawer** (from anywhere): section 10.
+- **Changes drawer**: every unsaved edit across files, undo history, a diff per file, save with a note, discard,
+  conflicts when a file changed outside the Studio.
+- **Marks & Packs**: the phone marks inbox and pack building/pushing (section 11).
+- **Transport bar**, always at the bottom: section 7.
+- The current plain-JS Studio (`src/studio/public`) is **replaced**, not extended. The server API is kept and grown.
+
+## 3. Kinds, and how real layers map
+
+The Studio reads a layer's kind from its JSON and always writes the fields explicitly on save (it never relies on
+an implicit mode). The 56 Dead Space layers:
+
+| Kind | Made by (JSON) | Layers | Response editor |
+| --- | --- | --- | --- |
+| **One-shots** (scatter) | no `preset`, play together (default) | 25: drip, necro_* (6), whispers, eerie_* (2), vents, screams, typing, computer, baby, clang, groans, machine, moans, morgue, psych, zap, crazy, flies, and stinger (on a cut) | Volume; per set: on-range, spacing; jitter |
+| **Sequence** | no `preset`, `play: "in-turn"` (today implicit: `spacingFrom: "end"` with several sets); optional `phases` | annc (with `holdSet`, which holds one set per activation, so its play order doesn't matter), breath (pairs) | Volume; per set (or per pair): on-range, "wait before", set level |
+| **Playlist** | `play: "files-in-turn"` | guide_annc | Volume; spacing |
+| **Bed** | `preset: "bed"` + `tiers` | 19 with the preset (rooms, drones, mus_drone, mus_leviathan, fire, ...), plus `room` and `bg` (one-set loops: no preset, `holdFile`) | Bed tiers as crossfade triangles: each tier has a peak (`at`) and a level (`volume`); its edges are its neighbours' peaks (the engine fades linearly between them; there is no separate width). In v1 a bed takes no extra intensity points (any point would replace the whole tier curve in `compileLayer`). `room` and `bg` keep their own fields when saved (they are not converted to the preset) and show as a bed with one tier |
+| **Stems** | `preset: "stems"` + `stemFiles` | 6 music layers | One level row per stem (preset curve until overridden), ramp-in, piece list (section 8) |
+| **Pulse** | `preset: "heartbeat"` | heartbeat | BPM, volume |
+
+**When it plays** is a separate field: director (default), always (`always: true`: bg, breath, heartbeat; with
+`rhythm` and epoch crossfade), or on a cut (`trigger: "cut"`: stinger, whose x axis is "size of the high", with
+everything below `cut.minPeak` greyed and `minPeak` draggable).
+**Play order** (one-shots and sequences only): together / in turn / in pairs / files in turn. Spacing "from sound
+start or end" is its own setting and never changes play order (the Studio writes `play` explicitly; engine fix E4
+makes the engine agree).
+**Behaviours** (cards, added with "add behaviour"): burst, hold file, hold set, whole files, respond less to
+intensity (`follow`/`restIntensity`), ramp-in. Modes are never in this menu.
+
+## 4. Response editor: data model
+
+- **Tracks.** Each value is its own track with its own keys over intensity 0–2: volume; per set (or pair, or stem):
+  on-range, spacing, volume trim; jitter; BPM (pulse). Moving a key on one track never moves another.
+- **Storage.** The JSON keeps today's `intensity` points: keys at the same `at` share a point, and a point only
+  lists the values that have a key there (sparse). **Engine change E1** makes this exact: a missing value blends
+  between the nearest points that define it (held flat beyond the last one), and a set's on/off carries forward
+  until a point changes it. Checked: all 91 current points set `volume` and no layer mixes points with and without
+  `on`, so E1 changes no current sound for volume and sets; spacing gaps are checked by a golden render test.
+  E1 does change two sounds slightly, accepted: `necro_hunter`'s regen spacing between 0.8 and 1.4 (held 30 s
+  becomes a 30→25 s blend) and breath's `asphyx_in` level while intensity falls during a gasp.
+- **Baselines.** A track with no keys shows its baseline as a flat line, labelled with its source; where keys
+  exist, the baseline applies beyond them only if no key defines that side (E1 holds the nearest key flat). Order
+  of precedence (today's engine, kept): a set's value at a point → the point's value → the set's baseline
+  (`sets.X.spacing`, `sets.X.volume`) → the layer's baseline (`spacing`, `volume`) → the engine default. Each
+  value's source badge names the step that won. Breath's spacing, for example, lives in set baselines
+  (`calm_in.spacing: 2`), so its "wait before" rows are flat lines until a key is added.
+- **Set level.** A set's level at a point becomes a **trim that multiplies** the layer's volume curve (E16; today
+  it replaces the point volume). One value changes: breath `asphyx_in` 0.25 at point volume 0.6 becomes a trim of
+  0.417, same sound. The set's baseline volume already multiplies, so set level means one thing everywhere.
+- **Sets on** is saved as the full list at every point that changes it (`on`). Set `weight` other than 0/1 has no
+  lane (it only switches on/off in the engine) and is hidden.
+- **Load/save round trip.** Load: each point's values become keys on their tracks. Save: keys are grouped by `at`
+  into points. Nothing is added or pruned, so files stay as written.
+- **Presets save their own fields**: bed tiers save as `tiers` (and beds take no extra points in v1); pulse BPM
+  saves as `bpm` points; stem levels save as `stemLevels` (E6): a per-layer table of stem level per entry point,
+  same shape as today's shared `STEM_BUILD` in `compile.js` (rows at intensity 0 / 0.6 / 1.2 / 1.8, one level
+  per stem), defaulting to it.
+- **Drawing**: curves use the engine's interpolation (`src/utils/intensity.js`, served to the browser), so spacing
+  is drawn as the engine blends it (today as a rate; E2 offers seconds, behind a switch with review renders).
+- **Available lanes** are those the point schema supports: volume, jitter, spacing, set on, set volume, set spacing,
+  BPM. Pan and pitch per point are "not built yet" (the engine's pan is random per position, not per intensity).
+- **Table**: an exact-number table under the chart, bound to the same draft.
+- **Probe**: a cursor with a readout: this layer's estimated per-sound level (dB and LUFS, section 9), sets on,
+  spacing, sounds per minute (bursts: runs per minute × average run length), and the **mix ladder** (section 9).
+- **Time band**: where this layer's intensity actually sits over a real 24–48 h run (using `follow`/`restIntensity`
+  and ramp-in); for the stinger, the spread of cut sizes.
+
+## 5. Layer place
+
+- **Header**: name; kind, when it plays and tags as one line with "change…" (kind changes are rare and explained;
+  converting between kinds is "not built yet" beyond a fresh start); unsaved dot; undo/redo.
+- **Sets strip**: cards (name, colour, file count and length, where it is on, override chips). Errors on the card:
+  "matches 0 files", "never on". Actions: add files (Library drawer), move files to another set or layer (same
+  folder only, said up front), split (by name pattern or by hand), merge, reorder (order matters for in turn and
+  pairs: shown as "takes turns in this order"), delete (points naming it are fixed up, and the resulting gaps are
+  checked, e.g. "cut sizes 1.5–1.7 play no stinger"), **add pair** (creates `<name>_in` and `<name>_out` together,
+  or reuses another pair's out files, as `asphyx_out` does).
+- **Overlaps**: where two pairs or sets are on at once in a sequence, the editor shows "alternate" in that range.
+- **Inspector**: follows the selection (layer, set, pair, stem, track key). Core settings shown, "more" folded,
+  "expert" behind one switch (incl. raw JSON). Each field: label, unit, one line of help, source badge, inline
+  checks. Settings the engine ignores (e.g. `director.minLayers`) are hidden or marked "not used".
+- **Plays with**: the layer's tags with their limits and the layers sharing them (always-on layers count, e.g.
+  `bg` holds one of `room`'s 2), exclusions (music excludes speech), later affinities; editable in place.
+- **Why / when it plays** (draft, next 24 h; E3): share of time (expected vs actual), times chosen, the next time
+  it plays ("listen"), and each lost chance with its reason, in the director's own terms: not reached in the
+  lane's running order; busy in another lane; a tag at its limit (and which layer held it); excluded by a tag;
+  sat out by chance (`pickWeight` below 1). Also on-but-silent spans and why: a set matching 0 files; every set
+  off at its intensity; spacing longer than the activation; a whole file wouldn't fit; stopped by a cut; too quiet
+  (estimated level far below the mix). A layer that plays on a cut has its own reasons: no cut in the window; cuts
+  below `minPeak`; the music wasn't clearly playing (`cut.audible`); no set on at that cut's size.
+- **Set file lists** sort by name, length and loudness, play each file, and drag files between sets (stored as the
+  set's `include` / `exclude` lists, which breath's sets already use).
+- **`pickWeight`** is shown as "places per round" (whole numbers; 1.4 acts as 1) or "chance per round" (below 1),
+  with the forecast share of time updating as you edit.
+
+## 6. Listen
+
+- A window (default 3 min) around a mark, a chosen time, the next cut, high or 5-min join, or a layer's next
+  activation.
+- Lanes per layer with each sound drawn (start, length, level envelope, fades); cuts and highs on the global row;
+  marks as pins; **epoch joins** on always-on lanes (rhythm checks); **loop joins** on looping layers, with a
+  warning when the file has a faded or silent head/tail (section 10).
+- Solo/mute per lane; click a sound for its file, set and pick reason; click a lane name to open the layer.
+- **As heard**: replays with the pack the mark was logged on, using that pack's own engine snapshot
+  (`out/packs/<name>/engine`, as `scripts/replay.js` does). Its own render path (E18): older pack engines may not
+  render short chunks, so As-heard renders the window in one go and plays it when ready.
+- Each sound shows its pan position on its lane (e.g. "typing always from one side").
+- **Re-planning**: these edits change the line-up, and the Studio says so before you listen ("this change
+  re-plans the director: the moment will differ"): tags, `pickWeight`, when-it-plays, director settings, adding,
+  renaming or deleting a layer; and, on layers that stop on a cut (`onCut: "stop"`), edits to `onCut`, ramp-in
+  (`buildIn`), `follow`, `restIntensity` or fade speed (`transition`), because they decide which cuts fire
+  stingers. Other layer settings never change the line-up.
+- **Manual mode** (E7): hold or draw the global intensity and switch layers in and out (with their fades); the
+  actions are recorded as a timeline that the renderer plays, so it can be re-rendered and A/B'd.
+
+## 7. Transport and rendering
+
+- **One renderer, the engine.** The Studio renders in **short chunks**: 2 s first, then 3 s (the phone's lead-in
+  already renders 2 s + 4 s in about 3 s).
+- **Latency targets**: solo tests, first audio within ~1 s and edits heard within ~3 s; the mix, first audio within
+  ~2 s and edits within ~5 s. These are targets, not measurements: a sound already playing is decoded from its
+  file's start and trimmed (`chunkProcessor.js`, `atrim`), so a short chunk deep inside music stems and looping
+  beds costs far more than its length suggests. **Measurement task** (first step of stage 2): time 3 s mix chunks
+  at mid-file positions inside stems and beds. If too slow, the fallback (E17) is a cache of decoded audio read by
+  sample position, so a chunk only decodes what it plays.
+- Files newly added to a set are measured (length, loudness) before they can play; the set shows "measuring…".
+- **Switching versions** (an edit, or A/B): the next chunk renders from the other version and joins with a 50 ms
+  crossfade. Sounds that span the switch are rendered as the new version plans them: unchanged sounds continue
+  seamlessly; a sound the new version doesn't play stops with the crossfade.
+- **Hearing … along …**: this layer alone along a test shape (sweep; steps with holds; rise; fall; a high; hold at
+  the probe; **build-up**: stems or sets added one at a time); in the mix at a real moment; manual.
+- **Compare**: Saved, Draft and up to four named **variants**, at the same position and seed; **at a held step**
+  plays each version for N seconds back to back at one intensity; **loudness-matched** option (equal measured
+  loudness) so level differences don't decide balance.
+- **Measured loudness** of what is playing: integrated and short-term LUFS, from the rendered audio.
+- **Seed**: shown; "new take" changes it; in the mix a new take also changes the line-up and global curve (said).
+
+## 8. Stems (open design question)
+
+How stems should combine is undecided (PLAN.md, review round 3), so the Studio supports comparing, not one answer:
+- Stem level rows per stem (`stemLevels`, E6), the ramp-in, and a **piece list** (pieces by name, with stem count,
+  loudness per stem, play a piece, solo a stem).
+- Build-up test shape, held-step A/B across variants, loudness-matched.
+- Per-piece overrides and the combine models are **planned, not built**: (a) loudness target per intensity,
+  (b) entry gain when a stem enters, (c) earlier stems dip under the newest, (d) per-piece trims. Per piece vs per
+  family is part of that decision.
+
+## 9. Levels and loudness
+
+- **Estimated per-sound level** (an estimate, labelled): a file's measured loudness, after loudness evening and
+  the layer's volume at that intensity. Files under 0.4 s can't be measured on their own (EBU R128): for those
+  layers (typing, heartbeat) the level comes from a short solo render's measured loudness instead.
+- **Mix ladder** at the probe: the estimated level of every layer kind likely at that intensity, so "music too
+  subdued" is judged against the rest.
+- **Loudness evening** (`normalize`): one three-way control at project and layer level: "even out per layer"
+  (median, stems per piece) / "fixed LUFS [value]" / "as recorded".
+- **Measured** loudness of renders in the transport (section 7).
+
+## 10. Library drawer
+
+- Folders, search by name, filters (unused only, hide copies, length range, loudness range), "used by".
+- **Listen through**: play the next file on a key, preview from any point (scrub or skip ahead: a melody can sit
+  mid-file), flag to a shortlist, then add the
+  shortlist to a set or make a new layer from it (finding a sound by ear, e.g. the Twinkle Twinkle melody).
+- **Waveform** with measured head/tail silence or fade; on files in looping layers (stems, beds, `holdFile`), a
+  warning: "loops with a 2 s dip at the join". Fixing the file is outside the Studio (per-file trims: not built).
+- **Copies**: groups from `npm run duplicates`, with a "re-scan" action; copies are left out, never deleted.
+
+## 11. Marks & Packs
+
+- **Marks inbox**: pulled from the phone or imported; each mark stores state (open / fixed in draft / fixed in
+  pack X / file problem / won't fix), a note, and the pack it was heard on. Stored in the project (E5).
+- Opening a mark opens Listen at the moment with As-heard ready.
+- **Packs**: build a pack (named) from the saved project and push it to the phone; a mark fixed in draft records
+  the pack its fix shipped in.
+
+## 12. Rules
+
+- **Director**: resting level, highs (how often, how high, rise/fall speeds, `slowChance`), cuts (chance,
+  `minPeak`, how audible the music must be, ease), layer fade speeds, lanes and activation lengths. Fields only the
+  older activation director reads (`peakIntensity`, `fadeOutDuration`, `slotCrossfade`) and `minLayers` (read
+  nowhere) are marked "not used" while `mode` is `"v2"`.
+  A preview of the global curve for the next hours with a few numbers: highs per hour, share of time above 1.5,
+  cuts and stingers per hour. "Listen to the next cut / high".
+- **Tags**: cards with limit, exclusions, member layers and their share of time, colour; later affinities.
+  Every limit or exclusion edit shows the forecast share of time per member.
+- **Project defaults**: master volume, loudness evening, file order, seed, limiter, and the always-on join length
+  (`render.constantEpoch`, 5 min).
+
+## 13. Drafts, saving and checks
+
+- Every edit (file links, sets, tags, rules included) goes into one draft; nothing is written until Save.
+- Undo/redo across the draft; Changes drawer with a diff per file and a save note. (The project isn't in git: a
+  copy of each saved file is kept so an earlier version can be restored.)
+- Checks run on every change, shown at the field and in Changes: schema errors; a point naming an unknown set; a set
+  matching 0 files; a set never on; a scatter set with no spacing in start mode (never plays); intensity ranges with
+  nothing on (e.g. cut sizes with no stinger); presets overridden by their own fields; `pickWeight` rounding; a
+  setting the engine ignores.
+- A file changed outside the Studio while drafted: "reload / keep mine".
+
+## 14. Flows
+
+- **New layer from files**: Library → select (or shortlist) → "new layer from these" → name, folder (fixed by the
+  files), kind (suggested from lengths and names; all kinds listed), sets proposed from file names, tags (with
+  limits and members), defaults written (spacing included, so it plays) → Layer place with a test run ready.
+- **Fix a mark**: Marks → Listen at the moment → As-heard → open the layer (probe at its intensity then) → edit →
+  back to the mark → compare Draft vs As-heard at the same moment → mark fixed in draft → save → build and push a
+  pack → the mark records the pack.
+- **Split into variants** (the necro split): select sets or files → "move to a new layer" → copies tags and
+  settings, **keeps the family's share** (splits `pickWeight`) and shows the shared tag's limit (how many can play
+  together).
+- **Tune a response**: select a track → drag keys and edges → test run (steps) → compare → save.
+- **Add a breath pair**: add pair → files for in, files for out or reuse → its on-range → wait-before and trims.
+- **Compare stem options**: make variants → held-step compare, loudness-matched → keep one.
+
+## 15. Growing (later; each "not built yet" until its engine work lands)
+
+- **Tag affinities** (E8): per tag pair "more / less likely together", including a tag paired with itself. Today
+  `mus_hunter` is tagged `music` and `necro_hunter` `necro`, so the Hunter pairing adds a shared tag (e.g. `hunter`
+  on both, no limit) with a self-affinity "more likely together". Homes: Rules → Tags, Plays with.
+- **Chains** (E9): a play order with a graph (nodes = sets, edges = weight and gap). Semantics to settle before the
+  graph is drawn: a chain starts at the activation's start, a looping node repeats until the activation's fade-out
+  begins, and an end node is forced then. Until then, pairs can stand in for a simple chain without repeats
+  (start → work → end as a three-phase sequence).
+- **Near/far groups** (E10): a set group held per activation (a topic) with near/far versions crossfading by
+  intensity (annc's `audio_pa_01_01` / `01_01b`).
+- **Distance/occlusion** (E11): a lane and a behaviour card (from the distance review renders).
+- **Longer music activations** (E15): a per-layer activation length range, in the inspector's "when the director
+  plays it" group.
+- **How many layers play** (the "vibe" level from PLAN.md: intensity, musicality, saturation): a future Rules item.
+
+## 16. Engine prerequisites
+
+| # | Change | Needed for |
+| --- | --- | --- |
+| E1 | Sparse points: missing values blend between neighbours; set on/off carries forward | v1 (response editor) |
+| E2 | Spacing blended in seconds, behind a switch | later (with review renders) |
+| E3 | The director records why a layer lost its turn, and on-but-silent spans | v1 stage 5 |
+| E4 | Play order never implied by `spacingFrom`; in-turn with start spacing honours on/pairs/burst | v1 |
+| E5 | Marks stored in the project with state and pack | v1 stage 4 |
+| E6 | Stem levels per layer (`stemLevels`), default the preset curve | v1 |
+| E7 | Manual director: a recorded timeline of user actions | later |
+| E8 | Affinity picking in the director | later |
+| E9 | Chains | later |
+| E10 | Set groups with near/far crossfade | later |
+| E11 | Distance/occlusion rendering | later |
+| E12 | Music fades out before a stinger (0.25 s) instead of after the cut (dropping the small stingers is a config change, not engine work) | now (PLAN.md), independent of the Studio |
+| E13 | Renders accept a draft (layers, tags, rules) and stream short chunks from a position; a render can pin one piece or set (play a piece, solo a stem) | v1 |
+| E14 | Schema annotations: label, help, level, show-when, unit for every field | v1 |
+| E15 | Per-layer activation length | later |
+| E16 | A set's level at a point multiplies the layer volume (a trim) instead of replacing it; migrate breath `asphyx_in` | v1 |
+| E17 | Decoded-audio cache read by sample position, if the stage 2 measurement shows short mix chunks are too slow | v1 if needed |
+| E18 | As-heard renders through an older pack's engine (whole window, not streamed) | v1 stage 4 |
+
+## 17. First usable version, in order
+
+1. **Layer place**: sets, response editor per kind, inspector, checks (E1, E4, E6, E14, E16).
+2. **Transport**: first measure short mix chunks (section 7); then test runs on drafts, compare and variants,
+   measured loudness (E13, E17 if needed).
+3. **Changes drawer and Library** (listen through, waveform, copies).
+4. **Listen, Marks & Packs** with As-heard (E5, E18).
+5. **Rules and "why / when it plays"** (E3), share-of-time forecasts.
+6. Later: manual mode, chains, affinities, near/far, distance (E7–E11).
+
+## 18. Technology
+
+React + Mantine, built with Vite (replacing the no-build plain-JS client, decided on purpose). TanStack Table for
+file lists, TanStack Query for server state, zustand + immer patches for the draft and undo. Custom: the response
+editor (SVG + d3-scale), the timeline (canvas), the waveform strip (wavesurfer.js), the transport (Web Audio playing
+streamed chunks), later the chain graph (xyflow). Inspector fields are generated from the schema annotations (E14)
+by our own mapping (no generic JSON-schema form library). The engine's browser-safe modules (compile, intensity,
+director) are served to the client.
+
+---
+
+## Audit 1 (2026-12-03): rework the spec first
+
+A fresh auditor checked draft 1 against 27 cases (24 given, 3 found in PLAN.md and project.json).
+The structure holds and most cases have a home, but the Layer editor isn't defined well enough to draw.
+
+**Blocking:**
+1. A kind table mapping real JSON (`preset`, `play`, `trigger`, `always`, `phases`, `burst`) to kinds and
+   editors (incl. `bg`, `annc`, `breath`, `stinger`). "When it plays" is the only axis for director / always /
+   on-event, so "Triggered" goes. "Tier" gets one meaning.
+2. The response editor's data model: how per-track keys survive save and reload; presets (`tiers`, `bpm`,
+   `STEM_BUILD`) save their own fields, and only overrides become points.
+3. Missing engine prerequisites:
+   - schema labels, levels and show-when;
+   - play order separate from `spacingFrom`;
+   - a manual-mode director;
+   - music fading before the stinger;
+   - affinity picking;
+   - near/far set groups.
+4. Drop the pan lane (the engine has no per-intensity pan).
+5. Fix the latency claims: short Studio chunks (2–5 s) or a lead-in, and what happens to sounds carried over
+   when the draft switches.
+
+**Major:**
+- **First usable version:** define it, and its build order.
+- **Stems comparison:** named variants with three-way or wider A/B at a held step, a stem solo / build-up test,
+  a piece list, and the four stem models as planned items.
+- **"Why it plays" reasons:** match the stateless director (not reached in the running order, busy in another
+  lane, tag limit incl. constant layers, excluded, chance), plus "stopped by a cut" and "too quiet".
+- **File problems:** head/tail silence on looping files (the loop-gap case).
+- **Levels:** mix-relative level at the probe, and measured LUFS of renders.
+- **Split flow:** keep the family's share (`pickWeight`) and state the shared tag's limit.
+
+**Minor:**
+- **Validation:** cut sizes with no stinger.
+- **Readouts:** runs per minute for bursts; `pickWeight` rounding above 1.
+- **Settings to show or hide:** `minLayers` unused; `constantEpoch` belongs in project defaults.
+- **Packs:** move them out of Rules; As-heard uses the pack's engine snapshot.
+- **Loudness estimate:** label it as an estimate and define it.
+- **Schema vs custom code:** say what the schema gives (inspector fields) and what stays custom (charts, graphs).
+- **Glossary:** include it in the spec.
+
+**Optional:**
+- **Defer:** "keep this line-up" (only line-up edits re-plan the director), "change kind… converts", and drawn
+  test shapes.
+- **Library:** a "listen through" mode with a shortlist.
+- **A/B:** loudness-matched comparison.
+- **Forecasts:** share of time next to every `pickWeight`, tag-limit or exclusion edit.
+
+## Audit 2 (2026-12-04): pass with minor spec fixes
+
+Draft 2 answered almost all of audit 1, and every case had a home.
+
+**Fixed in draft 3 before drawing:**
+- Set level: now a trim (E16).
+- Baselines and the order of precedence are defined.
+- Bed tiers have no width, and beds take no extra points in v1.
+- `room` and `bg` keep their own fields.
+- The re-plan list includes edits to cut-stopping layers.
+- Latency is given as targets plus a measurement task, with E17 as the fallback.
+
+**Also fixed:**
+- **Kinds and reasons:** stinger is in the kind table; trigger layers get their own "why" reasons.
+- **Settings:** `constantEpoch` moved to project defaults; settings used only by the older director are marked
+  "not used".
+- **Engine table:** E15 (activation length), E18 (As-heard render path), and "pin a piece or set" in E13; the
+  small stingers noted as config, not engine work.
+- **Levels:** files too short to measure get their level from a solo render.
+- **Sets and Library:** sortable file lists stored as include/exclude; Library scrubbing.
+- **Listen and affinities:** pan shown on Listen lanes; the self-affinity explained for Hunter.
+
+## Design audit 1 (2026-12-04): pass; fix during implementation
+
+The seven-board design ("AutoAmb Studio redesign" canvas) was audited against draft 3 and the real data. Verdict:
+implement from it. No redesign, no spec rework. Its content matches the files and the engine closely (necro_hunter
+points and probe, `STEM_BUILD`, bed tiers, mus_hunter and mus_ch03 lengths and loudness, director numbers, tag
+members). Data errors found in the mock-ups were corrected: breath heavy ends at 1.85, `space` drift has 4 loops,
+the Changes example matches the saved file, and the marks count is consistent.
+
+**Sketch at the start of stage 1** (stage 1 depends on them):
+1. **Layer and set inspector** (core / more / expert): behaviour cards; play order and "spacing measured from";
+   loudness evening (three-way); `pickWeight` editable, with a live share-of-time forecast.
+2. **Set actions and file list**: delete, split, merge, move (same folder), reorder, include/exclude by
+   dragging, error chips ("matches 0 files", "never on").
+3. **Add-pair dialog and pair inspector**: how a summarised row (wait-before, set-level trim) opens into its
+   own lane when selected or keyed. The same pattern handles layers with 8+ sets.
+
+**Fix while building:**
+- **Draw on/off ranges with the engine's function.** On/off follows the nearest point at or below, so the bars
+  must come from `setWeight`, not be drawn by hand.
+- **One unit convention:** dB on charts, linear in tables, with a badge.
+- **Stems** fade in from 0 rather than switching on at a step: show 0 or small curves, not "–".
+- **Stinger:** dragging `minPeak` edits a director setting, so give it a badge and the re-plan notice. Draw the
+  failing gap check.
+- **Rules:**
+  - add `slowChance`, cuts per hour, `transitionGap` and `transitionSpacing` (under "more");
+  - add the transport, and the Library and Changes buttons;
+  - draw the Tags tab (modelled on the Plays with cards) and the Project defaults tab (a schema form).
+- **Listen:**
+  - a window-source picker, solo/mute, epoch and loop-join markers;
+  - breath and heartbeat as separate sounds;
+  - "back to the mark", "Build pack", and a "rendering…" state for As-heard.
+- **Library:** a filter for file problems, length and loudness range inputs, and "re-scan copies".
+- **Changes:** decide what Save does with an open conflict (block or ask); discard per file.
+- **Transport:** integrated LUFS; held-step and loudness-matched compare for every kind.
+- **New layer:** a "name taken" state.
+- **Copy:** use "activation" and "fade speed" consistently.
+- **Spec clarifications:**
+  - Marks & Packs sit in Listen's left column, not a separate place.
+  - The full-size Library is the drawer expanded, not a fourth place.
+  - The Plays with and Why / when panels must fit the ~330 px side tab, or open wider.

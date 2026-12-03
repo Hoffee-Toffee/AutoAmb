@@ -1,0 +1,32 @@
+{
+  "notes": "Something moving in the vents: far off, then close. One vent.",
+  "folder": "met",
+  "tags": ["metal"],
+  "volume": 1,
+  "jitter": 3,
+  "directionality": "shared",
+  "sets": {
+    "far": { "files": ["amb_oneshot_scuffles_airvent_far_lt_0[0-5].ogg"] },
+    "near": { "files": ["amb_quadshot_airvent_scuffles_\\d{2}.exa.ogg"] }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.25,
+      "on": ["far"],
+      "sets": { "far": { "spacing": 12 }, "near": { "spacing": 20 } }
+    },
+    {
+      "at": 1,
+      "volume": 0.35,
+      "on": ["far", "near"],
+      "sets": { "far": { "spacing": 8 }, "near": { "spacing": 10 } }
+    },
+    {
+      "at": 2,
+      "volume": 0.5,
+      "on": ["near"],
+      "sets": { "far": { "spacing": 10 }, "near": { "spacing": 4 } }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "notes": "A fire somewhere: a crackling bed that grows.",
+  "preset": "bed",
+  "folder": "sfx",
+  "tags": ["fire"],
+  "normalize": -24,
+  "directionality": "shared",
+  "sets": { "fire": { "files": ["massd1_fire_loops_\\d{2}(.exa)?.ogg"] } },
+  "tiers": [{ "at": 0, "set": "fire", "volume": 0.5 }, { "at": 2, "set": "fire", "volume": 1 }]
+}

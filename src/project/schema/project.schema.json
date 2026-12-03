@@ -1,0 +1,444 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "autoamb/project.schema.json",
+  "title": "Project",
+  "description": "One soundscape: project.json, tags.json and layers/*.json in one folder (zip it to move it). Machine-specific paths live outside it, in autoamb.local.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "library",
+    "render",
+    "director"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Display name."
+    },
+    "notes": {
+      "type": "string",
+      "x-ui": "notes"
+    },
+    "library": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The audio library's name. Found as the project's own audio/ folder, else in autoamb.local.json \"libraries\", else the AUTOAMB_LIBRARY environment variable.",
+      "x-ui": "library"
+    },
+    "seed": {
+      "type": "string",
+      "description": "Everything played is a pure function of (seed, time). Default 'autoamb'."
+    },
+    "render": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chunkDuration",
+        "scheduleGranularity",
+        "masterVolume"
+      ],
+      "x-group": "Render",
+      "properties": {
+        "masterVolume": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Master gain: the whole mix (0.6 ≈ -16 LUFS for Dead Space).",
+          "x-ui": "volume"
+        },
+        "chunkDuration": {
+          "type": "number",
+          "x-unit": "s",
+          "description": "Seconds rendered per chunk.",
+          "exclusiveMinimum": 0
+        },
+        "scheduleGranularity": {
+          "type": "number",
+          "x-unit": "s",
+          "description": "Scheduler step in seconds.",
+          "exclusiveMinimum": 0
+        },
+        "normalize": {
+          "oneOf": [
+            { "type": "number", "minimum": -70, "maximum": 0 },
+            { "type": "string", "enum": ["layer"] },
+            { "type": "boolean", "enum": [false] }
+          ],
+          "description": "How files are evened out unless a layer says otherwise (a layer's normalize). 'layer': each file to its layer's median loudness, music stems per piece. A number: every file to that loudness (LUFS). false: as recorded."
+        },
+        "fileOrder": {
+          "type": "string",
+          "enum": [
+            "shuffle",
+            "weighted"
+          ],
+          "description": "How sets pick files unless a layer says otherwise: 'shuffle' (every file once before repeats) or 'weighted'."
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "Length of a batch render (npm start)."
+        },
+        "outputFile": {
+          "type": "string",
+          "description": "Output of a batch render (npm start)."
+        },
+        "constantEpoch": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "Always-on layers are planned in epochs of this many seconds (default 300)."
+        },
+        "volumeAutomationStep": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "Volume envelope resolution in seconds (default 1)."
+        },
+        "limiter": {
+          "description": "Master limiter: true (default, -1 dBFS), false, or { \"ceilingDb\": n }.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ceilingDb": {
+                  "type": "number",
+                  "maximum": 0
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "stream": {
+      "type": "object",
+      "additionalProperties": false,
+      "x-group": "Stream",
+      "description": "The live encoder (npm run stream). The RTMP URL holds the stream key, so it comes from AUTOAMB_STREAM_URL, never from here.",
+      "properties": {
+        "output": {
+          "type": "string",
+          "description": "File written when no RTMP URL is set."
+        },
+        "background": {
+          "type": "string",
+          "description": "Background image, relative to the repo."
+        },
+        "bufferChunks": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Chunks rendered ahead: startup wait vs headroom."
+        },
+        "workers": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Chunks rendered at once."
+        },
+        "fps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "videoBitrate": {
+          "type": "string"
+        },
+        "audioBitrate": {
+          "type": "string"
+        }
+      }
+    },
+    "director": {
+      "type": "object",
+      "additionalProperties": false,
+      "x-group": "Director",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "v2",
+            "activation"
+          ],
+          "description": "'v2': one global intensity every layer follows. 'activation' (V1): each activation ramps on its own."
+        },
+        "global": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "V2 global intensity: a wandering base with highs on top.",
+          "x-ui": "global-intensity",
+          "properties": {
+            "base": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "knot": {
+                  "type": "number",
+                  "minimum": 0,
+                  "x-unit": "s",
+                  "description": "A new base value every this many seconds."
+                },
+                "range": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "x-ui": "range",
+                  "x-unit": "intensity",
+                  "description": "Base level range."
+                }
+              }
+            },
+            "highs": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "every": {
+                  "type": "number",
+                  "minimum": 0,
+                  "x-unit": "s",
+                  "description": "One slot per this many seconds; each may hold a high."
+                },
+                "chance": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "Chance a slot has a high."
+                },
+                "peak": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "x-ui": "range",
+                  "x-unit": "intensity",
+                  "description": "Peak level range."
+                },
+                "hold": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "x-ui": "range",
+                  "x-unit": "s",
+                  "description": "Seconds a high holds at its peak."
+                },
+                "cut": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Cuts: a high can end by dropping at once instead of falling, e.g. a stinger halting the music. Decided once per high, so a cut never re-triggers on small wobbles. Layers choose how they react with onCut; layers with trigger 'cut' play one sound at each cut that stops something.",
+                  "properties": {
+                    "chance": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "description": "Chance that a high peaking at minPeak or above ends in a cut (0: never)."
+                    },
+                    "minPeak": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 2,
+                      "x-unit": "intensity",
+                      "description": "Only highs at least this intense can end in a cut."
+                    },
+                    "ease": {
+                      "type": "number",
+                      "minimum": 0,
+                      "x-unit": "s",
+                      "description": "For layers with onCut 'ease': how long they take to fall after a cut, instead of dropping at once."
+                    },
+                    "audible": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "description": "How clearly an onCut 'stop' layer must be playing for a cut to fire stingers: its presence × intensity (capped at 1) just before. Default 0.6: music still building in or fading doesn't count."
+                    }
+                  }
+                },
+                "rise": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "fast": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "x-ui": "range",
+                      "x-unit": "s",
+                      "description": "Fast rise, seconds."
+                    },
+                    "slow": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "x-ui": "range",
+                      "x-unit": "s",
+                      "description": "Slow rise, seconds."
+                    }
+                  }
+                },
+                "fall": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "fast": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "x-ui": "range",
+                      "x-unit": "s",
+                      "description": "Fast fall, seconds."
+                    },
+                    "slow": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "x-ui": "range",
+                      "x-unit": "s",
+                      "description": "Slow fall, seconds."
+                    }
+                  }
+                },
+                "slowChance": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "Chance a rise (or fall) is slow."
+                }
+              }
+            }
+          }
+        },
+        "transitions": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "V2: how long layers take to come in / go out.",
+          "properties": {
+            "fast": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "x-ui": "range",
+              "x-unit": "s",
+              "description": "Fast, seconds."
+            },
+            "slow": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "x-ui": "range",
+              "x-unit": "s",
+              "description": "Slow, seconds."
+            }
+          }
+        },
+        "minLayers": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxLayers": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Lanes: dynamic layers at once (plus the always-on ones)."
+        },
+        "minDuration": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "Shortest activation piece."
+        },
+        "maxDuration": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "Longest activation piece."
+        },
+        "maxExtended": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "Longest a layer runs when picked again back to back."
+        },
+        "slotDuration": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "Lane slot length (default maxDuration)."
+        },
+        "transitionGap": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "x-ui": "range",
+          "x-unit": "s",
+          "description": "Handovers overlap or leave a gap of this many seconds."
+        },
+        "transitionSpacing": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "No two layer starts/ends within this many seconds."
+        },
+        "slotCrossfade": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "Default epoch crossfade for always-on layers."
+        },
+        "peakIntensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "V1 only: the top of each activation."
+        },
+        "fadeOutDuration": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "V1 only: seconds each activation fades from its peak."
+        }
+      }
+    }
+  }
+}

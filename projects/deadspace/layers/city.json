@@ -1,0 +1,21 @@
+{
+  "preset": "bed",
+  "folder": "amb",
+  "tags": ["room"],
+  "normalize": -28,
+  "sets": {
+    "indoors": {
+      "files": ["amb_city_(apartment|lobby|office_space|store|courtyard|office_trans).exa.ogg"]
+    },
+    "streets": {
+      "files": [
+        "amb_city_(alleyway_0[12]|ravine|ravine_workshop|lower_hall|office_pit|bladerunner).exa.ogg"
+      ]
+    }
+  },
+  "tiers": [
+    { "at": 0, "set": "indoors", "volume": 1 },
+    { "at": 0.6, "set": "indoors", "volume": 1 },
+    { "at": 1.6, "set": "streets", "volume": 1 }
+  ]
+}

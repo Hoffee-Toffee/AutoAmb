@@ -184,6 +184,8 @@ export function calculateFrequenciesAndCounts(layerData, intensity, config) {
  * `start` and ending at `start + duration`, at most `step` seconds apart.
  *
  * @param {(time: number) => number} intensityOf intensity of the layer at a time
+ * @param {(time: number) => number} [gainOf] an extra volume factor at a time
+ *   (the layer's presence while it comes in or goes out; default 1)
  */
 export function buildVolumeEnvelope(
   layerData,
@@ -192,17 +194,22 @@ export function buildVolumeEnvelope(
   duration,
   intensityOf,
   step = 1,
+  gainOf = null,
+  extraTimes = [],
 ) {
   const segments = Math.max(1, Math.ceil(duration / step))
+  // Regular steps, plus any extra moments that must be exact (e.g. a cut).
+  const times = Array.from({ length: segments + 1 }, (_, i) => start + (duration * i) / segments)
+  for (const t of extraTimes) if (t > start && t < start + duration) times.push(t)
+  times.sort((a, b) => a - b)
   const points = []
-  for (let i = 0; i <= segments; i++) {
-    const time = start + (duration * i) / segments
+  for (const time of times) {
     const { volume } = getInterpolatedLayerData(
       layerData,
       intensityOf(time),
       setName,
     )
-    points.push({ time, volume })
+    points.push({ time, volume: gainOf ? volume * gainOf(time) : volume })
   }
   return points
 }

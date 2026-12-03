@@ -1,0 +1,352 @@
+/**
+ * The live encoder: renders a soundscape chunk by chunk ahead of time and
+ * feeds the audio into ONE long-running FFmpeg process, which adds the
+ * picture and encodes the stream (RTMP to YouTube, or a file to review).
+ *
+ *   renderers (N workers) ──► buffer of rendered chunks ──► writer ──► FFmpeg stdin
+ *                                                                      (limiter, AAC,
+ *                                                                       still image, x264)
+ *
+ * - Rendering stays stateless: chunk i is (seed, start + i * chunkDuration),
+ *   so a restarted stream picks up where the soundscape is "now".
+ * - The master limiter runs inside the encoder, so its state carries across
+ *   chunk boundaries exactly as it does over a joined file.
+ * - Real-time mode paces the audio to the wall clock in small slices, a
+ *   little ahead of the encoder, so the encoder never queues much and never
+ *   starves. A slice whose chunk isn't rendered by its due time is an
+ *   underrun (the stream would stall): counted and reported.
+ */
+import { spawn } from 'child_process'
+import { promises as fs } from 'fs'
+import path from 'path'
+import { ffmpegPath } from '../utils/ffmpeg.js'
+import { masterFilterArgs } from '../processor/chunkJoiner.js'
+import { resolveStartTime } from '../engine/soundscape.js'
+import { renderChunk } from '../engine/renderChunk.js'
+
+export const SAMPLE_RATE = 44100
+export const CHANNELS = 2
+const BYTES_PER_FRAME = 4 * CHANNELS // f32le, stereo
+const AUDIO_ONLY = new Set(['.wav', '.mp3', '.flac', '.m4a', '.aac', '.ogg', '.opus'])
+
+/** True for an RTMP(S) URL (a live ingest), false for a file path. */
+export const isRtmp = (output) => /^rtmps?:\/\//i.test(output)
+
+/** True for "pipe:<format>": the encoder writes to its stdout. */
+export const isPipe = (output) => /^pipe:[a-z0-9]+$/i.test(output)
+
+/** True when the output is audio only (no picture). */
+export function isAudioOnly(output) {
+  if (isPipe(output)) return true
+  return !isRtmp(output) && AUDIO_ONLY.has(path.extname(output).toLowerCase())
+}
+
+/**
+ * Raw PCM (f32le stereo 44.1 kHz) from a chunk WAV written by the chunk
+ * processor. Throws on any other format rather than streaming noise.
+ */
+export function wavPcm(buf) {
+  if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') {
+    throw new Error('not a WAV file')
+  }
+  let pos = 12
+  let fmt = null
+  while (pos + 8 <= buf.length) {
+    const id = buf.toString('ascii', pos, pos + 4)
+    const size = buf.readUInt32LE(pos + 4)
+    const body = pos + 8
+    if (id === 'fmt ') {
+      fmt = {
+        tag: buf.readUInt16LE(body),
+        channels: buf.readUInt16LE(body + 2),
+        rate: buf.readUInt32LE(body + 4),
+        bits: buf.readUInt16LE(body + 14),
+      }
+    } else if (id === 'data') {
+      if (!fmt) throw new Error('WAV data before fmt')
+      // 3 = IEEE float, 0xFFFE = extensible (FFmpeg uses it for float too)
+      const float = fmt.tag === 3 || fmt.tag === 0xfffe
+      if (!float || fmt.bits !== 32 || fmt.channels !== CHANNELS || fmt.rate !== SAMPLE_RATE) {
+        throw new Error(
+          `chunk is ${fmt.bits}-bit tag ${fmt.tag}, ${fmt.channels} ch, ${fmt.rate} Hz; expected 32-bit float stereo 44100 Hz`,
+        )
+      }
+      const end = Math.min(buf.length, body + size)
+      return buf.subarray(body, end - ((end - body) % BYTES_PER_FRAME))
+    }
+    pos = body + size + (size % 2)
+  }
+  throw new Error('WAV has no data chunk')
+}
+
+/**
+ * FFmpeg arguments for the encoder. Audio arrives on stdin as raw PCM; the
+ * picture (if any) is a short pre-encoded video loop (see visuals.js),
+ * repeated and stream-copied, so no video is encoded while streaming.
+ */
+export function encoderArgs({ output, videoLoop = null, realtime = false, audioBitrate = '192k', limiter, seconds = Infinity }) {
+  const rtmp = isRtmp(output)
+  // "pipe:flac" / "pipe:mp3": write that format to the encoder's stdout
+  // (e.g. to serve it over HTTP); audio only.
+  const pipeFormat = isPipe(output) ? output.slice(5) : null
+  const ext = pipeFormat ? `.${pipeFormat}` : path.extname(output).toLowerCase()
+  const video = videoLoop && !isAudioOnly(output)
+  const args = ['-hide_banner', '-nostats', '-loglevel', 'warning', '-y']
+  args.push('-f', 'f32le', '-ar', String(SAMPLE_RATE), '-ac', String(CHANNELS), '-i', 'pipe:0')
+  if (video) {
+    // -re paces the picture to the wall clock; the muxer interleaves audio
+    // against it, so the output leaves at real time.
+    if (realtime) args.push('-re')
+    args.push('-stream_loop', '-1', '-i', videoLoop)
+    args.push('-map', '0:a', '-map', '1:v', '-c:v', 'copy', '-shortest', '-max_muxing_queue_size', '4096')
+  }
+  args.push(...masterFilterArgs({ limiter }))
+  if (ext === '.wav') args.push('-c:a', 'pcm_s16le')
+  else if (ext === '.flac') args.push('-c:a', 'flac')
+  else if (ext === '.mp3') args.push('-c:a', 'libmp3lame', '-b:a', '320k')
+  else args.push('-c:a', 'aac', '-b:a', audioBitrate)
+  args.push('-ar', String(SAMPLE_RATE), '-ac', String(CHANNELS))
+  // -shortest can't cut stream-copied video exactly (it overran by ~7 s), so
+  // a finite output gets its exact length too.
+  if (Number.isFinite(seconds)) args.push('-t', String(seconds))
+  if (pipeFormat) {
+    args.push('-f', pipeFormat, 'pipe:1')
+    return args
+  }
+  if (rtmp) args.push('-f', 'flv')
+  else if (ext === '.mp4' || ext === '.m4a') args.push('-movflags', '+faststart')
+  args.push(output)
+  return args
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)))
+
+/**
+ * Run the stream.
+ *
+ * @param {object} o
+ * @param {object} o.soundscape     from createSoundscape(mainConfig, filesData)
+ * @param {object} o.mainConfig     { config, director, layers }
+ * @param {string} o.output         rtmp(s):// URL or a file path (.mp4/.mkv/.flv, or audio-only .wav/.mp3/.m4a/.flac)
+ * @param {string} [o.videoLoop]    pre-encoded picture loop (visuals.js buildVideoLoop) (omit for audio only)
+ * @param {number} [o.seconds]      how much to stream (default: forever)
+ * @param {boolean} [o.realtime]    pace to the wall clock (default: true for RTMP)
+ * @param {number} [o.bufferChunks] chunks rendered ahead; also the startup buffer
+ * @param {number} [o.workers]      chunks rendered at once
+ * @param {number} [o.leadSeconds]  how far ahead of the clock audio is handed to the encoder
+ * @param {number[]} [o.leadIn]     lengths (s) of short first chunks, e.g. [2, 4, 8], so the
+ *                                  start-up buffer renders fast; then regular chunks on the grid
+ * @param {(s: object) => void} [o.onStatus]  called after each chunk is written
+ * @param {AbortSignal} [o.signal]  stop cleanly (finish the current slice, close the encoder)
+ * @param {(stdout: import('stream').Readable) => void} [o.onOutput]
+ *                                  for a "pipe:<format>" output: receives the encoded stream
+ * @param {() => Promise<void>} [o.beforeEncode]
+ *                                  awaited once the start-up buffer is rendered, before the
+ *                                  encoder starts (e.g. wait for a listener to connect, so
+ *                                  audio flows the moment it does)
+ * @param {number} [o.encodeAt]      wall-clock time (epoch seconds) to start the encoder, so a
+ *                                  stream scheduled to start in the future plays in step with
+ *                                  the real clock (waits after the start-up buffer if early,
+ *                                  before beforeEncode)
+ * @param {(streamStart: number) => void} [o.onLive]
+ *                                  called when audio starts flowing, with the stream's start time
+ * @returns {Promise<object>} final stats
+ */
+export async function runStream({
+  soundscape,
+  mainConfig,
+  output,
+  videoLoop = null,
+  seconds = Infinity,
+  realtime = isRtmp(output),
+  bufferChunks = 4,
+  workers = 2,
+  leadSeconds = 1,
+  leadIn = null,
+  audioBitrate,
+  onStatus = () => {},
+  onOutput = () => {},
+  beforeEncode = async () => {},
+  encodeAt = null,
+  onLive = () => {},
+  signal,
+}) {
+  const { config } = mainConfig
+  const chunk = config.chunkDuration
+  const start = resolveStartTime(config)
+  const endTime = start + seconds
+  bufferChunks = Math.max(1, bufferChunks)
+  // Chunk windows: the lead-in chunks (short, so the first audio is ready
+  // fast), then regular chunks on the absolute chunk grid. Without a lead-in,
+  // regular chunks from the start time, as before. (Chunk lengths don't change
+  // the audio: the engine is stateless.)
+  const heads = []
+  if (leadIn?.length) {
+    const grid = Math.ceil(start / chunk - 1e-9) * chunk
+    let s = start
+    for (const len of leadIn) {
+      if (s >= grid - 1e-6) break
+      heads.push([s, Math.min(s + len, grid)])
+      s = heads.at(-1)[1]
+    }
+    // Up to the grid: fold a sliver into the last lead-in chunk.
+    if (grid - s > 1e-6) {
+      if (heads.length && grid - s < 2) heads.at(-1)[1] = grid
+      else heads.push([s, grid])
+    }
+  }
+  const gridFrom = heads.length ? heads.at(-1)[1] : start
+  const windowOf = (i) => {
+    const [s, e] = i < heads.length ? heads[i] : [gridFrom + (i - heads.length) * chunk, gridFrom + (i - heads.length + 1) * chunk]
+    return [s, Math.min(e, endTime)]
+  }
+  let total = Infinity
+  if (Number.isFinite(seconds)) {
+    total = 0
+    while (windowOf(total)[0] < endTime - 1e-9) total++
+  }
+
+  // ── renderers ──
+  const ready = new Map() // chunk index → Promise<{ file, took, audio }>
+  const done = new Set() // indices fully rendered
+  let nextRender = 0
+  let inFlight = 0
+  let writeIndex = 0
+  let renderSeconds = 0
+  let renderedAudio = 0 // seconds of audio rendered
+  let tempIndex = 0
+  // Unique per run: two streams in one process must not share chunk files.
+  const runId = Math.random().toString(36).slice(2, 8)
+  let failure = null
+  const pump = () => {
+    while (inFlight < workers && nextRender < total && nextRender < writeIndex + bufferChunks + 1) {
+      const i = nextRender++
+      const [s, e] = windowOf(i)
+      inFlight++
+      const t0 = performance.now()
+      const p = renderChunk(soundscape, mainConfig, `stream_${process.pid}_${runId}_${tempIndex++}`, s, e).then(
+        (r) => {
+          const took = (performance.now() - t0) / 1000
+          renderSeconds += took
+          renderedAudio += e - s
+          done.add(i)
+          inFlight--
+          pump()
+          return { file: r.tempFile, took, audio: e - s }
+        },
+        (err) => {
+          inFlight--
+          failure ??= err
+          throw err
+        },
+      )
+      p.catch(() => {}) // surfaced when the writer awaits it
+      ready.set(i, p)
+    }
+  }
+  // Chunks fully rendered and waiting to be written.
+  const bufferedChunks = () => [...done].filter((i) => i >= writeIndex).length
+
+  // ── encoder ──
+  const quiet = console.log
+  const args = encoderArgs({ output, videoLoop, realtime, audioBitrate, limiter: config.limiter, seconds })
+  if (!isRtmp(output) && !isPipe(output)) await fs.mkdir(path.dirname(path.resolve(output)), { recursive: true })
+
+  // Startup: fill the buffer before the encoder starts, so the stream begins
+  // with headroom (the startup wait vs headroom trade-off).
+  const began = performance.now()
+  console.log = () => {} // the chunk processor logs every chunk
+  try {
+    pump()
+    for (let i = 0; i < Math.min(bufferChunks, total); i++) await ready.get(i)
+  } finally {
+    console.log = quiet
+  }
+  const startupSeconds = (performance.now() - began) / 1000
+  // Wait for the scheduled start first, then for the listener: a listener
+  // left connected with no audio for long gives up (players time out ~8 s).
+  if (encodeAt != null) await sleep(encodeAt * 1000 - Date.now())
+  await beforeEncode()
+
+  const enc = spawn(ffmpegPath, args, { stdio: ['pipe', isPipe(output) ? 'pipe' : 'ignore', 'pipe'] })
+  if (isPipe(output)) onOutput(enc.stdout)
+  onLive(start)
+  let encErr = ''
+  enc.stderr.on('data', (d) => {
+    encErr += d
+    if (encErr.length > 20000) encErr = encErr.slice(-10000)
+  })
+  const encExit = new Promise((resolve) => enc.on('exit', (code) => resolve(code)))
+  enc.stdin.on('error', () => {}) // reported through the exit code
+  const write = (buf) =>
+    new Promise((resolve, reject) => {
+      if (enc.exitCode !== null) return reject(new Error(`encoder exited early: ${encErr.trim()}`))
+      enc.stdin.write(buf) ? resolve() : enc.stdin.once('drain', resolve)
+    })
+
+  // ── writer ──
+  const liveAt = performance.now() // wall-clock moment stream time 0 is due
+  const sliceFrames = Math.round(SAMPLE_RATE * 0.5)
+  let written = 0 // seconds of audio handed to the encoder
+  let underruns = 0
+  let stalledSeconds = 0
+  let stopped = false
+  const stats = () => ({
+    chunk: writeIndex,
+    streamTime: start + written,
+    writtenSeconds: written,
+    renderSpeed: renderSeconds ? renderedAudio / renderSeconds : 0,
+    underruns,
+    stalledSeconds,
+    startupSeconds,
+    realtime,
+  })
+
+  console.log = () => {}
+  try {
+    for (writeIndex = 0; writeIndex < total; writeIndex++) {
+      if (signal?.aborted) {
+        stopped = true
+        break
+      }
+      pump()
+      const due = liveAt + (written - leadSeconds) * 1000
+      const waitStart = performance.now()
+      const { file } = await ready.get(writeIndex)
+      // An underrun: the writer had to wait for rendering past the moment the
+      // audio was due, so the encoder (and the stream) ran dry meanwhile.
+      const late = performance.now() - Math.max(due, waitStart)
+      if (realtime && late > 5) {
+        underruns++
+        stalledSeconds += late / 1000
+      }
+      ready.delete(writeIndex)
+      done.delete(writeIndex)
+      const pcm = wavPcm(await fs.readFile(file))
+      await fs.unlink(file).catch(() => {})
+      for (let off = 0; off < pcm.length; off += sliceFrames * BYTES_PER_FRAME) {
+        const slice = pcm.subarray(off, off + sliceFrames * BYTES_PER_FRAME)
+        if (realtime) await sleep(liveAt + (written - leadSeconds) * 1000 - performance.now())
+        await write(slice)
+        written += slice.length / BYTES_PER_FRAME / SAMPLE_RATE
+      }
+      if (failure) throw failure
+      console.log = quiet
+      onStatus({ ...stats(), buffered: bufferedChunks() })
+      console.log = () => {}
+    }
+  } catch (err) {
+    console.log = quiet
+    enc.stdin.destroy()
+    await encExit
+    throw err
+  } finally {
+    console.log = quiet
+    // Clean up anything rendered ahead but never written.
+    for (const p of ready.values()) p.then((r) => fs.unlink(r.file).catch(() => {}), () => {})
+  }
+  enc.stdin.end()
+  const code = await encExit
+  if (code !== 0) throw new Error(`encoder exited with code ${code}: ${encErr.trim()}`)
+  return { ...stats(), stopped, wallSeconds: (performance.now() - began) / 1000 }
+}

@@ -1,0 +1,12 @@
+{
+  "preset": "stems",
+  "folder": "mus",
+  "tags": ["music"],
+  "onCut": "stop",
+  "volume": 0.4,
+  "stemFiles": "\\d+\\. Ch03 (?!Decon Build|Med String Build).+ 0{n}\\.mp3",
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 2,
+  "notes": "Ch03 pieces. Each piece plays its own four stems together (paired by name); the short Build cues are left out (they do not loop)."
+}

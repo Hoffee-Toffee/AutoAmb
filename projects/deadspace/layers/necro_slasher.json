@@ -1,0 +1,39 @@
+{
+  "notes": "Slashers: growls, then snarls, then roars and frenzied attacks.",
+  "folder": "nec",
+  "tags": ["necro"],
+  "volume": 1,
+  "jitter": 3,
+  "directionality": "unique",
+  "pickWeight": 0.2,
+  "sets": {
+    "growl": { "files": ["cfs_sup_slasher_growl_0\\d\\.exa\\.ogg"] },
+    "snarl": { "files": ["cfs_slasher_snarl_0\\d\\.exa\\.ogg"] },
+    "roar": { "files": ["cfs_(sup_)?slasher_roar_0\\d\\.exa\\.ogg"] },
+    "attack": {
+      "files": ["slasher_maniacal_attack_merged_0\\d\\.ogg"],
+      "burst": { "count": [1, 3], "gap": [0.5, 1.2] }
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.2, "on": ["growl"], "sets": { "growl": { "spacing": 14 } } },
+    {
+      "at": 0.8,
+      "volume": 0.3,
+      "on": ["growl", "snarl"],
+      "sets": { "growl": { "spacing": 11 }, "snarl": { "spacing": 15 } }
+    },
+    {
+      "at": 1.4,
+      "volume": 0.4,
+      "on": ["snarl", "roar"],
+      "sets": { "snarl": { "spacing": 9 }, "roar": { "spacing": 14 } }
+    },
+    {
+      "at": 2,
+      "volume": 0.45,
+      "on": ["snarl", "roar", "attack"],
+      "sets": { "snarl": { "spacing": 7 }, "roar": { "spacing": 10 }, "attack": { "spacing": 9 } }
+    }
+  ]
+}

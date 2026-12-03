@@ -1,0 +1,46 @@
+{
+  "name": "Dead Space",
+  "notes": "Master gain 0.6 puts the full mix at about -16 LUFS with peaks under -1 dBFS, so the -1 dBFS limiter is only a safety net. YouTube turns down anything louder than about -14 LUFS, but never turns quiet streams up.",
+  "library": "Amb Cats",
+  "render": {
+    "masterVolume": 0.6,
+    "outputFile": "output.mp3",
+    "duration": 300,
+    "chunkDuration": 15,
+    "scheduleGranularity": 0.01,
+    "fileOrder": "shuffle",
+    "normalize": "layer"
+  },
+  "stream": {
+    "output": "out/stream/stream.mp4",
+    "background": "assets/deadspace-background.jpg",
+    "bufferChunks": 4,
+    "workers": 2,
+    "fps": 30,
+    "videoBitrate": "2500k",
+    "audioBitrate": "192k"
+  },
+  "director": {
+    "mode": "v2",
+    "global": {
+      "base": { "knot": 600, "range": [0.2, 0.9] },
+      "highs": {
+        "every": 300,
+        "chance": 0.85,
+        "peak": [1.3, 2],
+        "hold": [5, 40],
+        "rise": { "fast": [10, 30], "slow": [60, 150] },
+        "fall": { "fast": [15, 40], "slow": [90, 200] },
+        "cut": { "chance": 0.5, "minPeak": 1.5, "ease": 20, "audible": 0.6 }
+      }
+    },
+    "transitions": { "fast": [4, 15], "slow": [25, 60] },
+    "minLayers": 4,
+    "maxLayers": 3,
+    "minDuration": 180,
+    "maxDuration": 360,
+    "maxExtended": 720,
+    "transitionGap": [20, 40],
+    "transitionSpacing": 20
+  }
+}

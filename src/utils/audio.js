@@ -5,6 +5,7 @@ import {
   getAudioDuration as getAudioDurationCli,
   getAudioChannels as getAudioChannelsCli,
   validateAudioFile as validateAudioFileCli,
+  measureAudio,
 } from './ffmpeg.js'
 import { gaussianClamp } from './math.js'
 import { random } from './rng.js'
@@ -52,7 +53,16 @@ export async function getAudioDuration(filePath) {
   }
 }
 
+// A file's channel layout never changes: probe it once per process. Every
+// chunk asks for every sound's layout, which was ~65 ffprobe runs per chunk.
+const channelsMemo = new Map()
+
 export async function getAudioChannels(filePath) {
+  if (!channelsMemo.has(filePath)) channelsMemo.set(filePath, probeChannels(filePath))
+  return channelsMemo.get(filePath)
+}
+
+async function probeChannels(filePath) {
   try {
     const channelLayout = await getAudioChannelsCli(filePath)
     return channelLayout
@@ -83,12 +93,44 @@ export function weightedRandomFile(files, playCounts, lastPlayed) {
   return files[files.length - 1]
 }
 
+/**
+ * Shuffle bag (round robin in a shuffled order): every file of a set plays
+ * once, in a random order, before any plays again; then the bag is
+ * reshuffled, never starting with the file that just played. The order
+ * comes from the chain's seeded random (seed, layer, activation), so it is
+ * deterministic. A bag lives as long as its per-set state object (one per
+ * activation / epoch chain).
+ */
+const bags = new WeakMap()
+export function shuffleBagFile(files, state, lastPlayed) {
+  let bag = bags.get(state)
+  if (!bag || bag.files !== files || bag.queue.length === 0) {
+    const queue = [...files]
+    for (let i = queue.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1))
+      ;[queue[i], queue[j]] = [queue[j], queue[i]]
+    }
+    if (queue.length > 1 && queue[0] === lastPlayed) {
+      const j = 1 + Math.floor(random() * (queue.length - 1))
+      ;[queue[0], queue[j]] = [queue[j], queue[0]]
+    }
+    bag = { files, queue }
+    bags.set(state, bag)
+  }
+  return bag.queue.shift()
+}
+
+/**
+ * Pick a set's next file. order: 'weighted' (default: random, favouring
+ * files played less, never the last one) or 'shuffle' (a shuffle bag).
+ */
 export function selectFile(
   files,
   playCounts,
   lastPlayed,
   cycleFiles,
   setIndex,
+  order = 'weighted',
 ) {
   if (!files || files.length === 0) {
     console.warn('No valid files provided to selectFile')
@@ -98,6 +140,7 @@ export function selectFile(
   if (cycleFiles) {
     return files[setIndex % files.length]
   }
+  if (order === 'shuffle' && playCounts) return shuffleBagFile(files, playCounts, lastPlayed)
   return weightedRandomFile(files, playCounts, lastPlayed)
 }
 
@@ -118,11 +161,69 @@ export async function validateAudioFile(filePath) {
   }
 }
 
-// Bump when cached data changes meaning (v2: durations measured by decoding).
-const CACHE_VERSION = 2
+// Bump when cached data changes meaning (v2: durations measured by decoding;
+// v3: per-file loudness).
+const CACHE_VERSION = 3
+
+/**
+ * Measurements of every file in one library folder (duration, loudness),
+ * kept in <cacheDir>/files-<folder>.json and reused while a file's size and
+ * modified time are unchanged. So re-linking files to layers or sets only
+ * measures files never seen before, and unused files can show durations too.
+ */
+const stores = new Map()
+export async function measurementStore(cacheDir, folder) {
+  const file = path.join(cacheDir, `files-${folder}.json`)
+  if (stores.has(file)) return stores.get(file)
+  let data = { version: CACHE_VERSION, files: {} }
+  try {
+    const parsed = JSON.parse(await fs.readFile(file, 'utf8'))
+    if (parsed.version === CACHE_VERSION) data = parsed
+  } catch {}
+  let dirty = false
+  const store = {
+    data,
+    /** { duration, loudness } for a valid file, else null. */
+    async measure(name, filePath) {
+      const stat = await fs.stat(filePath).catch(() => null)
+      if (!stat) return null
+      const known = data.files[name]
+      if (known && known.size === stat.size && known.mtimeMs === stat.mtimeMs) return known.valid ? known : null
+      const valid = await validateAudioFile(filePath)
+      const m = valid ? await measureAudio(filePath).catch(() => ({ duration: 0, loudness: -Infinity })) : { duration: 0, loudness: -Infinity }
+      data.files[name] = {
+        valid: valid && m.duration > 0,
+        duration: m.duration,
+        loudness: Number.isFinite(m.loudness) ? m.loudness : null,
+        size: stat.size,
+        mtimeMs: stat.mtimeMs,
+      }
+      dirty = true
+      return data.files[name].valid ? data.files[name] : null
+    },
+    async save() {
+      if (!dirty) return
+      await fs.mkdir(cacheDir, { recursive: true })
+      await fs.writeFile(file, JSON.stringify(data))
+      dirty = false
+    },
+  }
+  stores.set(file, store)
+  return store
+}
+
+/** Every file the layer's patterns match, with its size: { file: bytes }, sorted. */
+async function fileStamps(dir, sets) {
+  const res = Object.values(sets).flat().map((r) => new RegExp(`^${r}$`))
+  const names = (await fs.readdir(dir).catch(() => [])).filter((f) => res.some((r) => r.test(f))).sort()
+  const out = {}
+  for (const name of names) out[name] = (await fs.stat(path.join(dir, name)).catch(() => null))?.size ?? null
+  return out
+}
 
 export async function loadAudioFiles(layerName, layerData, config) {
-  const cacheDir = path.join(__dirname, '..', '..', 'cache')
+  // A project keeps its own cache (config.cacheDir); packs use engine/cache.
+  const cacheDir = config.cacheDir ?? path.join(__dirname, '..', '..', 'cache')
   const cacheFile = path.join(cacheDir, `${layerName}_audio_cache.json`)
   const useCache = !process.argv.includes('--no-cache')
 
@@ -139,10 +240,14 @@ export async function loadAudioFiles(layerName, layerData, config) {
         parsedCache.validFiles &&
         parsedCache.lastPlayedFiles &&
         parsedCache.durations &&
+        parsedCache.loudness &&
         // Regenerate when the set patterns or folder change, not only when
         // set names change — otherwise edited regexes keep stale file lists.
         parsedCache.category === layerData.category &&
-        JSON.stringify(parsedCache.sets) === JSON.stringify(layerData.sets)
+        JSON.stringify(parsedCache.sets) === JSON.stringify(layerData.sets) &&
+        // ... and when a matching file is added, removed or changed (by size),
+        // so an edited file is measured again (length, loudness).
+        JSON.stringify(parsedCache.stamps) === JSON.stringify(await fileStamps(path.join(config.audioDir, layerData.category), layerData.sets))
       ) {
         const playCounts = {}
         for (const set in parsedCache.validFiles) {
@@ -163,10 +268,14 @@ export async function loadAudioFiles(layerName, layerData, config) {
   const playCounts = {}
   const lastPlayedFiles = {}
   const durations = {}
+  const loudness = {}
   const sets = Object.keys(layerData.sets)
 
   try {
-    const filesInDir = await fs.readdir(layerDir)
+    // Sorted: readdir order differs by filesystem (e.g. Android), and the
+    // order decides which file an index or a shuffle picks.
+    const filesInDir = (await fs.readdir(layerDir)).sort()
+    const store = await measurementStore(cacheDir, layerData.category)
     for (const set of sets) {
       const regexes = layerData.sets[set]
       const setFiles = filesInDir.filter((file) =>
@@ -183,13 +292,17 @@ export async function loadAudioFiles(layerName, layerData, config) {
 
       validFiles[set] = []
       durations[set] = []
+      loudness[set] = []
       for (const file of setFiles) {
         const filePath = path.join(layerDir, file)
-        if (await validateAudioFile(filePath)) {
-          const duration = await getAudioDuration(filePath)
+        const measured = await store.measure(file, filePath)
+        if (measured) {
+          const duration = measured.duration
           if (duration > 0) {
             validFiles[set].push(file)
             durations[set].push(duration)
+            // JSON has no -Infinity: silent files are stored as null.
+            loudness[set].push(Number.isFinite(measured.loudness) ? measured.loudness : null)
           } else {
             console.warn(
               `Skipping ${layerName} ${set} audio file ${file}: Invalid duration (${duration})`,
@@ -210,6 +323,7 @@ export async function loadAudioFiles(layerName, layerData, config) {
       lastPlayedFiles[set] = null
     }
 
+    await store.save()
     // Save to cache
     try {
       await fs.mkdir(cacheDir, { recursive: true })
@@ -223,6 +337,8 @@ export async function loadAudioFiles(layerName, layerData, config) {
             validFiles,
             lastPlayedFiles,
             durations,
+            loudness,
+            stamps: await fileStamps(layerDir, layerData.sets),
           },
           null,
           2,
@@ -241,10 +357,11 @@ export async function loadAudioFiles(layerName, layerData, config) {
       playCounts[set] = []
       lastPlayedFiles[set] = null
       durations[set] = []
+      loudness[set] = []
     }
   }
 
-  return { validFiles, playCounts, lastPlayedFiles, durations }
+  return { validFiles, playCounts, lastPlayedFiles, durations, loudness }
 }
 
 export function generatePosition() {

@@ -1,0 +1,36 @@
+{
+  "notes": "Sparking wiring, in one place.",
+  "folder": "zap",
+  "tags": ["electric"],
+  "volume": 1,
+  "jitter": 2,
+  "directionality": "shared",
+  "sets": {
+    "main": {
+      "files": [".*\\.ogg"],
+      "exclude": [
+        "chase_hall_z01_00.ogg",
+        "chase_hall_z01_01.ogg",
+        "chase_hall_z01_02.ogg",
+        "chase_hall_z01_03.ogg",
+        "chase_hall_z02_00.ogg",
+        "chase_hall_z02_01.ogg",
+        "chase_hall_z02_02.ogg",
+        "chase_hall_z02_03.ogg",
+        "church_exterior_z01_00.ogg",
+        "church_exterior_z01_01.ogg",
+        "church_exterior_z01_02.ogg",
+        "church_exterior_z01_03.ogg",
+        "crash_room_hallway_lights_00.ogg",
+        "crash_room_hallway_lights_01.ogg",
+        "crash_room_hallway_lights_02.ogg",
+        "crash_room_hallway_lights_03.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.2, "spacing": 10 },
+    { "at": 1, "volume": 0.32, "spacing": 4 },
+    { "at": 2, "volume": 0.5, "spacing": 1.5 }
+  ]
+}

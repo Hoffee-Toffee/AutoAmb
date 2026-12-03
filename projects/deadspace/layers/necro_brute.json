@@ -1,0 +1,48 @@
+{
+  "notes": "A brute: a rumble and distant roars, then close roars and charges. One brute, one place.",
+  "folder": "nec",
+  "tags": ["necro"],
+  "volume": 1,
+  "jitter": 3,
+  "directionality": "shared",
+  "pickWeight": 0.2,
+  "sets": {
+    "rumble": {
+      "files": ["brute_72\\.ogg"],
+      "notes": "brute_72_super and tramtunnel_z02_95 are copies."
+    },
+    "distant": { "files": ["distant_pos_brute_roar_01\\.exa\\.ogg"] },
+    "roar": { "files": ["cfs_brute_roar_(04|ext_01)\\.exa\\.ogg"] },
+    "charge": { "files": ["brute_charge_attack_01\\.exa\\.ogg"] }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.2,
+      "on": ["rumble", "distant"],
+      "sets": { "rumble": { "spacing": 40 }, "distant": { "spacing": 30 } }
+    },
+    {
+      "at": 0.8,
+      "volume": 0.3,
+      "on": ["rumble", "distant", "roar"],
+      "sets": {
+        "rumble": { "spacing": 35 },
+        "distant": { "spacing": 25 },
+        "roar": { "spacing": 25 }
+      }
+    },
+    {
+      "at": 1.4,
+      "volume": 0.4,
+      "on": ["roar", "charge"],
+      "sets": { "roar": { "spacing": 14 }, "charge": { "spacing": 18 } }
+    },
+    {
+      "at": 2,
+      "volume": 0.45,
+      "on": ["roar", "charge"],
+      "sets": { "roar": { "spacing": 10 }, "charge": { "spacing": 12 } }
+    }
+  ]
+}

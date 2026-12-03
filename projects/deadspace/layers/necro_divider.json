@@ -1,0 +1,41 @@
+{
+  "notes": "Dividers: head movement and snarls, then awareness howls and roars.",
+  "folder": "nec",
+  "tags": ["necro"],
+  "volume": 1,
+  "jitter": 3,
+  "directionality": "unique",
+  "pickWeight": 0.2,
+  "sets": {
+    "move": { "files": ["divider_head_movement_merge_\\d{2}\\.ogg"] },
+    "snarl": { "files": ["cfs_divider_snarl_0\\d\\.exa\\.ogg"] },
+    "howl": { "files": ["divider_awareness_howl_0\\d\\.exa\\.ogg"] },
+    "roar": { "files": ["cfs_divider_roar_0\\d\\.exa\\.ogg"] }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.2,
+      "on": ["move", "snarl"],
+      "sets": { "move": { "spacing": 30 }, "snarl": { "spacing": 18 } }
+    },
+    {
+      "at": 0.8,
+      "volume": 0.3,
+      "on": ["move", "snarl", "howl"],
+      "sets": { "move": { "spacing": 30 }, "snarl": { "spacing": 12 }, "howl": { "spacing": 15 } }
+    },
+    {
+      "at": 1.4,
+      "volume": 0.4,
+      "on": ["snarl", "howl", "roar"],
+      "sets": { "snarl": { "spacing": 9 }, "howl": { "spacing": 10 }, "roar": { "spacing": 14 } }
+    },
+    {
+      "at": 2,
+      "volume": 0.45,
+      "on": ["howl", "roar"],
+      "sets": { "howl": { "spacing": 7 }, "roar": { "spacing": 9 } }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "notes": "(normalized to -30 LUFS, so files recorded at different levels match)",
+  "preset": "bed",
+  "folder": "amb",
+  "tags": ["room"],
+  "normalize": -28,
+  "sets": {
+    "quiet": { "files": ["amb_massd1_general_med_0[1-3].exa.ogg"] },
+    "busy": { "files": ["amb_massd1_general_lrg_0[1-3].exa.ogg"] }
+  },
+  "tiers": [
+    { "at": 0, "set": "quiet", "volume": 1 },
+    { "at": 0.6, "set": "quiet", "volume": 1 },
+    { "at": 1.6, "set": "busy", "volume": 1 }
+  ]
+}

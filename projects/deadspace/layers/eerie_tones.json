@@ -1,0 +1,31 @@
+{
+  "notes": "Airy tones, psych cymbals and ghostly swells.",
+  "folder": "sfx",
+  "tags": ["eerie"],
+  "volume": 1,
+  "jitter": 5,
+  "directionality": "unique",
+  "pickWeight": 0.6,
+  "sets": {
+    "airy": { "files": ["amb_oneshot_tones_airy_lt_\\d{2}\\.ogg"] },
+    "cymbal": { "files": ["amb_psych_cym_02_\\d{2}\\.ogg"] },
+    "ghost": { "files": ["amb_ghost_01_\\d{2}\\.ogg"] }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.2,
+      "sets": { "airy": { "spacing": 30 }, "cymbal": { "spacing": 45 }, "ghost": { "spacing": 45 } }
+    },
+    {
+      "at": 1,
+      "volume": 0.3,
+      "sets": { "airy": { "spacing": 18 }, "cymbal": { "spacing": 26 }, "ghost": { "spacing": 26 } }
+    },
+    {
+      "at": 2,
+      "volume": 0.45,
+      "sets": { "airy": { "spacing": 10 }, "cymbal": { "spacing": 15 }, "ghost": { "spacing": 15 } }
+    }
+  ]
+}

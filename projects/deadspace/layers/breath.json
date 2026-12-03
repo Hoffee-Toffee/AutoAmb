@@ -1,0 +1,59 @@
+{
+  "notes": "Breathing runs from calm (quiet, long) to exertion (short, ~20 dB louder), then asphyxiation gasps. Spacing is the pause before the next sound: short after an inhale, longer before the next breath, shrinking per tier, but never racing (even at the top a breath takes about 2.5 s). Louder tiers are louder files (calm in ~-43 dB, heavy ~-25 dB, asphyxiation ~-15 dB), so the volume eases off as intensity rises; at the top a gasp replaces the inhale (asphyx_in, paired with the heavy exhales as asphyx_out), turned down to sit at the heavy breaths' level. Phases in/out: every inhale is followed by its own tier's exhale, even across a tier change.",
+  "folder": "isc",
+  "tags": ["clarke"],
+  "always": true,
+  "rhythm": true,
+  "phases": ["in", "out"],
+  "volume": 1,
+  "spacingFrom": "end",
+  "jitter": 0.15,
+  "directionality": "none",
+  "sets": {
+    "calm_in": { "files": ["isac_vx_breathing_hlmt01_(0[0-4]).ogg"], "spacing": 2 },
+    "calm_out": { "files": ["isac_vx_breathing_hlmt01_(0[5-9]).ogg"], "spacing": 0.3 },
+    "laboured_in": {
+      "files": ["isac_vx_breathing_hlmt01_(10|12|19|2[01]).ogg"],
+      "spacing": 1.4,
+      "include": [
+        "isac_vx_breathing_hlmt01_11.ogg",
+        "isac_vx_breathing_hlmt01_13.ogg",
+        "isac_vx_breathing_hlmt01_22.ogg"
+      ]
+    },
+    "laboured_out": {
+      "files": ["isac_vx_breathing_hlmt01_(11|1[3-8]|2[2-7]).ogg"],
+      "spacing": 0.25,
+      "exclude": [
+        "isac_vx_breathing_hlmt01_11.ogg",
+        "isac_vx_breathing_hlmt01_13.ogg",
+        "isac_vx_breathing_hlmt01_22.ogg"
+      ]
+    },
+    "heavy_in": { "files": ["isac_vx_breathing_hlmt01_(2[89]|3[0-2]).ogg"], "spacing": 0.9 },
+    "heavy_out": { "files": ["isac_vx_breathing_hlmt01_(3[3-7]).ogg"], "spacing": 0.2 },
+    "asphyx_in": {
+      "files": ["isac_vx_breath_asphyxiation_hlmt01_\\d{2}.ogg"],
+      "spacing": 0.9,
+      "exclude": [
+        "isac_vx_breath_asphyxiation_hlmt01_14.ogg",
+        "isac_vx_breath_asphyxiation_hlmt01_15.ogg",
+        "isac_vx_breath_asphyxiation_hlmt01_18.ogg"
+      ]
+    },
+    "asphyx_out": { "files": ["isac_vx_breathing_hlmt01_(3[3-7]).ogg"], "spacing": 0.2 }
+  },
+  "intensity": [
+    { "at": 0, "volume": 1.6, "on": ["calm_in", "calm_out"] },
+    { "at": 0.6, "volume": 1.3, "on": ["calm_in", "calm_out", "laboured_in", "laboured_out"] },
+    { "at": 0.9, "volume": 1.1, "on": ["laboured_in", "laboured_out"] },
+    { "at": 1.3, "volume": 0.9, "on": ["laboured_in", "laboured_out", "heavy_in", "heavy_out"] },
+    { "at": 1.6, "volume": 0.7, "on": ["heavy_in", "heavy_out"] },
+    {
+      "at": 1.85,
+      "volume": 0.6,
+      "on": ["asphyx_in", "asphyx_out"],
+      "sets": { "asphyx_in": { "volume": 0.25 } }
+    }
+  ]
+}

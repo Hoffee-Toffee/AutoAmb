@@ -1,0 +1,12 @@
+{
+  "notes": "Unsorted music pieces with four stems each (Brute, Zgair), to be listened to and moved into their own families.",
+  "preset": "stems",
+  "folder": "mus",
+  "tags": ["music"],
+  "onCut": "stop",
+  "volume": 0.4,
+  "stemFiles": "\\d+\\. (Brute|Zgair) 0{n}\\.mp3",
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 2
+}

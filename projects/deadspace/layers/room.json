@@ -1,0 +1,18 @@
+{
+  "folder": "amb",
+  "tags": ["room"],
+  "volume": 1,
+  "normalize": -30,
+  "spacingFrom": "end",
+  "crossfade": 3,
+  "holdFile": true,
+  "directionality": "none",
+  "sets": {
+    "norm": {
+      "files": [
+        "amb_(lrg_(atrium_01|church_atrium_01|warehouse_01|mall_01|train_station_01|hydrogen_room_01)|empty_school|planet_walk|living_quarters_birds_01).exa.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 0 }, { "at": 2, "volume": 1, "spacing": 0 }]
+}

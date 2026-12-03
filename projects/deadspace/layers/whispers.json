@@ -1,0 +1,32 @@
+{
+  "notes": "Single whispers from around the listener.",
+  "folder": "sfx",
+  "tags": ["whisper"],
+  "volume": 1,
+  "jitter": 4,
+  "directionality": "unique",
+  "sets": {
+    "soft": { "files": ["whisper_ishimura_\\d{2}\\.exa\\.ogg"] },
+    "close": { "files": ["whisper_\\d{2}\\.exa\\.ogg"] }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.25,
+      "on": ["soft"],
+      "sets": { "soft": { "spacing": 12 }, "close": { "spacing": 20 } }
+    },
+    {
+      "at": 1,
+      "volume": 0.4,
+      "on": ["soft", "close"],
+      "sets": { "soft": { "spacing": 7 }, "close": { "spacing": 10 } }
+    },
+    {
+      "at": 2,
+      "volume": 0.6,
+      "on": ["soft", "close"],
+      "sets": { "soft": { "spacing": 4 }, "close": { "spacing": 5 } }
+    }
+  ]
+}

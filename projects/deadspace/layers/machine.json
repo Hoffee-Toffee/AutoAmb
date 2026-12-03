@@ -1,0 +1,17 @@
+{
+  "notes": "Computers nearby: beeps and a sickbay console. One spot.",
+  "folder": "sfx",
+  "tags": ["machine"],
+  "volume": 1,
+  "normalize": -30,
+  "jitter": 4,
+  "directionality": "shared",
+  "sets": {
+    "main": { "files": ["(mainframe_beeps_emx_merged|amb_computer_sickbay)_\\d{2}\\.ogg"] }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.25, "spacing": 10 },
+    { "at": 2, "volume": 0.4, "spacing": 4 }
+  ],
+  "pickWeight": 0.6
+}

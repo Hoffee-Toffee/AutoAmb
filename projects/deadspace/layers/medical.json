@@ -1,0 +1,20 @@
+{
+  "preset": "bed",
+  "folder": "amb",
+  "tags": ["room"],
+  "normalize": -28,
+  "sets": {
+    "wards": { "files": ["amb_med_(bathroom_01|hallway_church_trans_01).exa.ogg"] },
+    "plant": {
+      "files": [
+        "amb_med_(hydrogen_hallway_0[12]|industrial_hallway_01|infrastructure|infrastructure_2|lab_vats_01).exa.ogg"
+      ]
+    },
+    "failing": { "files": ["amb_med_hallway_shaking_01.exa.ogg"] }
+  },
+  "tiers": [
+    { "at": 0, "set": "wards", "volume": 1 },
+    { "at": 0.9, "set": "plant", "volume": 1 },
+    { "at": 1.7, "set": "failing", "volume": 1 }
+  ]
+}

@@ -1,0 +1,552 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "autoamb/layer.schema.json",
+  "title": "Layer",
+  "description": "One sound source the director turns on and off. Saved as layers/<name>.json in a project; the file name is the layer's name.",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "seconds": {
+      "type": "number",
+      "minimum": 0,
+      "x-unit": "s"
+    },
+    "intensity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "x-ui": "intensity"
+    },
+    "pattern": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A regular expression matched against whole file names in the layer's folder.",
+      "x-ui": "file-pattern"
+    },
+    "setValues": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "volume": {
+          "type": "number",
+          "minimum": 0,
+          "description": "This set's volume at this point (replaces the point's volume for the set)."
+        },
+        "spacing": {
+          "$ref": "#/definitions/seconds",
+          "description": "This set's spacing at this point."
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Set weight at this point; 0 switches the set off. Points act as thresholds."
+        }
+      }
+    },
+    "burst": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "gap"
+      ],
+      "description": "Each time the layer would play a sound, play a quick run of them instead (e.g. keypresses, chirps). The layer's spacing is then the time between runs.",
+      "properties": {
+        "count": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "How many sounds in a run, [min, max].",
+          "x-ui": "range"
+        },
+        "gap": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Start-to-start time between sounds in a run, [min, max] seconds (shorter than a sound overlaps it).",
+          "x-ui": "range",
+          "x-unit": "s"
+        }
+      }
+    }
+  },
+  "properties": {
+    "notes": {
+      "type": "string",
+      "description": "Free text: why the layer is set up this way.",
+      "x-ui": "notes"
+    },
+    "preset": {
+      "type": "string",
+      "enum": [
+        "bed",
+        "stems",
+        "heartbeat"
+      ],
+      "description": "Build the layer from a preset: 'bed' (tiers that crossfade with intensity), 'stems' (music stems that build), 'heartbeat' (BPM per intensity point). Other fields here override the preset.",
+      "x-group": "Basics"
+    },
+    "folder": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The library folder the files are in (e.g. amb, sfx).",
+      "x-ui": "folder",
+      "x-group": "Basics"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true,
+      "description": "Labels for director rules (limits, exclusions). A layer can have several.",
+      "x-ui": "tags",
+      "x-group": "Basics"
+    },
+    "always": {
+      "type": "boolean",
+      "default": false,
+      "description": "Always on (constant), instead of being picked by the director.",
+      "x-group": "Basics"
+    },
+    "rhythm": {
+      "type": "boolean",
+      "default": false,
+      "description": "Always-on layers only: keep the rhythm across the 5-min epochs (heartbeat, breath).",
+      "x-group": "Basics"
+    },
+    "phases": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "minItems": 2,
+      "uniqueItems": true,
+      "description": "With 'in-turn' play: sets are named <tier>_<phase> (e.g. calm_in, calm_out) and the phases always follow each other in this order, e.g. [\"in\", \"out\"] so every inhale gets its exhale. The tier is picked when a cycle starts and kept until it ends.",
+      "x-group": "Basics"
+    },
+    "volume": {
+      "type": "number",
+      "minimum": 0,
+      "default": 1,
+      "description": "Baseline volume; multiplies the intensity volume.",
+      "x-ui": "volume",
+      "x-group": "Basics"
+    },
+    "normalize": {
+      "oneOf": [
+        { "type": "number", "minimum": -70, "maximum": 0 },
+        { "type": "string", "enum": ["layer"] },
+        { "type": "boolean", "enum": [false] }
+      ],
+      "description": "Even out files recorded at different levels (overrides the project's render normalize). A number: scale every file to that loudness (LUFS). 'layer': even files out to the layer's own median loudness, so the layer stays as loud overall; music stems are evened per piece (pieces match, each keeps its own stem balance). false: leave files as they are.",
+      "x-group": "Basics"
+    },
+    "play": {
+      "type": "string",
+      "enum": [
+        "together",
+        "in-turn",
+        "files-in-turn",
+        "parallel",
+        "stems"
+      ],
+      "description": "How sets play: 'together' (each on its own schedule), 'in-turn' (one set after another, e.g. breath in/out), 'files-in-turn' (every file in order), 'parallel' (every set loops at once, each with its own volume: beds), 'stems' (parts of one piece, in sync).",
+      "x-group": "Timing"
+    },
+    "spacingFrom": {
+      "type": "string",
+      "enum": [
+        "start",
+        "end"
+      ],
+      "default": "start",
+      "description": "What spacing measures: 'start' (start to start) or 'end' (silence after a sound ends; 0 = gapless).",
+      "x-group": "Timing"
+    },
+    "spacing": {
+      "$ref": "#/definitions/seconds",
+      "description": "Seconds between sounds (default for every set and point).",
+      "x-group": "Timing"
+    },
+    "jitter": {
+      "$ref": "#/definitions/seconds",
+      "description": "Random extra seconds (0 to this) added to each spacing.",
+      "x-group": "Timing"
+    },
+    "crossfade": {
+      "$ref": "#/definitions/seconds",
+      "description": "Back-to-back sounds overlap and fade into each other by this long.",
+      "x-group": "Timing"
+    },
+    "fadeIn": {
+      "$ref": "#/definitions/seconds",
+      "description": "Fade-in of every sound.",
+      "x-group": "Timing"
+    },
+    "fadeOut": {
+      "$ref": "#/definitions/seconds",
+      "description": "Fade-out of every sound.",
+      "x-group": "Timing"
+    },
+    "holdFile": {
+      "type": "boolean",
+      "default": false,
+      "description": "Keep the first file (or piece) picked for the whole activation, looping it.",
+      "x-group": "Timing"
+    },
+    "holdSet": {
+      "type": "boolean",
+      "default": false,
+      "description": "Pick one set per activation and play only that (e.g. announcements from one area at a time).",
+      "x-group": "Timing"
+    },
+    "burst": {
+      "$ref": "#/definitions/burst",
+      "x-group": "Timing"
+    },
+    "epochCrossfade": {
+      "$ref": "#/definitions/seconds",
+      "description": "Always-on layers: crossfade into the next 5-min epoch's sound.",
+      "x-group": "Timing"
+    },
+    "fileOrder": {
+      "type": "string",
+      "enum": [
+        "shuffle",
+        "weighted"
+      ],
+      "description": "How a set picks its next file (default: the project's). 'shuffle': every file once before any repeats; 'weighted': random, favouring files played less.",
+      "x-group": "Timing"
+    },
+    "directionality": {
+      "type": "string",
+      "enum": [
+        "none",
+        "shared",
+        "unique"
+      ],
+      "description": "Panning: 'none' (centred), 'shared' (one spot per activation), 'unique' (each sound its own spot).",
+      "x-group": "Space"
+    },
+    "pitch": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Random pitch/speed factor per sound, [min, max] (e.g. [0.9, 1.1]).",
+      "x-ui": "range",
+      "x-group": "Space"
+    },
+    "transition": {
+      "type": "string",
+      "enum": [
+        "any",
+        "fast",
+        "slow"
+      ],
+      "default": "any",
+      "description": "How fast the layer comes in and goes out (the director's 'transitions' ranges). Long looped beds should be 'slow'.",
+      "x-group": "Director"
+    },
+    "onCut": {
+      "type": "string",
+      "enum": ["ease", "instant", "stop"],
+      "default": "ease",
+      "description": "What the layer does when a high ends in a cut (director: global > highs > cut). 'ease': falls quickly over the cut's ease time (e.g. heartbeat, breath). 'instant': drops at once with the global level. 'stop': goes silent within 0.3 s and stays silent for the rest of its activation (music); a cut only fires stingers when it stops something.",
+      "x-group": "Director"
+    },
+    "trigger": {
+      "type": "string",
+      "enum": ["cut"],
+      "description": "The director never picks this layer; instead it plays one sound when the event happens. 'cut': at each cut that stops a layer (stingers). Its intensity is the peak of the high that was cut, so sets can be picked by how big the moment was.",
+      "x-group": "Director"
+    },
+    "wholeFiles": {
+      "type": "boolean",
+      "default": false,
+      "description": "Every file plays whole, at full level: the layer has no fade in or out, and a file that would run past the layer's end is not started (e.g. announcements, which should never be cut off).",
+      "x-group": "Director"
+    },
+    "buildIn": {
+      "$ref": "#/definitions/seconds",
+      "description": "Climb from intensity 0 to 2 over this long after starting (e.g. stems entering one by one).",
+      "x-group": "Director"
+    },
+    "pickWeight": {
+      "type": "number",
+      "minimum": 0,
+      "default": 1,
+      "description": "How often the director picks this layer, relative to others. Below 1: the chance it takes part in each round (e.g. 0.25 each for four variants of one thing).",
+      "x-group": "Director"
+    },
+    "follow": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 1,
+      "description": "How closely the layer follows the global intensity (0: stays at its rest intensity).",
+      "x-group": "Director"
+    },
+    "restIntensity": {
+      "$ref": "#/definitions/intensity",
+      "default": 0.5,
+      "description": "Where a layer that doesn't fully follow the global intensity sits.",
+      "x-group": "Director"
+    },
+    "sets": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Named groups of files. A layer moves between sets with intensity (tiers), plays them in turn, or together.",
+      "x-ui": "sets",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/pattern"
+            },
+            "description": "File name patterns (regular expressions): every file in the folder that matches is in the set."
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true,
+            "description": "Files added by name (exactly), on top of the patterns.",
+            "x-ui": "file-list"
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true,
+            "description": "Files left out by name, even when a pattern matches them.",
+            "x-ui": "file-list"
+          },
+          "spacing": {
+            "$ref": "#/definitions/seconds",
+            "description": "This set's spacing (e.g. the pause after an inhale)."
+          },
+          "volume": {
+            "type": "number",
+            "minimum": 0,
+            "description": "This set's baseline volume."
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "description": "This set's weight when no intensity point sets one."
+          },
+          "fadeIn": {
+            "$ref": "#/definitions/seconds"
+          },
+          "fadeOut": {
+            "$ref": "#/definitions/seconds"
+          },
+          "burst": {
+            "$ref": "#/definitions/burst",
+            "description": "This set plays in runs (overrides the layer's burst)."
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "files"
+            ]
+          },
+          {
+            "required": [
+              "include"
+            ]
+          }
+        ]
+      }
+    },
+    "intensity": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Points along intensity 0-2. Numbers blend between points; 'on' and weights switch at a point (thresholds).",
+      "x-ui": "intensity-points",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/definitions/intensity"
+          },
+          "volume": {
+            "type": "number",
+            "minimum": 0
+          },
+          "spacing": {
+            "$ref": "#/definitions/seconds"
+          },
+          "jitter": {
+            "$ref": "#/definitions/seconds"
+          },
+          "on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true,
+            "description": "The sets that play from this point (all others are off).",
+            "x-ui": "set-list"
+          },
+          "sets": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/definitions/setValues"
+            },
+            "x-ui": "set-values"
+          },
+          "bpm": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Heartbeat preset: beats per minute at this point."
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "tiers": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Bed preset: each tier (set) peaks at its point and fades linearly into its neighbours as intensity moves.",
+      "x-ui": "tiers",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "at",
+          "set",
+          "volume"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/definitions/intensity"
+          },
+          "set": {
+            "type": "string"
+          },
+          "volume": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "stemFiles": {
+      "type": "string",
+      "pattern": "\\{n\\}",
+      "description": "Stems preset: the file pattern with {n} for the stem number (1-4).",
+      "x-ui": "file-pattern"
+    },
+    "systole": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 1,
+      "default": 0.4,
+      "description": "Heartbeat preset: share of each beat from the boom to the ba."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "not": {
+          "required": [
+            "preset"
+          ]
+        }
+      },
+      "then": {
+        "required": [
+          "folder",
+          "sets",
+          "intensity"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "preset": {
+            "const": "bed"
+          }
+        },
+        "required": [
+          "preset"
+        ]
+      },
+      "then": {
+        "required": [
+          "folder",
+          "sets",
+          "tiers"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "preset": {
+            "const": "stems"
+          }
+        },
+        "required": [
+          "preset"
+        ]
+      },
+      "then": {
+        "required": [
+          "folder",
+          "stemFiles"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "preset": {
+            "const": "heartbeat"
+          }
+        },
+        "required": [
+          "preset"
+        ]
+      },
+      "then": {
+        "required": [
+          "folder",
+          "sets",
+          "intensity"
+        ]
+      }
+    }
+  ]
+}

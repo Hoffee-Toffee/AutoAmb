@@ -1,0 +1,12 @@
+{
+  "notes": "Chase pieces 01-05, each with its own stems.",
+  "preset": "stems",
+  "folder": "mus",
+  "tags": ["music"],
+  "onCut": "stop",
+  "volume": 0.4,
+  "stemFiles": "\\d+\\. Chase 0\\d(-|a )0{n}\\.mp3",
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 2
+}

@@ -1,0 +1,26 @@
+{
+  "notes": "The hull groaning under strain.",
+  "folder": "sfx",
+  "tags": ["metal"],
+  "volume": 1,
+  "jitter": 4,
+  "directionality": "unique",
+  "sets": {
+    "main": {
+      "files": ["ambi_tortured_metal(_02)?_\\d{2}.ogg"],
+      "exclude": [
+        "ambi_tortured_metal_03.ogg",
+        "ambi_tortured_metal_06.ogg",
+        "ambi_tortured_metal_09.ogg",
+        "ambi_tortured_metal_11.ogg",
+        "ambi_tortured_metal_14.ogg",
+        "ambi_tortured_metal_17.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.2, "spacing": 15 },
+    { "at": 1, "volume": 0.32, "spacing": 8 },
+    { "at": 2, "volume": 0.5, "spacing": 4 }
+  ]
+}

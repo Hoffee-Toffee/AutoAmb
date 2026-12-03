@@ -1,0 +1,22 @@
+{
+  "notes": "A crowd in panic: far away, then close.",
+  "preset": "bed",
+  "folder": "npc",
+  "tags": ["vocal"],
+  "sets": {
+    "far": {
+      "files": ["amb_(hub_chaos_far_01|lrg_crwd_panicmuffle_01|med_hallway_panic_lite).exa.ogg"]
+    },
+    "near": {
+      "files": [
+        "amb_(hub_chaos_near_01|lrg_crwd_panic_01|med_hallway_panic_0[12]|med_hallway_panic_busy).exa.ogg"
+      ],
+      "exclude": ["amb_med_hallway_panic_02.exa.ogg"]
+    }
+  },
+  "tiers": [
+    { "at": 0, "set": "far", "volume": 0.3 },
+    { "at": 0.6, "set": "far", "volume": 0.3 },
+    { "at": 1.6, "set": "near", "volume": 0.25 }
+  ]
+}

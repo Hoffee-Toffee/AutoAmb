@@ -60,6 +60,37 @@ function spawnPromise(command, args, commandName = 'process') {
  * cover art or encoder padding report e.g. 86.04 s for 86.00 s of audio,
  * which left a 40 ms hole every time a loop restarted.
  */
+/**
+ * Exact duration (by decoding) and integrated loudness (EBU R128, LUFS) in
+ * one pass. Loudness lets a layer even out files recorded at different
+ * levels (layer option `normalize`). Silent files report -Infinity.
+ */
+export async function measureAudio(filePath) {
+  const { stderr } = await spawnPromise(
+    ffmpegPath,
+    [
+      '-hide_banner',
+      '-nostats',
+      '-i', filePath,
+      '-map', '0:a:0',
+      '-af', 'astats=measure_overall=Number_of_samples:measure_perchannel=none,ebur128',
+      '-f', 'null', '-',
+    ],
+    'ffmpeg (measureAudio)',
+  )
+  const rate = stderr.match(/Audio: [^\n]*?(\d+) Hz/)
+  const samples = stderr.match(/Number of samples: (\d+)/)
+  if (!rate || !samples) {
+    throw new Error(`Could not measure ${filePath}: ${stderr}`)
+  }
+  const summary = stderr.slice(stderr.lastIndexOf('Summary:'))
+  const lufs = summary.match(/I:\s+(-?[\d.]+|-inf) LUFS/)
+  return {
+    duration: parseInt(samples[1], 10) / parseInt(rate[1], 10),
+    loudness: !lufs || lufs[1] === '-inf' ? -Infinity : parseFloat(lufs[1]),
+  }
+}
+
 export async function getAudioDuration(filePath) {
   const { stderr } = await spawnPromise(
     ffmpegPath,
@@ -142,6 +173,9 @@ export async function validateAudioFile(filePath) {
  * @param {string[]} outputOptions Array of options for the output (e.g., ['-ar', '44100', '-ac', '2']).
  * @returns {Promise<boolean>} True on success.
  */
+/** Filter graphs longer than this are passed in a file, not on the command line. */
+export const FILTER_INLINE_LIMIT = 8000
+
 export async function processAudioChunk(
   inputs,
   outputPath,
@@ -163,8 +197,15 @@ export async function processAudioChunk(
     args.push('-i', input.path)
   })
 
-  // Add complex filter
-  if (complexFilter) {
+  // Add complex filter. A busy chunk's graph can exceed Windows' 32 767
+  // character command-line limit (spawn ENAMETOOLONG), so long graphs go
+  // through a script file instead.
+  let filterScript = null
+  if (complexFilter && complexFilter.length > FILTER_INLINE_LIMIT) {
+    filterScript = `${outputPath}.filter.txt`
+    await fs.writeFile(filterScript, complexFilter)
+    args.push('-filter_complex_script', filterScript)
+  } else if (complexFilter) {
     args.push('-lavfi', complexFilter)
   }
 
@@ -182,12 +223,20 @@ export async function processAudioChunk(
   // Overwrite output file if it exists
   args.push('-y')
 
+  // Debugging / cross-device checks: AUTOAMB_DUMP_DIR records each chunk's
+  // exact FFmpeg arguments (and its filter graph) so the render can be
+  // replayed elsewhere, e.g. on a phone, and compared.
+  if (process.env.AUTOAMB_DUMP_DIR) {
+    const dump = path.join(process.env.AUTOAMB_DUMP_DIR, `${path.basename(outputPath)}.json`)
+    await fs.mkdir(process.env.AUTOAMB_DUMP_DIR, { recursive: true })
+    await fs.writeFile(dump, JSON.stringify({ args, filter: complexFilter }, null, 2))
+  }
+
   try {
     await spawnPromise(ffmpegPath, args, 'ffmpeg (processAudioChunk)')
     return true
-  } catch (error) {
-    // Rethrow to be caught by the caller in chunkProcessor.js
-    throw error
+  } finally {
+    if (filterScript) await fs.unlink(filterScript).catch(() => {})
   }
 }
 

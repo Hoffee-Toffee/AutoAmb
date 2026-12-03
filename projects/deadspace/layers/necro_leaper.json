@@ -1,0 +1,16 @@
+{
+  "notes": "Leapers: short shrieks, sometimes a few in a row.",
+  "folder": "nec",
+  "tags": ["necro"],
+  "volume": 1,
+  "jitter": 3,
+  "directionality": "unique",
+  "pickWeight": 0.2,
+  "burst": { "count": [1, 3], "gap": [0.6, 1.5] },
+  "sets": { "vox": { "files": ["leaper_merge_\\d{2}\\.ogg"] } },
+  "intensity": [
+    { "at": 0, "volume": 0.2, "spacing": 14 },
+    { "at": 1, "volume": 0.32, "spacing": 8 },
+    { "at": 2, "volume": 0.45, "spacing": 4 }
+  ]
+}
