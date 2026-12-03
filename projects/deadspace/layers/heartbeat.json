@@ -7,7 +7,7 @@
   "rhythm": true,
   "volume": 1,
   "jitter": 0.02,
-  "directionality": "none",
+  "position": "centre",
   "sets": {
     "systolic": { "files": ["marker_heartbeat_01_boom_ba_seq_00.ogg"] },
     "diastolic": { "files": ["marker_heartbeat_01_boom_ba_seq_01.ogg"] }

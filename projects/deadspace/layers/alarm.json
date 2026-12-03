@@ -4,7 +4,7 @@
   "folder": "sfx",
   "tags": ["alarm"],
   "crossfade": 1,
-  "directionality": "shared",
+  "position": "per-appearance",
   "sets": {
     "soft": {
       "files": ["(prologue_ship_alarm_02_lp_\\d{2}|poison_alarm_lp_01_\\d{2}).ogg"],

@@ -4,7 +4,7 @@
   "tags": ["necro"],
   "volume": 1,
   "jitter": 3,
-  "directionality": "unique",
+  "position": "per-sound",
   "pickWeight": 0.2,
   "sets": {
     "growl": { "files": ["cfs_sup_slasher_growl_0\\d\\.exa\\.ogg"] },

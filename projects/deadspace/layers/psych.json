@@ -5,7 +5,7 @@
   "volume": 1,
   "normalize": -28,
   "jitter": 4,
-  "directionality": "unique",
+  "position": "per-sound",
   "sets": { "main": { "files": ["npcs_psych_(ward|hall_patients)_\\d{2}(.exa)?.ogg"] } },
   "intensity": [{ "at": 0, "volume": 0.6, "spacing": 14 }, { "at": 2, "volume": 1, "spacing": 5 }]
 }

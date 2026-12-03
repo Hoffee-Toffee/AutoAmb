@@ -49,15 +49,19 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     .filter((name) => !layers[name].isConstant && !layers[name].trigger)
     .sort()
   const constants = Object.keys(layers).filter((name) => layers[name].isConstant)
-  // pickWeight: how often a layer is picked relative to others (default 1).
-  // A layer with weight w takes round(w) places in each lane's running order,
-  // so it comes round about w times as often. Below 1, w is the chance the
-  // layer takes part in a round at all (e.g. one of several variant layers
-  // sharing what used to be one layer's turn). (Not `weight`: that is a set
-  // weight.) Back-to-back places of one layer extend it, as any repeat does.
-  const pool = dynamic.flatMap((name) =>
-    Array(Math.max(1, Math.round(layers[name].pickWeight ?? 1))).fill(name),
-  )
+  // pickWeight: the layer's expected share of turns, one rule for every
+  // value (R6): w takes ceil(w) places in each lane's running order, and when
+  // w has a fraction, one of those places takes part with that chance per
+  // round. So 2 = two places, 1.4 = one place plus one in 40 % of rounds,
+  // 0.25 = one place in 25 % of rounds (e.g. four variants of one thing
+  // sharing a turn). Back-to-back places of one layer extend it, as any
+  // repeat does.
+  const placesOf = (name) => Math.max(1, Math.ceil(layers[name].pickWeight ?? 1))
+  const fractionOf = (name) => {
+    const w = layers[name].pickWeight ?? 1
+    return w - Math.floor(w)
+  }
+  const pool = dynamic.flatMap((name) => Array(placesOf(name)).fill(name))
   const tagLimits = directorConfig.tagLimits ?? {}
   // tagExclusions: [['music', 'vocal'], ...]: layers with one tag never play
   // alongside layers with the other (except a lane's own brief handover).
@@ -112,11 +116,14 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       const j = Math.floor(rng() * (i + 1))
       ;[order[i], order[j]] = [order[j], order[i]]
     }
-    // pickWeight < 1: sit this round out with chance 1 - w (the place stays,
-    // so the next layer in the order takes it).
-    order.absent = new Set(
-      dynamic.filter((name) => (layers[name].pickWeight ?? 1) < 1 && rng() >= layers[name].pickWeight),
-    )
+    // A fractional pickWeight: its chance place sits this round out with
+    // chance 1 - fraction (the place stays, so the next layer in the order
+    // takes it). The chance place is the layer's first place in this order.
+    order.absent = new Set()
+    for (const name of dynamic) {
+      const f = fractionOf(name)
+      if (f > 0 && rng() >= f) order.absent.add(order.indexOf(name))
+    }
     orders.set(key, order)
     if (orders.size > 1024) orders.delete(orders.keys().next().value)
     return order
@@ -182,9 +189,12 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       const round = Math.floor(p / pool.length)
       const offset = p - round * pool.length
       const order = laneOrder(lane, round)
-      const layer = [...order.slice(offset), ...order.slice(0, offset)].find(
-        (name) => !order.absent.has(name) && !busy.has(name) && fits(name),
-      )
+      let layer
+      for (let k = 0; k < order.length && !layer; k++) {
+        const i = (offset + k) % order.length
+        const name = order[i]
+        if (!order.absent.has(i) && !busy.has(name) && fits(name)) layer = name
+      }
       if (!layer) return
       pieces.push({ id: `${lane}.${index}.${n}`, layer, lane, activationTime: start, retirement: end })
     })

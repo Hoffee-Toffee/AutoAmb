@@ -120,7 +120,8 @@ describe('presets', () => {
       tiers: [{ at: 0, set: 'far', volume: 0.3 }, { at: 1.5, set: 'near', volume: 0.2 }],
     })
     expect(l.intensity).toEqual({ 0: { far_volume: 0.3, near_volume: 0 }, 1.5: { far_volume: 0, near_volume: 0.2 } })
-    expect(l).toMatchObject({ cycleMode: 'parallel', holdFile: true, transition: 'slow', frequency: 0 })
+    expect(l).toMatchObject({ holdFile: true, transition: 'slow', frequency: 0 })
+    expect(l.cycleMode).toBeUndefined() // together: every tier loops on its own clock (R2)
   })
 
   test('stems: four sets from one pattern; layer fields override the preset', () => {

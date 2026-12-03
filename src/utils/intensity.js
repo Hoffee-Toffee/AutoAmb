@@ -81,12 +81,89 @@ export function getInterpolatedValue(
 }
 
 /**
- * Effective volume = baseline × intensity volume.
+ * Sparse intensity points (E1): every value is its own track. A track's keys
+ * are the points that define it; between keys it blends, and past the first
+ * or last key it holds that key's value. A point that doesn't define a value
+ * no longer drops it back to a default. When every point defines a value
+ * (as all of today's points define `volume`), this is the same as before.
  *
- * Baseline: layer `volume` × layer-level `<set>_volume` (each defaults to 1).
- * Intensity volume: interpolated between intensity keys, where each key uses
- * `<set>_volume`, else `volume`, else 1. The baseline is never used as an
- * intensity fallback, so it is applied exactly once.
+ * Returns the sorted keys of `layerData.intensity` that define `names` (the
+ * first name defined at a point wins), with each key's value.
+ */
+function trackKeys(layerData, names) {
+  const points = layerData.intensity
+  if (!points) return []
+  const out = []
+  for (const key of Object.keys(points).map(Number).sort((a, b) => a - b)) {
+    const level = points[key]
+    for (const name of names) {
+      if (level?.[name] !== undefined) {
+        out.push([key, level[name]])
+        break
+      }
+    }
+  }
+  return out
+}
+
+/** A track's value at an intensity: numbers blend between keys, others step. */
+function trackValue(keys, intensity) {
+  if (!keys.length) return undefined
+  if (intensity <= keys[0][0]) return keys[0][1]
+  const last = keys[keys.length - 1]
+  if (intensity >= last[0]) return last[1]
+  const i = keys.findIndex(([k]) => k > intensity)
+  const [k0, v0] = keys[i - 1]
+  const [k1, v1] = keys[i]
+  if (typeof v0 === 'number' && typeof v1 === 'number') return v0 + ((v1 - v0) * (intensity - k0)) / (k1 - k0)
+  return v0
+}
+
+/**
+ * A set's value at an intensity. At each point a set's own value wins over
+ * the point's (`<set>_<name>` over `<name>`); with no point defining it, the
+ * set's baseline, then the layer's.
+ */
+export function valueAt(layerData, setName, name, intensity) {
+  const keys = trackKeys(layerData, setName ? [`${setName}_${name}`, name] : [name])
+  const v = trackValue(keys, intensity)
+  if (v !== undefined) return v
+  return (setName ? layerData[`${setName}_${name}`] : undefined) ?? layerData[name]
+}
+
+/**
+ * On/off of a set at an intensity (`<set>_weight`, from `on`): it switches at
+ * the points that define it and carries forward until the next one; below
+ * the first, the first applies. Weight is only on (> 0) or off.
+ */
+export function weightAt(layerData, setName, intensity) {
+  const keys = trackKeys(layerData, [`${setName}_weight`, 'weight'])
+  if (!keys.length) return layerData[`${setName}_weight`] ?? layerData.weight ?? 1
+  const below = keys.filter(([k]) => k <= intensity)
+  const [, w] = below.length ? below[below.length - 1] : keys[0]
+  return typeof w === 'number' ? w : 1
+}
+export const onAt = (layerData, setName, intensity) => weightAt(layerData, setName, intensity) > 0
+
+/**
+ * Effective volume = baseline × the volume track × the set's level trim (E16).
+ *
+ * Baseline: layer `volume` × the set's baseline `<set>_volume` (each 1 by
+ * default). The volume track blends the points' `volume` (1 where no point
+ * defines it). The set's trim is its own track of `<set>_volume` at points
+ * (1 where none define it), so a set's level at a point multiplies the
+ * layer's curve instead of replacing it, like its baseline does.
+ */
+export function volumeAt(layerData, setName, intensity) {
+  const baseline = (layerData.volume ?? 1) * (setName ? (layerData[`${setName}_volume`] ?? 1) : 1)
+  const curve = trackValue(trackKeys(layerData, ['volume']), intensity) ?? 1
+  const trim = setName ? (trackValue(trackKeys(layerData, [`${setName}_volume`]), intensity) ?? 1) : 1
+  return baseline * curve * trim
+}
+
+/**
+ * Effective volume = baseline × intensity volume (the key-pair form used
+ * before sparse points; kept for callers that pass interpolation args).
  */
 export function getLayerVolume(layerData, setName, { lowerKey, upperKey, weight }) {
   const baseline =
@@ -101,44 +178,12 @@ export function getLayerVolume(layerData, setName, { lowerKey, upperKey, weight 
 }
 
 export function getInterpolatedLayerData(layerData, intensity, setName) {
-  const { lowerKey, upperKey, weight } = interpolateIntensity(
-    layerData,
-    intensity
-  )
-  const interpolationArgs = { lowerKey, upperKey, weight }
-
-  const volume = getLayerVolume(layerData, setName, interpolationArgs)
-  const frequency = getInterpolatedValue(
-    layerData,
-    setName,
-    'frequency',
-    interpolationArgs
-  )
-  const variance = getInterpolatedValue(
-    layerData,
-    setName,
-    'variance',
-    interpolationArgs
-  )
-  const directionality = getInterpolatedValue(
-    layerData,
-    setName,
-    'directionality',
-    interpolationArgs
-  )
-  const pitchSpeedRange = getInterpolatedValue(
-    layerData,
-    setName,
-    'pitchSpeedRange',
-    interpolationArgs
-  )
-
   return {
-    volume,
-    frequency,
-    variance,
-    directionality,
-    pitchSpeedRange,
+    volume: volumeAt(layerData, setName, intensity),
+    frequency: valueAt(layerData, setName, 'frequency', intensity),
+    variance: valueAt(layerData, setName, 'variance', intensity),
+    directionality: valueAt(layerData, setName, 'directionality', intensity),
+    pitchSpeedRange: valueAt(layerData, setName, 'pitchSpeedRange', intensity),
   }
 }
 

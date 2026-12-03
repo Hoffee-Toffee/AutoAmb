@@ -4,7 +4,7 @@
   "tags": ["whisper"],
   "volume": 1,
   "jitter": 4,
-  "directionality": "unique",
+  "position": "per-sound",
   "sets": {
     "soft": { "files": ["whisper_ishimura_\\d{2}\\.exa\\.ogg"] },
     "close": { "files": ["whisper_\\d{2}\\.exa\\.ogg"] }

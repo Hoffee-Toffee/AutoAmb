@@ -1,9 +1,5 @@
 import { generatePosition, selectFile } from '../utils/audio.js'
-import {
-  getInterpolatedLayerData,
-  getLayerProperty,
-  interpolateIntensity,
-} from '../utils/intensity.js'
+import { getInterpolatedLayerData, weightAt } from '../utils/intensity.js'
 import { random } from '../utils/rng.js'
 import path from 'path'
 
@@ -91,16 +87,14 @@ function selectAndPrepareFile(
 
 /**
  * A set's weight at an intensity: `<set>_weight` (or `weight`) from the
- * nearest intensity key at or below it, so keys act as thresholds (a set
- * switches on exactly at the key that turns it on); default 1. A set at
- * weight 0 is switched off, so a layer can move between sets as intensity
- * changes (e.g. calm breaths giving way to heavy ones, then asphyxiation).
+ * nearest point at or below it that defines one, so points act as thresholds
+ * (a set switches on exactly at the point that turns it on) and carry forward
+ * (E1); default 1. A set at weight 0 is switched off, so a layer can move
+ * between sets as intensity changes (e.g. calm breaths giving way to heavy
+ * ones, then asphyxiation).
  */
 export function setWeight(layerData, setName, intensity) {
-  if (!layerData.intensity) return layerData[`${setName}_weight`] ?? layerData.weight ?? 1
-  const { lowerKey } = interpolateIntensity(layerData, intensity)
-  const w = getLayerProperty(layerData, lowerKey, setName, 'weight')
-  return typeof w === 'number' ? w : 1
+  return weightAt(layerData, setName, intensity)
 }
 
 /**
@@ -145,10 +139,7 @@ function determineSetsToProcess(layerData, currentSetIndex, intensity) {
   if (!allSetKeys || allSetKeys.length === 0) return { sets: [], index: currentSetIndex }
   const on = (s) => setWeight(layerData, s, intensity) > 0
 
-  if (
-    layerData.cycleMode === 'sets' ||
-    (layerData.bufferBetweenSounds && !layerData.cycleMode)
-  ) {
+  if (layerData.cycleMode === 'sets') {
     if (layerData.phases?.length) return phaseTurn(layerData.phases, allSetKeys, currentSetIndex, on)
     for (let k = 0; k < allSetKeys.length; k++) {
       const i = (currentSetIndex + k) % allSetKeys.length
@@ -429,11 +420,7 @@ export function generateTimelineEvents(
         if (chunkCounts?.[layerName] && chunkIndex < chunkCounts[layerName].length) {
           chunkCounts[layerName][chunkIndex]++
         }
-        if (
-          layerData.cycleMode === 'sets' ||
-          layerData.cycleMode === 'files' ||
-          (layerData.bufferBetweenSounds && !layerData.cycleMode)
-        ) {
+        if (layerData.cycleMode === 'sets' || layerData.cycleMode === 'files') {
           setToggled = true
         }
       }
@@ -462,16 +449,12 @@ export function generateTimelineEvents(
       if (layerData.bufferBetweenSounds) {
         // Buffered: `frequency` sets the silence after the previous sound
         // ends (1 / frequency seconds, 0 = gapless), plus 0..variance jitter.
-        // cycleMode 'parallel': every set loops on its own at the same time
-        // (e.g. distant and near versions of a bed, each with its own volume
-        // curve, so intensity crossfades between them mid-loop).
+        // Together (the default): every set runs on its own clock at the same
+        // time (e.g. distant and near versions of a bed, each with its own
+        // volume curve, so intensity crossfades between them mid-loop). In
+        // turn / files in turn: one shared clock.
         const bufferTrackerKey =
-          layerData.cycleMode !== 'parallel' &&
-          (layerData.cycleMode === 'sets' ||
-            layerData.cycleMode === 'files' ||
-            Object.keys(layerData.sets).length > 1)
-            ? '_layerCycle'
-            : setName
+          layerData.cycleMode === 'sets' || layerData.cycleMode === 'files' ? '_layerCycle' : setName
         const state = lastEventEndTimes[layerName]
         const pendingKey = `${bufferTrackerKey}:nextStart`
         if (state[bufferTrackerKey] === undefined) state[bufferTrackerKey] = 0

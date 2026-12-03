@@ -247,13 +247,14 @@ describe('sets and per-set config', () => {
     timeline.forEach((e, i) => expect(e.set).toBe(i % 2 === 0 ? 'a' : 'b'))
   })
 
-  test('buffered sets with no cycleMode take turns in order, one at a time', () => {
+  test('buffered sets in turn (cycleMode sets) take turns in order, one at a time', () => {
     const sets = { 0: 'a.wav', 1: 'b.wav', 2: 'c.wav', 3: 'd.wav' }
     const { timeline } = run(
       {
         mus: layer({
           sets,
           bufferBetweenSounds: true,
+          cycleMode: 'sets',
           intensity: { 0: { volume: 1, frequency: 0 } },
         }),
       },
@@ -264,6 +265,26 @@ describe('sets and per-set config', () => {
       Array.from({ length: 12 }, (_, i) => String(i % 4)),
     )
     for (const g of silentGaps(timeline)) expect(g).toBeCloseTo(0, 4)
+  })
+
+  test('spacing from the end never implies taking turns (E4): with no cycleMode each set keeps its own clock', () => {
+    const sets = { 0: 'a.wav', 1: 'b.wav' }
+    const { timeline } = run(
+      {
+        bed: layer({
+          sets,
+          bufferBetweenSounds: true,
+          intensity: { 0: { volume: 1, frequency: 0 } },
+        }),
+      },
+      { bed: files(Object.keys(sets), 10) },
+      { duration: 60 },
+    )
+    for (const s of ['0', '1']) {
+      const starts = timeline.filter((e) => e.set === s).map((e) => e.start)
+      expect(starts.length).toBe(6) // back to back on its own: 0, 10, 20, ... 50
+      starts.forEach((t, i) => expect(t).toBeCloseTo(i * 10, 4))
+    }
   })
 })
 

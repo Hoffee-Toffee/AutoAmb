@@ -4,7 +4,7 @@
   "tags": ["vocal"],
   "volume": 1,
   "jitter": 5,
-  "directionality": "unique",
+  "position": "per-sound",
   "sets": {
     "far": { "files": ["amb_screams_01_lt_0[0-2].ogg"] },
     "near": {

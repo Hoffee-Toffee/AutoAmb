@@ -3,7 +3,7 @@
   "tags": ["vocal"],
   "volume": 1,
   "spacingFrom": "end",
-  "directionality": "shared",
+  "position": "per-appearance",
   "sets": { "main": { "files": ["observation_z01_\\d{2}.ogg"] } },
   "intensity": [{ "at": 0, "volume": 0.25, "spacing": 1 }]
 }

@@ -5,10 +5,11 @@
   "wholeFiles": true,
   "volume": 1,
   "normalize": -8,
-  "holdSet": true,
+  "hold": "set",
+  "play": "in-turn",
   "spacingFrom": "end",
   "jitter": 15,
-  "directionality": "shared",
+  "position": "per-appearance",
   "sets": {
     "ship_pa": { "files": ["audio_pa_0[12]_\\d{2}b?\\.exa\\.ogg"] },
     "docking": { "include": ["docking_announce_01.exa.ogg"] },

@@ -5,8 +5,8 @@
   "normalize": -30,
   "spacingFrom": "end",
   "crossfade": 3,
-  "holdFile": true,
-  "directionality": "none",
+  "hold": "file",
+  "position": "centre",
   "sets": {
     "norm": {
       "files": [

@@ -15,13 +15,44 @@
  *   per-set values under sets.<name> and `on` listing the sets that play.
  */
 
-const PLAY = { together: undefined, 'in-turn': 'sets', 'files-in-turn': 'files', parallel: 'parallel', stems: 'stems' }
-const PLAY_BACK = { sets: 'in-turn', files: 'files-in-turn', parallel: 'parallel', stems: 'stems' }
+// 'parallel' is the old name for together (R2): each set on its own clock.
+const PLAY = { together: undefined, 'in-turn': 'sets', 'files-in-turn': 'files', parallel: undefined, stems: 'stems' }
+const PLAY_BACK = { sets: 'in-turn', files: 'files-in-turn', parallel: 'together', stems: 'stems' }
 
 /** seconds ⇄ rate: 0 means gapless / none on both sides. */
 const toRate = (seconds) => (seconds > 0 ? 1 / seconds : 0)
 const tidy = (x) => (Number.isFinite(x) ? Number(x.toPrecision(12)) : x)
 const toSeconds = (rate) => (rate > 0 ? tidy(1 / rate) : 0)
+
+// Where each sound sits (R11): centre, one spot per appearance, a new spot per sound.
+const POSITION = { centre: 'none', 'per-appearance': 'shared', 'per-sound': 'unique' }
+const POSITION_BACK = { none: 'centre', shared: 'per-appearance', unique: 'per-sound' }
+
+/** hold (R3): 'file' | 'set' | ['set', 'file'] ⇄ the engine's holdFile / holdSet. */
+function holdToEngine(hold, layer) {
+  const h = [hold].flat()
+  if (h.includes('file')) layer.holdFile = true
+  if (h.includes('set')) layer.holdSet = true
+}
+function holdBack(layer) {
+  const h = [layer.holdSet && 'set', layer.holdFile && 'file'].filter(Boolean)
+  return h.length === 2 ? h : h[0]
+}
+
+/**
+ * intensityRange (R7): [at global 0, at global 2] ⇄ the engine's follow /
+ * restIntensity (layer = rest + follow × (global − rest)).
+ */
+function rangeToEngine([lo, hi], layer) {
+  const follow = (hi - lo) / 2
+  layer.follow = follow
+  layer.restIntensity = follow === 1 ? 0.5 : lo / (1 - follow)
+}
+function rangeBack(layer) {
+  const f = layer.follow ?? 1
+  const r = layer.restIntensity ?? 0.5
+  return [r * (1 - f), r + f * (2 - r)].map((v) => Number(v.toPrecision(12)))
+}
 
 // Simple one-to-one fields: [friendly, engine, toEngine, toFriendly]
 const same = (x) => x
@@ -40,10 +71,9 @@ const LAYER_FIELDS = [
   ['crossfade', 'crossfade', same, same],
   ['fadeIn', 'fadeIn', same, same],
   ['fadeOut', 'fadeOut', same, same],
-  ['holdFile', 'holdFile', same, same],
   ['epochCrossfade', 'epochCrossfade', same, same],
   ['fileOrder', 'fileOrder', same, same],
-  ['directionality', 'directionality', same, same],
+  ['position', 'directionality', (p) => POSITION[p], (d) => POSITION_BACK[d]],
   ['pitch', 'pitchSpeedRange', (p) => [...p], (p) => [...p]],
   ['transition', 'transition', same, same],
   ['buildIn', 'buildIn', same, same],
@@ -51,16 +81,12 @@ const LAYER_FIELDS = [
   ['onCut', 'onCut', same, same],
   ['trigger', 'trigger', same, same],
   ['pickWeight', 'pickWeight', same, same],
-  ['follow', 'follow', same, same],
-  ['restIntensity', 'restIntensity', same, same],
-  ['holdSet', 'holdSet', same, same],
   ['burst', 'burst', (b) => ({ count: [...b.count], gap: [...b.gap] }), (b) => ({ count: [...b.count], gap: [...b.gap] })],
 ]
 // Per-set values: [friendly, engine suffix, toEngine, toFriendly]
 const SET_FIELDS = [
   ['spacing', 'frequency', toRate, toSeconds],
   ['volume', 'volume', same, same],
-  ['weight', 'weight', same, same],
   ['fadeIn', 'fadeIn', same, same],
   ['fadeOut', 'fadeOut', same, same],
   ['burst', 'burst', (b) => ({ count: [...b.count], gap: [...b.gap] }), (b) => ({ count: [...b.count], gap: [...b.gap] })],
@@ -70,13 +96,10 @@ const POINT_FIELDS = [
   ['volume', 'volume', same, same],
   ['spacing', 'frequency', toRate, toSeconds],
   ['jitter', 'variance', same, same],
-  ['directionality', 'directionality', same, same],
-  ['pitch', 'pitchSpeedRange', (p) => [...p], (p) => [...p]],
 ]
 const POINT_SET_FIELDS = [
   ['volume', 'volume', same, same],
   ['spacing', 'frequency', toRate, toSeconds],
-  ['weight', 'weight', same, same],
 ]
 
 /** A file name as a pattern that matches exactly that name. */
@@ -127,7 +150,6 @@ export const PRESETS = {
         variance: 0,
         directionality: 'none',
         bufferBetweenSounds: true,
-        cycleMode: 'parallel',
         crossfade: 3,
         holdFile: true,
         transition: 'slow',
@@ -135,12 +157,12 @@ export const PRESETS = {
     },
   },
   // Music stems: four sets from one pattern ({n} = 1-4), played in sync,
-  // building with intensity (STEM_BUILD unless the layer has its own points).
+  // building with intensity: `stemLevels` (E6), else the shared STEM_BUILD.
   stems: {
-    params: ['stemFiles'],
+    params: ['stemFiles', 'stemLevels'],
     base: (json) => ({
       sets: Object.fromEntries([0, 1, 2, 3].map((i) => [i, json.stemFiles.replace('{n}', String(i + 1))])),
-      intensity: STEM_BUILD,
+      intensity: json.stemLevels ? stemLevelPoints(json.stemLevels) : structuredClone(STEM_BUILD),
       variance: 0,
       frequency: 0,
       bufferBetweenSounds: true,
@@ -170,6 +192,80 @@ export const PRESETS = {
   },
 }
 
+/** `stemLevels` ([{ at, levels: [stem 1..4] }]) → engine points with `<n>_volume`. */
+function stemLevelPoints(stemLevels) {
+  return Object.fromEntries(
+    stemLevels.map(({ at, levels }) => [at, Object.fromEntries(levels.map((v, i) => [`${i}_volume`, v]))]),
+  )
+}
+
+/** The shared stem build as friendly `stemLevels`, the default for a stems layer. */
+export const DEFAULT_STEM_LEVELS = Object.entries(STEM_BUILD).map(([at, level]) => ({
+  at: Number(at),
+  levels: [0, 1, 2, 3].map((i) => level[`${i}_volume`]),
+}))
+
+/**
+ * Write a preset layer out as a plain one (R1, "make custom"): the preset's
+ * defaults become the layer's own fields (its own values win), and its
+ * shorthands (bed `tiers`, `stemFiles` / `stemLevels`, heartbeat `bpm` and
+ * `systole`) become sets and intensity points. compileLayer gives the same
+ * engine config for both.
+ */
+export function expandPreset(json) {
+  if (!json.preset) return structuredClone(json)
+  const { preset, ...own } = structuredClone(json)
+  if (preset === 'bed') {
+    const { tiers, ...rest } = own
+    const names = Object.keys(rest.sets ?? {})
+    const points = tiers.map(({ at, set, volume }) => ({
+      at,
+      sets: Object.fromEntries(names.map((n) => [n, { volume: n === set ? volume : 0 }])),
+    }))
+    const out = {
+      volume: 1, spacing: 0, jitter: 0, position: 'centre', spacingFrom: 'end', play: 'together',
+      crossfade: 3, hold: 'file', transition: 'slow', ...rest,
+    }
+    out.intensity = mergePoints(points, rest.intensity)
+    return out
+  }
+  if (preset === 'stems') {
+    const { stemFiles, stemLevels = DEFAULT_STEM_LEVELS, ...rest } = own
+    const sets = Object.fromEntries([0, 1, 2, 3].map((i) => [String(i), { files: [stemFiles.replace('{n}', String(i + 1))] }]))
+    const points = stemLevels.map(({ at, levels }) => ({ at, sets: Object.fromEntries(levels.map((v, i) => [String(i), { volume: v }])) }))
+    const out = { sets, jitter: 0, spacing: 0, spacingFrom: 'end', play: 'stems', crossfade: 0.05, hold: 'file', ...rest }
+    out.intensity = mergePoints(points, rest.intensity)
+    return out
+  }
+  if (preset === 'heartbeat') {
+    const { systole = 0.4, ...rest } = own
+    const out = { play: 'in-turn', ...rest }
+    out.intensity = (rest.intensity ?? []).map(({ bpm, ...p }) => {
+      if (bpm == null) return p
+      const beat = 60 / bpm
+      return { ...p, sets: { ...p.sets, diastolic: { ...p.sets?.diastolic, spacing: beat * systole }, systolic: { ...p.sets?.systolic, spacing: beat * (1 - systole) } } }
+    })
+    return out
+  }
+  throw new Error(`unknown preset '${preset}'`)
+}
+
+/** Friendly points merged by `at`: `own` values win, per value (sparse, E1). */
+function mergePoints(base, own) {
+  const byAt = new Map(base.map((p) => [p.at, structuredClone(p)]))
+  for (const p of own ?? []) {
+    const into = byAt.get(p.at) ?? { at: p.at }
+    for (const [k, v] of Object.entries(p)) {
+      if (k === 'sets') {
+        into.sets ??= {}
+        for (const [n, vals] of Object.entries(v)) into.sets[n] = { ...into.sets[n], ...vals }
+      } else into[k] = v
+    }
+    byAt.set(p.at, into)
+  }
+  return [...byAt.values()].sort((a, b) => a.at - b.at)
+}
+
 // ── JSON → engine ────────────────────────────────────────────────────────
 
 export function compileLayer(json) {
@@ -178,6 +274,8 @@ export function compileLayer(json) {
   const layer = preset ? preset.base(json) : {}
 
   for (const [f, e, to] of LAYER_FIELDS) if (json[f] !== undefined) layer[e] = to(json[f])
+  if (json.hold !== undefined) holdToEngine(json.hold, layer)
+  if (json.intensityRange !== undefined) rangeToEngine(json.intensityRange, layer)
 
   if (json.sets) {
     layer.sets = {}
@@ -190,16 +288,19 @@ export function compileLayer(json) {
 
   if (json.intensity) {
     const setNames = Object.keys(layer.sets ?? {})
-    layer.intensity = {}
+    // A preset's own points (bed tiers, stem levels) merge with the layer's,
+    // per value, instead of being replaced (R1).
+    const merged = { ...(layer.intensity ?? {}) }
     for (const p of json.intensity) {
-      const level = {}
+      const level = { ...(merged[p.at] ?? {}) }
       for (const [f, e, to] of POINT_FIELDS) if (p[f] !== undefined) level[e] = to(p[f])
       for (const [name, values] of Object.entries(p.sets ?? {})) {
         for (const [f, e, to] of POINT_SET_FIELDS) if (values[f] !== undefined) level[`${name}_${e}`] = to(values[f])
       }
       if (p.on) for (const n of setNames) level[`${n}_weight`] = p.on.includes(n) ? 1 : 0
-      layer.intensity[p.at] = level
+      merged[p.at] = level
     }
+    layer.intensity = merged
   }
   preset?.finish?.(json, layer)
   return layer
@@ -260,11 +361,13 @@ const setsOf = (sets) => {
 /** Engine layer → friendly JSON (no preset). Throws on anything it can't express. */
 export function decompileLayer(layer) {
   const json = {}
-  const known = new Set(['sets', 'intensity'])
+  const known = new Set(['sets', 'intensity', 'holdFile', 'holdSet', 'follow', 'restIntensity'])
   for (const [f, e, , back] of LAYER_FIELDS) {
     known.add(e)
     if (layer[e] !== undefined) json[f] = back(layer[e])
   }
+  if (layer.holdFile || layer.holdSet) json.hold = holdBack(layer)
+  if (layer.follow !== undefined || layer.restIntensity !== undefined) json.intensityRange = rangeBack(layer)
   const sets = setsOf(layer.sets ?? {})
   json.sets = {}
   for (const [name, files] of Object.entries(sets)) {

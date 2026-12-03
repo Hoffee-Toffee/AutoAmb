@@ -7,7 +7,7 @@
   "normalize": -26,
   "spacingFrom": "end",
   "crossfade": 3,
-  "holdFile": true,
+  "hold": "file",
   "epochCrossfade": 4,
   "sets": {
     "main": {

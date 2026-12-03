@@ -6,7 +6,7 @@
   "volume": 1,
   "spacingFrom": "end",
   "jitter": 3,
-  "directionality": "shared",
+  "position": "per-appearance",
   "sets": { "main": { "files": ["computerladybanks_\\d{2}\\.ogg"] } },
   "intensity": [
     { "at": 0, "volume": 0.2, "spacing": 20 },

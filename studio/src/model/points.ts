@@ -1,0 +1,82 @@
+// Editing intensity points as separate tracks (STUDIO-SPEC.md section 4). In
+// the JSON a point holds several values; in the editor each value is its own
+// track, so moving one value's key never moves the others: the value leaves
+// its old point (which is removed when nothing is left) and joins or creates
+// a point at the new intensity. Points stay sorted by `at`.
+export interface Point {
+  at: number
+  volume?: number
+  spacing?: number
+  jitter?: number
+  on?: string[]
+  sets?: Record<string, { volume?: number; spacing?: number }>
+  bpm?: number
+  [key: string]: unknown
+}
+
+/** A track: a top-level point value ('volume', 'spacing', ...) or a set's value. */
+export type Track = { field: 'volume' | 'spacing' | 'jitter' | 'bpm' } | { set: string; field: 'volume' | 'spacing' }
+
+const round = (x: number, step = 0.01) => Number((Math.round(x / step) * step).toFixed(6))
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-9
+
+export function getValue(p: Point, t: Track): number | undefined {
+  return 'set' in t ? p.sets?.[t.set]?.[t.field] : (p[t.field] as number | undefined)
+}
+
+function setOn(p: Point, t: Track, v: number | undefined) {
+  if ('set' in t) {
+    if (v === undefined) {
+      if (p.sets?.[t.set]) {
+        delete p.sets[t.set][t.field]
+        if (!Object.keys(p.sets[t.set]).length) delete p.sets[t.set]
+        if (!Object.keys(p.sets).length) delete p.sets
+      }
+    } else ((p.sets ??= {})[t.set] ??= {})[t.field] = v
+  } else if (v === undefined) delete p[t.field]
+  else p[t.field] = v
+}
+
+const isEmpty = (p: Point) => Object.keys(p).every((k) => k === 'at')
+const sorted = (ps: Point[]) => ps.filter((p) => !isEmpty(p)).sort((a, b) => a.at - b.at)
+
+/** Set (or clear, with undefined) a track's key at an intensity. */
+export function setKey(points: Point[], at: number, t: Track, v: number | undefined): Point[] {
+  const out = points.map((p) => structuredClone(p))
+  const a = round(Math.max(0, Math.min(2, at)))
+  let p = out.find((q) => near(q.at, a))
+  if (!p) {
+    if (v === undefined) return sorted(out)
+    p = { at: a }
+    out.push(p)
+  }
+  setOn(p, t, v)
+  return sorted(out)
+}
+
+/** Move a track's key from one intensity to another, leaving the point's other values where they are. */
+export function moveKey(points: Point[], t: Track, from: number, to: number): Point[] {
+  const p = points.find((q) => near(q.at, from))
+  const v = p && getValue(p, t)
+  if (v === undefined) return points
+  return setKey(setKey(points, from, t, undefined), to, t, v)
+}
+
+/**
+ * Switch a set on or off from an intensity up (until the next point that says
+ * otherwise): writes the full `on` list at that point, from what is on there now.
+ */
+export function setOnFrom(points: Point[], at: number, set: string, on: boolean, onNow: string[], allSets: string[]): Point[] {
+  const out = points.map((p) => structuredClone(p))
+  const a = round(Math.max(0, Math.min(2, at)))
+  let p = out.find((q) => near(q.at, a))
+  if (!p) {
+    p = { at: a }
+    out.push(p)
+  }
+  const list = new Set(p.on ?? onNow)
+  if (on) list.add(set)
+  else list.delete(set)
+  p.on = allSets.filter((s) => list.has(s))
+  return sorted(out)
+}

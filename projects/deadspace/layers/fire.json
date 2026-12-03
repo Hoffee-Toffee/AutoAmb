@@ -4,7 +4,7 @@
   "folder": "sfx",
   "tags": ["fire"],
   "normalize": -24,
-  "directionality": "shared",
+  "position": "per-appearance",
   "sets": { "fire": { "files": ["massd1_fire_loops_\\d{2}(.exa)?.ogg"] } },
   "tiers": [{ "at": 0, "set": "fire", "volume": 0.5 }, { "at": 2, "set": "fire", "volume": 1 }]
 }

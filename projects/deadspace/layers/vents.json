@@ -4,7 +4,7 @@
   "tags": ["metal"],
   "volume": 1,
   "jitter": 3,
-  "directionality": "shared",
+  "position": "per-appearance",
   "sets": {
     "far": { "files": ["amb_oneshot_scuffles_airvent_far_lt_0[0-5].ogg"] },
     "near": { "files": ["amb_quadshot_airvent_scuffles_\\d{2}.exa.ogg"] }

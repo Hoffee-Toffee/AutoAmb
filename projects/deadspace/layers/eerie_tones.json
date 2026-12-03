@@ -4,7 +4,7 @@
   "tags": ["eerie"],
   "volume": 1,
   "jitter": 5,
-  "directionality": "unique",
+  "position": "per-sound",
   "pickWeight": 0.6,
   "sets": {
     "airy": { "files": ["amb_oneshot_tones_airy_lt_\\d{2}\\.ogg"] },

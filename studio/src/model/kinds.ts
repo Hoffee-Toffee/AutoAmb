@@ -10,7 +10,7 @@ export interface LayerJson {
   play?: string
   spacingFrom?: 'start' | 'end'
   phases?: string[]
-  holdFile?: boolean
+  hold?: string | string[]
   always?: boolean
   trigger?: string
   sets?: Record<string, unknown>
@@ -55,10 +55,10 @@ export function kindOf(l: LayerJson): Kind {
   if (l.preset === 'stems') return 'stems'
   if (l.preset === 'heartbeat') return 'pulse'
   if (l.play === 'files-in-turn') return 'playlist'
-  // Today in-turn can be implied: "spacing from end" with several sets (engine: normalizeLayers).
-  if (l.play === 'in-turn' || l.phases?.length || (!l.play && l.spacingFrom === 'end' && setCount(l) > 1)) return 'sequence'
+  // Play order is always explicit (E4): spacing from a sound's end never implies taking turns.
+  if (l.play === 'in-turn' || l.phases?.length) return 'sequence'
   // One-set loops (room, bg) behave as a bed with one tier.
-  if (l.holdFile && l.spacingFrom === 'end' && setCount(l) === 1) return 'bed'
+  if ([l.hold].flat().includes('file') && l.spacingFrom === 'end' && setCount(l) === 1) return 'bed'
   return 'oneshots'
 }
 

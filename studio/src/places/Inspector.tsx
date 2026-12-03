@@ -1,0 +1,168 @@
+// The layer inspector (STUDIO-SPEC.md section 5), generated from the layer
+// schema's annotations (E14): x-label, x-help, x-level (core / more / expert),
+// x-section, x-when (kinds / when it plays), x-module (behaviours), x-scale.
+// Every edit goes into the draft. Sets, response points, tiers and stem
+// levels are edited in their own views, not here.
+import { useState } from 'react'
+import {
+  Accordion, Badge, Button, Group, Menu, NumberInput, Paper, SegmentedControl, Select, Stack, Switch, TagsInput, Text, Textarea,
+} from '@mantine/core'
+import { useDraft } from '../state/draft'
+import type { LayerJson } from '../model/kinds'
+import { fieldsFor, type LayerSchema as Schema, type Prop } from '../model/inspector'
+const ENUM_LABELS: Record<string, Record<string, string>> = {
+  play: { together: 'Together', 'in-turn': 'In turn', 'files-in-turn': 'Files in turn', stems: 'Stems' },
+  spacingFrom: { start: 'Sound start', end: 'Sound end' },
+  position: { centre: 'Centre', 'per-appearance': 'Per appearance', 'per-sound': 'Per sound' },
+  transition: { any: 'Any', fast: 'Fast', slow: 'Slow' },
+  onCut: { ease: 'Ease down', instant: 'Drop at once', stop: 'Stop' },
+  fileOrder: { shuffle: 'Shuffle', weighted: 'Weighted' },
+}
+
+const resolve = (schema: Schema, p: Prop): Prop => (p.$ref ? { ...schema.definitions[p.$ref.split('/').pop()!], ...p } : p)
+const db = (v: number) => (v > 0 ? Number((20 * Math.log10(v)).toFixed(1)) : -60)
+const fromDb = (d: number) => Number((10 ** (d / 20)).toPrecision(4))
+
+export function Inspector({ name, layer, schema }: { name: string; layer: LayerJson; schema: Schema }) {
+  const path = `layers/${name}.json`
+  const edit = useDraft((s) => s.edit)
+  const [expert, setExpert] = useState(false)
+
+  const set = (field: string, value: unknown) =>
+    edit(`${name}: ${schema.properties[field]?.['x-label'] ?? field}`, (d) => {
+      const l = d[path] as Record<string, unknown>
+      if (value === undefined || value === null || value === '') delete l[field]
+      else l[field] = value
+    })
+
+  const plan = fieldsFor(schema, layer)
+  const pr = (k: string) => schema.properties[k]
+
+  const field = (k: string, raw: Prop) => {
+    const p = resolve(schema, raw)
+    const value = layer[k]
+    const own = value !== undefined
+    const label = (
+      <Group gap={6} wrap="nowrap">
+        <Text size="sm">{p['x-label']}</Text>
+        {own ? <Badge size="xs" variant="light" color="yellow">set here</Badge> : p.default !== undefined ? <Badge size="xs" variant="light" color="gray">default</Badge> : null}
+      </Group>
+    )
+    const help = <Text size="xs" c="dimmed">{p['x-help']}</Text>
+    let control: React.ReactNode
+    if (k === 'notes') {
+      control = <Textarea autosize minRows={2} value={String(value ?? '')} onChange={(e) => set(k, e.currentTarget.value)} />
+    } else if (k === 'tags') {
+      control = <TagsInput size="xs" value={(value as string[]) ?? []} onChange={(v) => set(k, v.length ? v : undefined)} />
+    } else if (k === 'normalize') {
+      const mode = value === undefined ? 'project' : value === false ? 'off' : value === 'layer' ? 'layer' : 'fixed'
+      control = (
+        <Group gap="xs">
+          <Select size="xs" w={190} value={mode} allowDeselect={false}
+            data={[{ value: 'project', label: 'Project default' }, { value: 'layer', label: 'Even out per layer' }, { value: 'fixed', label: 'Fixed loudness' }, { value: 'off', label: 'As recorded' }]}
+            onChange={(m) => set(k, m === 'project' ? undefined : m === 'off' ? false : m === 'layer' ? 'layer' : typeof value === 'number' ? value : -20)} />
+          {mode === 'fixed' && <NumberInput size="xs" w={100} suffix=" LUFS" min={-70} max={0} value={value as number} onChange={(v) => set(k, Number(v))} />}
+        </Group>
+      )
+    } else if (k === 'hold') {
+      const h = [value].flat().filter(Boolean) as string[]
+      control = (
+        <Group gap="md">
+          <Switch size="xs" label="One file" checked={h.includes('file')} onChange={(e) => {
+            const next = e.currentTarget.checked ? [...h, 'file'] : h.filter((x) => x !== 'file')
+            set(k, next.length === 0 ? undefined : next.length === 1 ? next[0] : ['set', 'file'])
+          }} />
+          <Switch size="xs" label="One set" checked={h.includes('set')} onChange={(e) => {
+            const next = e.currentTarget.checked ? [...h, 'set'] : h.filter((x) => x !== 'set')
+            set(k, next.length === 0 ? undefined : next.length === 1 ? next[0] : ['set', 'file'])
+          }} />
+        </Group>
+      )
+    } else if (k === 'burst') {
+      const b = (value as { count: number[]; gap: number[] }) ?? { count: [3, 6], gap: [0.1, 0.25] }
+      const upd = (key: 'count' | 'gap', i: number, v: number) => set(k, { ...b, [key]: b[key].map((x, j) => (j === i ? v : x)) })
+      control = (
+        <Stack gap={4}>
+          <Group gap="xs"><Text size="xs" w={60}>Sounds</Text><NumberInput size="xs" w={70} min={1} value={b.count[0]} onChange={(v) => upd('count', 0, Number(v))} /><Text size="xs">to</Text><NumberInput size="xs" w={70} min={1} value={b.count[1]} onChange={(v) => upd('count', 1, Number(v))} /></Group>
+          <Group gap="xs"><Text size="xs" w={60}>Gap</Text><NumberInput size="xs" w={70} min={0} step={0.01} suffix=" s" value={b.gap[0]} onChange={(v) => upd('gap', 0, Number(v))} /><Text size="xs">to</Text><NumberInput size="xs" w={70} min={0} step={0.01} suffix=" s" value={b.gap[1]} onChange={(v) => upd('gap', 1, Number(v))} /></Group>
+        </Stack>
+      )
+    } else if (p.enum && p.type === 'string') {
+      const data = p.enum.map((v: string) => ({ value: v, label: ENUM_LABELS[k]?.[v] ?? v }))
+      control = data.length <= 4
+        ? <SegmentedControl size="xs" fullWidth data={data} value={(value as string) ?? p.default ?? data[0].value} onChange={(v) => set(k, v)} />
+        : <Select size="xs" data={data} value={(value as string) ?? null} onChange={(v) => set(k, v ?? undefined)} />
+    } else if (p.type === 'boolean') {
+      control = <Switch size="sm" checked={Boolean(value ?? p.default)} onChange={(e) => set(k, e.currentTarget.checked ? true : undefined)} />
+    } else if (p.type === 'array' && p.maxItems === 2) {
+      const pair = (value as number[]) ?? p.default ?? [undefined, undefined]
+      const upd = (i: number, v: number) => set(k, [0, 1].map((j) => (j === i ? v : pair[j] ?? v)))
+      control = (
+        <Group gap="xs">
+          <NumberInput size="xs" w={90} step={0.05} value={pair[0]} onChange={(v) => upd(0, Number(v))} />
+          <Text size="xs">to</Text>
+          <NumberInput size="xs" w={90} step={0.05} value={pair[1]} onChange={(v) => upd(1, Number(v))} />
+        </Group>
+      )
+    } else if (p.type === 'number' && p['x-scale'] === 'db') {
+      control = <NumberInput size="xs" w={120} suffix=" dB" step={0.5} max={12} value={db((value as number) ?? p.default ?? 1)} onChange={(v) => set(k, fromDb(Number(v)))} />
+    } else if (p.type === 'number') {
+      control = <NumberInput size="xs" w={120} min={p.minimum} max={p.maximum} step={p['x-unit'] === 's' ? 0.5 : 0.1} suffix={p['x-unit'] === 's' ? ' s' : undefined} value={(value as number) ?? ''} placeholder={p.default !== undefined ? String(p.default) : 'not set'} onChange={(v) => set(k, v === '' ? undefined : Number(v))} />
+    } else {
+      control = <Text size="xs" c="dimmed">Edit in the raw JSON (expert).</Text>
+    }
+    return (
+      <Stack key={k} gap={2}>
+        {label}
+        {control}
+        {help}
+      </Stack>
+    )
+  }
+
+  return (
+    <Stack gap="sm">
+      {plan.core.map((g) => (
+        <Stack key={g.section} gap="xs">
+          <Text size="xs" c="dimmed" tt="uppercase">{g.section}</Text>
+          {g.keys.map((k) => field(k, pr(k)))}
+        </Stack>
+      ))}
+
+      <Text size="xs" c="dimmed" tt="uppercase">Behaviours</Text>
+      {plan.modulesOn.map((k) => [k, pr(k)] as const).map(([k, p]) => (
+        <Paper key={k} withBorder p="xs">
+          <Group justify="space-between" mb={4}>
+            <Text size="sm" fw={600}>{p['x-label']}</Text>
+            <Button size="compact-xs" variant="subtle" onClick={() => set(k, undefined)}>Remove</Button>
+          </Group>
+          {field(k, p)}
+        </Paper>
+      ))}
+      {plan.modulesOff.length > 0 && (
+        <Menu position="bottom-start">
+          <Menu.Target><Button size="xs" variant="default">+ Add behaviour</Button></Menu.Target>
+          <Menu.Dropdown>
+            {plan.modulesOff.map((k) => [k, pr(k)] as const).map(([k, p]) => (
+              <Menu.Item key={k} onClick={() => set(k, k === 'hold' ? 'file' : k === 'wholeFiles' ? true : k === 'buildIn' ? 60 : k === 'intensityRange' ? [0, 2] : { count: [3, 6], gap: [0.1, 0.25] })}>
+                <Text size="sm">{p['x-label']}</Text>
+                <Text size="xs" c="dimmed">{p['x-help']}</Text>
+              </Menu.Item>
+            ))}
+          </Menu.Dropdown>
+        </Menu>
+      )}
+
+      <Accordion variant="contained" chevronPosition="left">
+        <Accordion.Item value="more">
+          <Accordion.Control>More settings</Accordion.Control>
+          <Accordion.Panel>
+            <Stack gap="xs">{plan.more.map((k) => field(k, pr(k)))}</Stack>
+          </Accordion.Panel>
+        </Accordion.Item>
+      </Accordion>
+      <Switch size="xs" label="Show expert settings" checked={expert} onChange={(e) => setExpert(e.currentTarget.checked)} />
+      {expert && <Stack gap="xs">{plan.expert.map((k) => field(k, pr(k)))}</Stack>}
+    </Stack>
+  )
+}

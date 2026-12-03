@@ -4,7 +4,7 @@
   "tags": ["machine"],
   "volume": 1,
   "jitter": 3,
-  "directionality": "shared",
+  "position": "per-appearance",
   "pitch": [0.94, 1.06],
   "pickWeight": 0.6,
   "burst": { "count": [4, 14], "gap": [0.08, 0.34] },

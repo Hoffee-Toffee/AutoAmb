@@ -3,7 +3,7 @@
   "tags": ["metal"],
   "volume": 1,
   "jitter": 0.5,
-  "directionality": "unique",
+  "position": "per-sound",
   "pitch": [0.9, 1.1],
   "sets": {
     "main": {

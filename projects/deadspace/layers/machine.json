@@ -5,7 +5,7 @@
   "volume": 1,
   "normalize": -30,
   "jitter": 4,
-  "directionality": "shared",
+  "position": "per-appearance",
   "sets": {
     "main": { "files": ["(mainframe_beeps_emx_merged|amb_computer_sickbay)_\\d{2}\\.ogg"] }
   },

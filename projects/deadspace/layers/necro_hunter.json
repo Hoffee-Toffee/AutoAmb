@@ -4,7 +4,7 @@
   "tags": ["necro"],
   "volume": 1,
   "jitter": 3,
-  "directionality": "shared",
+  "position": "per-appearance",
   "pickWeight": 0.2,
   "sets": {
     "vox": { "files": ["cfs_hunter_\\d{2}\\.exa\\.ogg"] },

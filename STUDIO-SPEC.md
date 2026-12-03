@@ -494,3 +494,77 @@ migration and a "compiles the same" test.
   - whole files on an always-on layer;
   - `holdFile: false`;
   - `minLayers`.
+
+## Implementation progress
+
+**2026-12-04, stage 1 (engine):**
+- **E1 sparse points:** `valueAt` / `volumeAt` / `weightAt` in `src/utils/intensity.js`.
+- **E16 set level as a trim:** breath `asphyx_in` migrated to 0.417.
+- **E6 `stemLevels`:** in the schema; defaults to `STEM_BUILD`.
+- **R1 presets as data:** `expandPreset()`; own points merge with preset points. All 26 preset layers expand to an
+  identical engine config, and the expanded files pass the schema.
+- **E4 + R2:** play order is explicit (annc and breath now say `"play": "in-turn"`), and "parallel" became
+  "together".
+- **Checked against a baseline:** all 56 layers alone along a sweep, and the real mix over two 30-min windows.
+  Only the two accepted changes showed (necro_hunter regen spacing blends; one breath gasp +0.8 %).
+- **Still open in E4:** in turn with spacing from the start (heartbeat's path) still ignores on/off, pairs and
+  burst. No layer needs that yet; add an "ignored here" check until it's unified.
+
+**Stage 1 (UI):**
+- The response view draws every kind with the engine's own functions: volume per set (dB), sets on, spacing per
+  set (log), key markers, a hover probe, and the points table.
+- The sketches for the inspector, set actions and add pair are board 8 on the design canvas.
+
+**Next in stage 1:**
+- dragging keys and on-range edges;
+- the inspector (core / more / expert, behaviours, play order, loudness evening, pick forecast);
+- set actions and the file list;
+- the add-pair dialog;
+- E14 schema annotations;
+- the renames R3, R4, R6, R7, R8, R11 before v1.
+
+**2026-12-04, stage 1 continued:**
+- **Renames before v1**, all checked to compile every layer to the identical engine config (31 layers
+  migrated; only `flies`' no-op `holdFile: false` went):
+  - R3: `hold`: "file" | "set" | both;
+  - R7: `intensityRange` replaces `follow` / `restIntensity`;
+  - R8: set and point `weight` are gone, as are point `directionality` and `pitch`;
+  - R11: `position` (centre / per-appearance / per-sound) replaces `directionality`.
+- **R6 pickWeight:** whole turns plus a chance at one more for the fraction. 48 h of director activations are
+  identical for every value in use.
+- **E14:** every layer setting has `x-label`, `x-help`, `x-level`, `x-section` and, where they apply, `x-when`,
+  `x-module` and `x-scale`. A test keeps it that way.
+- **Inspector:** generated from those annotations, in sections:
+  - core settings shown, "more" folded, "expert" behind a switch;
+  - hidden by kind and when it plays;
+  - behaviours as cards with "add behaviour";
+  - "set here" / "default" badges;
+  - edits go into the draft.
+- **Response editor:**
+  - drag keys (intensity and value);
+  - double-click to add a key; Alt+click to remove one;
+  - click a set's row to switch it on or off from there.
+
+  Each value moves on its own track (`studio/src/model/points.ts`, tested), and edited layers pass the save checks.
+- **Left in stage 1:** set actions and the file list, the add-pair dialog, the stems-levels and bed-tiers editors.
+- **Later:** R4 (activation length and handover, with E15), and R11's `spread` / fixed `pan` (engine work).
+
+**2026-12-04, stage 1 done (UI):**
+- **Set cards:** selectable, with a live file count (worked out in the browser with the engine's `setPatterns`,
+  matching what the engine loads) and a "0 files" error chip. Also "+ Set", and "+ Pair" for layers with pairs.
+- **Set inspector:**
+  - files with length and loudness, sortable and playable;
+  - editable patterns, with include/exclude counts;
+  - actions: rename, split selected into a new set, split by name, move selected to another set, merge into,
+    move up/down (turn order), delete.
+
+  The actions are pure functions in `studio/src/model/sets.ts`, tested on real layers: drop the small stingers,
+  split annc's ship_pa, rename necro_hunter's regen, add a breath pair. Every result passes the save checks.
+- **Add-pair dialog:** name, in-breaths, out-breaths (reuse another pair's or pick files), and its on-range.
+  The other pairs are untouched.
+- **Stem levels editor** (writes `stemLevels`; "use preset" goes back to the shared build) and **bed tiers
+  editor** (peak, set, level).
+- **Still to do:** moving files to *another layer* (it edits two files, so it comes with the Changes drawer's
+  multi-file save in stage 3).
+- **Next: stage 2.** First measure short mix chunks (section 7); then the transport plays drafts in short chunks,
+  with compare, variants and measured loudness.

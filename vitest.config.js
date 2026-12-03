@@ -1,6 +1,12 @@
 import { defineConfig } from 'vitest/config'
+import path from 'path'
+import { fileURLToPath } from 'url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
+  // The Studio's alias for the engine's browser-safe modules (studio/vite.config.ts).
+  resolve: { alias: { '@engine': path.join(here, 'src') } },
   test: {
     // Render tests run real FFmpeg in parallel; on a 4-thread machine the
     // 5 s default timed out tests that pass in 2-3 s alone.

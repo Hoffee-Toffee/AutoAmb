@@ -6,8 +6,7 @@
   "normalize": -30,
   "spacingFrom": "end",
   "jitter": 3,
-  "holdFile": false,
-  "directionality": "shared",
+  "position": "per-appearance",
   "sets": { "main": { "files": ["flies_buzzing_\\d{2}(.exa)?.ogg"] } },
   "intensity": [{ "at": 0, "volume": 0.6, "spacing": 6 }, { "at": 2, "volume": 1, "spacing": 1 }]
 }

@@ -6,9 +6,10 @@
   "rhythm": true,
   "phases": ["in", "out"],
   "volume": 1,
+  "play": "in-turn",
   "spacingFrom": "end",
   "jitter": 0.15,
-  "directionality": "none",
+  "position": "centre",
   "sets": {
     "calm_in": { "files": ["isac_vx_breathing_hlmt01_(0[0-4]).ogg"], "spacing": 2 },
     "calm_out": { "files": ["isac_vx_breathing_hlmt01_(0[5-9]).ogg"], "spacing": 0.3 },
@@ -53,7 +54,7 @@
       "at": 1.85,
       "volume": 0.6,
       "on": ["asphyx_in", "asphyx_out"],
-      "sets": { "asphyx_in": { "volume": 0.25 } }
+      "sets": { "asphyx_in": { "volume": 0.417 } }
     }
   ]
 }

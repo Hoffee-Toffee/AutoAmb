@@ -3,7 +3,7 @@
   "tags": ["water"],
   "volume": 1,
   "jitter": 0.25,
-  "directionality": "shared",
+  "position": "per-appearance",
   "pitch": [0.9, 1.1],
   "sets": {
     "solo": { "files": ["water_drips_((0[4-9])|([1-9][0-9])).ogg"] },

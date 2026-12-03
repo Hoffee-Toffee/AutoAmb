@@ -330,11 +330,10 @@ export function normalizeLayers(rawLayers) {
   const layers = {}
   for (const [name, data] of Object.entries(rawLayers)) {
     const sets = normalizeSets(data.sets)
-    // A buffered layer plays one sound at a time, so with several sets and
-    // no explicit cycleMode its sets take turns in order.
-    const cycleMode =
-      data.cycleMode ??
-      (data.bufferBetweenSounds && Object.keys(sets).length > 1 ? 'sets' : undefined)
+    // Play order is only ever what the layer says (E4): spacing from a
+    // sound's end no longer implies that sets take turns. 'parallel' is the
+    // old name for together (R2): each set on its own clock.
+    const cycleMode = data.cycleMode === 'parallel' ? undefined : data.cycleMode
     // variance defaults to 0: left undefined it made every gap NaN, so the
     // layer silently never played.
     layers[name] = { ...data, sets, cycleMode, variance: data.variance ?? 0 }

@@ -4,7 +4,7 @@
   "tags": ["electric"],
   "volume": 1,
   "jitter": 2,
-  "directionality": "shared",
+  "position": "per-appearance",
   "sets": {
     "main": {
       "files": [".*\\.ogg"],

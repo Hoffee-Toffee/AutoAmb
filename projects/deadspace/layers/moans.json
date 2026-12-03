@@ -4,7 +4,7 @@
   "tags": ["vocal"],
   "volume": 1,
   "jitter": 3,
-  "directionality": "unique",
+  "position": "per-sound",
   "sets": { "main": { "files": ["char_ai_human_moan_short_0\\d\\.ogg"] } },
   "intensity": [
     { "at": 0, "volume": 0.2, "spacing": 12 },
