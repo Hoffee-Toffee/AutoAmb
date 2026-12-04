@@ -1,11 +1,24 @@
 {
   "notes": "A baby crying somewhere it shouldn't be.",
-  "folder": "npc",
   "tags": ["vocal"],
   "volume": 1,
   "normalize": -30,
   "jitter": 5,
   "position": "per-appearance",
-  "sets": { "main": { "files": ["amb_baby_cry_0[0-8].ogg"] } },
+  "sets": {
+    "main": {
+      "files": [
+        "npc/amb_baby_cry_00.ogg",
+        "npc/amb_baby_cry_01.ogg",
+        "npc/amb_baby_cry_02.ogg",
+        "npc/amb_baby_cry_03.ogg",
+        "npc/amb_baby_cry_04.ogg",
+        "npc/amb_baby_cry_05.ogg",
+        "npc/amb_baby_cry_06.ogg",
+        "npc/amb_baby_cry_07.ogg",
+        "npc/amb_baby_cry_08.ogg"
+      ]
+    }
+  },
   "intensity": [{ "at": 0, "volume": 0.6, "spacing": 20 }, { "at": 2, "volume": 1, "spacing": 8 }]
 }

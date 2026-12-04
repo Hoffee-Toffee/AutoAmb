@@ -1,15 +1,37 @@
 {
   "notes": "The hunter: its voice, regenerating coughs, roars at the highs. One hunter, one place.",
-  "folder": "nec",
   "tags": ["necro"],
   "volume": 1,
   "jitter": 3,
   "position": "per-appearance",
   "pickWeight": 0.2,
   "sets": {
-    "vox": { "files": ["cfs_hunter_\\d{2}\\.exa\\.ogg"] },
-    "regen": { "files": ["vox_hunter_regen_cough_0\\d\\.ogg"] },
-    "roar": { "files": ["hunter_quad_roar_0\\d\\.exa\\.ogg"] }
+    "vox": {
+      "files": [
+        "nec/cfs_hunter_01.exa.ogg",
+        "nec/cfs_hunter_02.exa.ogg",
+        "nec/cfs_hunter_03.exa.ogg",
+        "nec/cfs_hunter_04.exa.ogg",
+        "nec/cfs_hunter_05.exa.ogg",
+        "nec/cfs_hunter_06.exa.ogg",
+        "nec/cfs_hunter_07.exa.ogg",
+        "nec/cfs_hunter_08.exa.ogg",
+        "nec/cfs_hunter_09.exa.ogg",
+        "nec/cfs_hunter_10.exa.ogg",
+        "nec/cfs_hunter_11.exa.ogg",
+        "nec/cfs_hunter_12.exa.ogg",
+        "nec/cfs_hunter_13.exa.ogg"
+      ]
+    },
+    "regen": { "files": ["nec/vox_hunter_regen_cough_00.ogg", "nec/vox_hunter_regen_cough_01.ogg"] },
+    "roar": {
+      "files": [
+        "nec/hunter_quad_roar_01.exa.ogg",
+        "nec/hunter_quad_roar_02.exa.ogg",
+        "nec/hunter_quad_roar_03.exa.ogg",
+        "nec/hunter_quad_roar_04.exa.ogg"
+      ]
+    }
   },
   "intensity": [
     { "at": 0, "volume": 0.2, "on": ["vox"], "sets": { "vox": { "spacing": 25 } } },

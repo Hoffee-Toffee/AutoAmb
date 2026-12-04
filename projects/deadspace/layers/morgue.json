@@ -1,11 +1,22 @@
 {
   "notes": "The morgue's murmuring voices.",
-  "folder": "npc",
   "tags": ["vocal"],
   "volume": 1,
   "jitter": 3,
   "position": "per-sound",
-  "sets": { "main": { "files": ["amb_morgue_voices_lt_0[0-6]\\.ogg"] } },
+  "sets": {
+    "main": {
+      "files": [
+        "npc/amb_morgue_voices_lt_00.ogg",
+        "npc/amb_morgue_voices_lt_01.ogg",
+        "npc/amb_morgue_voices_lt_02.ogg",
+        "npc/amb_morgue_voices_lt_03.ogg",
+        "npc/amb_morgue_voices_lt_04.ogg",
+        "npc/amb_morgue_voices_lt_05.ogg",
+        "npc/amb_morgue_voices_lt_06.ogg"
+      ]
+    }
+  },
   "intensity": [
     { "at": 0, "volume": 0.2, "spacing": 12 },
     { "at": 1, "volume": 0.32, "spacing": 7 },

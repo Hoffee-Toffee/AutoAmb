@@ -10,7 +10,8 @@ import { fileURLToPath } from 'url'
 import { layerChecks } from '../../studio/src/model/checks.ts'
 
 const LAYERS = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../projects/deadspace/layers')
-const base = { folder: 'f', sets: { a: { files: ['a.*'] }, b: { files: ['b.*'] } }, intensity: [{ at: 0, volume: 1, spacing: 5 }] }
+const base = { sets: { a: { files: ['f/a1.ogg', 'f/a2.ogg'] }, b: { files: ['f/b1.ogg'] } }, intensity: [{ at: 0, volume: 1, spacing: 5 }] }
+const info = (p, exists = true, movedTo = null) => ({ path: p, exists, movedTo, duration: 1, loudness: -20, copies: [] })
 const msgs = (json, files) => layerChecks('x', json, files).map((c) => `${c.level}: ${c.message}`)
 
 describe('layer checks', () => {
@@ -21,9 +22,14 @@ describe('layer checks', () => {
     }
   })
 
-  test('a set matching no files', () => {
-    expect(msgs(base, ['a1.ogg', 'a2.ogg'])).toContain('warning: set b matches no files in f')
-    expect(msgs(base, ['a1.ogg', 'b1.ogg']).filter((m) => m.includes('matches no files'))).toEqual([])
+  test('a set with no files, and files moved or missing in the library', () => {
+    expect(msgs({ ...base, sets: { ...base.sets, b: { files: [] } } })).toContain('warning: set b has no files')
+    const files = { 'f/a1.ogg': info('f/a1.ogg', false, 'g/a1.ogg'), 'f/a2.ogg': info('f/a2.ogg'), 'f/b1.ogg': info('f/b1.ogg', false) }
+    const m = msgs(base, files)
+    expect(m.some((x) => x.startsWith('warning: set a: 1 file moved or renamed'))).toBe(true)
+    expect(m).toContain('warning: set b: 1 file not found in the library (f/b1.ogg)')
+    const fine = Object.fromEntries(['f/a1.ogg', 'f/a2.ogg', 'f/b1.ogg'].map((p) => [p, info(p)]))
+    expect(msgs(base, fine).filter((x) => x.startsWith('warning'))).toEqual([])
   })
 
   test('a set never on', () => {

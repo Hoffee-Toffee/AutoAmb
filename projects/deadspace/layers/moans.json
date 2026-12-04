@@ -1,11 +1,25 @@
 {
   "notes": "Short human moans.",
-  "folder": "npc",
   "tags": ["vocal"],
   "volume": 1,
   "jitter": 3,
   "position": "per-sound",
-  "sets": { "main": { "files": ["char_ai_human_moan_short_0\\d\\.ogg"] } },
+  "sets": {
+    "main": {
+      "files": [
+        "npc/char_ai_human_moan_short_00.ogg",
+        "npc/char_ai_human_moan_short_01.ogg",
+        "npc/char_ai_human_moan_short_02.ogg",
+        "npc/char_ai_human_moan_short_03.ogg",
+        "npc/char_ai_human_moan_short_04.ogg",
+        "npc/char_ai_human_moan_short_05.ogg",
+        "npc/char_ai_human_moan_short_06.ogg",
+        "npc/char_ai_human_moan_short_07.ogg",
+        "npc/char_ai_human_moan_short_08.ogg",
+        "npc/char_ai_human_moan_short_09.ogg"
+      ]
+    }
+  },
   "intensity": [
     { "at": 0, "volume": 0.2, "spacing": 12 },
     { "at": 1, "volume": 0.32, "spacing": 7 },

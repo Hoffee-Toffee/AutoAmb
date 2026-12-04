@@ -244,7 +244,7 @@ describe('studio server: forecast and why', () => {
 })
 
 describe('studio server: saving drafts and history', () => {
-  const NEW = { folder: 'drp', sets: { main: { files: ['.*'] } }, intensity: [{ at: 0, volume: 1, spacing: 10 }] }
+  const NEW = { sets: { main: { files: ['drp/water_drips_04.ogg'] } }, intensity: [{ at: 0, volume: 1, spacing: 10 }] }
   const changed = () => ({ ...drip, volume: 0.9 })
   const file = (p) => path.join(dir, p)
   const ids = []

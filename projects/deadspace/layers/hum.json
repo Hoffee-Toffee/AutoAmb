@@ -1,20 +1,24 @@
 {
   "notes": "Fans and drones, then heavy machinery.",
   "preset": "bed",
-  "folder": "amb",
   "tags": ["room"],
   "sets": {
     "low": {
       "files": [
-        "amb_(fan_drone_01|refrigeration_drone_01|mainframe_server_room_01|hall_drone_01).exa.ogg"
-      ],
-      "include": ["amb_lrg_thruster_room_01.exa.ogg"]
+        "amb/amb_fan_drone_01.exa.ogg",
+        "amb/amb_hall_drone_01.exa.ogg",
+        "amb/amb_lrg_thruster_room_01.exa.ogg",
+        "amb/amb_mainframe_server_room_01.exa.ogg",
+        "amb/amb_refrigeration_drone_01.exa.ogg"
+      ]
     },
     "high": {
       "files": [
-        "amb_(industrial_0[12]|heavy_machinery_01|air_filtration_loud|lrg_thruster_room_01).exa.ogg"
-      ],
-      "exclude": ["amb_lrg_thruster_room_01.exa.ogg"]
+        "amb/amb_air_filtration_loud.exa.ogg",
+        "amb/amb_heavy_machinery_01.exa.ogg",
+        "amb/amb_industrial_01.exa.ogg",
+        "amb/amb_industrial_02.exa.ogg"
+      ]
     }
   },
   "tiers": [

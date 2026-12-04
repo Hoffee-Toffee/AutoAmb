@@ -17,12 +17,6 @@
       "maximum": 2,
       "x-ui": "intensity"
     },
-    "pattern": {
-      "type": "string",
-      "minLength": 1,
-      "description": "A regular expression matched against whole file names in the layer's folder.",
-      "x-ui": "file-pattern"
-    },
     "setValues": {
       "type": "object",
       "additionalProperties": false,
@@ -71,6 +65,13 @@
           "x-unit": "s"
         }
       }
+    },
+    "libraryPath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*/$).+$",
+      "description": "A file in the library: its path from the library root, with forward slashes (e.g. 'nec/roar 01.ogg').",
+      "x-ui": "library-file"
     }
   },
   "properties": {
@@ -94,16 +95,6 @@
       "x-label": "Preset",
       "x-help": "Defaults for this kind of layer; your own settings always win. \"Make custom\" writes them out.",
       "x-level": "more",
-      "x-section": "Basics"
-    },
-    "folder": {
-      "type": "string",
-      "minLength": 1,
-      "description": "The library folder the files are in (e.g. amb, sfx).",
-      "x-ui": "folder",
-      "x-label": "Folder",
-      "x-help": "The library folder its files come from.",
-      "x-level": "core",
       "x-section": "Basics"
     },
     "tags": {
@@ -521,28 +512,10 @@
           "files": {
             "type": "array",
             "items": {
-              "$ref": "#/definitions/pattern"
-            },
-            "description": "File name patterns (regular expressions): every file in the folder that matches is in the set."
-          },
-          "include": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
+              "$ref": "#/definitions/libraryPath"
             },
             "uniqueItems": true,
-            "description": "Files added by name (exactly), on top of the patterns.",
-            "x-ui": "file-list"
-          },
-          "exclude": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "uniqueItems": true,
-            "description": "Files left out by name, even when a pattern matches them.",
+            "description": "The files this set plays, in order: paths from the library root. Files from any folders.",
             "x-ui": "file-list"
           },
           "spacing": {
@@ -568,17 +541,8 @@
             "type": "string"
           }
         },
-        "anyOf": [
-          {
-            "required": [
-              "files"
-            ]
-          },
-          {
-            "required": [
-              "include"
-            ]
-          }
+        "required": [
+          "files"
         ]
       },
       "x-label": "Sets",
@@ -678,21 +642,6 @@
         ]
       }
     },
-    "stemFiles": {
-      "type": "string",
-      "pattern": "\\{n\\}",
-      "description": "Stems preset: the file pattern with {n} for the stem number (1-4).",
-      "x-ui": "file-pattern",
-      "x-label": "Stem files",
-      "x-help": "One pattern for a piece's four stems, with {n} for the stem number.",
-      "x-level": "core",
-      "x-section": "Sets",
-      "x-when": {
-        "kind": [
-          "stems"
-        ]
-      }
-    },
     "stemLevels": {
       "type": "array",
       "minItems": 1,
@@ -760,7 +709,6 @@
       },
       "then": {
         "required": [
-          "folder",
           "sets",
           "intensity"
         ]
@@ -779,7 +727,6 @@
       },
       "then": {
         "required": [
-          "folder",
           "sets",
           "tiers"
         ]
@@ -798,8 +745,7 @@
       },
       "then": {
         "required": [
-          "folder",
-          "stemFiles"
+          "sets"
         ]
       }
     },
@@ -816,7 +762,6 @@
       },
       "then": {
         "required": [
-          "folder",
           "sets",
           "intensity"
         ]

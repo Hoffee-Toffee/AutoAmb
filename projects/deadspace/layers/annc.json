@@ -1,6 +1,5 @@
 {
   "notes": "PA announcements. Each set is one area or topic; an activation keeps to one (holdSet).",
-  "folder": "sfx",
   "tags": ["speech"],
   "wholeFiles": true,
   "volume": 1,
@@ -11,11 +10,25 @@
   "jitter": 0,
   "position": "per-appearance",
   "sets": {
-    "evac_in_progress": { "files": ["audio_pa_01_01.exa.ogg"] },
-    "docking": { "include": ["docking_announce_01.exa.ogg"] },
-    "soldier": { "files": ["soldier_pa_01_\\d{2}\\.ogg"] },
-    "city": { "files": ["amb_city_near_pa_\\d{2}\\.ogg"] },
-    "transport_hub": { "files": ["audio_pa_02_04.exa.ogg"] }
+    "evac_in_progress": { "files": ["sfx/audio_pa_01_01.exa.ogg"] },
+    "docking": { "files": ["sfx/docking_announce_01.exa.ogg"] },
+    "soldier": {
+      "files": [
+        "sfx/soldier_pa_01_00.ogg",
+        "sfx/soldier_pa_01_01.ogg",
+        "sfx/soldier_pa_01_02.ogg",
+        "sfx/soldier_pa_01_03.ogg"
+      ]
+    },
+    "city": {
+      "files": [
+        "sfx/amb_city_near_pa_00.ogg",
+        "sfx/amb_city_near_pa_01.ogg",
+        "sfx/amb_city_near_pa_02.ogg",
+        "sfx/amb_city_near_pa_03.ogg"
+      ]
+    },
+    "transport_hub": { "files": ["sfx/audio_pa_02_04.exa.ogg"] }
   },
   "intensity": [
     { "at": 0, "volume": 0.145, "spacing": 8.5 },

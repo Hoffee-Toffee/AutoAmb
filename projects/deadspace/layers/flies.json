@@ -1,12 +1,23 @@
 {
   "notes": "Flies over something dead: one spot, more of them as it gets worse.",
-  "folder": "sfx",
   "tags": ["creature"],
   "volume": 1,
   "normalize": -30,
   "spacingFrom": "end",
   "jitter": 3,
   "position": "per-appearance",
-  "sets": { "main": { "files": ["flies_buzzing_\\d{2}(.exa)?.ogg"] } },
+  "sets": {
+    "main": {
+      "files": [
+        "sfx/flies_buzzing_00.ogg",
+        "sfx/flies_buzzing_01.ogg",
+        "sfx/flies_buzzing_02.ogg",
+        "sfx/flies_buzzing_03.ogg",
+        "sfx/flies_buzzing_04.ogg",
+        "sfx/flies_buzzing_05.ogg",
+        "sfx/flies_buzzing_06.ogg"
+      ]
+    }
+  },
   "intensity": [{ "at": 0, "volume": 0.6, "spacing": 6 }, { "at": 2, "volume": 1, "spacing": 1 }]
 }

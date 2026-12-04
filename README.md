@@ -13,9 +13,9 @@ seed and the time, so a restarted stream picks up exactly where it would be.
 | `npm run review` | Render the listening cases into `out/review/`. `npm run review -- 40` renders one. |
 | `npm run stream-test` | Measure render speed against real time and the buffer's startup time. |
 | `npm run studio` | The Studio (desktop browser): layers, sets and files, timeline, library. http://localhost:5177 |
-| `npm run coverage` | Which library files the project uses (`out/coverage.md`). |
-| `npm run duplicates` | Find files with the same audio under different names (`out/duplicates.md`, `cache/duplicates.json`). |
-| `npm run exclude-duplicates` | Leave each layer's duplicate files out (dry run; add `-- --write`). Nothing is deleted. |
+| `npm run coverage` | Which library files the layers' file lists use, per folder (`out/coverage.md`; `bin` left out unless `-- --bin`). |
+| `npm run duplicates` | Find files with the same audio under different names, across the library except `bin` (`out/duplicates.md`, `cache/duplicates.json`). |
+| `npm run exclude-duplicates` | Remove the extra copies of a duplicate from each layer's file lists (dry run; add `-- --write`). Nothing is deleted. |
 | `npm test` | Run the test suite (uses real FFmpeg). |
 
 ## Projects (the config)
@@ -78,7 +78,7 @@ AutoAmb can run on an Android phone inside MLAP (the `autoamb` branch of
 engine (Node.js + FFmpeg), so what you hear there is what the PC renders for
 the same moment, and anything you mark can be re-rendered here.
 
-1. Build a pack (engine snapshot + config + the audio it uses):
+1. Build a pack (engine snapshot + config + the audio it uses, at its library paths):
    `npm run pack -- --name default` (add `--project projects/<name>` for
    other soundscapes; each pack is independent and carries its config compiled).
 2. Copy it to the phone over USB: `npm run device -- push default`

@@ -536,7 +536,7 @@ function warnOnce(key, message) {
  * and "...Attack 03.mp3" are both "Ch03 Post Tentacle Attack ".
  */
 export const pieceKey = (name) =>
-  name.replace(/\.[^.]+$/, '').replace(/^\d+\.\s*/, '').replace(/\d+(?=\D*$)/, '')
+  name.slice(name.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '').replace(/^\d+\.\s*/, '').replace(/\d+(?=\D*$)/, '')
 
 /**
  * cycleMode 'stems': every set is one part of the same piece (e.g. music

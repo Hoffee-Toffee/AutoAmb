@@ -1,14 +1,41 @@
 {
   "notes": "Patient stranded during surgery.",
-  "folder": "npc",
   "tags": ["vocal"],
   "volume": 1,
   "normalize": -28,
   "jitter": 4,
   "position": "per-appearance",
   "sets": {
-    "alone": { "files": ["igc_01_05[a-l].exa.ogg"] },
-    "spotted": { "files": ["igc_01_05[m-z]|(af).exa.ogg"] }
+    "alone": {
+      "files": [
+        "npc/igc_01_05a.exa.ogg",
+        "npc/igc_01_05b.exa.ogg",
+        "npc/igc_01_05c.exa.ogg",
+        "npc/igc_01_05d.exa.ogg",
+        "npc/igc_01_05e.exa.ogg",
+        "npc/igc_01_05f.exa.ogg",
+        "npc/igc_01_05g.exa.ogg",
+        "npc/igc_01_05h.exa.ogg",
+        "npc/igc_01_05i.exa.ogg",
+        "npc/igc_01_05k.exa.ogg",
+        "npc/igc_01_05l.exa.ogg"
+      ]
+    },
+    "spotted": {
+      "files": [
+        "npc/igc_01_05af.exa.ogg",
+        "npc/igc_01_05o.exa.ogg",
+        "npc/igc_01_05p.exa.ogg",
+        "npc/igc_01_05q.exa.ogg",
+        "npc/igc_01_05r.exa.ogg",
+        "npc/igc_01_05s.exa.ogg",
+        "npc/igc_01_05u.exa.ogg",
+        "npc/igc_01_05w.exa.ogg",
+        "npc/igc_01_05x.exa.ogg",
+        "npc/igc_01_05y.exa.ogg",
+        "npc/igc_01_05z.exa.ogg"
+      ]
+    }
   },
   "intensity": [{ "at": 0, "volume": 0.6, "spacing": 14 }, { "at": 2, "volume": 1, "spacing": 5 }],
   "play": "files-in-turn",

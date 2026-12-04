@@ -161,7 +161,7 @@ export const PRESETS = {
   stems: {
     params: ['stemFiles', 'stemLevels'],
     base: (json) => ({
-      sets: Object.fromEntries([0, 1, 2, 3].map((i) => [i, json.stemFiles.replace('{n}', String(i + 1))])),
+      ...(json.stemFiles ? { sets: Object.fromEntries([0, 1, 2, 3].map((i) => [i, json.stemFiles.replace('{n}', String(i + 1))])) } : {}),
       intensity: json.stemLevels ? stemLevelPoints(json.stemLevels) : structuredClone(STEM_BUILD),
       variance: 0,
       frequency: 0,
@@ -231,7 +231,9 @@ export function expandPreset(json) {
   }
   if (preset === 'stems') {
     const { stemFiles, stemLevels = DEFAULT_STEM_LEVELS, ...rest } = own
-    const sets = Object.fromEntries([0, 1, 2, 3].map((i) => [String(i), { files: [stemFiles.replace('{n}', String(i + 1))] }]))
+    const sets = stemFiles
+      ? Object.fromEntries([0, 1, 2, 3].map((i) => [String(i), { files: [stemFiles.replace('{n}', String(i + 1))] }]))
+      : rest.sets
     const points = stemLevels.map(({ at, levels }) => ({ at, sets: Object.fromEntries(levels.map((v, i) => [String(i), { volume: v }])) }))
     const out = { sets, jitter: 0, spacing: 0, spacingFrom: 'end', play: 'stems', crossfade: 0.05, hold: 'file', ...rest }
     out.intensity = mergePoints(points, rest.intensity)
@@ -277,11 +279,21 @@ export function compileLayer(json) {
   if (json.hold !== undefined) holdToEngine(json.hold, layer)
   if (json.intensityRange !== undefined) rangeToEngine(json.intensityRange, layer)
 
+  // Without a folder, sets list library paths (LIBRARY-SPEC.md): the engine
+  // plays exactly those files, in that order.
+  const fileList = json.folder === undefined
+  if (fileList) {
+    layer.category = ''
+    layer.fileList = true
+  }
   if (json.sets) {
     layer.sets = {}
     for (const [name, set] of Object.entries(json.sets)) {
-      const patterns = setPatterns(set)
-      layer.sets[name] = patterns.length === 1 ? patterns[0] : patterns
+      if (fileList) layer.sets[name] = [...(set.files ?? [])]
+      else {
+        const patterns = setPatterns(set)
+        layer.sets[name] = patterns.length === 1 ? patterns[0] : patterns
+      }
       for (const [f, e, to] of SET_FIELDS) if (set[f] !== undefined) layer[`${name}_${e}`] = to(set[f])
     }
   }
@@ -310,10 +322,11 @@ export function compileLayer(json) {
  * The engine config for a project. `tags` is tags.json; `layers` maps name →
  * layer JSON; `audioDir` / `cacheDir` are resolved by the loader.
  */
-export function compileProject({ project, tags = {}, layers }, { audioDir = null, cacheDir = null } = {}) {
+export function compileProject({ project, tags = {}, layers, fileIds }, { audioDir = null, cacheDir = null } = {}) {
   const r = project.render
   const config = {
     audioDir,
+    ...(fileIds && Object.keys(fileIds).length ? { fileIds } : {}),
     ...(cacheDir ? { cacheDir } : {}),
     ...(r.outputFile !== undefined ? { outputFile: r.outputFile } : {}),
     ...(r.duration !== undefined ? { duration: r.duration } : {}),
@@ -361,11 +374,12 @@ const setsOf = (sets) => {
 /** Engine layer → friendly JSON (no preset). Throws on anything it can't express. */
 export function decompileLayer(layer) {
   const json = {}
-  const known = new Set(['sets', 'intensity', 'holdFile', 'holdSet', 'follow', 'restIntensity'])
+  const known = new Set(['sets', 'intensity', 'holdFile', 'holdSet', 'follow', 'restIntensity', 'fileList'])
   for (const [f, e, , back] of LAYER_FIELDS) {
     known.add(e)
     if (layer[e] !== undefined) json[f] = back(layer[e])
   }
+  if (layer.fileList) delete json.folder
   if (layer.holdFile || layer.holdSet) json.hold = holdBack(layer)
   if (layer.follow !== undefined || layer.restIntensity !== undefined) json.intensityRange = rangeBack(layer)
   const sets = setsOf(layer.sets ?? {})

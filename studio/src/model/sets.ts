@@ -1,26 +1,32 @@
 // Set actions on a layer's friendly JSON (STUDIO-SPEC.md section 5; stage 1
 // sketch 2): rename, delete, merge, split, move files, reorder, add a pair.
-// Pure functions: each returns a new layer. File moves are stored as the
-// sets' `include` / `exclude` lists, so they are exact whatever the patterns.
-import { setPatterns } from '@engine/project/compile.js'
+// Pure functions: each returns a new layer. A set is an ordered list of
+// library paths (LIBRARY-SPEC.md), so every change is exact.
 import type { Point } from './points'
 
-export interface SetDef { files?: string[]; include?: string[]; exclude?: string[]; spacing?: number; volume?: number; [k: string]: unknown }
+export interface SetDef { files?: string[]; spacing?: number; volume?: number; [k: string]: unknown }
 export interface SetsLayer { sets?: Record<string, SetDef>; intensity?: Point[]; phases?: string[]; [k: string]: unknown }
 
 const clone = <T>(x: T): T => structuredClone(x)
 const uniq = (xs: string[]) => [...new Set(xs)]
 
-/** The files of `names` (a folder listing) that a set picks, as the engine matches them. */
-export function membersOf(def: SetDef, names: string[]): string[] {
-  const res = (setPatterns(def) as string[]).map((p) => {
-    try {
-      return new RegExp(`^${p}$`)
-    } catch {
-      return null
-    }
-  })
-  return names.filter((n) => res.some((r) => r?.test(n)))
+/** The files a set plays, in order. */
+export const membersOf = (def: SetDef | undefined): string[] => [...(def?.files ?? [])]
+
+/** Add files to the end of a set (files already in it stay where they are). */
+export function addFiles(layer: SetsLayer, set: string, files: string[]): SetsLayer {
+  const l = clone(layer)
+  const d = l.sets![set]
+  d.files = uniq([...(d.files ?? []), ...files])
+  return l
+}
+
+/** Remove files from a set. */
+export function removeFiles(layer: SetsLayer, set: string, files: string[]): SetsLayer {
+  const l = clone(layer)
+  const d = l.sets![set]
+  d.files = (d.files ?? []).filter((f) => !files.includes(f))
+  return l
 }
 
 /** Rebuild `sets` keeping order, with `fn` mapping each [name, def] (null drops it). */
@@ -57,36 +63,25 @@ export function deleteSet(layer: SetsLayer, name: string): SetsLayer {
   return l
 }
 
-/** Move named files from one set to another (exact: include / exclude lists). */
+/** Move files from one set to another (they join the end of it). */
 export function moveFiles(layer: SetsLayer, from: string, to: string, files: string[]): SetsLayer {
-  const l = clone(layer)
-  const a = l.sets![from], b = l.sets![to]
-  a.include = (a.include ?? []).filter((f) => !files.includes(f))
-  a.exclude = uniq([...(a.exclude ?? []), ...files])
-  b.exclude = (b.exclude ?? []).filter((f) => !files.includes(f))
-  b.include = uniq([...(b.include ?? []), ...files])
-  for (const d of [a, b]) {
-    if (!d.include?.length) delete d.include
-    if (!d.exclude?.length) delete d.exclude
-  }
-  return l
+  return addFiles(removeFiles(layer, from, files), to, files)
 }
 
 /** Split named files out of a set into a new set, right after it, with the same on-ranges. */
 export function splitSet(layer: SetsLayer, from: string, files: string[], newName: string): SetsLayer {
   if (layer.sets?.[newName]) return layer
   const l = clone(layer)
-  l.sets = mapSets(l, (n, d) => (n === from ? [[n, d], [newName, { include: [] }]] : [[n, d]]))
+  l.sets = mapSets(l, (n, d) => (n === from ? [[n, d], [newName, { files: [] }]] : [[n, d]]))
   for (const p of l.intensity ?? []) if (p.on?.includes(from)) p.on = Object.keys(l.sets).filter((s) => p.on!.includes(s) || s === newName)
   return moveFiles(l, from, newName, files)
 }
 
-/** Merge one set into another: its patterns and added files join; it is deleted. */
+/** Merge one set into another: its files join the end; it is deleted. */
 export function mergeSet(layer: SetsLayer, from: string, into: string): SetsLayer {
   const l = clone(layer)
   const a = l.sets![from], b = l.sets![into]
-  if (a.files?.length) b.files = uniq([...(b.files ?? []), ...a.files])
-  if (a.include?.length) b.include = uniq([...(b.include ?? []), ...a.include])
+  b.files = uniq([...(b.files ?? []), ...(a.files ?? [])])
   return deleteSet(l, from)
 }
 
@@ -120,8 +115,8 @@ export function addPair(
   const l = clone(layer)
   const inName = `${name}_in`, outName = `${name}_out`
   if (l.sets?.[inName] || l.sets?.[outName]) return layer
-  const outDef: SetDef = 'reuse' in out ? clone(l.sets![out.reuse]) : { include: out.files }
-  l.sets = { ...l.sets, [inName]: { include: inFiles }, [outName]: outDef }
+  const outDef: SetDef = 'reuse' in out ? clone(l.sets![out.reuse]) : { files: out.files }
+  l.sets = { ...l.sets, [inName]: { files: inFiles }, [outName]: outDef }
   const order = Object.keys(l.sets)
   const pts: Point[] = clone(l.intensity ?? [])
   const at = (a: number) => {
@@ -146,24 +141,8 @@ export function addPair(
   return l
 }
 
-/**
- * Move named files from a set of one layer to a set of another (two files
- * change). Both layers must use the same folder: sets name files in it.
- */
+/** Move files from a set of one layer to a set of another (two files change). */
 export function moveToLayer(from: SetsLayer, fromSet: string, to: SetsLayer, toSet: string, files: string[]): [SetsLayer, SetsLayer] {
-  if (from.folder !== to.folder) throw new Error(`the layers use different folders (${String(from.folder)}, ${String(to.folder)})`)
   if (!from.sets?.[fromSet] || !to.sets?.[toSet]) throw new Error('no such set')
-  const a = clone(from)
-  const b = clone(to)
-  const src = a.sets![fromSet]
-  src.include = (src.include ?? []).filter((f) => !files.includes(f))
-  src.exclude = uniq([...(src.exclude ?? []), ...files])
-  const dst = b.sets![toSet]
-  dst.exclude = (dst.exclude ?? []).filter((f) => !files.includes(f))
-  dst.include = uniq([...(dst.include ?? []), ...files])
-  for (const d of [src, dst]) {
-    if (!d.include?.length) delete d.include
-    if (!d.exclude?.length) delete d.exclude
-  }
-  return [a, b]
+  return [removeFiles(from, fromSet, files), addFiles(to, toSet, files)]
 }

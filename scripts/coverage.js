@@ -1,36 +1,47 @@
 /**
- * Which audio files the config uses, and which it doesn't.
+ * Which library files the project's layers use, and which they don't.
  *
  *   npm run coverage            writes out/coverage.md (and prints a summary)
+ *   npm run coverage -- --bin   also count the `bin` folder
  *
- * For each category folder under config.audioDir: files used by some
- * layer/set, files matched by more than one layer/set, Windows copy
- * duplicates ("name (2).ogg"), and the unused files grouped by name.
- * The `bin` folder is skipped (not a category).
+ * Uses come from the sets' file lists (library paths). The whole library is
+ * walked (via the library index, so only new or changed files are read); for
+ * each folder: files used by some layer/set, files in more than one
+ * layer/set, Windows copy duplicates ("name (2).ogg"), and the unused files
+ * grouped by name. Listed files that moved (found again by fingerprint) or
+ * are missing are reported too. `bin` is left out unless --bin.
  */
 import { promises as fs } from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import mainConfig from '../src/config.js'
-import { normalizeSets } from '../src/utils/audio.js'
+import { libraryIndex, folderOf, nameOf, isHidden } from '../src/utils/library.js'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const dir = mainConfig.config.audioDir
-const AUDIO = /\.(ogg|mp3|wav|flac)$/i
+const { audioDir: dir, cacheDir, fileIds = {} } = mainConfig.config
+const withBin = process.argv.includes('--bin')
 const COPY = / \(\d+\)\.[^.]+$/
+const MAX_GROUPS = 200 // unused groups listed per folder (To Sort alone has thousands)
 
-const used = {} // category → Map(file → ['layer/set', ...])
-const listing = {}
-const filesIn = async (cat) => (listing[cat] ??= (await fs.readdir(path.join(dir, cat))).filter((f) => AUDIO.test(f)))
+const index = await libraryIndex(dir, cacheDir)
+
+const used = new Map() // path → ['layer/set', ...]
+const moved = new Map() // listed path → path now
+const missing = new Map() // listed path → ['layer/set', ...]
 for (const [name, layer] of Object.entries(mainConfig.layers)) {
-  const files = await filesIn(layer.category)
-  for (const [set, patterns] of Object.entries(normalizeSets(layer.sets))) {
-    const res = patterns.map((p) => new RegExp(`^${p}$`))
-    for (const f of files) {
-      if (!res.some((r) => r.test(f))) continue
-      const m = (used[layer.category] ??= new Map())
-      if (!m.has(f)) m.set(f, [])
-      m.get(f).push(`${name}/${set}`)
+  for (const [set, list] of Object.entries(layer.sets ?? {})) {
+    for (const listed of [list].flat()) {
+      let p = listed
+      if (!index.files.has(p)) {
+        p = fileIds[listed] ? index.byId(fileIds[listed])[0] : undefined
+        if (!p) {
+          ;(missing.get(listed) ?? missing.set(listed, []).get(listed)).push(`${name}/${set}`)
+          continue
+        }
+        moved.set(listed, p)
+      }
+      const where = used.get(p) ?? used.set(p, []).get(p)
+      if (!where.includes(`${name}/${set}`)) where.push(`${name}/${set}`)
     }
   }
 }
@@ -39,51 +50,70 @@ for (const [name, layer] of Object.entries(mainConfig.layers)) {
 const stem = (f) =>
   f
     .replace(COPY, '')
-    .replace(/\.(exa\.)?(ogg|mp3|wav|flac)$/i, '')
+    .replace(/\.(exa\.)?(ogg|mp3|wav|flac|m4a|opus)$/i, '')
     .replace(/^\d+\. /, '')
     .replace(/([_ -]?(lt|lp|seq|quad|merged?))*([_ -]?\d+[a-z]?)+$/i, '')
 
-const categories = (await fs.readdir(dir, { withFileTypes: true }))
-  .filter((d) => d.isDirectory() && d.name !== 'bin')
-  .map((d) => d.name)
-  .sort()
+const byFolder = new Map() // folder → [path]
+for (const p of index.files.keys()) {
+  if (!withBin && isHidden(p)) continue
+  const f = folderOf(p)
+  ;(byFolder.get(f) ?? byFolder.set(f, []).get(f)).push(p)
+}
+const folders = [...byFolder.keys()].sort()
 
-const lines = ['# Audio coverage', '', `Library: \`${dir}\` · project: ${mainConfig.project?.name ?? '?'} · ${new Date().toISOString()}`, '']
-const summary = ['| Category | Files | Used | Unused | Copies "(n)" | In 2+ layers/sets |', '| --- | --: | --: | --: | --: | --: |']
+const lines = [
+  '# Audio coverage',
+  '',
+  `Library: \`${dir}\` · project: ${mainConfig.project?.name ?? '?'} · ${new Date().toISOString()}` +
+    (withBin ? '' : ' · `bin` left out (--bin to count it)'),
+  '',
+]
+const summary = ['| Folder | Files | Used | Unused | Copies "(n)" | In 2+ layers/sets |', '| --- | --: | --: | --: | --: | --: |']
 const detail = []
 let totals = [0, 0, 0, 0]
-for (const cat of categories) {
-  const files = await filesIn(cat)
-  const u = used[cat] ?? new Map()
-  const copies = files.filter((f) => COPY.test(f))
-  const unused = files.filter((f) => !u.has(f) && !COPY.test(f))
-  const multi = [...u].filter(([, where]) => where.length > 1)
-  totals = [totals[0] + files.length, totals[1] + u.size, totals[2] + unused.length, totals[3] + copies.length]
-  summary.push(`| ${cat} | ${files.length} | ${u.size} | ${unused.length} | ${copies.length} | ${multi.length} |`)
+for (const folder of folders) {
+  const paths = byFolder.get(folder)
+  const label = folder || '(library root)'
+  const usedHere = paths.filter((p) => used.has(p))
+  const copies = paths.filter((p) => COPY.test(p))
+  const unused = paths.filter((p) => !used.has(p) && !COPY.test(p))
+  const multi = usedHere.filter((p) => used.get(p).length > 1)
+  totals = [totals[0] + paths.length, totals[1] + usedHere.length, totals[2] + unused.length, totals[3] + copies.length]
+  summary.push(`| ${label} | ${paths.length} | ${usedHere.length} | ${unused.length} | ${copies.length} | ${multi.length} |`)
 
   const groups = {}
-  for (const f of unused) (groups[stem(f)] ??= []).push(f)
-  detail.push(`## ${cat}`, '')
+  for (const p of unused) (groups[stem(nameOf(p))] ??= []).push(nameOf(p))
+  detail.push(`## ${label}`, '')
   if (multi.length) {
     detail.push('**In more than one layer/set:**', '')
-    for (const [f, where] of multi) detail.push(`- \`${f}\`: ${where.join(', ')}`)
+    for (const p of multi) detail.push(`- \`${nameOf(p)}\`: ${used.get(p).join(', ')}`)
     detail.push('')
   }
   const sorted = Object.entries(groups).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
   detail.push(`**Unused (${unused.length} files, ${sorted.length} groups):**`, '')
-  for (const [g, fs_] of sorted) {
+  for (const [g, fs_] of sorted.slice(0, MAX_GROUPS)) {
     detail.push(`- \`${g}\` (${fs_.length})${fs_.length <= 3 ? ': ' + fs_.map((f) => `\`${f}\``).join(', ') : ''}`)
   }
+  if (sorted.length > MAX_GROUPS) detail.push(`- … and ${sorted.length - MAX_GROUPS} more groups`)
   detail.push('')
   if (copies.length) {
-    detail.push(`**Copies (${copies.length}, never used; safe to delete if identical):** ${copies.map((f) => `\`${f}\``).join(', ')}`, '')
+    detail.push(`**Copies (${copies.length}, never used; safe to delete if identical):** ${copies.map((p) => `\`${nameOf(p)}\``).join(', ')}`, '')
   }
 }
 summary.push(`| **all** | ${totals[0]} | ${totals[1]} | ${totals[2]} | ${totals[3]} | |`)
-lines.push(...summary, '', ...detail)
+lines.push(...summary, '')
+if (moved.size || missing.size) {
+  lines.push('## Listed files not at their path', '')
+  for (const [from, to] of moved) lines.push(`- moved: \`${from}\` → \`${to}\` (${used.get(to).join(', ')})`)
+  for (const [p, where] of missing) lines.push(`- missing: \`${p}\` (${where.join(', ')})`)
+  lines.push('')
+}
+lines.push(...detail)
 
 const out = path.join(ROOT, 'out/coverage.md')
 await fs.mkdir(path.dirname(out), { recursive: true })
 await fs.writeFile(out, lines.join('\n'))
 console.log(summary.join('\n'))
+if (moved.size || missing.size) console.log(`\nListed files: ${moved.size} moved, ${missing.size} missing (see the report)`)
 console.log(`\n→ ${out}`)

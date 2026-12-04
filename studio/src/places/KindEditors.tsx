@@ -2,10 +2,11 @@
 // (STUDIO-SPEC.md section 4): stem levels (stems) and bed tiers (beds), plus
 // the add-pair dialog for breath-style sequences (stage 1 sketch 3).
 import { useState } from 'react'
-import { ActionIcon, Button, Group, Modal, MultiSelect, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Group, Modal, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
 import { DEFAULT_STEM_LEVELS } from '@engine/project/compile.js'
-import { addPair, type SetsLayer } from '../model/sets'
-import { useFolder } from './SetInspector'
+import { addPair, membersOf, type SetsLayer } from '../model/sets'
+import { folderOf } from '../model/library'
+import { FilePicker } from './FilePicker'
 import { useTransport } from '../transport/transport'
 import { SHAPE_LABEL } from '../transport/shapes'
 
@@ -138,18 +139,19 @@ export function BedTiersEditor({ layer, onChange }: { layer: { tiers?: Tier[]; s
 export function AddPairDialog({ opened, onClose, layer, onAt, onAdd }: {
   opened: boolean
   onClose: () => void
-  layer: SetsLayer & { folder?: string }
+  layer: SetsLayer
   onAt: (at: number) => string[]
   onAdd: (next: SetsLayer, what: string) => void
 }) {
-  const folder = useFolder(layer.folder as string | undefined)
   const [name, setName] = useState('')
   const [inFiles, setInFiles] = useState<string[]>([])
   const [reuse, setReuse] = useState<string | null>(null)
   const [outFiles, setOutFiles] = useState<string[]>([])
   const [from, setFrom] = useState<number>(1)
   const [to, setTo] = useState<number>(1.5)
-  const names = (folder.data?.files ?? []).map((f) => f.name)
+  const [picking, setPicking] = useState<null | 'in' | 'out'>(null)
+  // Search where the layer's files already are.
+  const near = folderOf(Object.values(layer.sets ?? {}).flatMap((d) => membersOf(d))[0] ?? '')
   const outs = Object.keys(layer.sets ?? {}).filter((s) => s.endsWith('_out'))
   const taken = Boolean(layer.sets?.[`${name}_in`] || layer.sets?.[`${name}_out`])
   const ok = name.trim() && !taken && inFiles.length && (reuse || outFiles.length) && from < to
@@ -157,9 +159,11 @@ export function AddPairDialog({ opened, onClose, layer, onAt, onAdd }: {
     <Modal opened={opened} onClose={onClose} title="Add a pair" size="md">
       <Stack gap="sm">
         <TextInput label="Name" description={name ? `Creates ${name}_in and ${name}_out` : 'e.g. strained'} value={name} error={taken ? 'A pair with this name exists' : undefined} onChange={(e) => setName(e.currentTarget.value.trim())} />
-        <MultiSelect label="In-breaths" searchable data={names} value={inFiles} onChange={setInFiles} maxDropdownHeight={240} />
+        <Group gap="xs"><Text size="sm" fw={500}>In-breaths</Text><Button size="compact-xs" variant="light" onClick={() => setPicking('in')}>{inFiles.length ? `${inFiles.length} picked: change…` : 'Pick files…'}</Button></Group>
         <Select label="Out-breaths" description="Reuse another pair's out-breaths, or pick files" clearable data={outs.map((o) => ({ value: o, label: `Reuse ${o}'s files` }))} value={reuse} onChange={setReuse} placeholder="Pick files below" />
-        {!reuse && <MultiSelect searchable data={names} value={outFiles} onChange={setOutFiles} maxDropdownHeight={240} />}
+        {!reuse && <Group gap="xs"><Button size="compact-xs" variant="light" onClick={() => setPicking('out')}>{outFiles.length ? `${outFiles.length} picked: change…` : 'Pick files…'}</Button></Group>}
+        <FilePicker opened={picking !== null} onClose={() => setPicking(null)} title={picking === 'in' ? 'Pick the in-breaths' : 'Pick the out-breaths'} initial={near}
+          onPick={(paths) => (picking === 'in' ? setInFiles(paths) : setOutFiles(paths))} />
         <Group grow>
           <NumberInput label="On from" min={0} max={2} step={0.05} value={from} onChange={(v) => setFrom(Number(v))} />
           <NumberInput label="Off from" description="2.05 = stays on to the top" min={0.05} max={2.05} step={0.05} value={to} onChange={(v) => setTo(Number(v))} />

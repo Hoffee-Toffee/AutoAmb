@@ -1,7 +1,7 @@
 // The Layer place (STUDIO-SPEC.md section 5): header, sets, the response
 // editor (and, for stems and beds, their own level editors), and the side
 // panel: the inspector (the layer, or the selected set), plays with, why / when.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Badge, Button, Group, Paper, ScrollArea, Stack, Tabs, Text, Title, Tooltip, UnstyledButton } from '@mantine/core'
 import { compileLayer } from '@engine/project/compile.js'
 import { weightAt } from '@engine/utils/intensity.js'
@@ -11,7 +11,7 @@ import { playsWith, type TagRule } from '../model/rules'
 import { membersOf, moveToLayer, type SetsLayer } from '../model/sets'
 import { ResponseView } from './ResponseView'
 import { Inspector } from './Inspector'
-import { SetInspector, useFolder } from './SetInspector'
+import { SetInspector } from './SetInspector'
 import { AddPairDialog, BedTiersEditor, StemLevelsEditor } from './KindEditors'
 import { useProject } from '../api'
 import { LayerMenu } from './LayerActions'
@@ -43,10 +43,8 @@ export function LayerPlace({ name, onSelect, onListen }: { name: string; onSelec
   const [selected, setSelected] = useState<string | null>(null)
   const [tab, setTab] = useState<string | null>('inspector')
   const [pairOpen, setPairOpen] = useState(false)
-  const folder = useFolder(layer?.folder as string | undefined)
   useEffect(() => setSelected(null), [name])
 
-  const names = useMemo(() => (folder.data?.files ?? []).map((f) => f.name), [folder.data])
   if (!layer) return <Text c="dimmed">No such layer.</Text>
 
   const layers = Object.fromEntries(
@@ -94,15 +92,15 @@ export function LayerPlace({ name, onSelect, onListen }: { name: string; onSelec
         <Group gap="xs">
           {sets.length ? (
             sets.map((s, k) => {
-              const count = names.length ? membersOf(layer.sets![s] as never, names).length : null
+              const count = membersOf(layer.sets![s] as never).length
               return (
                 <UnstyledButton key={s} onClick={() => { setSelected(s); setTab('inspector') }}>
                   <Paper withBorder px="sm" py={4} style={{ borderColor: selected === s ? '#fab005' : undefined }}>
                     <Group gap={6}>
                       <span style={{ width: 9, height: 9, borderRadius: 9, background: COLORS[k % COLORS.length] }} />
                       <Text size="sm" fw={600}>{s}</Text>
-                      {count === null ? null : count === 0 ? <Badge size="xs" color="red">0 files</Badge> : <Text size="xs" c="dimmed">{count} files</Text>}
-                      {layerChecks.some((c) => c.set === s && c.level === 'warning' && !c.message.includes('matches no files')) && (
+                      {count === 0 ? <Badge size="xs" color="red">0 files</Badge> : <Text size="xs" c="dimmed">{count} files</Text>}
+                      {layerChecks.some((c) => c.set === s && c.level === 'warning' && !c.message.includes('has no files')) && (
                         <Badge size="xs" color="yellow" variant="light" title={layerChecks.filter((c) => c.set === s).map((c) => c.message).join(' · ')}>check</Badge>
                       )}
                     </Group>
@@ -163,7 +161,7 @@ export function LayerPlace({ name, onSelect, onListen }: { name: string; onSelec
               {selected && layer.sets?.[selected] ? (
                 <SetInspector
                   layer={layer as never} set={selected} onChange={replace} onSelect={setSelected}
-                  others={Object.entries(layers).filter(([n, l]) => n !== name && l.folder === layer.folder && l.preset !== 'stems' && l.sets).map(([n, l]) => ({ name: n, sets: Object.keys(l.sets ?? {}) }))}
+                  others={Object.entries(layers).filter(([n, l]) => n !== name && l.preset !== 'stems' && l.sets).map(([n, l]) => ({ name: n, sets: Object.keys(l.sets ?? {}) }))}
                   onMoveToLayer={(other, toSet, files) => {
                     const [a, b] = moveToLayer(layer as SetsLayer, selected, layers[other] as SetsLayer, toSet, files)
                     edit(`move ${files.length} file${files.length > 1 ? 's' : ''} ${name}/${selected} → ${other}/${toSet}`, (d) => {

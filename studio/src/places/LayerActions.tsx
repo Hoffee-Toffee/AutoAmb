@@ -4,9 +4,8 @@
 // name.
 import { useState } from 'react'
 import { ActionIcon, Button, Code, Group, Menu, Modal, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core'
-import { useQuery } from '@tanstack/react-query'
-import { api } from '../api'
 import { useDraft } from '../state/draft'
+import { FilePicker } from './FilePicker'
 
 const NAME = /^[a-z0-9_-]+$/i
 const layerNames = (draft: Record<string, unknown>) => Object.keys(draft).filter((p) => p.startsWith('layers/') && draft[p]).map((p) => p.slice(7, -5)).sort()
@@ -19,8 +18,8 @@ export function nameProblem(name: string, taken: string[]): string | null {
   return null
 }
 
-/** A new layer: one set with every file of a folder, a sound every 20 s, picked by the director. */
-export const blankLayer = (folder: string) => ({ folder, sets: { main: { files: ['.*'] } }, intensity: [{ at: 0, volume: 1, spacing: 20 }] })
+/** A new layer: one set (main) with these files, a sound every 20 s, picked by the director. */
+export const blankLayer = (files: string[] = []) => ({ sets: { main: { files: [...files] } }, intensity: [{ at: 0, volume: 1, spacing: 20 }] })
 
 export function NewLayerDialog({ opened, onClose, onCreated, copyOf }: { opened: boolean; onClose: () => void; onCreated: (name: string) => void; copyOf?: string | null }) {
   const draft = useDraft((s) => s.draft)
@@ -29,20 +28,21 @@ export function NewLayerDialog({ opened, onClose, onCreated, copyOf }: { opened:
   const [name, setName] = useState('')
   const [from, setFrom] = useState<'blank' | 'copy'>(copyOf ? 'copy' : 'blank')
   const [source, setSource] = useState<string | null>(copyOf ?? null)
-  const [folder, setFolder] = useState<string | null>(null)
-  const library = useQuery({ queryKey: ['library'], queryFn: () => api<{ folder: string; files: number }[]>('/api/library'), enabled: opened })
+  const [files, setFiles] = useState<string[]>([])
+  const [picking, setPicking] = useState(false)
   const problem = nameProblem(name, names)
   const mode = copyOf ? 'copy' : from
   // A duplicate always copies the layer it was asked from (the dialog outlives layer switches).
   const src = copyOf ?? source
-  const ready = !problem && (mode === 'copy' ? Boolean(src) : Boolean(folder))
+  const ready = !problem && (mode === 'copy' ? Boolean(src) : true)
   const create = () => {
-    const json = mode === 'copy' ? structuredClone(draft[`layers/${src}.json`]) : blankLayer(folder!)
+    const json = mode === 'copy' ? structuredClone(draft[`layers/${src}.json`]) : blankLayer(files)
     edit(mode === 'copy' ? `duplicate ${src} as ${name}` : `new layer ${name}`, (d) => {
       d[`layers/${name}.json`] = json
     })
     onCreated(name)
     setName('')
+    setFiles([])
     onClose()
   }
   return (
@@ -52,8 +52,9 @@ export function NewLayerDialog({ opened, onClose, onCreated, copyOf }: { opened:
         {!copyOf && <SegmentedControl data={[{ value: 'blank', label: 'Blank' }, { value: 'copy', label: 'Copy of a layer' }]} value={from} onChange={(v) => setFrom(v as 'blank' | 'copy')} />}
         {mode === 'blank' ? (
           <>
-            <Select label="Folder" searchable maxDropdownHeight={160} data={(library.data ?? []).map((f) => ({ value: f.folder, label: `${f.folder} (${f.files} files)` }))} value={folder} onChange={setFolder} />
-            <Text size="xs" c="dimmed">One set (main) with every file in the folder, a sound every 20 s, picked by the director. Shape it from there; the Library can make one from a shortlist instead.</Text>
+            <Group gap="xs"><Button size="xs" variant="light" onClick={() => setPicking(true)}>{files.length ? `${files.length} files: change…` : 'Pick files…'}</Button>{!files.length && <Text size="xs" c="dimmed">or add them later</Text>}</Group>
+            <Text size="xs" c="dimmed">One set (main) with these files, from any folders, a sound every 20 s, picked by the director. Shape it from there; the Library can make one from a shortlist too.</Text>
+            <FilePicker opened={picking} onClose={() => setPicking(false)} title="Files for the new layer" onPick={setFiles} />
           </>
         ) : !copyOf ? (
           <Select label="Copy of" searchable maxDropdownHeight={160} data={names} value={source} onChange={setSource} />

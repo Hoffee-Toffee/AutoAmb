@@ -6,11 +6,12 @@
  *   npm run pack -- [--name default] [--project projects/deadspace]
  *
  * out/packs/<name>/
- *   manifest.json     name, created, AutoAmb git commit, seed, file count/size
+ *   manifest.json     name, created, AutoAmb git commit, seed, file count/size,
+ *                     fileIds (library path → fingerprint of each copied file)
  *   engine/           a snapshot of src/, with the project compiled into
  *                     src/config.js (plain data: no project files needed),
  *                     package.json and the layer caches (durations etc.)
- *   audio/<category>/ only the files the config's layers use
+ *   audio/<path>      only the files the layers list, at their library paths
  *
  * Then `npm run device -- push <name>` copies it to the phone.
  */
@@ -20,6 +21,7 @@ import path from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import { loadAudioFiles, normalizeSets } from '../src/utils/audio.js'
 import { loadProject, defaultProjectDir } from '../src/project/load.js'
+import { fingerprint } from '../src/utils/library.js'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const arg = (name, fallback) => {
@@ -61,25 +63,32 @@ await fs.writeFile(
 
 // Audio: only the files the layers use, from the layer caches (made here if
 // missing, so the pack's caches always match its config).
+// Files are library paths, copied to audio/<path>; a listed file that moved
+// is played (and copied) from where it is now.
 const quiet = console.log
+const knownIds = mainConfig.config.fileIds ?? {}
 let files = 0
 let bytes = 0
-const copied = new Set()
+const fileIds = {} // copied path → fingerprint
+const problems = []
 for (const [layerName, layer] of Object.entries(mainConfig.layers)) {
   console.log = () => {}
   const data = await loadAudioFiles(layerName, { ...layer, sets: normalizeSets(layer.sets) }, mainConfig.config)
   console.log = quiet
+  for (const [from, to] of Object.entries(data.moved ?? {})) problems.push(`${layerName}: ${from} moved to ${to}`)
+  for (const p of data.missing ?? []) problems.push(`${layerName}: ${p} not found (left out)`)
   for (const list of Object.values(data.validFiles)) {
     for (const file of list) {
-      const rel = path.join(layer.category, file)
-      if (copied.has(rel)) continue
-      copied.add(rel)
+      const rel = layer.fileList ? file : `${layer.category}/${file}`
+      if (rel in fileIds) continue
       const src = path.join(mainConfig.config.audioDir, rel)
       const dst = path.join(OUT, 'audio', rel)
       await fs.mkdir(path.dirname(dst), { recursive: true })
       await fs.copyFile(src, dst)
+      const { size } = await fs.stat(src)
+      fileIds[rel] = knownIds[rel] ?? (await fingerprint(src, size))
       files++
-      bytes += (await fs.stat(src)).size
+      bytes += size
     }
   }
   await fs.mkdir(path.join(OUT, 'engine/cache'), { recursive: true })
@@ -98,9 +107,16 @@ const manifest = {
   layers: Object.keys(mainConfig.layers).length,
   files,
   bytes,
+  // path → fingerprint of every copied file (LIBRARY-SPEC.md 2.7). `files` stays
+  // the count: the Studio and MLAP show it.
+  fileIds: Object.fromEntries(Object.entries(fileIds).sort(([a], [b]) => (a < b ? -1 : 1))),
 }
 await fs.writeFile(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
 console.log(
   `Pack '${name}': ${manifest.layers} layers, ${files} files, ${(bytes / 1e6).toFixed(0)} MB` +
     ` (engine ${manifest.autoamb.commit}${manifest.autoamb.dirty ? ', uncommitted changes' : ''})\n→ ${OUT}`,
 )
+if (problems.length) {
+  console.log(`\n${problems.length} listed file(s) not at their path (fix them in the Studio):`)
+  for (const p of problems) console.log(`  ${p}`)
+}

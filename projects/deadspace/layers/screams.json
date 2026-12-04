@@ -1,15 +1,24 @@
 {
   "notes": "Distant screams, then closer ones, more often.",
-  "folder": "npc",
   "tags": ["vocal"],
   "volume": 1,
   "jitter": 5,
   "position": "per-sound",
   "sets": {
-    "far": { "files": ["amb_screams_01_lt_0[0-2].ogg"] },
+    "far": {
+      "files": [
+        "npc/amb_screams_01_lt_00.ogg",
+        "npc/amb_screams_01_lt_01.ogg",
+        "npc/amb_screams_01_lt_02.ogg"
+      ]
+    },
     "near": {
-      "files": ["amb_screams_01_0[0-6].ogg"],
-      "exclude": ["amb_screams_01_00.ogg", "amb_screams_01_02.ogg", "amb_screams_01_04.ogg"]
+      "files": [
+        "npc/amb_screams_01_01.ogg",
+        "npc/amb_screams_01_03.ogg",
+        "npc/amb_screams_01_05.ogg",
+        "npc/amb_screams_01_06.ogg"
+      ]
     }
   },
   "intensity": [

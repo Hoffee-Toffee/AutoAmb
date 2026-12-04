@@ -5,8 +5,9 @@
 // notes. Run (debounced) on every change by <ChecksRunner />.
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { useQueries } from '@tanstack/react-query'
 import { api } from '../api'
+import { useFileInfo } from '../model/library'
+import { membersOf } from '../model/sets'
 import { useDraft } from './draft'
 import { layerChecks, type Check } from '../model/checks'
 import type { LayerJson } from '../model/kinds'
@@ -24,21 +25,16 @@ export function ChecksRunner({ open }: { open: string | null }) {
   const draft = useDraft((s) => s.draft)
   const dirty = useDraft((s) => s.dirty)()
   const layerPaths = [...new Set([...dirty, ...(open ? [`layers/${open}.json`] : [])])].filter((p) => p.startsWith('layers/') && draft[p])
-  const folders = [...new Set(layerPaths.map((p) => String((draft[p] as LayerJson).folder ?? '')))].filter(Boolean)
-  const listings = useQueries({
-    queries: folders.map((f) => ({
-      queryKey: ['folder', f],
-      queryFn: () => api<{ files: { name: string }[] }>(`/api/folder?folder=${encodeURIComponent(f)}`),
-    })),
-  })
-  const namesOf = new Map(folders.map((f, i) => [f, listings[i]?.data?.files.map((x) => x.name)]))
-  const listed = listings.map((l) => l.dataUpdatedAt).join()
+  // What the server knows about every file these layers list (moved, missing).
+  const paths = layerPaths.flatMap((p) => Object.values((draft[p] as LayerJson).sets ?? {}).flatMap((d) => membersOf(d as never)))
+  const info = useFileInfo(paths)
+  const listed = info.dataUpdatedAt
 
   // The Studio's own checks: cheap, run on every change.
   useEffect(() => {
     const studio = layerPaths.flatMap((p) => {
       const json = draft[p] as LayerJson
-      return layerChecks(p.slice(7, -5), json, namesOf.get(String(json.folder ?? '')))
+      return layerChecks(p.slice(7, -5), json, info.data)
     })
     useChecks.setState({ studio })
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,5 +1,4 @@
 {
-  "folder": "amb",
   "tags": ["room"],
   "volume": 1,
   "normalize": -30,
@@ -10,7 +9,15 @@
   "sets": {
     "norm": {
       "files": [
-        "amb_(lrg_(atrium_01|church_atrium_01|warehouse_01|mall_01|train_station_01|hydrogen_room_01)|empty_school|planet_walk|living_quarters_birds_01).exa.ogg"
+        "amb/amb_empty_school.exa.ogg",
+        "amb/amb_living_quarters_birds_01.exa.ogg",
+        "amb/amb_lrg_atrium_01.exa.ogg",
+        "amb/amb_lrg_church_atrium_01.exa.ogg",
+        "amb/amb_lrg_hydrogen_room_01.exa.ogg",
+        "amb/amb_lrg_mall_01.exa.ogg",
+        "amb/amb_lrg_train_station_01.exa.ogg",
+        "amb/amb_lrg_warehouse_01.exa.ogg",
+        "amb/amb_planet_walk.exa.ogg"
       ]
     }
   },

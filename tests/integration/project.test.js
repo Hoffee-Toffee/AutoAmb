@@ -25,7 +25,7 @@ afterEach(() => {
   while (temps.length) rmSync(temps.pop(), { recursive: true, force: true })
 })
 const writeLayer = (dir, name, json) => fs.writeFile(path.join(dir, 'layers', `${name}.json`), JSON.stringify(json))
-const minimal = { folder: 'sfx', tags: ['metal'], sets: { main: { files: ['a_\\d+.ogg'] } }, intensity: [{ at: 0, volume: 1, spacing: 5 }] }
+const minimal = { tags: ['metal'], sets: { main: { files: ['sfx/a_1.ogg', 'sfx/a_2.ogg'] } }, intensity: [{ at: 0, volume: 1, spacing: 5 }] }
 
 describe('the Dead Space project', () => {
   test('every file passes the schema and cross-checks', () => {
@@ -68,7 +68,7 @@ describe('checks', () => {
     await writeLayer(dir, 'clank', minimal)
     expect(readProject(dir).problems).toEqual([])
     const layer = loadProject(dir).layers.clank
-    expect(layer).toMatchObject({ category: 'sfx', sets: { main: 'a_\\d+.ogg' }, intensity: { 0: { volume: 1, frequency: 0.2 } } })
+    expect(layer).toMatchObject({ category: '', fileList: true, sets: { main: ['sfx/a_1.ogg', 'sfx/a_2.ogg'] }, intensity: { 0: { volume: 1, frequency: 0.2 } } })
   })
 
   test('schema errors name the file and field', async () => {
@@ -81,12 +81,17 @@ describe('checks', () => {
     expect(() => loadProject(dir)).toThrow(/layers\/bad\.json/)
   })
 
-  test('a layer without a folder or sets is rejected (unless its preset provides them)', async () => {
+  test('a layer without sets is rejected; the old folder + pattern fields are refused', async () => {
     const dir = tempProject()
-    await writeLayer(dir, 'nofolder', { tags: [], sets: minimal.sets, intensity: minimal.intensity })
-    await writeLayer(dir, 'stem', { preset: 'stems', folder: 'mus', tags: ['music'], stemFiles: 'x 0{n}\\.mp3' })
+    await writeLayer(dir, 'nosets', { tags: [], intensity: minimal.intensity })
+    await writeLayer(dir, 'old', { ...minimal, folder: 'sfx' })
+    await writeLayer(dir, 'oldstem', { preset: 'stems', folder: 'mus', tags: ['music'], stemFiles: 'x 0{n}\\.mp3' })
+    const stems = Object.fromEntries([1, 2, 3, 4].map((n) => [String(n - 1), { files: [`mus/x 0${n}.mp3`] }]))
+    await writeLayer(dir, 'stem', { preset: 'stems', tags: ['music'], sets: stems })
     const files = readProject(dir).problems.map((p) => p.file)
-    expect(files).toContain('layers/nofolder.json')
+    expect(files).toContain('layers/nosets.json')
+    expect(files).toContain('layers/old.json')
+    expect(files).toContain('layers/oldstem.json')
     expect(files).not.toContain('layers/stem.json')
   })
 
@@ -159,11 +164,11 @@ describe('format', () => {
   })
 })
 
-describe('linking files by name', () => {
+describe('the old folder + pattern form (still compiled, for old packs and the migration)', () => {
   const matches = (layer, name) => [].concat(layer.sets.main).some((p) => new RegExp(`^${p}$`).test(name))
 
   test('include adds exact names (special characters too); exclude removes them even when a pattern matches', () => {
-    const l = compileLayer({ ...minimal, sets: { main: { files: ['a_\\d+\\.ogg'], include: ['b (2).exa.ogg'], exclude: ['a_3.ogg'] } } })
+    const l = compileLayer({ ...minimal, folder: 'sfx', sets: { main: { files: ['a_\\d+\\.ogg'], include: ['b (2).exa.ogg'], exclude: ['a_3.ogg'] } } })
     expect(matches(l, 'a_1.ogg')).toBe(true)
     expect(matches(l, 'a_3.ogg')).toBe(false)
     expect(matches(l, 'a_33.ogg')).toBe(true)
@@ -171,12 +176,14 @@ describe('linking files by name', () => {
     expect(matches(l, 'b (2)xexa.ogg')).toBe(false)
   })
 
-  test('a set can be a plain list of files, with no pattern', async () => {
+  test('a set is a list of library paths from any folders, in the listed order', async () => {
     const dir = tempProject()
-    await writeLayer(dir, 'list', { ...minimal, sets: { main: { include: ['x.ogg', 'y.ogg'] } } })
-    await writeLayer(dir, 'empty', { ...minimal, sets: { main: { exclude: ['x.ogg'] } } })
+    await writeLayer(dir, 'list', { ...minimal, sets: { main: { files: ['nec/z.ogg', 'To Sort/a b.ogg', 'amb/m.ogg'] } } })
+    await writeLayer(dir, 'old', { ...minimal, sets: { main: { include: ['x.ogg'] } } })
+    await writeLayer(dir, 'rooted', { ...minimal, sets: { main: { files: ['/nec/z.ogg'] } } })
     const files = readProject(dir).problems.map((p) => p.file)
     expect(files).not.toContain('layers/list.json')
-    expect(files).toContain('layers/empty.json') // needs files or include
+    expect(files).toContain('layers/old.json') // include / exclude are gone
+    expect(files).toContain('layers/rooted.json') // paths are relative to the library root
   })
 })

@@ -1,17 +1,46 @@
 {
   "notes": "Slashers: growls, then snarls, then roars and frenzied attacks.",
-  "folder": "nec",
   "tags": ["necro"],
   "volume": 1,
   "jitter": 3,
   "position": "per-sound",
   "pickWeight": 0.2,
   "sets": {
-    "growl": { "files": ["cfs_sup_slasher_growl_0\\d\\.exa\\.ogg"] },
-    "snarl": { "files": ["cfs_slasher_snarl_0\\d\\.exa\\.ogg"] },
-    "roar": { "files": ["cfs_(sup_)?slasher_roar_0\\d\\.exa\\.ogg"] },
+    "growl": {
+      "files": [
+        "nec/cfs_sup_slasher_growl_01.exa.ogg",
+        "nec/cfs_sup_slasher_growl_02.exa.ogg",
+        "nec/cfs_sup_slasher_growl_03.exa.ogg",
+        "nec/cfs_sup_slasher_growl_04.exa.ogg",
+        "nec/cfs_sup_slasher_growl_05.exa.ogg",
+        "nec/cfs_sup_slasher_growl_06.exa.ogg"
+      ]
+    },
+    "snarl": {
+      "files": [
+        "nec/cfs_slasher_snarl_01.exa.ogg",
+        "nec/cfs_slasher_snarl_02.exa.ogg",
+        "nec/cfs_slasher_snarl_03.exa.ogg"
+      ]
+    },
+    "roar": {
+      "files": [
+        "nec/cfs_slasher_roar_01.exa.ogg",
+        "nec/cfs_sup_slasher_roar_01.exa.ogg",
+        "nec/cfs_sup_slasher_roar_02.exa.ogg",
+        "nec/cfs_sup_slasher_roar_03.exa.ogg",
+        "nec/cfs_sup_slasher_roar_04.exa.ogg",
+        "nec/cfs_sup_slasher_roar_05.exa.ogg",
+        "nec/cfs_sup_slasher_roar_06.exa.ogg",
+        "nec/cfs_sup_slasher_roar_07.exa.ogg"
+      ]
+    },
     "attack": {
-      "files": ["slasher_maniacal_attack_merged_0\\d\\.ogg"],
+      "files": [
+        "nec/slasher_maniacal_attack_merged_00.ogg",
+        "nec/slasher_maniacal_attack_merged_01.ogg",
+        "nec/slasher_maniacal_attack_merged_02.ogg"
+      ],
       "burst": { "count": [1, 3], "gap": [0.5, 1.2] }
     }
   },

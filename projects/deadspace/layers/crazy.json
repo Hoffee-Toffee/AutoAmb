@@ -1,9 +1,17 @@
 {
-  "folder": "npc",
   "tags": ["vocal"],
   "volume": 1,
   "spacingFrom": "end",
   "position": "per-appearance",
-  "sets": { "main": { "files": ["observation_z01_\\d{2}.ogg"] } },
+  "sets": {
+    "main": {
+      "files": [
+        "npc/observation_z01_15.ogg",
+        "npc/observation_z01_16.ogg",
+        "npc/observation_z01_17.ogg",
+        "npc/observation_z01_18.ogg"
+      ]
+    }
+  },
   "intensity": [{ "at": 0, "volume": 0.25, "spacing": 1 }]
 }

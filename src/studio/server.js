@@ -15,11 +15,12 @@ import { createHash } from 'crypto'
 import { spawn } from 'child_process'
 import { ffmpegPath } from '../utils/ffmpeg.js'
 import { readProject, checkLayer, checkProject, defaultProjectDir, resolveLibrary, REPO } from '../project/load.js'
-import { compileProject, compileLayer, setPatterns } from '../project/compile.js'
+import { compileProject, compileLayer } from '../project/compile.js'
 import { formatJson } from '../project/format.js'
 import { createDirector } from '../director/stateless.js'
 import { createSoundscape, normalizeLayers, directorKeyOf } from '../engine/soundscape.js'
 import { loadAudioFiles, normalizeSets, measurementStore } from '../utils/audio.js'
+import { libraryIndex, indexOfRoot, dropIndex, searchLibrary, libraryFolders, resolveListed, fingerprint, toLibPath, isHidden, HIDDEN_FOLDERS, AUDIO_EXT } from '../utils/library.js'
 import { runStream } from '../stream/streamer.js'
 import { renderChunk } from '../engine/renderChunk.js'
 import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
@@ -52,7 +53,7 @@ function under(root, rel) {
 let state = null
 function current() {
   const read = readProject(DIR)
-  const key = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers])).digest('hex')
+  const key = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds])).digest('hex')
   if (state?.key === key) return state
   const audioDir = resolveLibrary(DIR, read.project.library)
   let compiled = null
@@ -158,11 +159,11 @@ function decodeMono(file) {
  * 12 dB under its median 50 ms level), `silentHead` / `silentTail` the
  * seconds under -60 dBFS. A looping layer dips by head + tail at each join.
  */
-async function waveformOf(folder, name, buckets = 600) {
+async function waveformOf(rel, buckets = 600) {
   const s = current()
-  const file = under(path.join(s.audioDir, folder), name)
-  if (!file || !existsSync(file)) throw httpError(404, `no file ${folder}/${name}`)
-  const key = `${folder}/${name}:${statSync(file).mtimeMs}:${buckets}`
+  const file = s.audioDir && rel && under(s.audioDir, rel)
+  if (!file || !existsSync(file)) throw httpError(404, `no file ${rel}`)
+  const key = `${rel}:${statSync(file).mtimeMs}:${buckets}`
   if (waveforms.has(key)) return waveforms.get(key)
   const x = await decodeMono(file)
   const n = x.length
@@ -214,7 +215,6 @@ function rescanCopies() {
   p.on('close', (code) => {
     copiesScan.done = true
     if (code !== 0) copiesScan.error = `the scan exited with code ${code}`
-    listings.clear()
   })
   p.on('error', (err) => {
     copiesScan.done = true
@@ -544,7 +544,7 @@ function versionOf(key) {
 function makeVersion(files) {
   const s = current()
   const read = mergeRead(s.read, files)
-  const full = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers])).digest('hex')
+  const full = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds])).digest('hex')
   if (full === s.key) return { key: 'saved', s }
   const key = full.slice(0, 16)
   if (!versions.has(key)) {
@@ -652,28 +652,21 @@ async function scapeFor(v, what, seed) {
 }
 let chunkCounter = 0
 
-// ── files ↔ layers ──
-const AUDIO = /\.(ogg|mp3|wav|flac)$/i
-const listings = new Map() // folder → file names (until a rescan)
-function listFolder(s, folder) {
-  if (!listings.has(folder)) {
-    const dir = s.audioDir && under(s.audioDir, folder)
-    listings.set(folder, dir && existsSync(dir) ? readdirSync(dir).filter((f) => AUDIO.test(f)).sort() : [])
-  }
-  return listings.get(folder)
+// ── the library: files by path, search, moves (LIBRARY-SPEC.md) ──
+/** The library index (shared; `refresh` looks at the disk again). */
+async function libIndex(s, refresh = false) {
+  if (!s.audioDir || !existsSync(s.audioDir)) throw httpError(400, 'the library folder is not on this machine (autoamb.local.json)')
+  return libraryIndex(s.audioDir, path.join(DIR, 'cache'), { refresh })
 }
-const matcher = (patterns) => {
-  const res = patterns.map((p) => new RegExp('^' + p + '$'))
-  return (name) => res.some((r) => r.test(name))
+const libStore = () => measurementStore(path.join(DIR, 'cache'), 'library')
+/** A library path from the page, checked to stay inside the library. */
+function libPath(s, p) {
+  const rel = toLibPath(String(p ?? '')).replace(/\/+$/, '')
+  const abs = rel && s.audioDir && under(s.audioDir, rel)
+  if (!abs) throw httpError(400, `not a library path: ${p}`)
+  return { rel, abs }
 }
-/** Sets of a layer JSON as { name: set } (stems: the four derived sets). */
-const setsOfJson = (json) =>
-  json.preset === 'stems'
-    ? Object.fromEntries([0, 1, 2, 3].map((i) => [String(i), { files: [json.stemFiles.replace('{n}', String(i + 1))] }]))
-    : (json.sets ?? {})
-
-/** Every file of a folder: which layer/sets it is in (and how), and which it is excluded from. */
-/** 'folder/file' → the other files with the same audio (npm run duplicates). */
+/** 'path' → the other files with the same audio (npm run duplicates). */
 function duplicatesOf(s) {
   const file = s.compiled && path.join(s.compiled.config.cacheDir, 'duplicates.json')
   const map = new Map()
@@ -684,94 +677,69 @@ function duplicatesOf(s) {
   }
   return map
 }
-
-async function folderFiles(s, folder) {
-  const dupes = duplicatesOf(s)
-  const names = listFolder(s, folder)
-  const links = []
-  for (const [layer, json] of Object.entries(s.read.layers)) {
-    if (json.folder !== folder) continue
-    for (const [set, def] of Object.entries(setsOfJson(json))) {
-      links.push({ layer, set, def, match: matcher(setPatterns(def)), stems: json.preset === 'stems' })
-    }
-  }
-  const store = s.compiled ? await measurementStore(s.compiled.config.cacheDir, folder) : { data: { files: {} } }
-  return names.map((name) => {
-    const m = store.data.files[name]
-    const sets = []
-    const excluded = []
-    for (const l of links) {
-      if (l.match(name)) sets.push({ layer: l.layer, set: l.set, how: l.def.include?.includes(name) ? 'added' : 'pattern', stems: l.stems })
-      else if (l.def.exclude?.includes(name)) excluded.push({ layer: l.layer, set: l.set })
-    }
-    const copies = dupes.get(`${folder}/${name}`) ?? []
-    return { name, duration: m?.valid ? m.duration : null, loudness: m?.loudness ?? null, sets, excluded, copies }
-  })
+/** What the page shows for a file: length, loudness, copies (and, if not where it was, where it is now). */
+function fileRow(p, f, store, dupes) {
+  const m = store.data.files[p]
+  return { path: p, size: f?.size ?? null, duration: m?.valid ? m.duration : null, loudness: m?.loudness ?? null, copies: dupes.get(p) ?? [] }
 }
-
-/** A link change applied to a copy of a layer's JSON. */
-function linkChange(json, op) {
-  const j = structuredClone(json)
-  if (j.preset === 'stems') throw httpError(400, 'stems layers take their pieces from the stemFiles pattern; change that instead')
-  j.sets ??= {}
-  const set = (name) => {
-    if (!j.sets[name]) throw httpError(400, `no set '${name}'`)
-    return j.sets[name]
+/** Every library path the layers list (draft layers win over the saved ones). */
+const listedIn = (layers) => [...new Set(Object.values(layers).flatMap((j) => Object.values(j?.sets ?? {}).flatMap((st) => st.files ?? [])))]
+/**
+ * Keep files.json (path → fingerprint) in step with the layers: every listed
+ * file gets its id, so it can be found after a move or rename. Ids of files
+ * no layer lists any more are dropped.
+ */
+async function recordIds(layers) {
+  const s = current()
+  const file = path.join(DIR, 'files.json')
+  const old = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+  const next = {}
+  for (const p of listedIn(layers).sort()) {
+    if (old[p]) next[p] = old[p]
+    else if (s.audioDir && existsSync(path.join(s.audioDir, p))) next[p] = await fingerprint(path.join(s.audioDir, p))
   }
-  const tidy = (st) => {
-    for (const k of ['files', 'include', 'exclude']) if (st[k] && !st[k].length) delete st[k]
-  }
-  const add = (st, names) => {
-    const byPattern = matcher(st.files ?? [])
-    for (const n of names) {
-      st.exclude = (st.exclude ?? []).filter((x) => x !== n)
-      if (!byPattern(n) && !(st.include ?? []).includes(n)) (st.include ??= []).push(n)
+  if (JSON.stringify(next) !== JSON.stringify(old)) writeFileSync(file, formatJson(next))
+}
+/** Rename, retrying for a moment: Windows refuses while anything (a scan, antivirus) has a file open. */
+function renameRetrying(from, to) {
+  for (let i = 0; ; i++) {
+    try {
+      return renameSync(from, to)
+    } catch (err) {
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(err.code) || i >= 20) throw err
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
     }
-    tidy(st)
   }
-  const remove = (st, names) => {
-    const byPattern = matcher(st.files ?? [])
-    for (const n of names) {
-      st.include = (st.include ?? []).filter((x) => x !== n)
-      if (byPattern(n) && !(st.exclude ?? []).includes(n)) (st.exclude ??= []).push(n)
-    }
-    tidy(st)
+}
+/** Move a file or folder inside the library; returns { old path: new path } for every audio file moved. */
+function moveInLibrary(s, from, to) {
+  const a = libPath(s, from)
+  const b = libPath(s, to)
+  if (!existsSync(a.abs)) throw httpError(404, `no ${a.rel} in the library`)
+  if (existsSync(b.abs)) throw httpError(409, `${b.rel} already exists`)
+  if (b.rel === a.rel || b.rel.startsWith(`${a.rel}/`)) throw httpError(400, "a folder can't move into itself")
+  const isDir = statSync(a.abs).isDirectory()
+  if (!isDir && !AUDIO_EXT.test(b.rel)) throw httpError(400, 'keep the file extension (.ogg, .mp3, ...)')
+  mkdirSync(path.dirname(b.abs), { recursive: true })
+  renameRetrying(a.abs, b.abs)
+  const moved = {}
+  const index = indexOfRoot(s.audioDir)
+  for (const p of index ? index.files.keys() : []) {
+    if (p === a.rel) moved[p] = b.rel
+    else if (isDir && p.startsWith(`${a.rel}/`)) moved[p] = b.rel + p.slice(a.rel.length)
   }
-  switch (op.action) {
-    case 'add':
-      add(set(op.set), op.files)
-      break
-    case 'remove':
-      remove(set(op.set), op.files)
-      break
-    case 'newSet':
-      if (!/^[a-z0-9_]+$/i.test(op.set ?? '')) throw httpError(400, 'set names: letters, digits and _')
-      if (j.sets[op.set]) throw httpError(400, `set '${op.set}' already exists`)
-      if (!op.files?.length) throw httpError(400, 'pick some files for the new set')
-      j.sets[op.set] = { include: [...op.files] }
-      break
-    case 'addPattern':
-      try {
-        new RegExp(op.pattern)
-      } catch (err) {
-        throw httpError(400, `bad pattern: ${err.message}`)
-      }
-      ;(set(op.set).files ??= []).push(op.pattern)
-      break
-    case 'removePattern':
-      set(op.set).files = (set(op.set).files ?? []).filter((p) => p !== op.pattern)
-      tidy(set(op.set))
-      break
-    case 'freeze': // the set's current matches as a plain list: patterns and exclusions dropped
-      set(op.set).include = [...op.files]
-      delete set(op.set).files
-      delete set(op.set).exclude
-      tidy(set(op.set))
-      break
-    default:
-      throw httpError(400, `unknown action ${op.action}`)
+  if (!isDir && !moved[a.rel]) moved[a.rel] = b.rel
+  // files.json: the moved files keep their ids under the new paths.
+  const file = path.join(DIR, 'files.json')
+  if (existsSync(file)) {
+    const ids = JSON.parse(readFileSync(file, 'utf8'))
+    let changed = false
+    for (const [o, n] of Object.entries(moved)) if (ids[o]) (ids[n] = ids[o]), (changed = true)
+    if (changed) writeFileSync(file, formatJson(Object.fromEntries(Object.entries(ids).sort())))
   }
-  return j
+  dropIndex(s.audioDir)
+  loaded.clear()
+  return moved
 }
 
 function checked(s, name, json) {
@@ -809,56 +777,146 @@ const api = {
     for (const [set, list] of Object.entries(f.validFiles)) {
       sets[set] = list.map((file, i) => ({ file, duration: f.durations[set]?.[i], loudness: f.loudness?.[set]?.[i] }))
     }
-    return { folder: layer.category, sets }
+    return { sets, moved: f.moved ?? {}, missing: f.missing ?? [] }
   },
-  'GET /api/folders': async () => {
-    const s = current()
-    if (!s.audioDir || !existsSync(s.audioDir)) return []
-    return readdirSync(s.audioDir, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && d.name !== 'bin')
-      .map((d) => d.name)
-      .sort()
-  },
-  'GET /api/folder': async (q) => ({ folder: q.folder, files: await folderFiles(current(), q.folder) }),
-  'POST /api/rescan': async () => {
-    listings.clear()
-    return { ok: true }
-  },
-  'GET /api/match': async (q) => {
-    let m
-    try {
-      m = matcher([q.pattern])
-    } catch (err) {
-      throw httpError(400, `bad pattern: ${err.message}`)
-    }
-    return { files: listFolder(current(), q.folder).filter(m) }
+  /** The library's folders (with file counts, subfolders included) and how many files it has. */
+  'GET /api/lib/folders': async (q) => {
+    const index = await libIndex(current(), q.refresh === '1')
+    return { root: index.root, files: index.files.size, folders: libraryFolders(index) }
   },
   /**
-   * Change which files a set holds: { layer, action, set, files, pattern, to: { layer, set } }.
-   * action: add | remove | move | newSet | addPattern | removePattern | freeze.
-   * Writes only if every changed layer still passes its checks.
+   * Search the library: every word in the path, under a folder ('' = everywhere).
+   * `bin` only when searched inside or `hidden=1`. Up to `limit` rows (default 500).
    */
-  'POST /api/link': async (q, op) => {
+  'GET /api/lib/search': async (q) => {
     const s = current()
-    const json = s.read.layers[op.layer]
-    if (!json) throw httpError(404, `no layer ${op.layer}`)
-    if (op.action !== 'move') {
-      writeLayer(op.layer, checked(s, op.layer, linkChange(json, op)))
-      return { ok: true }
+    const index = await libIndex(s)
+    const r = searchLibrary(index, String(q.q ?? ''), { under: toLibPath(String(q.under ?? '')), hidden: q.hidden === '1', limit: Math.min(5000, Number(q.limit ?? 500)) })
+    const store = await libStore()
+    const dupes = duplicatesOf(s)
+    return { total: r.total, files: r.files.map((f) => fileRow(f.path, f, store, dupes)) }
+  },
+  /**
+   * Facts about listed files: { path: { exists, movedTo, duration, loudness, copies } }.
+   * A file that isn't there is looked up by its fingerprint (files.json) to see where it went.
+   */
+  'POST /api/lib/info': async (q, body) => {
+    const s = current()
+    const paths = [...new Set((body?.paths ?? []).map(String))]
+    if (!s.audioDir) return Object.fromEntries(paths.map((p) => [p, { path: p, exists: false, movedTo: null }]))
+    const { found, moved } = await resolveListed(s.audioDir, path.join(DIR, 'cache'), paths, s.read.fileIds ?? {})
+    const store = await libStore()
+    const dupes = duplicatesOf(s)
+    const out = {}
+    for (const p of paths) {
+      const now = found.get(p) ?? null
+      out[p] = { ...fileRow(now ?? p, null, store, dupes), path: p, exists: now === p, movedTo: moved[p] ?? null }
     }
-    const target = s.read.layers[op.to?.layer]
-    if (!target) throw httpError(404, `no layer ${op.to?.layer}`)
-    if (target.folder !== json.folder) throw httpError(400, `${op.to.layer} uses folder ${target.folder}, not ${json.folder}`)
-    if (op.to.layer === op.layer) {
-      const mid = linkChange(json, { action: 'remove', set: op.set, files: op.files })
-      writeLayer(op.layer, checked(s, op.layer, linkChange(mid, { action: 'add', set: op.to.set, files: op.files })))
-    } else {
-      const from = checked(s, op.layer, linkChange(json, { action: 'remove', set: op.set, files: op.files }))
-      const to = checked(s, op.to.layer, linkChange(target, { action: 'add', set: op.to.set, files: op.files }))
-      writeLayer(op.layer, from)
-      writeLayer(op.to.layer, to)
+    return out
+  },
+  /** Measure (length, loudness) the given files that aren't measured yet. */
+  'POST /api/measure': async (q, body) => {
+    const s = current()
+    const store = await libStore()
+    const todo = [...new Set((body?.paths ?? []).map(String))].filter((p) => !store.data.files[p]).slice(0, 2000)
+    let next = 0
+    const worker = async () => {
+      while (next < todo.length) {
+        const p = todo[next++]
+        const abs = s.audioDir && under(s.audioDir, p)
+        if (abs && existsSync(abs)) await store.measure(p, abs).catch(() => null)
+      }
     }
-    return { ok: true }
+    await Promise.all([worker(), worker(), worker(), worker()])
+    await store.save()
+    return { measured: todo.length }
+  },
+  /** Look at the library on disk again (after changes made outside the Studio). */
+  'POST /api/lib/rescan': async () => {
+    const index = await libIndex(current(), true)
+    loaded.clear()
+    return { files: index.files.size }
+  },
+  /**
+   * Move or rename a file or folder in the library: { from, to }. Returns
+   * { moved: { old path: new path } }; the page then updates every layer that
+   * lists them (one undoable draft edit). Layers not updated still find the
+   * files by fingerprint, with a "moved" warning.
+   */
+  'POST /api/lib/move': async (q, body) => {
+    const s = current()
+    await libIndex(s)
+    const moved = moveInLibrary(s, body?.from, body?.to)
+    const store = await libStore()
+    for (const [o, n] of Object.entries(moved)) store.copy(o, n)
+    await store.save()
+    return { moved }
+  },
+  /** A new (empty) folder in the library: { path }. */
+  'POST /api/lib/mkdir': async (q, body) => {
+    const { rel, abs } = libPath(current(), body?.path)
+    if (existsSync(abs)) throw httpError(409, `${rel} already exists`)
+    mkdirSync(abs, { recursive: true })
+    return { ok: true, path: rel }
+  },
+  /** Reject files: move them into bin (keeping their folders), never delete. { paths } → { moved }. */
+  'POST /api/lib/reject': async (q, body) => {
+    const s = current()
+    const moved = {}
+    for (const p of (body?.paths ?? []).map(String)) {
+      await libIndex(s)
+      if (isHidden(p)) continue
+      let to = `${HIDDEN_FOLDERS[0]}/${p}`
+      for (let n = 2; existsSync(path.join(s.audioDir, to)); n++) to = `${HIDDEN_FOLDERS[0]}/${p.replace(/(\.[^./]+)$/, ` (${n})$1`)}`
+      Object.assign(moved, moveInLibrary(s, p, to))
+    }
+    const store = await libStore()
+    for (const [o, n] of Object.entries(moved)) store.copy(o, n)
+    await store.save()
+    return { moved }
+  },
+  /**
+   * Bring a file into the library: { folder, name, data (base64), force }.
+   * Unless `force`, it isn't written when the library already has the same
+   * bytes (exact) or files that may be the same sound (same length within
+   * 0.05 s and loudness within 1 LU): those come back for the page to show.
+   */
+  'POST /api/lib/import': async (q, body) => {
+    const s = current()
+    const name = path.basename(String(body?.name ?? ''))
+    if (!AUDIO_EXT.test(name)) throw httpError(400, `${name || 'that'} isn't an audio file (.ogg, .mp3, .wav, .flac)`)
+    const folder = toLibPath(String(body?.folder ?? '')).replace(/\/+$/, '')
+    const { rel, abs } = libPath(s, folder ? `${folder}/${name}` : name)
+    const bytes = Buffer.from(String(body?.data ?? ''), 'base64')
+    if (!bytes.length) throw httpError(400, 'the file is empty')
+    if (existsSync(abs)) throw httpError(409, `${rel} already exists`)
+    const tmpDir = path.join(DIR, 'cache', 'import')
+    mkdirSync(tmpDir, { recursive: true })
+    const tmp = path.join(tmpDir, `${Date.now()}-${name}`)
+    writeFileSync(tmp, bytes)
+    try {
+      const index = await libIndex(s)
+      const id = await fingerprint(tmp, bytes.length)
+      const store = await libStore()
+      const exact = index.byId(id)
+      let similar = []
+      if (!body?.force && !exact.length) {
+        const m = await quietly(() => measurementStore(tmpDir, 'import').then((st) => st.measure(name, tmp)))
+        if (m?.duration > 0) {
+          similar = Object.entries(store.data.files)
+            .filter(([p, f]) => f.valid && Math.abs(f.duration - m.duration) <= 0.05 && Number.isFinite(f.loudness) && Number.isFinite(m.loudness) && Math.abs(f.loudness - m.loudness) <= 1 && index.files.has(p))
+            .map(([p]) => p)
+            .slice(0, 10)
+        }
+      }
+      if (!body?.force && (exact.length || similar.length)) return { written: false, path: rel, exact, similar }
+      mkdirSync(path.dirname(abs), { recursive: true })
+      renameSync(tmp, abs)
+      await libIndex(s, true)
+      return { written: true, path: rel, exact, similar }
+    } finally {
+      if (existsSync(tmp)) unlinkSync(tmp)
+    }
   },
   'GET /api/timeline': async (q) => {
     const s = current()
@@ -888,38 +946,7 @@ const api = {
       layers,
     }
   },
-  /** Library folders with their file counts and the layers using each. */
-  'GET /api/library': async () => {
-    const s = current()
-    if (!s.audioDir || !existsSync(s.audioDir)) return []
-    const users = {}
-    for (const [name, json] of Object.entries(s.read.layers)) (users[json.folder] ??= []).push(name)
-    return readdirSync(s.audioDir, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && d.name !== 'bin')
-      .map((d) => ({ folder: d.name, files: listFolder(s, d.name).length, layers: (users[d.name] ?? []).sort() }))
-      .sort((a, b) => a.folder.localeCompare(b.folder))
-  },
-  /** Measure (length, loudness) every file of a folder not measured yet. */
-  'POST /api/measure': async (q, body) => {
-    const s = current()
-    const folder = String(body?.folder ?? '')
-    const dir = under(s.audioDir, folder)
-    if (!dir || !existsSync(dir)) throw httpError(404, `no folder ${folder}`)
-    if (!s.compiled) throw httpError(400, s.error ?? 'project has problems')
-    const store = await measurementStore(s.compiled.config.cacheDir, folder)
-    const todo = listFolder(s, folder).filter((n) => !store.data.files[n])
-    let next = 0
-    const worker = async () => {
-      while (next < todo.length) {
-        const n = todo[next++]
-        await store.measure(n, path.join(dir, n)).catch(() => null)
-      }
-    }
-    await Promise.all([worker(), worker(), worker(), worker()])
-    await store.save()
-    return { measured: todo.length }
-  },
-  'GET /api/waveform': async (q) => waveformOf(String(q.folder ?? ''), String(q.file ?? ''), Math.min(2000, Math.max(50, Number(q.buckets ?? 600)))),
+  'GET /api/waveform': async (q) => waveformOf(String(q.path ?? ''), Math.min(2000, Math.max(50, Number(q.buckets ?? 600)))),
   /** Groups of copies (the same sound under other names), and the scan's state. */
   'GET /api/copies': async () => {
     const s = current()
@@ -1062,7 +1089,7 @@ const api = {
         writeFileSync(f, formatJson(files[p]))
       }
     }
-    listings.clear()
+    await recordIds(mergeRead(s.read, files).layers)
     return { saved: true, id }
   },
   /** Saves, newest first: when, the note, and the files (kept as they were before). */

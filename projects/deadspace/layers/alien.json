@@ -1,11 +1,21 @@
 {
   "preset": "bed",
-  "folder": "amb",
   "tags": ["room"],
   "normalize": -28,
   "sets": {
-    "city": { "files": ["amb_alien_city_[abc]_0[12].exa.ogg"] },
-    "machine": { "files": ["amb_alien_machine_climb_0[12].exa.ogg"] }
+    "city": {
+      "files": [
+        "amb/amb_alien_city_a_01.exa.ogg",
+        "amb/amb_alien_city_a_02.exa.ogg",
+        "amb/amb_alien_city_b_01.exa.ogg",
+        "amb/amb_alien_city_b_02.exa.ogg",
+        "amb/amb_alien_city_c_01.exa.ogg",
+        "amb/amb_alien_city_c_02.exa.ogg"
+      ]
+    },
+    "machine": {
+      "files": ["amb/amb_alien_machine_climb_01.exa.ogg", "amb/amb_alien_machine_climb_02.exa.ogg"]
+    }
   },
   "tiers": [
     { "at": 0, "set": "city", "volume": 1 },

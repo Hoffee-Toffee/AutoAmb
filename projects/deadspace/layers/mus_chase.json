@@ -1,11 +1,47 @@
 {
   "notes": "Chase pieces 01-05, each with its own stems.",
   "preset": "stems",
-  "folder": "mus",
   "tags": ["music"],
+  "sets": {
+    "0": {
+      "files": [
+        "mus/50. Chase 01-01.mp3",
+        "mus/55. Chase 02-01.mp3",
+        "mus/59. Chase 03a 01.mp3",
+        "mus/64. Chase 04-01.mp3",
+        "mus/68. Chase 05-01.mp3"
+      ]
+    },
+    "1": {
+      "files": [
+        "mus/51. Chase 01-02.mp3",
+        "mus/56. Chase 02-02.mp3",
+        "mus/60. Chase 03a 02.mp3",
+        "mus/65. Chase 04-02.mp3",
+        "mus/69. Chase 05-02.mp3"
+      ]
+    },
+    "2": {
+      "files": [
+        "mus/52. Chase 01-03.mp3",
+        "mus/57. Chase 02-03.mp3",
+        "mus/61. Chase 03a 03.mp3",
+        "mus/66. Chase 04-03.mp3",
+        "mus/70. Chase 05-03.mp3"
+      ]
+    },
+    "3": {
+      "files": [
+        "mus/53. Chase 01-04.mp3",
+        "mus/58. Chase 02-04.mp3",
+        "mus/62. Chase 03a 04.mp3",
+        "mus/67. Chase 04-04.mp3",
+        "mus/71. Chase 05-04.mp3"
+      ]
+    }
+  },
   "onCut": "stop",
   "volume": 0.4,
-  "stemFiles": "\\d+\\. Chase 0\\d(-|a )0{n}\\.mp3",
   "transition": "slow",
   "buildIn": 90,
   "pickWeight": 2

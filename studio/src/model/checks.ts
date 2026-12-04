@@ -8,6 +8,7 @@
 import { compileLayer, expandPreset } from '@engine/project/compile.js'
 import { valueAt, weightAt } from '@engine/utils/intensity.js'
 import { membersOf, type SetDef } from './sets'
+import type { FileInfo } from './library'
 import type { LayerJson } from './kinds'
 
 export type Level = 'error' | 'warning' | 'note'
@@ -35,10 +36,10 @@ function ranges(on: (i: number) => boolean): [number, number][] {
 const DIRECTOR_ONLY = ['pickWeight', 'buildIn', 'transition', 'onCut', 'wholeFiles', 'intensityRange'] as const
 
 /**
- * Checks for one layer. `folderFiles` (the names in its folder) enables the
- * "matches no files" check; leave it out while the listing loads.
+ * Checks for one layer. `files` (what the server knows about each listed
+ * file) enables the moved / missing checks; leave it out while it loads.
  */
-export function layerChecks(name: string, json: LayerJson, folderFiles?: string[]): Check[] {
+export function layerChecks(name: string, json: LayerJson, files?: Record<string, FileInfo>): Check[] {
   const file = `layers/${name}.json`
   const out: Check[] = []
   let c: Record<string, unknown>
@@ -50,11 +51,18 @@ export function layerChecks(name: string, json: LayerJson, folderFiles?: string[
   const sets = Object.keys((c.sets as object) ?? {})
   const own = json as Record<string, unknown>
 
-  // Sets that match no files (own sets only: preset sets are built from patterns elsewhere).
-  if (folderFiles && json.preset !== 'stems') {
-    for (const [s, def] of Object.entries((json.sets ?? {}) as Record<string, SetDef>)) {
-      if (!membersOf(def, folderFiles).length) out.push({ file, level: 'warning', set: s, message: `set ${s} matches no files in ${String(json.folder)}` })
+  // Sets with no files; files moved in the library (still found) or missing.
+  for (const [s, def] of Object.entries((json.sets ?? {}) as Record<string, SetDef>)) {
+    const list = membersOf(def)
+    if (!list.length) {
+      out.push({ file, level: 'warning', set: s, message: `set ${s} has no files` })
+      continue
     }
+    if (!files) continue
+    const moved = list.filter((p) => files[p]?.movedTo)
+    const missing = list.filter((p) => files[p] && !files[p].exists && !files[p].movedTo)
+    if (moved.length) out.push({ file, level: 'warning', set: s, message: `set ${s}: ${moved.length} file${moved.length > 1 ? 's' : ''} moved or renamed in the library (still played from the new place; update the paths in the set)` })
+    if (missing.length) out.push({ file, level: 'warning', set: s, message: `set ${s}: ${missing.length} file${missing.length > 1 ? 's' : ''} not found in the library (${missing.slice(0, 2).join(', ')}${missing.length > 2 ? ', …' : ''})` })
   }
 
   // When each set is on; sets never on; stretches where nothing is on.
@@ -80,7 +88,7 @@ export function layerChecks(name: string, json: LayerJson, folderFiles?: string[
 
   // A preset's own settings overridden by the layer's fields.
   if (json.preset) {
-    const minimal = { preset: json.preset, folder: json.folder, sets: json.sets, stemFiles: own.stemFiles, systole: own.systole } as Record<string, unknown>
+    const minimal = { preset: json.preset, sets: json.sets, systole: own.systole } as Record<string, unknown>
     let byPreset: string[] = []
     try {
       const expanded = expandPreset(minimal) as Record<string, unknown>

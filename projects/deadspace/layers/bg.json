@@ -1,6 +1,5 @@
 {
   "notes": "Room tones, each evened out to -26 LUFS; one tone per 5-min epoch, looped, crossfading into the next.",
-  "folder": "amb",
   "tags": ["room"],
   "always": true,
   "volume": 1,
@@ -12,12 +11,36 @@
   "sets": {
     "main": {
       "files": [
-        "amb_generic_room_tone_\\d{2}.exa.ogg",
-        "amb_mainframe_(inactive|server_room_01|vent).exa.ogg",
-        "amb_sml_(room_misc_01|tech_lab_01|vent_01|elevator_01).exa.ogg",
-        "amb_med_(room_misc_01|ts_entry_hallway|undrgrnd_hallway_01|hallway_misc_01).exa.ogg",
-        "amb_(spacey_roomtone_01|lrg_vacant_room_01|conduit_room_01|crypt_storage_fridge_hum_01).exa.ogg",
-        "amb_empty_(courtyard|mall|space_lrg|trans_hub|warehouse).exa.ogg"
+        "amb/amb_conduit_room_01.exa.ogg",
+        "amb/amb_crypt_storage_fridge_hum_01.exa.ogg",
+        "amb/amb_empty_courtyard.exa.ogg",
+        "amb/amb_empty_mall.exa.ogg",
+        "amb/amb_empty_space_lrg.exa.ogg",
+        "amb/amb_empty_trans_hub.exa.ogg",
+        "amb/amb_empty_warehouse.exa.ogg",
+        "amb/amb_generic_room_tone_01.exa.ogg",
+        "amb/amb_generic_room_tone_02.exa.ogg",
+        "amb/amb_generic_room_tone_03.exa.ogg",
+        "amb/amb_generic_room_tone_04.exa.ogg",
+        "amb/amb_generic_room_tone_05.exa.ogg",
+        "amb/amb_generic_room_tone_06.exa.ogg",
+        "amb/amb_generic_room_tone_07.exa.ogg",
+        "amb/amb_generic_room_tone_08.exa.ogg",
+        "amb/amb_generic_room_tone_09.exa.ogg",
+        "amb/amb_generic_room_tone_10.exa.ogg",
+        "amb/amb_lrg_vacant_room_01.exa.ogg",
+        "amb/amb_mainframe_inactive.exa.ogg",
+        "amb/amb_mainframe_server_room_01.exa.ogg",
+        "amb/amb_mainframe_vent.exa.ogg",
+        "amb/amb_med_hallway_misc_01.exa.ogg",
+        "amb/amb_med_room_misc_01.exa.ogg",
+        "amb/amb_med_ts_entry_hallway.exa.ogg",
+        "amb/amb_med_undrgrnd_hallway_01.exa.ogg",
+        "amb/amb_sml_elevator_01.exa.ogg",
+        "amb/amb_sml_room_misc_01.exa.ogg",
+        "amb/amb_sml_tech_lab_01.exa.ogg",
+        "amb/amb_sml_vent_01.exa.ogg",
+        "amb/amb_spacey_roomtone_01.exa.ogg"
       ]
     }
   },

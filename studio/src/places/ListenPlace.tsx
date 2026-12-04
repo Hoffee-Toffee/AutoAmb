@@ -19,6 +19,7 @@ import { kindOf, type LayerJson } from '../model/kinds'
 import { replanReasons } from '../model/replan'
 import { playPreview, stopPreview, usePreview } from '../transport/preview'
 import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
+import { audioUrl } from '../model/library'
 
 interface Sound { start: number; duration: number; set: string; file: string; peak: number; env: [number, number][]; fadeIn: number; fadeOut: number; pan: number | null; pitch: number | null }
 interface Lane { events: Sound[]; constant?: boolean; intensity?: (number | null)[]; presence?: number[] }
@@ -110,23 +111,22 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
   }
   // Loop joins: where a looping layer starts a sound inside the window.
   const joinFiles = useMemo(() => {
-    if (!w) return [] as { folder: string; file: string }[]
-    const out = new Map<string, { folder: string; file: string }>()
+    if (!w) return [] as { file: string }[]
+    const out = new Map<string, { file: string }>()
     for (const n of order) {
       if (!looping(n)) continue
-      const folder = String(layerOf(n)?.folder ?? '')
-      for (const e of w.lanes[n].events) out.set(`${folder}/${e.file}`, { folder, file: e.file })
+      for (const e of w.lanes[n].events) out.set(e.file, { file: e.file })
     }
     return [...out.values()].slice(0, 24)
   }, [w, order]) // eslint-disable-line react-hooks/exhaustive-deps
   const waves = useQueries({
     queries: joinFiles.map((f) => ({
-      queryKey: ['wave', f.folder, f.file],
-      queryFn: () => api<Wave>(`/api/waveform?folder=${encodeURIComponent(f.folder)}&file=${encodeURIComponent(f.file)}`),
+      queryKey: ['wave', f.file],
+      queryFn: () => api<Wave>(`/api/waveform?path=${encodeURIComponent(f.file)}`),
       staleTime: Infinity,
     })),
   })
-  const waveOf = new Map(joinFiles.map((f, i) => [`${f.folder}/${f.file}`, waves[i]?.data]))
+  const waveOf = new Map(joinFiles.map((f, i) => [f.file, waves[i]?.data]))
 
   // As heard: poll the render job, then play the file in step with the timeline.
   useEffect(() => {
@@ -300,7 +300,6 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
               const many = sets.length > 1 || split.includes(n)
               const muted = lanes.mute.includes(n) || (lanes.solo.length > 0 && !lanes.solo.includes(n))
               const loops = looping(n)
-              const folder = String(layerOf(n)?.folder ?? '')
               return (
                 <g key={`${n}|${rowSet ?? ''}`} opacity={muted ? 0.35 : 1}>
                   <rect x={0} y={y0} width={width} height={ROW} fill={k % 2 ? 'transparent' : 'rgba(255,255,255,0.02)'} />
@@ -320,7 +319,7 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
                     // A loop join: this sound starts as the previous one ends, in a looping layer.
                     const prev = loops ? lane.events[i - 1] : undefined
                     const join = loops && prev && e.start >= from && Math.abs(prev.start + prev.duration - e.start) < 5
-                    const dip = join ? (waveOf.get(`${folder}/${prev!.file}`)?.tail ?? 0) + (waveOf.get(`${folder}/${e.file}`)?.head ?? 0) : 0
+                    const dip = join ? (waveOf.get(prev!.file)?.tail ?? 0) + (waveOf.get(e.file)?.head ?? 0) : 0
                     return (
                       <g key={i} style={{ cursor: 'pointer' }} onClick={() => setPicked({ layer: n, sound: e })}>
                         <rect x={x(a)} y={y0 + 3} width={Math.max(1.5, x(b) - x(a))} height={ROW - 7} rx={2} fill={c} opacity={0.18 + 0.5 * lvl} stroke={isPicked ? '#fff' : 'none'} />
@@ -382,7 +381,7 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
             <Group gap={6}>
               <Group gap={2} wrap="nowrap">
                 <PreviewButton size="sm" what="Play the file (at the level this layer plays it)"
-                  url={`/audio/${encodeURIComponent(String(layerOf(picked.layer)?.folder ?? ''))}/${encodeURIComponent(picked.sound.file)}`}
+                  url={audioUrl(picked.sound.file)}
                   k={`listen:${picked.layer}/${picked.sound.file}`} label={picked.sound.file}
                   level={{ layer: picked.layer, set: picked.sound.set, file: picked.sound.file }} />
                 <Text size="xs">the file</Text>

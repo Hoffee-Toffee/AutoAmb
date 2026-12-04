@@ -1,6 +1,5 @@
 {
   "notes": "Breathing runs from calm (quiet, long) to exertion (short, ~20 dB louder), then asphyxiation gasps. Spacing is the pause before the next sound: short after an inhale, longer before the next breath, shrinking per tier, but never racing (even at the top a breath takes about 2.5 s). Louder tiers are louder files (calm in ~-43 dB, heavy ~-25 dB, asphyxiation ~-15 dB), so the volume eases off as intensity rises; at the top a gasp replaces the inhale (asphyx_in, paired with the heavy exhales as asphyx_out), turned down to sit at the heavy breaths' level. Phases in/out: every inhale is followed by its own tier's exhale, even across a tier change.",
-  "folder": "isc",
   "tags": ["clarke"],
   "always": true,
   "rhythm": true,
@@ -11,38 +10,105 @@
   "jitter": 0.15,
   "position": "centre",
   "sets": {
-    "calm_in": { "files": ["isac_vx_breathing_hlmt01_(0[0-4]).ogg"], "spacing": 2 },
-    "calm_out": { "files": ["isac_vx_breathing_hlmt01_(0[5-9]).ogg"], "spacing": 0.3 },
+    "calm_in": {
+      "files": [
+        "isc/isac_vx_breathing_hlmt01_00.ogg",
+        "isc/isac_vx_breathing_hlmt01_01.ogg",
+        "isc/isac_vx_breathing_hlmt01_02.ogg",
+        "isc/isac_vx_breathing_hlmt01_03.ogg",
+        "isc/isac_vx_breathing_hlmt01_04.ogg"
+      ],
+      "spacing": 2
+    },
+    "calm_out": {
+      "files": [
+        "isc/isac_vx_breathing_hlmt01_05.ogg",
+        "isc/isac_vx_breathing_hlmt01_06.ogg",
+        "isc/isac_vx_breathing_hlmt01_07.ogg",
+        "isc/isac_vx_breathing_hlmt01_08.ogg",
+        "isc/isac_vx_breathing_hlmt01_09.ogg"
+      ],
+      "spacing": 0.3
+    },
     "laboured_in": {
-      "files": ["isac_vx_breathing_hlmt01_(10|12|19|2[01]).ogg"],
-      "spacing": 1.4,
-      "include": [
-        "isac_vx_breathing_hlmt01_11.ogg",
-        "isac_vx_breathing_hlmt01_13.ogg",
-        "isac_vx_breathing_hlmt01_22.ogg"
-      ]
+      "files": [
+        "isc/isac_vx_breathing_hlmt01_10.ogg",
+        "isc/isac_vx_breathing_hlmt01_11.ogg",
+        "isc/isac_vx_breathing_hlmt01_12.ogg",
+        "isc/isac_vx_breathing_hlmt01_13.ogg",
+        "isc/isac_vx_breathing_hlmt01_19.ogg",
+        "isc/isac_vx_breathing_hlmt01_20.ogg",
+        "isc/isac_vx_breathing_hlmt01_21.ogg",
+        "isc/isac_vx_breathing_hlmt01_22.ogg"
+      ],
+      "spacing": 1.4
     },
     "laboured_out": {
-      "files": ["isac_vx_breathing_hlmt01_(11|1[3-8]|2[2-7]).ogg"],
-      "spacing": 0.25,
-      "exclude": [
-        "isac_vx_breathing_hlmt01_11.ogg",
-        "isac_vx_breathing_hlmt01_13.ogg",
-        "isac_vx_breathing_hlmt01_22.ogg"
-      ]
+      "files": [
+        "isc/isac_vx_breathing_hlmt01_14.ogg",
+        "isc/isac_vx_breathing_hlmt01_15.ogg",
+        "isc/isac_vx_breathing_hlmt01_16.ogg",
+        "isc/isac_vx_breathing_hlmt01_17.ogg",
+        "isc/isac_vx_breathing_hlmt01_18.ogg",
+        "isc/isac_vx_breathing_hlmt01_23.ogg",
+        "isc/isac_vx_breathing_hlmt01_24.ogg",
+        "isc/isac_vx_breathing_hlmt01_25.ogg",
+        "isc/isac_vx_breathing_hlmt01_26.ogg",
+        "isc/isac_vx_breathing_hlmt01_27.ogg"
+      ],
+      "spacing": 0.25
     },
-    "heavy_in": { "files": ["isac_vx_breathing_hlmt01_(2[89]|3[0-2]).ogg"], "spacing": 0.9 },
-    "heavy_out": { "files": ["isac_vx_breathing_hlmt01_(3[3-7]).ogg"], "spacing": 0.2 },
+    "heavy_in": {
+      "files": [
+        "isc/isac_vx_breathing_hlmt01_28.ogg",
+        "isc/isac_vx_breathing_hlmt01_29.ogg",
+        "isc/isac_vx_breathing_hlmt01_30.ogg",
+        "isc/isac_vx_breathing_hlmt01_31.ogg",
+        "isc/isac_vx_breathing_hlmt01_32.ogg"
+      ],
+      "spacing": 0.9
+    },
+    "heavy_out": {
+      "files": [
+        "isc/isac_vx_breathing_hlmt01_33.ogg",
+        "isc/isac_vx_breathing_hlmt01_34.ogg",
+        "isc/isac_vx_breathing_hlmt01_35.ogg",
+        "isc/isac_vx_breathing_hlmt01_36.ogg",
+        "isc/isac_vx_breathing_hlmt01_37.ogg"
+      ],
+      "spacing": 0.2
+    },
     "asphyx_in": {
-      "files": ["isac_vx_breath_asphyxiation_hlmt01_\\d{2}.ogg"],
-      "spacing": 0.9,
-      "exclude": [
-        "isac_vx_breath_asphyxiation_hlmt01_14.ogg",
-        "isac_vx_breath_asphyxiation_hlmt01_15.ogg",
-        "isac_vx_breath_asphyxiation_hlmt01_18.ogg"
-      ]
+      "files": [
+        "isc/isac_vx_breath_asphyxiation_hlmt01_00.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_01.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_02.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_03.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_04.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_05.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_06.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_07.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_08.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_09.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_10.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_11.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_12.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_13.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_16.ogg",
+        "isc/isac_vx_breath_asphyxiation_hlmt01_17.ogg"
+      ],
+      "spacing": 0.9
     },
-    "asphyx_out": { "files": ["isac_vx_breathing_hlmt01_(3[3-7]).ogg"], "spacing": 0.2 }
+    "asphyx_out": {
+      "files": [
+        "isc/isac_vx_breathing_hlmt01_33.ogg",
+        "isc/isac_vx_breathing_hlmt01_34.ogg",
+        "isc/isac_vx_breathing_hlmt01_35.ogg",
+        "isc/isac_vx_breathing_hlmt01_36.ogg",
+        "isc/isac_vx_breathing_hlmt01_37.ogg"
+      ],
+      "spacing": 0.2
+    }
   },
   "intensity": [
     { "at": 0, "volume": 1.6, "on": ["calm_in", "calm_out"] },

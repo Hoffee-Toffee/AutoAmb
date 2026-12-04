@@ -1,10 +1,58 @@
 {
   "preset": "stems",
-  "folder": "mus",
   "tags": ["music"],
+  "sets": {
+    "0": {
+      "files": [
+        "mus/05. Ch03 Access Hallway 01 Multi Channel 01.mp3",
+        "mus/09. Ch03 Access Hallway 02 Multi Channel 01.mp3",
+        "mus/13. Ch03 Arena Entrance Multi Channel 01.mp3",
+        "mus/17. Ch03 Arena Main Multi Channel 01.mp3",
+        "mus/25. Ch03 Decon Room 01.mp3",
+        "mus/29. Ch03 Hunting Ground Multi Channel 01.mp3",
+        "mus/37. Ch03 Outer Decon Room 01.mp3",
+        "mus/41. Ch03 Post Tentacle Attack 01.mp3"
+      ]
+    },
+    "1": {
+      "files": [
+        "mus/06. Ch03 Access Hallway 01 Multi Channel 02.mp3",
+        "mus/10. Ch03 Access Hallway 02 Multi Channel 02.mp3",
+        "mus/14. Ch03 Arena Entrance Multi Channel 02.mp3",
+        "mus/18. Ch03 Arena Main Multi Channel 02.mp3",
+        "mus/26. Ch03 Decon Room 02.mp3",
+        "mus/30. Ch03 Hunting Ground Multi Channel 02.mp3",
+        "mus/38. Ch03 Outer Decon Room 02.mp3",
+        "mus/42. Ch03 Post Tentacle Attack 02.mp3"
+      ]
+    },
+    "2": {
+      "files": [
+        "mus/07. Ch03 Access Hallway 01 Multi Channel 03.mp3",
+        "mus/11. Ch03 Access Hallway 02 Multi Channel 03.mp3",
+        "mus/15. Ch03 Arena Entrance Multi Channel 03.mp3",
+        "mus/19. Ch03 Arena Main Multi Channel 03.mp3",
+        "mus/27. Ch03 Decon Room 03.mp3",
+        "mus/31. Ch03 Hunting Ground Multi Channel 03.mp3",
+        "mus/39. Ch03 Outer Decon Room 03.mp3",
+        "mus/43. Ch03 Post Tentacle Attack 03.mp3"
+      ]
+    },
+    "3": {
+      "files": [
+        "mus/08. Ch03 Access Hallway 01 Multi Channel 04.mp3",
+        "mus/12. Ch03 Access Hallway 02 Multi Channel 04.mp3",
+        "mus/16. Ch03 Arena Entrance Multi Channel 04.mp3",
+        "mus/20. Ch03 Arena Main Multi Channel 04.mp3",
+        "mus/28. Ch03 Decon Room 04.mp3",
+        "mus/32. Ch03 Hunting Ground Multi Channel 04.mp3",
+        "mus/40. Ch03 Outer Decon Room 04.mp3",
+        "mus/44. Ch03 Post Tentacle Attack 04.mp3"
+      ]
+    }
+  },
   "onCut": "stop",
   "volume": 0.4,
-  "stemFiles": "\\d+\\. Ch03 (?!Decon Build|Med String Build).+ 0{n}\\.mp3",
   "transition": "slow",
   "buildIn": 90,
   "pickWeight": 2,

@@ -5,6 +5,8 @@
  *   <project>/tags.json         tag rules (limits, exclusions, colours)
  *   <project>/layers/<name>.json  one layer per file
  *   <project>/audio/            optional: the project's own audio library
+ *   <project>/files.json        fingerprints of the files the layers list (path → id),
+ *                               kept by the Studio, so moved files are found again
  *   <project>/cache/            file durations / loudness (made on first load)
  *
  * The folder holds no machine paths, so it can be zipped and moved. Where
@@ -69,7 +71,9 @@ export function readProject(dir) {
   const layers = {}
   const layerDir = path.join(dir, 'layers')
   for (const f of readdirSync(layerDir).filter((f) => f.endsWith('.json')).sort()) layers[f.slice(0, -5)] = readJson(path.join(layerDir, f))
-  return { project, tags, layers, problems: checkProject({ project, tags, layers }) }
+  const idsFile = path.join(dir, 'files.json')
+  const fileIds = existsSync(idsFile) ? readJson(idsFile) : {}
+  return { project, tags, layers, fileIds, problems: checkProject({ project, tags, layers }) }
 }
 
 /**

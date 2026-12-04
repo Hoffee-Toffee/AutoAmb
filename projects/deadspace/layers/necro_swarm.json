@@ -1,6 +1,5 @@
 {
   "notes": "Swarmers and tube beetles: scurrying in quick runs, a skittering bed as it builds.",
-  "folder": "nec",
   "tags": ["necro"],
   "volume": 1,
   "jitter": 3,
@@ -8,10 +7,33 @@
   "pickWeight": 0.2,
   "sets": {
     "scurry": {
-      "files": ["swarm_\\d{2}\\.ogg", "tube_beetle_(move|swell)_\\d{2}\\.ogg"],
+      "files": [
+        "nec/swarm_08.ogg",
+        "nec/swarm_09.ogg",
+        "nec/swarm_10.ogg",
+        "nec/swarm_11.ogg",
+        "nec/swarm_12.ogg",
+        "nec/swarm_13.ogg",
+        "nec/swarm_14.ogg",
+        "nec/swarm_15.ogg",
+        "nec/swarm_16.ogg",
+        "nec/tube_beetle_move_00.ogg",
+        "nec/tube_beetle_move_01.ogg",
+        "nec/tube_beetle_move_02.ogg",
+        "nec/tube_beetle_move_03.ogg",
+        "nec/tube_beetle_move_04.ogg",
+        "nec/tube_beetle_move_05.ogg",
+        "nec/tube_beetle_move_06.ogg",
+        "nec/tube_beetle_move_07.ogg",
+        "nec/tube_beetle_move_08.ogg",
+        "nec/tube_beetle_move_09.ogg",
+        "nec/tube_beetle_move_10.ogg",
+        "nec/tube_beetle_swell_00.ogg",
+        "nec/tube_beetle_swell_01.ogg"
+      ],
       "burst": { "count": [2, 5], "gap": [0.15, 0.6] }
     },
-    "bed": { "files": ["swarm_skitter_01\\.exa\\.ogg"] }
+    "bed": { "files": ["nec/swarm_skitter_01.exa.ogg"] }
   },
   "intensity": [
     { "at": 0, "volume": 0.2, "on": ["scurry"], "sets": { "scurry": { "spacing": 10 } } },

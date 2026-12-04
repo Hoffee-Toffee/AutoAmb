@@ -1,20 +1,27 @@
 {
   "notes": "A soft ship alarm, then klaxons and sirens.",
   "preset": "bed",
-  "folder": "sfx",
   "tags": ["alarm"],
   "crossfade": 1,
   "position": "per-appearance",
   "sets": {
     "soft": {
-      "files": ["(prologue_ship_alarm_02_lp_\\d{2}|poison_alarm_lp_01_\\d{2}).ogg"],
-      "include": ["quarantine_siren_lp_02_00.ogg", "quarantine_siren_lp_01_00.ogg"]
+      "files": [
+        "sfx/poison_alarm_lp_01_00.ogg",
+        "sfx/prologue_ship_alarm_02_lp_00.ogg",
+        "sfx/quarantine_siren_lp_01_00.ogg",
+        "sfx/quarantine_siren_lp_02_00.ogg"
+      ]
     },
     "loud": {
       "files": [
-        "(quarantine_siren_lp_0[12]_\\d{2}|magpie_alarm_(large|medium)_(left|right)_lp_01_\\d{2}|rosetta_(hall_)?gas_alarm_\\d{2}).ogg"
-      ],
-      "exclude": ["quarantine_siren_lp_02_00.ogg", "quarantine_siren_lp_01_00.ogg"]
+        "sfx/magpie_alarm_large_left_lp_01_00.ogg",
+        "sfx/magpie_alarm_large_right_lp_01_00.ogg",
+        "sfx/magpie_alarm_medium_left_lp_01_00.ogg",
+        "sfx/magpie_alarm_medium_right_lp_01_00.ogg",
+        "sfx/rosetta_gas_alarm_00.ogg",
+        "sfx/rosetta_hall_gas_alarm_00.ogg"
+      ]
     }
   },
   "tiers": [

@@ -1,11 +1,51 @@
 {
   "notes": "Tension pieces 01-06, each with its own stems.",
   "preset": "stems",
-  "folder": "mus",
   "tags": ["music"],
+  "sets": {
+    "0": {
+      "files": [
+        "mus/144. Tension 01-01.mp3",
+        "mus/148. Tension 02-01.mp3",
+        "mus/152. Tension 03-01.mp3",
+        "mus/156. Tension 04-01.mp3",
+        "mus/160. Tension 05-01.mp3",
+        "mus/164. Tension 06-01.mp3"
+      ]
+    },
+    "1": {
+      "files": [
+        "mus/145. Tension 01-02.mp3",
+        "mus/149. Tension 02-02.mp3",
+        "mus/153. Tension 03-02.mp3",
+        "mus/157. Tension 04-02.mp3",
+        "mus/161. Tension 05-02.mp3",
+        "mus/165. Tension 06-02.mp3"
+      ]
+    },
+    "2": {
+      "files": [
+        "mus/146. Tension 01-03.mp3",
+        "mus/150. Tension 02-03.mp3",
+        "mus/154. Tension 03-03.mp3",
+        "mus/158. Tension 04-03.mp3",
+        "mus/162. Tension 05-03.mp3",
+        "mus/166. Tension 06-03.mp3"
+      ]
+    },
+    "3": {
+      "files": [
+        "mus/147. Tension 01-04.mp3",
+        "mus/151. Tension 02-04.mp3",
+        "mus/155. Tension 03-04.mp3",
+        "mus/159. Tension 04-04.mp3",
+        "mus/163. Tension 05-04.mp3",
+        "mus/167. Tension 06-04.mp3"
+      ]
+    }
+  },
   "onCut": "stop",
   "volume": 0.4,
-  "stemFiles": "\\d+\\. Tension 0\\d-0{n}\\.mp3",
   "transition": "slow",
   "buildIn": 90,
   "pickWeight": 2

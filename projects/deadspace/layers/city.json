@@ -1,15 +1,27 @@
 {
   "preset": "bed",
-  "folder": "amb",
   "tags": ["room"],
   "normalize": -28,
   "sets": {
     "indoors": {
-      "files": ["amb_city_(apartment|lobby|office_space|store|courtyard|office_trans).exa.ogg"]
+      "files": [
+        "amb/amb_city_apartment.exa.ogg",
+        "amb/amb_city_courtyard.exa.ogg",
+        "amb/amb_city_lobby.exa.ogg",
+        "amb/amb_city_office_space.exa.ogg",
+        "amb/amb_city_office_trans.exa.ogg",
+        "amb/amb_city_store.exa.ogg"
+      ]
     },
     "streets": {
       "files": [
-        "amb_city_(alleyway_0[12]|ravine|ravine_workshop|lower_hall|office_pit|bladerunner).exa.ogg"
+        "amb/amb_city_alleyway_01.exa.ogg",
+        "amb/amb_city_alleyway_02.exa.ogg",
+        "amb/amb_city_bladerunner.exa.ogg",
+        "amb/amb_city_lower_hall.exa.ogg",
+        "amb/amb_city_office_pit.exa.ogg",
+        "amb/amb_city_ravine.exa.ogg",
+        "amb/amb_city_ravine_workshop.exa.ogg"
       ]
     }
   },

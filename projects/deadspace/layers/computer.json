@@ -1,13 +1,29 @@
 {
   "notes": "The ship's computer voice: a few chirps in a row, then quiet. living_int_computerlady_NN are copies of computerladybanks_NN.",
-  "folder": "sfx",
   "tags": ["speech"],
   "wholeFiles": true,
   "volume": 1,
   "spacingFrom": "end",
   "jitter": 3,
   "position": "per-appearance",
-  "sets": { "main": { "files": ["computerladybanks_\\d{2}\\.ogg"] } },
+  "sets": {
+    "main": {
+      "files": [
+        "sfx/computerladybanks_00.ogg",
+        "sfx/computerladybanks_01.ogg",
+        "sfx/computerladybanks_02.ogg",
+        "sfx/computerladybanks_03.ogg",
+        "sfx/computerladybanks_04.ogg",
+        "sfx/computerladybanks_05.ogg",
+        "sfx/computerladybanks_06.ogg",
+        "sfx/computerladybanks_07.ogg",
+        "sfx/computerladybanks_08.ogg",
+        "sfx/computerladybanks_09.ogg",
+        "sfx/computerladybanks_10.ogg",
+        "sfx/computerladybanks_11.ogg"
+      ]
+    }
+  },
   "intensity": [
     { "at": 0, "volume": 0.2, "spacing": 20 },
     { "at": 1, "volume": 0.32, "spacing": 12 },

@@ -10,6 +10,7 @@ import {
 import { gaussianClamp } from './math.js'
 import { random } from './rng.js'
 import { fileURLToPath } from 'url'
+import { resolveListed } from './library.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 export function normalizeSets(sets) {
   if (typeof sets === 'string') {
@@ -187,7 +188,17 @@ export async function measurementStore(cacheDir, folder) {
     async measure(name, filePath) {
       const stat = await fs.stat(filePath).catch(() => null)
       if (!stat) return null
-      const known = data.files[name]
+      let known = data.files[name]
+      // The library store (keyed by library path) reuses what the older
+      // per-folder stores measured, while the file is unchanged.
+      if (!known && folder === 'library' && name.includes('/')) {
+        const legacy = await measurementStore(cacheDir, name.slice(0, name.lastIndexOf('/')).replace(/[\\/]/g, '_'))
+        const old = legacy.data.files[name.slice(name.lastIndexOf('/') + 1)]
+        if (old && old.size === stat.size && old.mtimeMs === stat.mtimeMs) {
+          data.files[name] = known = { ...old }
+          dirty = true
+        }
+      }
       if (known && known.size === stat.size && known.mtimeMs === stat.mtimeMs) return known.valid ? known : null
       const valid = await validateAudioFile(filePath)
       const m = valid ? await measureAudio(filePath).catch(() => ({ duration: 0, loudness: -Infinity })) : { duration: 0, loudness: -Infinity }
@@ -200,6 +211,12 @@ export async function measurementStore(cacheDir, folder) {
       }
       dirty = true
       return data.files[name].valid ? data.files[name] : null
+    },
+    /** A moved file keeps its measurements under its new name. */
+    copy(from, to) {
+      if (!data.files[from]) return
+      data.files[to] = { ...data.files[from] }
+      dirty = true
     },
     async save() {
       if (!dirty) return
@@ -221,7 +238,73 @@ async function fileStamps(dir, sets) {
   return out
 }
 
+/**
+ * A layer whose sets list library paths (LIBRARY-SPEC.md; compiled with
+ * `fileList: true`): each set plays its files in the listed order. A listed
+ * file that isn't on disk is looked up by its fingerprint (`config.fileIds`,
+ * path → id): when found elsewhere the layer plays it from there (`moved`),
+ * else it's left out (`missing`). Both are returned so callers can warn.
+ */
+async function loadListedFiles(layerName, layerData, config) {
+  const cacheDir = config.cacheDir ?? path.join(__dirname, '..', '..', 'cache')
+  const cacheFile = path.join(cacheDir, `${layerName}_audio_cache.json`)
+  const useCache = !process.argv.includes('--no-cache')
+  const sets = Object.keys(layerData.sets)
+  const listed = [...new Set(Object.values(layerData.sets).flat())]
+  const { found, moved, missing } = await resolveListed(config.audioDir ?? '', cacheDir, listed, config.fileIds ?? {})
+  const stamps = {}
+  for (const p of listed) {
+    const now = found.get(p)
+    stamps[p] = now ? [now, (await fs.stat(path.join(config.audioDir, now)).catch(() => null))?.size ?? null] : null
+  }
+  if (useCache) {
+    try {
+      const c = JSON.parse(await fs.readFile(cacheFile, 'utf8'))
+      if (c.version === CACHE_VERSION && c.fileList && JSON.stringify(c.sets) === JSON.stringify(layerData.sets) && JSON.stringify(c.stamps) === JSON.stringify(stamps)) {
+        return { ...c, playCounts: Object.fromEntries(sets.map((s) => [s, {}])), moved, missing }
+      }
+    } catch {}
+  }
+  const store = await measurementStore(cacheDir, 'library')
+  const validFiles = {}
+  const durations = {}
+  const loudness = {}
+  const playCounts = {}
+  const lastPlayedFiles = {}
+  for (const set of sets) {
+    validFiles[set] = []
+    durations[set] = []
+    loudness[set] = []
+    for (const p of layerData.sets[set]) {
+      const now = found.get(p)
+      if (!now) continue
+      const m = await store.measure(now, path.join(config.audioDir, now))
+      if (!m || !(m.duration > 0)) {
+        console.warn(`Skipping invalid ${layerName} ${set} audio file: ${now}`)
+        continue
+      }
+      validFiles[set].push(now)
+      durations[set].push(m.duration)
+      loudness[set].push(Number.isFinite(m.loudness) ? m.loudness : null)
+    }
+    if (!validFiles[set].length) console.warn(`No valid files found for ${layerName} set: ${set}`)
+    playCounts[set] = {}
+    lastPlayedFiles[set] = null
+  }
+  if (missing.length) console.warn(`${layerName}: ${missing.length} listed file(s) not found: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', …' : ''}`)
+  await store.save()
+  const out = { version: CACHE_VERSION, fileList: true, sets: layerData.sets, validFiles, lastPlayedFiles, durations, loudness, stamps }
+  try {
+    await fs.mkdir(cacheDir, { recursive: true })
+    await fs.writeFile(cacheFile, JSON.stringify(out, null, 2))
+  } catch (error) {
+    console.warn(`Failed to save cache for ${layerName}: ${error.message}`)
+  }
+  return { ...out, playCounts, moved, missing }
+}
+
 export async function loadAudioFiles(layerName, layerData, config) {
+  if (layerData.fileList) return loadListedFiles(layerName, layerData, config)
   // A project keeps its own cache (config.cacheDir); packs use engine/cache.
   const cacheDir = config.cacheDir ?? path.join(__dirname, '..', '..', 'cache')
   const cacheFile = path.join(cacheDir, `${layerName}_audio_cache.json`)

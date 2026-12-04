@@ -1,19 +1,21 @@
 {
   "notes": "A dead ship, then one with something in it.",
   "preset": "bed",
-  "folder": "amb",
   "tags": ["room"],
   "sets": {
     "creepy": {
-      "files": ["amb_(massd1_)?dead_ship_creepy_0[1-3].exa.ogg"],
-      "exclude": [
-        "amb_massd1_dead_ship_creepy_01.exa.ogg",
-        "amb_massd1_dead_ship_creepy_02.exa.ogg",
-        "amb_massd1_dead_ship_creepy_03.exa.ogg"
+      "files": [
+        "amb/amb_dead_ship_creepy_01.exa.ogg",
+        "amb/amb_dead_ship_creepy_02.exa.ogg",
+        "amb/amb_dead_ship_creepy_03.exa.ogg"
       ]
     },
     "infested": {
-      "files": ["amb_(massd1_dead_ship_necros_01|creepy_empty_space_01|horror_hallway_01).exa.ogg"]
+      "files": [
+        "amb/amb_creepy_empty_space_01.exa.ogg",
+        "amb/amb_horror_hallway_01.exa.ogg",
+        "amb/amb_massd1_dead_ship_necros_01.exa.ogg"
+      ]
     }
   },
   "tiers": [

@@ -1,13 +1,31 @@
 {
   "notes": "Computers nearby: beeps and a sickbay console. One spot.",
-  "folder": "sfx",
   "tags": ["machine"],
   "volume": 1,
   "normalize": -30,
   "jitter": 4,
   "position": "per-appearance",
   "sets": {
-    "main": { "files": ["(mainframe_beeps_emx_merged|amb_computer_sickbay)_\\d{2}\\.ogg"] }
+    "main": {
+      "files": [
+        "sfx/amb_computer_sickbay_00.ogg",
+        "sfx/amb_computer_sickbay_01.ogg",
+        "sfx/amb_computer_sickbay_02.ogg",
+        "sfx/amb_computer_sickbay_03.ogg",
+        "sfx/amb_computer_sickbay_04.ogg",
+        "sfx/amb_computer_sickbay_05.ogg",
+        "sfx/amb_computer_sickbay_06.ogg",
+        "sfx/mainframe_beeps_emx_merged_00.ogg",
+        "sfx/mainframe_beeps_emx_merged_01.ogg",
+        "sfx/mainframe_beeps_emx_merged_02.ogg",
+        "sfx/mainframe_beeps_emx_merged_03.ogg",
+        "sfx/mainframe_beeps_emx_merged_04.ogg",
+        "sfx/mainframe_beeps_emx_merged_05.ogg",
+        "sfx/mainframe_beeps_emx_merged_06.ogg",
+        "sfx/mainframe_beeps_emx_merged_07.ogg",
+        "sfx/mainframe_beeps_emx_merged_08.ogg"
+      ]
+    }
   },
   "intensity": [
     { "at": 0, "volume": 0.25, "spacing": 10 },

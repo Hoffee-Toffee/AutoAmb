@@ -40,7 +40,6 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
       else l[field] = value
     })
 
-  const library = useQuery({ queryKey: ['library'], queryFn: () => api<{ folder: string; files: number }[]>('/api/library') })
   const forecast = useForecast()
   const plan = fieldsFor(schema, layer)
   const fieldChecks = useChecks(useShallow((s) => checksFor(s, path)))
@@ -59,7 +58,7 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
     const value = layer[k]
     const own = value !== undefined
     // A setting this layer sets itself can go back to the default (or to not set).
-    const resettable = own && !['notes', 'folder', 'tags'].includes(k)
+    const resettable = own && !['notes', 'tags'].includes(k)
     const label = (
       <Group gap={6} wrap="nowrap">
         <Text size="sm">{p['x-label']}</Text>
@@ -143,12 +142,6 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
           <Text size="xs">to</Text>
           <NumberInput size="xs" w={90} step={0.05} value={pair[1]} onChange={(v) => upd(1, Number(v))} />
         </Group>
-      )
-    } else if (k === 'folder') {
-      control = (
-        <Select size="xs" searchable allowDeselect={false} value={String(value ?? '')}
-          data={(library.data ?? []).map((f) => ({ value: f.folder, label: `${f.folder} (${f.files} files)` }))}
-          onChange={(v) => v && set(k, v)} />
       )
     } else if (p.type === 'number' && p['x-scale'] === 'db') {
       control = <NumberInput size="xs" w={120} suffix=" dB" step={0.5} max={12} value={db((value as number) ?? p.default ?? 1)} onChange={(v) => set(k, fromDb(Number(v)))} />

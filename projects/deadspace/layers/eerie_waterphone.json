@@ -1,6 +1,5 @@
 {
   "notes": "Waterphone and whisperphone: bowed metal and breathy swells. Shares the eerie tag with eerie_tones, so only one plays at a time.",
-  "folder": "sfx",
   "tags": ["eerie"],
   "volume": 1,
   "jitter": 5,
@@ -8,10 +7,42 @@
   "pickWeight": 0.6,
   "sets": {
     "waterphone": {
-      "files": ["amb_waterphone_\\d{2}\\.ogg", "amb_church_waterphone_01_\\d{2}\\.ogg"]
+      "files": [
+        "sfx/amb_church_waterphone_01_00.ogg",
+        "sfx/amb_church_waterphone_01_01.ogg",
+        "sfx/amb_church_waterphone_01_02.ogg",
+        "sfx/amb_church_waterphone_01_03.ogg",
+        "sfx/amb_church_waterphone_01_04.ogg",
+        "sfx/amb_church_waterphone_01_05.ogg",
+        "sfx/amb_church_waterphone_01_06.ogg",
+        "sfx/amb_church_waterphone_01_07.ogg",
+        "sfx/amb_church_waterphone_01_08.ogg",
+        "sfx/amb_waterphone_00.ogg",
+        "sfx/amb_waterphone_01.ogg",
+        "sfx/amb_waterphone_02.ogg",
+        "sfx/amb_waterphone_03.ogg",
+        "sfx/amb_waterphone_04.ogg",
+        "sfx/amb_waterphone_05.ogg",
+        "sfx/amb_waterphone_06.ogg",
+        "sfx/amb_waterphone_07.ogg",
+        "sfx/amb_waterphone_08.ogg",
+        "sfx/amb_waterphone_09.ogg",
+        "sfx/amb_waterphone_10.ogg"
+      ]
     },
     "whisperphone": {
-      "files": ["amb_whisperphone_\\d{2}\\.ogg"],
+      "files": [
+        "sfx/amb_whisperphone_00.ogg",
+        "sfx/amb_whisperphone_01.ogg",
+        "sfx/amb_whisperphone_02.ogg",
+        "sfx/amb_whisperphone_03.ogg",
+        "sfx/amb_whisperphone_04.ogg",
+        "sfx/amb_whisperphone_05.ogg",
+        "sfx/amb_whisperphone_06.ogg",
+        "sfx/amb_whisperphone_07.ogg",
+        "sfx/amb_whisperphone_08.ogg",
+        "sfx/amb_whisperphone_09.ogg"
+      ],
       "notes": "The _lt files are copies of five of these."
     }
   },

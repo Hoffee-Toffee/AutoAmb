@@ -1,13 +1,12 @@
 {
   "notes": "The comm array decays as intensity rises.",
   "preset": "bed",
-  "folder": "amb",
   "tags": ["room"],
   "sets": {
-    "very_healthy": { "files": ["amb_comm_array_very_healthy.exa.ogg"] },
-    "healthy": { "files": ["amb_comm_array_healthy.exa.ogg"] },
-    "mending": { "files": ["amb_comm_array_mending.exa.ogg"] },
-    "broken": { "files": ["amb_comm_array_broken.exa.ogg"] }
+    "very_healthy": { "files": ["amb/amb_comm_array_very_healthy.exa.ogg"] },
+    "healthy": { "files": ["amb/amb_comm_array_healthy.exa.ogg"] },
+    "mending": { "files": ["amb/amb_comm_array_mending.exa.ogg"] },
+    "broken": { "files": ["amb/amb_comm_array_broken.exa.ogg"] }
   },
   "tiers": [
     { "at": 0, "set": "very_healthy", "volume": 0.18 },

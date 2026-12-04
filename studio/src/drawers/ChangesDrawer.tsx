@@ -52,7 +52,7 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
         d.markSaved(dirty)
         setNote('')
         qc.invalidateQueries({ queryKey: ['history'] })
-        qc.invalidateQueries({ queryKey: ['folder'] })
+        qc.invalidateQueries({ queryKey: ['lib-info'] })
         onSaved()
       } else if (r.conflicts?.length) onSaved() // fetch the disk: the conflicts show as "changed outside"
     } catch (err) {

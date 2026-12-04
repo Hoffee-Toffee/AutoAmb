@@ -1,11 +1,51 @@
 {
   "notes": "Creepy pieces 01a-05, each with its own stems (01a and 01b share some).",
   "preset": "stems",
-  "folder": "mus",
   "tags": ["music"],
+  "sets": {
+    "0": {
+      "files": [
+        "mus/72. Creepy 01a 01.mp3",
+        "mus/76. Creepy 01b 01.mp3",
+        "mus/80. Creepy 02-01.mp3",
+        "mus/85. Creepy 03-01.mp3",
+        "mus/89. Creepy 04-01.mp3",
+        "mus/93. Creepy 05-01.mp3"
+      ]
+    },
+    "1": {
+      "files": [
+        "mus/73. Creepy 01a 02.mp3",
+        "mus/77. Creepy 01b 02.mp3",
+        "mus/81. Creepy 02-02.mp3",
+        "mus/86. Creepy 03-02.mp3",
+        "mus/90. Creepy 04-02.mp3",
+        "mus/94. Creepy 05-02.mp3"
+      ]
+    },
+    "2": {
+      "files": [
+        "mus/74. Creepy 01a 03.mp3",
+        "mus/78. Creepy 01b 03.mp3",
+        "mus/82. Creepy 02-03.mp3",
+        "mus/87. Creepy 03-03.mp3",
+        "mus/91. Creepy 04-03.mp3",
+        "mus/95. Creepy 05-03.mp3"
+      ]
+    },
+    "3": {
+      "files": [
+        "mus/75. Creepy 01a 04.mp3",
+        "mus/79. Creepy 01b 04.mp3",
+        "mus/83. Creepy 02-04.mp3",
+        "mus/88. Creepy 03-04.mp3",
+        "mus/92. Creepy 04-04.mp3",
+        "mus/96. Creepy 05-04.mp3"
+      ]
+    }
+  },
   "onCut": "stop",
   "volume": 0.4,
-  "stemFiles": "\\d+\\. Creepy \\d+[ab]?[ -]0{n}\\.mp3",
   "transition": "slow",
   "buildIn": 90,
   "pickWeight": 2

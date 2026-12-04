@@ -1,13 +1,30 @@
 {
-  "folder": "drp",
   "tags": ["water"],
   "volume": 1,
   "jitter": 0.25,
   "position": "per-appearance",
   "pitch": [0.9, 1.1],
   "sets": {
-    "solo": { "files": ["water_drips_((0[4-9])|([1-9][0-9])).ogg"] },
-    "norm": { "files": ["water_drips_0[0-3].ogg"] }
+    "solo": {
+      "files": [
+        "drp/water_drips_04.ogg",
+        "drp/water_drips_05.ogg",
+        "drp/water_drips_06.ogg",
+        "drp/water_drips_07.ogg",
+        "drp/water_drips_08.ogg",
+        "drp/water_drips_09.ogg",
+        "drp/water_drips_10.ogg",
+        "drp/water_drips_11.ogg"
+      ]
+    },
+    "norm": {
+      "files": [
+        "drp/water_drips_00.ogg",
+        "drp/water_drips_01.ogg",
+        "drp/water_drips_02.ogg",
+        "drp/water_drips_03.ogg"
+      ]
+    }
   },
   "intensity": [
     { "at": 0, "volume": 0.1, "sets": { "solo": { "spacing": 10 }, "norm": { "spacing": 10 } } },

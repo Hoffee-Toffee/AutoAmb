@@ -1,16 +1,37 @@
 {
   "notes": "Dividers: head movement and snarls, then awareness howls and roars.",
-  "folder": "nec",
   "tags": ["necro"],
   "volume": 1,
   "jitter": 3,
   "position": "per-sound",
   "pickWeight": 0.2,
   "sets": {
-    "move": { "files": ["divider_head_movement_merge_\\d{2}\\.ogg"] },
-    "snarl": { "files": ["cfs_divider_snarl_0\\d\\.exa\\.ogg"] },
-    "howl": { "files": ["divider_awareness_howl_0\\d\\.exa\\.ogg"] },
-    "roar": { "files": ["cfs_divider_roar_0\\d\\.exa\\.ogg"] }
+    "move": { "files": ["nec/divider_head_movement_merge_02.ogg"] },
+    "snarl": {
+      "files": [
+        "nec/cfs_divider_snarl_01.exa.ogg",
+        "nec/cfs_divider_snarl_02.exa.ogg",
+        "nec/cfs_divider_snarl_03.exa.ogg"
+      ]
+    },
+    "howl": {
+      "files": [
+        "nec/divider_awareness_howl_01.exa.ogg",
+        "nec/divider_awareness_howl_02.exa.ogg",
+        "nec/divider_awareness_howl_03.exa.ogg",
+        "nec/divider_awareness_howl_04.exa.ogg",
+        "nec/divider_awareness_howl_05.exa.ogg",
+        "nec/divider_awareness_howl_06.exa.ogg"
+      ]
+    },
+    "roar": {
+      "files": [
+        "nec/cfs_divider_roar_01.exa.ogg",
+        "nec/cfs_divider_roar_02.exa.ogg",
+        "nec/cfs_divider_roar_03.exa.ogg",
+        "nec/cfs_divider_roar_04.exa.ogg"
+      ]
+    }
   },
   "intensity": [
     {

@@ -1,11 +1,22 @@
 {
   "preset": "bed",
-  "folder": "amb",
   "tags": ["room"],
   "normalize": -28,
   "sets": {
-    "lab": { "files": ["amb_science_general_med_0[1-3].exa.ogg"] },
-    "biolab": { "files": ["amb_(science_general_lrg_01|biolab_quad|biolab_hall_quad).exa.ogg"] }
+    "lab": {
+      "files": [
+        "amb/amb_science_general_med_01.exa.ogg",
+        "amb/amb_science_general_med_02.exa.ogg",
+        "amb/amb_science_general_med_03.exa.ogg"
+      ]
+    },
+    "biolab": {
+      "files": [
+        "amb/amb_biolab_hall_quad.exa.ogg",
+        "amb/amb_biolab_quad.exa.ogg",
+        "amb/amb_science_general_lrg_01.exa.ogg"
+      ]
+    }
   },
   "tiers": [
     { "at": 0, "set": "lab", "volume": 1 },

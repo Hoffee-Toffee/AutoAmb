@@ -1,11 +1,15 @@
 {
   "notes": "The Hunter theme (four stems). Meant to come up more often alongside necro_hunter once tag affinities exist.",
   "preset": "stems",
-  "folder": "mus",
   "tags": ["music"],
+  "sets": {
+    "0": { "files": ["mus/112. Hunter 01.mp3"] },
+    "1": { "files": ["mus/113. Hunter 02.mp3"] },
+    "2": { "files": ["mus/114. Hunter 03.mp3"] },
+    "3": { "files": ["mus/115. Hunter 04.mp3"] }
+  },
   "onCut": "stop",
   "volume": 0.4,
-  "stemFiles": "\\d+\\. Hunter 0{n}\\.mp3",
   "transition": "slow",
   "buildIn": 90,
   "pickWeight": 2

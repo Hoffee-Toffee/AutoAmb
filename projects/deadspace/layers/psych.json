@@ -1,11 +1,36 @@
 {
   "notes": "Patients on the psych ward.",
-  "folder": "sfx",
   "tags": ["vocal"],
   "volume": 1,
   "normalize": -28,
   "jitter": 4,
   "position": "per-sound",
-  "sets": { "main": { "files": ["npcs_psych_(ward|hall_patients)_\\d{2}(.exa)?.ogg"] } },
+  "sets": {
+    "main": {
+      "files": [
+        "sfx/npcs_psych_hall_patients_00.ogg",
+        "sfx/npcs_psych_hall_patients_01.ogg",
+        "sfx/npcs_psych_hall_patients_02.ogg",
+        "sfx/npcs_psych_hall_patients_03.ogg",
+        "sfx/npcs_psych_hall_patients_04.ogg",
+        "sfx/npcs_psych_hall_patients_05.ogg",
+        "sfx/npcs_psych_hall_patients_06.ogg",
+        "sfx/npcs_psych_ward_00.ogg",
+        "sfx/npcs_psych_ward_01.ogg",
+        "sfx/npcs_psych_ward_02.ogg",
+        "sfx/npcs_psych_ward_03.ogg",
+        "sfx/npcs_psych_ward_04.ogg",
+        "sfx/npcs_psych_ward_05.ogg",
+        "sfx/npcs_psych_ward_06.ogg",
+        "sfx/npcs_psych_ward_07.ogg",
+        "sfx/npcs_psych_ward_08.ogg",
+        "sfx/npcs_psych_ward_09.ogg",
+        "sfx/npcs_psych_ward_10.ogg",
+        "sfx/npcs_psych_ward_11.ogg",
+        "sfx/npcs_psych_ward_12.ogg",
+        "sfx/npcs_psych_ward_13.ogg"
+      ]
+    }
+  },
   "intensity": [{ "at": 0, "volume": 0.6, "spacing": 14 }, { "at": 2, "volume": 1, "spacing": 5 }]
 }

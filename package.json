@@ -25,7 +25,8 @@
     "exclude-duplicates": "node scripts/exclude-duplicates.js",
     "studio:dev": "vite --config studio/vite.config.ts",
     "studio:build": "vite build --config studio/vite.config.ts",
-    "studio:typecheck": "tsc -p studio/tsconfig.json"
+    "studio:typecheck": "tsc -p studio/tsconfig.json",
+    "migrate-files": "node scripts/migrate-files.js"
   },
   "author": "",
   "license": "ISC",

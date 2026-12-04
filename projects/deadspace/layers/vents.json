@@ -1,13 +1,36 @@
 {
   "notes": "Something moving in the vents: far off, then close. One vent.",
-  "folder": "met",
   "tags": ["metal"],
   "volume": 1,
   "jitter": 3,
   "position": "per-appearance",
   "sets": {
-    "far": { "files": ["amb_oneshot_scuffles_airvent_far_lt_0[0-5].ogg"] },
-    "near": { "files": ["amb_quadshot_airvent_scuffles_\\d{2}.exa.ogg"] }
+    "far": {
+      "files": [
+        "met/amb_oneshot_scuffles_airvent_far_lt_00.ogg",
+        "met/amb_oneshot_scuffles_airvent_far_lt_01.ogg",
+        "met/amb_oneshot_scuffles_airvent_far_lt_02.ogg",
+        "met/amb_oneshot_scuffles_airvent_far_lt_03.ogg",
+        "met/amb_oneshot_scuffles_airvent_far_lt_04.ogg",
+        "met/amb_oneshot_scuffles_airvent_far_lt_05.ogg"
+      ]
+    },
+    "near": {
+      "files": [
+        "met/amb_quadshot_airvent_scuffles_01.exa.ogg",
+        "met/amb_quadshot_airvent_scuffles_02.exa.ogg",
+        "met/amb_quadshot_airvent_scuffles_03.exa.ogg",
+        "met/amb_quadshot_airvent_scuffles_04.exa.ogg",
+        "met/amb_quadshot_airvent_scuffles_05.exa.ogg",
+        "met/amb_quadshot_airvent_scuffles_06.exa.ogg",
+        "met/amb_quadshot_airvent_scuffles_07.exa.ogg",
+        "met/amb_quadshot_airvent_scuffles_08.exa.ogg",
+        "met/amb_quadshot_airvent_scuffles_09.exa.ogg",
+        "met/amb_quadshot_airvent_scuffles_10.exa.ogg",
+        "met/amb_quadshot_airvent_scuffles_11.exa.ogg",
+        "met/amb_quadshot_airvent_scuffles_12.exa.ogg"
+      ]
+    }
   },
   "intensity": [
     {

@@ -1,15 +1,38 @@
 {
   "notes": "Airy tones, psych cymbals and ghostly swells.",
-  "folder": "sfx",
   "tags": ["eerie"],
   "volume": 1,
   "jitter": 5,
   "position": "per-sound",
   "pickWeight": 0.6,
   "sets": {
-    "airy": { "files": ["amb_oneshot_tones_airy_lt_\\d{2}\\.ogg"] },
-    "cymbal": { "files": ["amb_psych_cym_02_\\d{2}\\.ogg"] },
-    "ghost": { "files": ["amb_ghost_01_\\d{2}\\.ogg"] }
+    "airy": {
+      "files": [
+        "sfx/amb_oneshot_tones_airy_lt_00.ogg",
+        "sfx/amb_oneshot_tones_airy_lt_01.ogg",
+        "sfx/amb_oneshot_tones_airy_lt_02.ogg",
+        "sfx/amb_oneshot_tones_airy_lt_03.ogg",
+        "sfx/amb_oneshot_tones_airy_lt_04.ogg",
+        "sfx/amb_oneshot_tones_airy_lt_05.ogg",
+        "sfx/amb_oneshot_tones_airy_lt_06.ogg"
+      ]
+    },
+    "cymbal": {
+      "files": [
+        "sfx/amb_psych_cym_02_00.ogg",
+        "sfx/amb_psych_cym_02_01.ogg",
+        "sfx/amb_psych_cym_02_02.ogg",
+        "sfx/amb_psych_cym_02_03.ogg"
+      ]
+    },
+    "ghost": {
+      "files": [
+        "sfx/amb_ghost_01_00.ogg",
+        "sfx/amb_ghost_01_01.ogg",
+        "sfx/amb_ghost_01_02.ogg",
+        "sfx/amb_ghost_01_03.ogg"
+      ]
+    }
   },
   "intensity": [
     {

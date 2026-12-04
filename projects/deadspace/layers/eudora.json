@@ -1,13 +1,18 @@
 {
   "preset": "bed",
-  "folder": "amb",
   "tags": ["room"],
   "normalize": -28,
   "sets": {
     "aboard": {
-      "files": ["amb_eudora_(common_room|bridge|hallway_commons|lower_hall|gangplank).exa.ogg"]
+      "files": [
+        "amb/amb_eudora_bridge.exa.ogg",
+        "amb/amb_eudora_common_room.exa.ogg",
+        "amb/amb_eudora_gangplank.exa.ogg",
+        "amb/amb_eudora_hallway_commons.exa.ogg",
+        "amb/amb_eudora_lower_hall.exa.ogg"
+      ]
     },
-    "attacked": { "files": ["amb_eudora_attacked_01.exa.ogg"] }
+    "attacked": { "files": ["amb/amb_eudora_attacked_01.exa.ogg"] }
   },
   "tiers": [
     { "at": 0, "set": "aboard", "volume": 1 },

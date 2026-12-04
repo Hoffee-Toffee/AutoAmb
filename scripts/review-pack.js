@@ -33,7 +33,7 @@ const WORK = path.join(OUT, '_work')
 const LOGS = path.join(OUT, 'logs')
 const LIB = mainConfig.config.audioDir
 
-// ── helpers ────────────────────────────────────────────────────────────────
+// â”€â”€ helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function ffmpeg(args) {
   const r = spawnSync(ffmpegPath, ['-hide_banner', '-v', 'error', '-y', ...args], {
@@ -134,7 +134,8 @@ async function renderWindow(caseName, soundscape, mc, from, to, chunk, { soundsc
 async function libraryFiles(layers) {
   const out = {}
   for (const [name, layer] of Object.entries(layers)) {
-    out[name] = await loadAudioFiles(name, { ...layer, sets: normalizeSets(layer.sets) }, { audioDir: LIB })
+    // The project's config: its cache (measurements) and file ids (moved files).
+    out[name] = await loadAudioFiles(name, { ...layer, sets: normalizeSets(layer.sets) }, { ...mainConfig.config, audioDir: LIB })
   }
   return out
 }
@@ -181,7 +182,7 @@ async function writeLog(caseName, timeline) {
   await fs.writeFile(path.join(LOGS, `${caseName}.json`), JSON.stringify(rows, null, 2))
 }
 
-// ── real-library layers: the soundscape's own config ──
+// â”€â”€ real-library layers: the soundscape's own config â”€â”€
 
 const lib = mainConfig.layers
 
@@ -195,11 +196,13 @@ async function arpeggio(caseName, fades) {
   })
 }
 
-const musStems = (intensity) => ({ ...mainConfig.layers.mus, intensity })
+// The music cases use the first stems layer (the old single `mus` layer is now several).
+const MUS = Object.keys(mainConfig.layers).find((n) => mainConfig.layers[n].cycleMode === 'stems')
+const musStems = (intensity) => ({ ...mainConfig.layers[MUS], intensity })
 const soloStem = (n) =>
   musStems({ 0: Object.fromEntries([0, 1, 2, 3].map((i) => [`${i}_volume`, i === n ? 1 : 0])) })
 
-// ── cases ──────────────────────────────────────────────────────────────────
+// â”€â”€ cases â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 const cases = {
   async '01_volume_steps'() {
@@ -288,12 +291,12 @@ const cases = {
     })
   },
 
-  // ── real library ──
+  // â”€â”€ real library â”€â”€
   '20_mus_as_configured': () =>
-    renderLibrary('20_mus_as_configured', { layers: { mus: mainConfig.layers.mus }, duration: 300, volume: mainConfig.config.volume, seed: 'mus' }),
+    renderLibrary('20_mus_as_configured', { layers: { [MUS]: mainConfig.layers[MUS] }, duration: 300, volume: mainConfig.config.volume, seed: 'mus' }),
   '21_mus_stems_build_and_release': () =>
     renderLibrary('21_mus_stems_build_and_release', {
-      layers: { mus: musStems({
+      layers: { [MUS]: musStems({
         0: { '0_volume': 1, '1_volume': 0, '2_volume': 0, '3_volume': 0 },
         0.6: { '0_volume': 0.7, '1_volume': 1, '2_volume': 0, '3_volume': 0 },
         1.2: { '0_volume': 0.5, '1_volume': 0.7, '2_volume': 1, '3_volume': 0 },
@@ -302,10 +305,10 @@ const cases = {
       duration: 180,
       director: { maxLayers: 1, minDuration: 180, maxDuration: 180, fadeOutDuration: 60 },
     }),
-  '22_mus_stem_0_solo': () => renderLibrary('22_mus_stem_0_solo', { layers: { mus: soloStem(0) }, duration: 30 }),
-  '23_mus_stem_1_solo': () => renderLibrary('23_mus_stem_1_solo', { layers: { mus: soloStem(1) }, duration: 30 }),
-  '24_mus_stem_2_solo': () => renderLibrary('24_mus_stem_2_solo', { layers: { mus: soloStem(2) }, duration: 30 }),
-  '25_mus_stem_3_solo': () => renderLibrary('25_mus_stem_3_solo', { layers: { mus: soloStem(3) }, duration: 30 }),
+  '22_mus_stem_0_solo': () => renderLibrary('22_mus_stem_0_solo', { layers: { [MUS]: soloStem(0) }, duration: 30 }),
+  '23_mus_stem_1_solo': () => renderLibrary('23_mus_stem_1_solo', { layers: { [MUS]: soloStem(1) }, duration: 30 }),
+  '24_mus_stem_2_solo': () => renderLibrary('24_mus_stem_2_solo', { layers: { [MUS]: soloStem(2) }, duration: 30 }),
+  '25_mus_stem_3_solo': () => renderLibrary('25_mus_stem_3_solo', { layers: { [MUS]: soloStem(3) }, duration: 30 }),
   '26_heartbeat': () => renderLibrary('26_heartbeat', { layers: { heartbeat: lib.heartbeat }, duration: 20 }),
   '27_breath': () => renderLibrary('27_breath', { layers: { breath: lib.breath }, duration: 40 }),
   '28_drips': () =>
@@ -320,9 +323,9 @@ const cases = {
       director: { maxLayers: 3, minDuration: 45, maxDuration: 90 },
     }),
 
-  // ── stateless engine ──
+  // â”€â”€ stateless engine â”€â”€
   async '30_restart_at_30s'() {
-    // 0:00–0:30 by one engine instance, 0:30–1:00 by a brand-new one (as if
+    // 0:00â€“0:30 by one engine instance, 0:30â€“1:00 by a brand-new one (as if
     // the server restarted). A correct stateless engine makes the join inaudible.
     const T = 1_764_000_000
     const mc = fullMixConfig('restart-demo', { chunkDuration: 15 })
@@ -350,10 +353,10 @@ const cases = {
   },
 }
 
-// ── intensity flows: one layer alone, intensity swept 0 → 2 → 0 ──
+// â”€â”€ intensity flows: one layer alone, intensity swept 0 â†’ 2 â†’ 0 â”€â”€
 
 /**
- * Intensity sweep: 0 → 2 over `up` s, hold at 2 for `hold` s, back to 0 over
+ * Intensity sweep: 0 â†’ 2 over `up` s, hold at 2 for `hold` s, back to 0 over
  * `down` s. A scripted director replaces the real one, and the layer plays
  * throughout, so what you hear is only how the layer's config responds.
  */
@@ -382,7 +385,7 @@ async function renderSweep(caseName, layerName, shape, configExtra = {}) {
     for (const e of events) sets[e.set] = (sets[e.set] ?? 0) + 1
     rows.push(
       `${String(Math.floor(t / 60)).padStart(1)}:${String(t % 60).padStart(2, '0')}  ` +
-        `intensity ${level(t).toFixed(2)} → ${level(t + 10).toFixed(2)}  ` +
+        `intensity ${level(t).toFixed(2)} â†’ ${level(t + 10).toFixed(2)}  ` +
         `${events.length} sound(s)  ${Object.entries(sets).map(([k, v]) => `${k} ${v}`).join(', ')}`,
     )
   }
@@ -428,7 +431,7 @@ Object.assign(cases, {
     }
   },
 
-  // ── the stream: full mix with the animated bar ──
+  // â”€â”€ the stream: full mix with the animated bar â”€â”€
   async 'S99_stream_full_mix'() {
     // Three minutes of every layer through the real stream path, with the
     // yellow bar and animated logo. Still the current (V1) director. The
@@ -459,7 +462,7 @@ Object.assign(cases, {
   },
 })
 
-// ── run ────────────────────────────────────────────────────────────────────
+// â”€â”€ run â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 const only = process.argv.slice(2)
 await fs.mkdir(SRC, { recursive: true })

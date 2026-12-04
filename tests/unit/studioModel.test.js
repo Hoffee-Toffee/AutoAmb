@@ -193,16 +193,16 @@ describe('set actions', async () => {
   })
 
   test('split by files: the new set has exactly those files, the old one loses them, on-ranges copy', () => {
-    const names = ['audio_pa_01_01.exa.ogg', 'audio_pa_01_01b.exa.ogg', 'audio_pa_02_04.exa.ogg']
+    const names = ['npc/audio_pa_01_01.exa.ogg', 'npc/audio_pa_01_01b.exa.ogg', 'npc/audio_pa_02_04.exa.ogg']
     // Its own fixture: the real annc layer is edited in the Studio.
     const annc = {
-      folder: 'npc', tags: [], volume: 1,
-      sets: { other: { files: ['other_.*'] }, ship_pa: { files: [String.raw`audio_pa_\d{2}_\d{2}b?\.exa\.ogg`] } },
+      tags: [], volume: 1,
+      sets: { other: { files: ['npc/other_1.ogg'] }, ship_pa: { files: names } },
       intensity: [{ at: 0, volume: 1, spacing: 30, on: ['other', 'ship_pa'] }],
     }
-    const l = S.splitSet(annc, 'ship_pa', ['audio_pa_02_04.exa.ogg'], 'ship_pa_02')
-    expect(S.membersOf(l.sets.ship_pa, names)).toEqual(names.slice(0, 2))
-    expect(S.membersOf(l.sets.ship_pa_02, names)).toEqual(['audio_pa_02_04.exa.ogg'])
+    const l = S.splitSet(annc, 'ship_pa', ['npc/audio_pa_02_04.exa.ogg'], 'ship_pa_02')
+    expect(S.membersOf(l.sets.ship_pa)).toEqual(names.slice(0, 2))
+    expect(S.membersOf(l.sets.ship_pa_02)).toEqual(['npc/audio_pa_02_04.exa.ogg'])
     expect(Object.keys(l.sets).indexOf('ship_pa_02')).toBe(Object.keys(l.sets).indexOf('ship_pa') + 1)
     expect(checkLayer(l, tags)).toEqual([])
   })
@@ -277,15 +277,13 @@ describe('draft store and the disk', () => {
 })
 
 describe('move files to another layer', () => {
-  test('files leave one layer and join the other (same folder only)', async () => {
+  test('files leave one layer and join the end of the other (any folders)', async () => {
     const { moveToLayer, membersOf } = await import('../../studio/src/model/sets.ts')
-    const names = ['a1.ogg', 'a2.ogg', 'b1.ogg']
-    const one = { folder: 'f', sets: { a: { files: ['a.*'] } } }
-    const two = { folder: 'f', sets: { b: { files: ['b.*'] } } }
-    const [x, y] = moveToLayer(one, 'a', two, 'b', ['a2.ogg'])
-    expect(membersOf(x.sets.a, names)).toEqual(['a1.ogg'])
-    expect(membersOf(y.sets.b, names)).toEqual(['a2.ogg', 'b1.ogg'])
-    expect(() => moveToLayer(one, 'a', { ...two, folder: 'g' }, 'b', ['a1.ogg'])).toThrow(/different folders/)
+    const one = { sets: { a: { files: ['f/a1.ogg', 'f/a2.ogg'] } } }
+    const two = { sets: { b: { files: ['g/b1.ogg'] } } }
+    const [x, y] = moveToLayer(one, 'a', two, 'b', ['f/a2.ogg'])
+    expect(membersOf(x.sets.a)).toEqual(['f/a1.ogg'])
+    expect(membersOf(y.sets.b)).toEqual(['g/b1.ogg', 'f/a2.ogg'])
   })
 })
 

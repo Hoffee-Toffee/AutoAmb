@@ -1,81 +1,79 @@
 /**
- * Leave duplicate audio out of each layer (see scripts/duplicates.js).
+ * Drop duplicate audio from each layer's file lists (see scripts/duplicates.js).
  *
  *   npm run exclude-duplicates            dry run: print what would change
  *   npm run exclude-duplicates -- --write write the layer files
  *
- * Within a layer, when several files of one duplicate group are in its sets,
- * one is kept and the others are added to the `exclude` list of each set that
- * has them. Kept: a file added by name (include) if any, else one without a
- * "(2)" copy suffix, else the first by name. Nothing is deleted, and an
- * exclusion can be undone in the Studio (Restore) or by editing the JSON.
+ * Within a layer, when several files of one duplicate group are listed in its
+ * sets, one is kept and the others are removed from every set that lists
+ * them. Kept: one without a "(2)" copy suffix, else the first by path. A
+ * removal that would leave a set empty is skipped (and reported). Nothing is
+ * deleted from the library; a removed file can be added back in the Studio.
+ * Written layers are checked (checkProject) first, and formatted like the
+ * Studio writes them.
  *
  * Stems layers are skipped: their pieces may share identical stems on purpose.
  * Duplicates across different layers are only reported.
  */
 import { promises as fs } from 'fs'
 import path from 'path'
-import { readProject, defaultProjectDir, resolveLibrary } from '../src/project/load.js'
-import { setPatterns } from '../src/project/compile.js'
+import { readProject, defaultProjectDir, checkProject } from '../src/project/load.js'
 import { formatJson } from '../src/project/format.js'
 
 const write = process.argv.includes('--write')
 const projectDir = defaultProjectDir()
-const { project, layers } = readProject(projectDir)
+const { project, tags, layers } = readProject(projectDir)
 const cacheDir = path.join(projectDir, 'cache')
 const { groups } = JSON.parse(await fs.readFile(path.join(cacheDir, 'duplicates.json'), 'utf8'))
-const audioDir = resolveLibrary(projectDir, project.library)
 
 const COPY = / \(\d+\)(\.[^.]+)$/
-const listings = {}
-const filesIn = async (folder) =>
-  (listings[folder] ??= (await fs.readdir(path.join(audioDir, folder))).sort())
-
-const groupOf = new Map() // 'folder/file' → group index
+const groupOf = new Map() // library path → group index
 groups.forEach((g, i) => g.files.forEach((f) => groupOf.set(f.file, i)))
 
 const changed = []
+const skipped = []
 const crossLayer = new Map() // group → Set(layer)
-for (const [name, json] of Object.entries(layers)) {
-  if (json.preset === 'stems' || !json.sets || !json.folder) continue
-  const files = await filesIn(json.folder)
-  const inSets = new Map() // file → [set names]
+const next = structuredClone(layers)
+for (const [name, json] of Object.entries(next)) {
+  if (json.preset === 'stems' || !json.sets) continue
+  const inSets = new Map() // path → [set names]
   for (const [set, def] of Object.entries(json.sets)) {
-    const res = setPatterns(def).map((p) => new RegExp(`^${p}$`))
-    for (const f of files) if (res.some((r) => r.test(f))) (inSets.get(f) ?? inSets.set(f, []).get(f)).push(set)
+    for (const f of def.files ?? []) (inSets.get(f) ?? inSets.set(f, []).get(f)).push(set)
   }
   const byGroup = new Map()
   for (const f of inSets.keys()) {
-    const g = groupOf.get(`${json.folder}/${f}`)
+    const g = groupOf.get(f)
     if (g === undefined) continue
     ;(byGroup.get(g) ?? byGroup.set(g, []).get(g)).push(f)
     ;(crossLayer.get(g) ?? crossLayer.set(g, new Set()).get(g)).add(name)
   }
-  const added = []
+  const removed = []
   for (const members of byGroup.values()) {
     if (members.length < 2) continue
-    const included = (f) => inSets.get(f).some((s) => json.sets[s].include?.includes(f))
-    const keep =
-      members.find(included) ?? members.find((f) => !COPY.test(f)) ?? [...members].sort()[0]
+    const keep = members.find((f) => !COPY.test(f)) ?? [...members].sort()[0]
     for (const f of members) {
       if (f === keep) continue
       for (const s of inSets.get(f)) {
         const set = json.sets[s]
-        if (set.include?.includes(f)) set.include = set.include.filter((x) => x !== f)
-        set.exclude = [...new Set([...(set.exclude ?? []), f])].sort()
-        added.push(`${s}: ${f}  (copy of ${keep})`)
+        if (set.files.length === 1) {
+          skipped.push(`${name}/${s}: ${f}  (copy of ${keep}, but the set's only file)`)
+          continue
+        }
+        set.files = set.files.filter((x) => x !== f)
+        removed.push(`${s}: ${f}  (copy of ${keep})`)
       }
     }
   }
-  if (added.length) {
-    changed.push({ name, added })
-    if (write) await fs.writeFile(path.join(projectDir, 'layers', `${name}.json`), formatJson(json))
-  }
+  if (removed.length) changed.push({ name, removed })
 }
 
-for (const { name, added } of changed) {
-  console.log(`${name}: ${added.length} excluded`)
-  for (const a of added) console.log(`  ${a}`)
+for (const { name, removed } of changed) {
+  console.log(`${name}: ${removed.length} removed`)
+  for (const a of removed) console.log(`  ${a}`)
+}
+if (skipped.length) {
+  console.log(`\nLeft in (would empty a set):`)
+  for (const s of skipped) console.log(`  ${s}`)
 }
 const shared = [...crossLayer.entries()].filter(([, s]) => s.size > 1)
 if (shared.length) {
@@ -84,4 +82,17 @@ if (shared.length) {
     console.log(`  ${[...s].join(', ')}: ${groups[g].files.map((f) => f.file).join(' = ')}`)
   }
 }
-console.log(write ? '\nWritten.' : '\nDry run: add --write to change the layer files.')
+
+if (!write) console.log('\nDry run: add --write to change the layer files.')
+else if (!changed.length) console.log('\nNothing to write.')
+else {
+  const problems = checkProject({ project, tags, layers: next }).filter((p) => changed.some((c) => p.file === `layers/${c.name}.json`))
+  if (problems.length) {
+    console.log('\nNot written: the changed layers would have problems:')
+    for (const p of problems) console.log(`  ${p.file}: ${p.message}`)
+    process.exitCode = 1
+  } else {
+    for (const { name } of changed) await fs.writeFile(path.join(projectDir, 'layers', `${name}.json`), formatJson(next[name]))
+    console.log(`\nWritten: ${changed.length} layer file(s).`)
+  }
+}

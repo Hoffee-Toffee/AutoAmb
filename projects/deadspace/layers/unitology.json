@@ -1,12 +1,16 @@
 {
   "preset": "bed",
-  "folder": "amb",
   "tags": ["room"],
   "normalize": -28,
   "sets": {
-    "chapel": { "files": ["amb_unitology_(sml|med)_01.exa.ogg"] },
+    "chapel": { "files": ["amb/amb_unitology_med_01.exa.ogg", "amb/amb_unitology_sml_01.exa.ogg"] },
     "church": {
-      "files": ["amb_(unitology_lrg_01|unitology_gen_01|uni_church_01|unitology).exa.ogg"]
+      "files": [
+        "amb/amb_uni_church_01.exa.ogg",
+        "amb/amb_unitology.exa.ogg",
+        "amb/amb_unitology_gen_01.exa.ogg",
+        "amb/amb_unitology_lrg_01.exa.ogg"
+      ]
     }
   },
   "tiers": [

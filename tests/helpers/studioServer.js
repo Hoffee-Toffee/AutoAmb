@@ -19,6 +19,8 @@ import { REPO } from '../../src/project/load.js'
 export function copyProject(src, { cache = true } = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'autoamb-studio-'))
   for (const f of ['project.json', 'tags.json']) cpSync(path.join(src, f), path.join(dir, f))
+  // The listed files' fingerprints, so moved files are found again.
+  if (existsSync(path.join(src, 'files.json'))) cpSync(path.join(src, 'files.json'), path.join(dir, 'files.json'))
   mkdirSync(path.join(dir, 'layers'))
   for (const f of readdirSync(path.join(src, 'layers')).filter((f) => f.endsWith('.json'))) {
     cpSync(path.join(src, 'layers', f), path.join(dir, 'layers', f))

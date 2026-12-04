@@ -1,13 +1,29 @@
 {
   "notes": "Leapers: short shrieks, sometimes a few in a row.",
-  "folder": "nec",
   "tags": ["necro"],
   "volume": 1,
   "jitter": 3,
   "position": "per-sound",
   "pickWeight": 0.2,
   "burst": { "count": [1, 3], "gap": [0.6, 1.5] },
-  "sets": { "vox": { "files": ["leaper_merge_\\d{2}\\.ogg"] } },
+  "sets": {
+    "vox": {
+      "files": [
+        "nec/leaper_merge_00.ogg",
+        "nec/leaper_merge_01.ogg",
+        "nec/leaper_merge_02.ogg",
+        "nec/leaper_merge_03.ogg",
+        "nec/leaper_merge_04.ogg",
+        "nec/leaper_merge_05.ogg",
+        "nec/leaper_merge_06.ogg",
+        "nec/leaper_merge_07.ogg",
+        "nec/leaper_merge_08.ogg",
+        "nec/leaper_merge_09.ogg",
+        "nec/leaper_merge_10.ogg",
+        "nec/leaper_merge_11.ogg"
+      ]
+    }
+  },
   "intensity": [
     { "at": 0, "volume": 0.2, "spacing": 14 },
     { "at": 1, "volume": 0.32, "spacing": 8 },

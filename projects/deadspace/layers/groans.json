@@ -1,20 +1,35 @@
 {
   "notes": "The hull groaning under strain.",
-  "folder": "sfx",
   "tags": ["metal"],
   "volume": 1,
   "jitter": 4,
   "position": "per-sound",
   "sets": {
     "main": {
-      "files": ["ambi_tortured_metal(_02)?_\\d{2}.ogg"],
-      "exclude": [
-        "ambi_tortured_metal_03.ogg",
-        "ambi_tortured_metal_06.ogg",
-        "ambi_tortured_metal_09.ogg",
-        "ambi_tortured_metal_11.ogg",
-        "ambi_tortured_metal_14.ogg",
-        "ambi_tortured_metal_17.ogg"
+      "files": [
+        "sfx/ambi_tortured_metal_00.ogg",
+        "sfx/ambi_tortured_metal_01.ogg",
+        "sfx/ambi_tortured_metal_02.ogg",
+        "sfx/ambi_tortured_metal_02_00.ogg",
+        "sfx/ambi_tortured_metal_02_01.ogg",
+        "sfx/ambi_tortured_metal_02_02.ogg",
+        "sfx/ambi_tortured_metal_02_03.ogg",
+        "sfx/ambi_tortured_metal_02_04.ogg",
+        "sfx/ambi_tortured_metal_02_05.ogg",
+        "sfx/ambi_tortured_metal_04.ogg",
+        "sfx/ambi_tortured_metal_05.ogg",
+        "sfx/ambi_tortured_metal_07.ogg",
+        "sfx/ambi_tortured_metal_08.ogg",
+        "sfx/ambi_tortured_metal_10.ogg",
+        "sfx/ambi_tortured_metal_12.ogg",
+        "sfx/ambi_tortured_metal_13.ogg",
+        "sfx/ambi_tortured_metal_15.ogg",
+        "sfx/ambi_tortured_metal_16.ogg",
+        "sfx/ambi_tortured_metal_18.ogg",
+        "sfx/ambi_tortured_metal_19.ogg",
+        "sfx/ambi_tortured_metal_20.ogg",
+        "sfx/ambi_tortured_metal_21.ogg",
+        "sfx/ambi_tortured_metal_22.ogg"
       ]
     }
   },

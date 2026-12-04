@@ -1,19 +1,14 @@
 {
   "notes": "The corruption gets closer.",
   "preset": "bed",
-  "folder": "amb",
   "tags": ["room"],
   "sets": {
-    "distant": { "files": ["amb_distant_corruption_quad.exa.ogg"] },
+    "distant": { "files": ["amb/amb_distant_corruption_quad.exa.ogg"] },
     "near": {
-      "files": ["amb_(corruption_01|lrg_corruption_room_01).exa.ogg"],
-      "include": ["amb_hivemind_throat_quad.exa.ogg"],
-      "exclude": ["amb_corruption_01.exa.ogg"]
+      "files": ["amb/amb_hivemind_throat_quad.exa.ogg", "amb/amb_lrg_corruption_room_01.exa.ogg"]
     },
     "inside": {
-      "files": ["amb_hivemind_(interior|throat)_quad.exa.ogg"],
-      "exclude": ["amb_hivemind_throat_quad.exa.ogg"],
-      "include": ["amb_corruption_01.exa.ogg"]
+      "files": ["amb/amb_corruption_01.exa.ogg", "amb/amb_hivemind_interior_quad.exa.ogg"]
     }
   },
   "tiers": [

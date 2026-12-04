@@ -1,36 +1,33 @@
-// A selected set (STUDIO-SPEC.md section 5; stage 1 sketch 2): its files with
-// length and loudness (sortable, playable), its patterns, and set actions.
-// Membership is worked out from the draft with the engine's own patterns, so
-// it updates as you edit.
-import { useEffect, useMemo, useRef, useState } from 'react'
+// A selected set (STUDIO-SPEC.md section 5; LIBRARY-SPEC.md 2.3, 2.4): its
+// files (library paths, in play order) with length and loudness, sortable and
+// playable; adding files from the library by search; files that moved (found
+// again by fingerprint) or are missing; and set actions.
+import { useMemo, useRef, useState } from 'react'
 import { ActionIcon, Badge, Button, Checkbox, Group, Menu, Modal, ScrollArea, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
-import { useQuery } from '@tanstack/react-query'
-import { api } from '../api'
-import { deleteSet, membersOf, mergeSet, moveFiles, renameSet, reorderSet, splitSet, type SetsLayer } from '../model/sets'
+import { deleteSet, membersOf, mergeSet, moveFiles, removeFiles, addFiles, renameSet, reorderSet, splitSet, type SetsLayer } from '../model/sets'
+import { audioUrl, folderOf, nameOf, useFileInfo, type FileInfo } from '../model/library'
 import { useTransport } from '../transport/transport'
 import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
+import { FilePicker } from './FilePicker'
 
-interface FileInfo { name: string; duration: number | null; loudness: number | null }
-type Sort = 'name' | 'duration' | 'loudness'
-
-export const useFolder = (folder: string | undefined) =>
-  useQuery({ queryKey: ['folder', folder], enabled: Boolean(folder), queryFn: () => api<{ files: FileInfo[] }>(`/api/folder?folder=${encodeURIComponent(folder!)}`) })
+type Sort = 'order' | 'name' | 'duration' | 'loudness'
 
 export function SetInspector({ layer, set, onChange, onSelect, others: otherLayers = [], onMoveToLayer }: {
-  layer: SetsLayer & { folder?: string }
+  layer: SetsLayer
   set: string
   onChange: (next: SetsLayer, what: string) => void
   onSelect: (set: string | null) => void
-  /** Other layers using the same folder, with their sets (files can move there). */
+  /** Other layers with their sets (files can move there). */
   others?: { name: string; sets: string[] }[]
   onMoveToLayer?: (layer: string, set: string, files: string[]) => void
 }) {
   const [moving, setMoving] = useState(false)
   const [target, setTarget] = useState<string | null>(null)
   const [targetSet, setTargetSet] = useState<string | null>(null)
-  const folder = useFolder(layer.folder as string | undefined)
-  const [sort, setSort] = useState<Sort>('name')
+  const [sort, setSort] = useState<Sort>('order')
   const [picked, setPicked] = useState<string[]>([])
+  const [adding, setAdding] = useState(false)
+  const [locating, setLocating] = useState<string | null>(null)
   const [ask, setAsk] = useState<null | { title: string; label: string; initial: string; run: (v: string) => void }>(null)
   const [value, setValue] = useState('')
   // The layer's name (for preview levels): the layer on screen.
@@ -38,34 +35,27 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
   // Inline rename (double-click the name, 5.5).
   const [renaming, setRenaming] = useState<string | null>(null)
   const cancelRename = useRef(false)
-  // "+ Pattern" focuses the new field (5.4).
-  const patternRefs = useRef<(HTMLInputElement | null)[]>([])
-  const [focusPattern, setFocusPattern] = useState<number | null>(null)
-  useEffect(() => {
-    if (focusPattern === null) return
-    patternRefs.current[focusPattern]?.focus()
-    setFocusPattern(null)
-  }, [focusPattern])
   const def = layer.sets?.[set]
-  const all = folder.data?.files ?? []
-  const names = useMemo(() => all.map((f) => f.name), [all])
-  const members = useMemo(() => (def ? membersOf(def, names) : []), [def, names])
+  const members = useMemo(() => membersOf(def), [def])
+  const info = useFileInfo(members)
+  const facts = (p: string): FileInfo | undefined => info.data?.[p]
   const files = useMemo(() => {
-    const info = new Map(all.map((f) => [f.name, f]))
-    const list = members.map((n) => info.get(n)!).filter(Boolean)
-    const key = (f: FileInfo) => (sort === 'name' ? f.name : (f[sort] ?? -Infinity))
+    const list = members.map((p, i) => ({ path: p, i, f: info.data?.[p] }))
+    if (sort === 'order') return list
+    const key = (r: (typeof list)[number]) => (sort === 'name' ? nameOf(r.path).toLowerCase() : (r.f?.[sort] ?? -Infinity))
     return list.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * (sort === 'name' ? 1 : -1))
-  }, [all, members, sort])
+  }, [members, info.data, sort])
   if (!def) return <Text size="sm" c="dimmed">No such set.</Text>
 
   const others = Object.keys(layer.sets ?? {}).filter((s) => s !== set)
   const index = Object.keys(layer.sets ?? {}).indexOf(set)
-  const total = files.reduce((s, f) => s + (f.duration ?? 0), 0)
+  const total = files.reduce((s, r) => s + (r.f?.duration ?? 0), 0)
+  const moved = members.filter((p) => facts(p)?.movedTo)
+  const missing = members.filter((p) => info.data && facts(p) && !facts(p)!.exists && !facts(p)!.movedTo)
   const prompt = (title: string, label: string, initial: string, run: (v: string) => void) => {
     setValue(initial)
     setAsk({ title, label, initial, run })
   }
-  const patterns = def.files ?? []
   const rename = (v: string) => {
     setRenaming(null)
     const to = v.trim()
@@ -75,11 +65,11 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
     onChange(next, `rename ${set} → ${to}`)
     onSelect(to)
   }
-  const setPatterns = (next: string[]) => {
+  /** Replace paths in place (keeps the play order). */
+  const replace = (map: Record<string, string>, what: string) => {
     const l = structuredClone(layer)
-    l.sets![set].files = next
-    if (!next.length) delete l.sets![set].files
-    onChange(l, `${set}: patterns`)
+    l.sets![set].files = [...new Set(members.map((p) => map[p] ?? p))]
+    onChange(l, what)
   }
 
   return (
@@ -90,14 +80,16 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
           <Menu.Target><Button size="compact-xs" variant="default">Actions…</Button></Menu.Target>
           <Menu.Dropdown>
             <Menu.Item onClick={() => prompt('Rename set', 'New name', set, (v) => { onChange(renameSet(layer, set, v), `rename ${set} → ${v}`); onSelect(v) })}>Rename</Menu.Item>
+            <Menu.Item disabled={!picked.length} onClick={() => { onChange(removeFiles(layer, set, picked), `remove ${picked.length} files from ${set}`); setPicked([]) }}>
+              Remove selected from the set ({picked.length})
+            </Menu.Item>
             <Menu.Item disabled={!picked.length} onClick={() => prompt('Split into a new set', 'Name of the new set', `${set}_2`, (v) => { onChange(splitSet(layer, set, picked, v), `split ${picked.length} files from ${set} into ${v}`); setPicked([]) })}>
               Split selected into a new set ({picked.length})
             </Menu.Item>
-            <Menu.Item onClick={() => prompt('Split by name', 'Pattern (regular expression) for the files to move', '', (v) => {
-              let re: RegExp
-              try { re = new RegExp(v) } catch { return }
-              const moving = members.filter((n) => re.test(n))
-              if (moving.length) onChange(splitSet(layer, set, moving, `${set}_${moving.length}`), `split ${moving.length} files from ${set} by name`)
+            <Menu.Item onClick={() => prompt('Split by name', 'Words in the names of the files to move (all of them, any order)', '', (v) => {
+              const words = v.toLowerCase().split(/\s+/).filter(Boolean)
+              const moving = members.filter((p) => words.every((w) => p.toLowerCase().includes(w)))
+              if (moving.length && moving.length < members.length) onChange(splitSet(layer, set, moving, `${set}_${words.join('_')}`.replace(/[^a-z0-9_]/gi, '')), `split ${moving.length} files from ${set} by name`)
             })}>Split by name…</Menu.Item>
             {others.length > 0 && <Menu.Label>Move selected ({picked.length}) to</Menu.Label>}
             {others.map((o) => (
@@ -108,7 +100,7 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
               <Menu.Item key={`g${o}`} onClick={() => { onChange(mergeSet(layer, set, o), `merge ${set} into ${o}`); onSelect(o) }}>{o}</Menu.Item>
             ))}
             <Menu.Item disabled={!picked.length || !otherLayers.length || !onMoveToLayer} onClick={() => setMoving(true)}>
-              Move selected to another layer… {otherLayers.length ? '' : '(none uses this folder)'}
+              Move selected to another layer…
             </Menu.Item>
             <Menu.Divider />
             <Menu.Item disabled={index <= 0} onClick={() => onChange(reorderSet(layer, set, index - 1), `move ${set} up`)}>Move up (earlier in turn)</Menu.Item>
@@ -134,51 +126,73 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
             <Text fw={600} style={{ cursor: 'text' }} onDoubleClick={() => { cancelRename.current = false; setRenaming(set) }}>{set}</Text>
           </Tooltip>
         )}
-        <Text size="xs" c="dimmed">{folder.isLoading ? 'matching…' : `${files.length} files · ${Math.floor(total / 60)}:${String(Math.round(total % 60)).padStart(2, '0')}`}</Text>
-        {!folder.isLoading && files.length === 0 && <Badge color="red" size="xs">matches 0 files</Badge>}
+        <Text size="xs" c="dimmed">{members.length} files · {Math.floor(total / 60)}:{String(Math.round(total % 60)).padStart(2, '0')}</Text>
+        {members.length === 0 && <Badge color="red" size="xs">no files</Badge>}
+        <div style={{ flex: 1 }} />
+        <Button size="compact-xs" variant="light" onClick={() => setAdding(true)}>+ Add files…</Button>
       </Group>
 
-      <Stack gap={4}>
-        <Text size="xs" c="dimmed">Patterns (regular expressions, whole file names in {String(layer.folder)})</Text>
-        {patterns.map((p, i) => (
-          <Group key={i} gap={4} wrap="nowrap">
-            <TextInput ref={(el) => { patternRefs.current[i] = el }} size="xs" ff="monospace" style={{ flex: 1 }} value={p} onChange={(e) => setPatterns(patterns.map((x, j) => (j === i ? e.currentTarget.value : x)))} />
-            <ActionIcon size="sm" variant="subtle" aria-label="Remove pattern" onClick={() => setPatterns(patterns.filter((_, j) => j !== i))}>✕</ActionIcon>
-          </Group>
-        ))}
-        <Button size="compact-xs" variant="subtle" onClick={() => { setPatterns([...patterns, '']); setFocusPattern(patterns.length) }}>+ Pattern</Button>
-        {(def.include?.length || def.exclude?.length) ? (
-          <Text size="xs" c="dimmed">Also {def.include?.length ?? 0} added by name, {def.exclude?.length ?? 0} left out by name.</Text>
-        ) : null}
-      </Stack>
+      {moved.length > 0 && (
+        <Group gap="xs" p={6} style={{ border: '1px solid var(--mantine-color-yellow-8)', borderRadius: 4 }}>
+          <Text size="xs" c="yellow" style={{ flex: 1 }}>
+            {moved.length} file{moved.length > 1 ? 's were' : ' was'} moved or renamed in the library. They still play from where they are now.
+          </Text>
+          <Button size="compact-xs" variant="light" color="yellow" onClick={() => replace(Object.fromEntries(moved.map((p) => [p, facts(p)!.movedTo!])), `${set}: update ${moved.length} moved paths`)}>Update the paths</Button>
+        </Group>
+      )}
+      {missing.length > 0 && (
+        <Text size="xs" c="red">{missing.length} file{missing.length > 1 ? 's are' : ' is'} missing from the library (not found anywhere by name or fingerprint). The set plays without {missing.length > 1 ? 'them' : 'it'}: locate or remove {missing.length > 1 ? 'each' : 'it'} below.</Text>
+      )}
 
       <Group gap={4}>
         <Text size="xs" c="dimmed">Sort</Text>
-        {(['name', 'duration', 'loudness'] as Sort[]).map((s) => (
-          <Button key={s} size="compact-xs" variant={sort === s ? 'light' : 'subtle'} onClick={() => setSort(s)}>{s === 'duration' ? 'length' : s}</Button>
+        {(['order', 'name', 'duration', 'loudness'] as Sort[]).map((s) => (
+          <Button key={s} size="compact-xs" variant={sort === s ? 'light' : 'subtle'} onClick={() => setSort(s)}>{s === 'duration' ? 'length' : s === 'order' ? 'play order' : s}</Button>
         ))}
         <div style={{ flex: 1 }} />
         <RawSwitch />
       </Group>
-      <ScrollArea.Autosize mah={320}>
+      <ScrollArea.Autosize mah={360}>
         <Table fz="xs" striped>
           <Table.Tbody>
-            {files.map((f) => (
-              <Table.Tr key={f.name}>
-                <Table.Td w={24}><Checkbox size="xs" aria-label={`Select ${f.name}`} checked={picked.includes(f.name)} onChange={(e) => setPicked(e.currentTarget.checked ? [...picked, f.name] : picked.filter((x) => x !== f.name))} /></Table.Td>
-                <Table.Td w={24}><PreviewButton url={`/audio/${encodeURIComponent(String(layer.folder))}/${encodeURIComponent(f.name)}`} k={`set:${layer.folder}/${f.name}`} label={f.name} level={layerName ? { layer: layerName, set, file: f.name } : null} /></Table.Td>
-                <Table.Td ff="monospace" style={{ wordBreak: 'break-all' }}>{f.name}</Table.Td>
-                <Table.Td>{f.duration != null ? `${f.duration.toFixed(1)} s` : ''}</Table.Td>
-                <Table.Td>{f.loudness != null && f.loudness > -70 ? `${f.loudness.toFixed(0)}` : '–'}</Table.Td>
-              </Table.Tr>
-            ))}
+            {files.map(({ path: p, f }) => {
+              const now = f?.movedTo ?? p
+              const gone = Boolean(f && !f.exists && !f.movedTo)
+              return (
+                <Table.Tr key={p}>
+                  <Table.Td w={24}><Checkbox size="xs" aria-label={`Select ${p}`} checked={picked.includes(p)} onChange={(e) => setPicked(e.currentTarget.checked ? [...picked, p] : picked.filter((x) => x !== p))} /></Table.Td>
+                  <Table.Td w={24}>{!gone && <PreviewButton url={audioUrl(now)} k={`set:${now}`} label={nameOf(p)} level={layerName ? { layer: layerName, set, file: now } : null} />}</Table.Td>
+                  <Table.Td ff="monospace" style={{ wordBreak: 'break-all' }}>
+                    {nameOf(p)}
+                    {f?.movedTo && <Tooltip label={`Listed as ${p}`}><Badge ml={6} size="xs" color="yellow" variant="light">moved to {f.movedTo}</Badge></Tooltip>}
+                    {gone && <Badge ml={6} size="xs" color="red" variant="light">missing</Badge>}
+                  </Table.Td>
+                  <Table.Td c="dimmed">{folderOf(p)}</Table.Td>
+                  <Table.Td>{f?.duration != null ? `${f.duration.toFixed(1)} s` : ''}</Table.Td>
+                  <Table.Td>{f?.loudness != null && f.loudness > -70 ? `${f.loudness.toFixed(0)}` : '–'}</Table.Td>
+                  <Table.Td w={gone ? 120 : 24}>
+                    <Group gap={2} wrap="nowrap">
+                      {gone && <Button size="compact-xs" variant="subtle" onClick={() => setLocating(p)}>Locate…</Button>}
+                      <Tooltip label="Remove from the set" openDelay={400}><ActionIcon size="xs" variant="subtle" color="gray" aria-label={`Remove ${p}`} onClick={() => onChange(removeFiles(layer, set, [p]), `remove ${nameOf(p)} from ${set}`)}>✕</ActionIcon></Tooltip>
+                    </Group>
+                  </Table.Td>
+                </Table.Tr>
+              )
+            })}
           </Table.Tbody>
         </Table>
       </ScrollArea.Autosize>
 
+      <FilePicker opened={adding} onClose={() => setAdding(false)} title={`Add files to ${set}`} exclude={members}
+        initial={members.length ? nameOf(members[0]).replace(/[_\s-]*\d+.*$/, '').replace(/[_-]/g, ' ') : ''}
+        onPick={(paths) => onChange(addFiles(layer, set, paths), `add ${paths.length} file${paths.length > 1 ? 's' : ''} to ${set}`)} />
+      <FilePicker opened={locating !== null} onClose={() => setLocating(null)} single title={`Locate ${locating ? nameOf(locating) : ''}`}
+        initial={locating ? nameOf(locating).replace(/\.[^.]+$/, '').replace(/[_-]/g, ' ') : ''} exclude={members}
+        onPick={([p]) => locating && replace({ [locating]: p }, `${set}: locate ${nameOf(locating)}`)} />
+
       <Modal opened={moving} onClose={() => setMoving(false)} title={`Move ${picked.length} file${picked.length > 1 ? 's' : ''} to another layer`} size="sm">
         <Stack>
-          <Text size="xs" c="dimmed">Layers that use the folder {String(layer.folder)}. The files leave {set} and join the set you pick; both layers change.</Text>
+          <Text size="xs" c="dimmed">The files leave {set} and join the set you pick; both layers change.</Text>
           <Select label="Layer" data={otherLayers.map((l) => l.name)} value={target} onChange={(v) => { setTarget(v); setTargetSet(null) }} searchable />
           <Select label="Set" data={otherLayers.find((l) => l.name === target)?.sets ?? []} value={targetSet} onChange={setTargetSet} disabled={!target} />
           <Group justify="flex-end">
