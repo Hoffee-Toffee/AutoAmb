@@ -608,3 +608,134 @@ Measured after: solo first chunk 0.1–1.6 s, solo edit 1.3 s; mix first chunk ~
 - build-up (needs "pin a piece or set", E13);
 - the scheduled-sounds strip for the mix (that is the Listen place, stage 4);
 - the mix ladder and per-sound estimated levels (section 9).
+
+### 2026-12-04, stage 3: Changes, checks, Library, layer actions
+
+**Saving (section 13).**
+- `POST /api/save` writes every drafted file in one go: layers, `tags.json`, `project.json`, new and deleted layers.
+- Each file is checked against what the page loaded: a file changed on disk since then is a conflict, and nothing
+  is written.
+- A save is refused only for problems it adds. The project's problems are checked on any draft (`checkProject`,
+  split out of `readProject`), and the draft must compile.
+- The files a save replaces are kept in `<project>/history/<id>/` (gitignored) with its note. The Changes drawer
+  lists them and restores any into the draft.
+
+**Disk sync.**
+- The page polls `GET /api/stamp`. Files without drafts follow the disk.
+- A drafted file changed outside the Studio offers "reload / keep mine".
+- Revert a file, mark saved: all in `state/draft.ts`, tested.
+
+**Checks.**
+- Server: schema, cross-checks, compile (errors block a save).
+- `model/checks.ts` (warnings and notes):
+  - a set matching no files;
+  - a set never on;
+  - nothing on over a range;
+  - no spacing in start mode;
+  - preset settings overridden;
+  - fractional `pickWeight` explained;
+  - settings ignored on always-on and triggered layers.
+- No real layer gets a warning (tested). Checks show under the layer header, on set cards, at inspector fields
+  and in Changes.
+
+**Changes drawer.** Per file, each changed value (before → after, points matched by `at`), its checks, revert, a
+note, Save; edit history; earlier saves.
+
+**Moving files between layers.** Selected files go from a set to another layer's set; only layers sharing a folder
+are offered.
+
+**Layer actions.** New layer (blank on a folder, or a copy), rename, duplicate, delete: each a draft edit. Layer
+files don't refer to each other, so a rename only moves the file.
+
+**Library (section 10).**
+- Folders with file counts and the layers using them.
+- Files: search; unused only; hide unused copies; length and loudness ranges; used by; copies. Files never
+  measured are measured when their folder opens.
+- Keys: ↑/↓, Space, ←/→ 10 s, F to shortlist; listen-through (the next file plays when one ends).
+- Waveform: click to play from there; the quieter head/tail is shaded. Files that loop (beds, stems, held files)
+  warn "loops with an N s dip at the join" (e.g. `amb_air_filtration_loud`, 2.35 s tail, used by `hum`).
+- The shortlist can be added to a set or made into a new layer.
+- Copies tab with re-scan (runs `scripts/duplicates.js`).
+
+**Not yet:** the copies scan's progress (only running / done); diffs for `project.json` are generic paths.
+
+### 2026-12-04, stage 4: Listen, Marks & Packs, As heard
+
+**Listen (section 6).**
+- **The window:** 1, 3 or 5 min of the real mix (`POST /api/window`), for Saved, Draft or a variant.
+  - Opened from a mark (the mark a third of the way in), a typed time, Now, earlier / later, or the next cut,
+    high, 5-min join, or a layer's next turn (`POST /api/next`).
+- **What it draws:**
+  - lanes per layer: every sound (by set, brightness = level, its level line, pan dot) and when the director has
+    the layer on;
+  - the global intensity with highs, cuts, epoch joins and marks;
+  - loop joins on looping layers, red where the files dip ≥ 0.5 s (from the Library's waveforms).
+- **Using it:**
+  - solo / mute per lane, applied to the mix wherever it plays (filtered from the next chunk);
+  - click the global row to play from there;
+  - click a sound for its details (play the file, play the mix from it, open the layer);
+  - click a lane name to open the layer.
+- A banner says when drafted changes re-plan the director (`model/replan.ts`, tested), since then the moment
+  differs from what played.
+
+**As heard (E18).** `POST /api/asheard` renders the window with the pack's own engine (`scripts/replay.js` gained
+`--start`, `--seconds` and `--out`) as a job, then plays it with the timeline's playhead. If the mark's own pack
+isn't on this PC, it uses the last pack built before the mark with the same engine (or the first after it, said).
+A 3-min window renders in about 35 s.
+
+**Marks & Packs (section 11, E5).**
+- Marks live in `<project>/marks.json`: imported from `out/marks/` (deduplicated), each with state (open / fixed /
+  file problem / won't fix), a comment, and the pack it was heard on.
+- "Pull from the phone" runs `device.js marks`.
+- Packs: list, build from the saved project (marks fixed since then record the pack), push to the phone. Long
+  tasks run as jobs (`/api/jobs`) with their log shown.
+
+**Also:**
+- the inspector's folder field is a picker;
+- Duplicate copies the layer it was asked from (it copied the first layer opened).
+
+**Not yet:** manual mode (E7); "why this file" in sound details (E3, stage 5).
+
+### 2026-12-04, stage 5: Rules, "why / when it plays" (E3), forecasts
+
+**E3 in the director.**
+- Picking a lane slot is now one function (`pickSlot`) that can also trace. `choicesInRange(t0, t1)` gives each
+  piece's chosen layer and, for every layer passed over, why: `order` (not reached), `busy` (on in a lower lane),
+  `tag-limit`, `excluded`, `chance`.
+- `tagHolders` says who held a tag. `rawCutsInRange` gives cuts before the audibility filter.
+- Activations are identical to before (1,774 over 48 h). `tests/integration/directorWhy.test.js` checks each
+  reason against the moment it names.
+
+**Server.**
+- `POST /api/forecast`: for any version, the next hours' global curve, highs, fired cuts, stats (highs and cuts
+  per hour, time above 1.5, stingers per hour), each layer's share of time, the share "by pickWeight alone", and
+  the members of each tag.
+- `POST /api/why` for one layer:
+  - a director layer: its turns, next turn, lost turns with reasons and holders, counts per reason;
+  - a stinger: each high it could have played on and why not (below `minPeak`, no cut by chance, inside a bigger
+    high, the music not clearly playing, no set at that size);
+  - every kind: on-but-silent spans of a minute or more with a likely reason (no files, every set off, sets on
+    match no files, stopped by a cut, no whole file fits, spacing at that intensity or longer than the turn).
+    Always-on layers are checked over 30 min.
+- The estimated-level "too quiet" reason isn't in yet.
+
+**Studio.**
+- **Why / when tab:** share (forecast vs by weight), next turn with Listen, lost-turn reasons and who held the tag,
+  each lost turn (click to listen), the stinger's highs, on-but-silent spans. It follows the version playing.
+- **Inspector:** `pickWeight` shows its forecast share.
+- **Rules:**
+  - Director: a schema form, with `minLayers`, `peakIntensity` and `fadeOutDuration` marked "not used" in v2.
+    Spec correction: `slotCrossfade` is still the default epoch crossfade in v2, so it is used.
+  - The next 6 hours' curve (cuts clickable), stats, "listen to the next cut / high".
+  - Tags: limit, exclusions, notes, add / delete, each member's share; e.g. music's limit 1 → 2 moves the music
+    layers from 38 % to 60 % together.
+  - Project defaults: seed, master volume, loudness evening, file order, limiter, epoch length.
+- Forecasts are for one start time per session (10-min grid), so edits compare like for like.
+
+## Next: an agent builds layers through the UI (planned, after stage 5)
+
+Once the design is implemented, test it the way a person would use it:
+- An agent gets a layer to make: a new one, or an existing one removed, with a description of it, its folder and
+  files. It builds it in the Studio by looking at the UI (screenshots, clicks), not by writing JSON.
+- What it can't do, or does clumsily, becomes the next list of improvements.
+- Keyframing (the response editor) is expected to need the most work; several rounds should show where.

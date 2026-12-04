@@ -161,6 +161,18 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   function laneSlot(lane, index) {
     const key = `${lane}:${index}`
     if (memo.has(key)) return memo.get(key)
+    const pieces = pickSlot(lane, index, null)
+    memo.set(key, pieces)
+    if (memo.size > 4096) memo.delete(memo.keys().next().value)
+    return pieces
+  }
+
+  /**
+   * Pick one lane slot's pieces. With `trace` (an array), also records each
+   * piece's choice in the director's own terms (E3): every layer in the
+   * running order, in order, with why it wasn't taken.
+   */
+  function pickSlot(lane, index, trace) {
     const rng = makeRng(seed, 'director', lane, index)
     const pieces = []
     const slotStart = index * slot + phase(lane)
@@ -197,17 +209,63 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       const offset = p - round * pool.length
       const order = laneOrder(lane, round)
       let layer
+      const seen = trace ? [] : null
       for (let k = 0; k < order.length && !layer; k++) {
         const i = (offset + k) % order.length
         const name = order[i]
         if (!order.absent.has(i) && !busy.has(name) && fits(name)) layer = name
+        else if (seen) seen.push({ layer: name, why: whyNot(name, order.absent.has(i), busy, tagCount) })
+      }
+      if (trace) {
+        const reached = new Set([...seen.map((x) => x.layer), layer])
+        const rest = dynamic.filter((name) => !reached.has(name)).map((name) => ({ layer: name, why: { reason: 'order' } }))
+        trace.push({ lane, start, end, chosen: layer ?? null, passed: [...seen, ...rest] })
       }
       if (!layer) return
       pieces.push({ id: `${lane}.${index}.${n}`, layer, lane, activationTime: start, retirement: end })
     })
-    memo.set(key, pieces)
-    if (memo.size > 4096) memo.delete(memo.keys().next().value)
     return pieces
+  }
+
+  /** Why a layer couldn't take a piece: the first rule that stopped it. */
+  function whyNot(name, absent, busy, tagCount) {
+    if (absent) return { reason: 'chance', pickWeight: layers[name].pickWeight }
+    if (busy.has(name)) return { reason: 'busy' }
+    for (const tag of tagsOf(name)) {
+      if ((tagCount[tag] ?? 0) >= (tagLimits[tag] ?? Infinity)) return { reason: 'tag-limit', tag, limit: tagLimits[tag] }
+      const by = [...(excluded[tag] ?? [])].find((other) => (tagCount[other] ?? 0) > 0)
+      if (by) return { reason: 'excluded', tag, by }
+    }
+    return { reason: 'unknown' }
+  }
+
+  /**
+   * Every piece the lanes offered in [t0, t1) and what happened to it (E3):
+   * { lane, start, end, chosen, passed: [{ layer, why }] }. `why.reason`:
+   * order (not reached in the lane's running order), busy (on in a lower
+   * lane), tag-limit (tag at its limit), excluded (a tag that excludes one
+   * already playing), chance (sat out: pickWeight below 1 or its fraction).
+   * Raw pieces: before repeats merge and handovers move the edges.
+   */
+  function choicesInRange(t0, t1) {
+    const out = []
+    for (let lane = 0; lane < lanes; lane++) {
+      for (let i = slotOf(lane, t0); i <= slotOf(lane, t1 - 1e-9); i++) {
+        const trace = []
+        pickSlot(lane, i, trace)
+        for (const c of trace) if (c.start < t1 && c.end > t0) out.push(c)
+      }
+    }
+    return out.sort((a, b) => a.start - b.start || a.lane - b.lane)
+  }
+
+  /** The holders of a tag around a piece (busy lower-lane layers and constants), for "held by". */
+  function tagHolders(tag, lane, start, end) {
+    const out = constants.filter((n) => tagsOf(n).includes(tag))
+    for (let other = 0; other < lane; other++) {
+      for (const a of rawLaneActivations(other, start - BUSY_MARGIN, end + BUSY_MARGIN)) if (tagsOf(a.layer).includes(tag)) out.push(a.layer)
+    }
+    return [...new Set(out)]
   }
 
   /** Raw pieces in one lane overlapping [t0, t1). */
@@ -402,14 +460,28 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
 
   /** Activations in one lane overlapping [t0, t1). */
   function laneActivations(lane, t0, t1) {
-    const out = new Map()
-    for (let i = slotOf(lane, t0 - REACH); i <= slotOf(lane, t1 + REACH); i++) {
-      laneSlot(lane, i).forEach((_, k) => {
-        const a = activation(lane, [i, k])
-        if (a.activationTime < t1 && a.retirement > t0) out.set(a.id, a)
-      })
+    const out = []
+    for (const a of laneCandidates(lane, slotOf(lane, t0 - REACH), slotOf(lane, t1 + REACH))) {
+      if (a.activationTime < t1 && a.retirement > t0) out.push(a)
     }
-    return [...out.values()]
+    return out
+  }
+  // Every activation of a lane's slots i0..i1 (by id, in slot order); point
+  // lookups (intensityAt for every sound planned) mostly ask for the same few windows.
+  const candidatesMemo = new Map()
+  function laneCandidates(lane, i0, i1) {
+    const key = `${lane}:${i0}:${i1}`
+    let list = candidatesMemo.get(key)
+    if (list) return list
+    const byId = new Map()
+    for (let i = i0; i <= i1; i++) laneSlot(lane, i).forEach((_, k) => {
+      const a = activation(lane, [i, k])
+      if (!byId.has(a.id)) byId.set(a.id, a)
+    })
+    list = [...byId.values()]
+    candidatesMemo.set(key, list)
+    if (candidatesMemo.size > 4096) candidatesMemo.delete(candidatesMemo.keys().next().value)
+    return list
   }
 
   /** All dynamic-layer activations overlapping [t0, t1), trigger layers included. */
@@ -556,5 +628,8 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     highsInRange: global.highsInRange,
     cutsInRange,
     fadesOf,
+    choicesInRange,
+    tagHolders,
+    rawCutsInRange: (t0, t1) => (v2 ? global.cutsInRange(t0, t1) : []),
   }
 }

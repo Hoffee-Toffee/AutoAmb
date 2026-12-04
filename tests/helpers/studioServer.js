@@ -1,0 +1,105 @@
+/**
+ * Runs the Studio server (src/studio/server.js) as a child process over a
+ * temporary copy of a project, for integration tests of its HTTP API.
+ *
+ * The copy holds project.json, tags.json and layers/*.json, so saves, history
+ * and marks are written to the copy, never the real project. Its cache/ (file
+ * measurements, read-only otherwise) is copied too: without it the server
+ * measures the whole library with FFmpeg again, which takes many minutes.
+ * The audio library is still found by name (local settings) and only read.
+ */
+import { spawn } from 'child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'fs'
+import net from 'net'
+import os from 'os'
+import path from 'path'
+import { REPO } from '../../src/project/load.js'
+
+/** Copy a project's own files (and its measurement cache) to a new temp dir. */
+export function copyProject(src, { cache = true } = {}) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'autoamb-studio-'))
+  for (const f of ['project.json', 'tags.json']) cpSync(path.join(src, f), path.join(dir, f))
+  mkdirSync(path.join(dir, 'layers'))
+  for (const f of readdirSync(path.join(src, 'layers')).filter((f) => f.endsWith('.json'))) {
+    cpSync(path.join(src, 'layers', f), path.join(dir, 'layers', f))
+  }
+  if (cache && existsSync(path.join(src, 'cache'))) cpSync(path.join(src, 'cache'), path.join(dir, 'cache'), { recursive: true })
+  return dir
+}
+
+const portFree = (port) =>
+  new Promise((resolve) => {
+    const s = net.createServer()
+    s.once('error', () => resolve(false))
+    s.listen(port, '127.0.0.1', () => s.close(() => resolve(true)))
+  })
+
+async function freePort() {
+  for (let i = 0; i < 50; i++) {
+    const port = 5190 + Math.floor(Math.random() * 800)
+    if (await portFree(port)) return port
+  }
+  throw new Error('no free port in 5190-5989')
+}
+
+/**
+ * Start the server on `project` and wait until GET /api/stamp answers.
+ * Returns { base, port, get, post, stop, log }.
+ */
+export async function startStudio(project, { timeout = 30_000 } = {}) {
+  const port = await freePort()
+  const child = spawn(process.execPath, [path.join(REPO, 'src/studio/server.js'), '--port', String(port), '--project', project], {
+    cwd: REPO,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const log = []
+  child.stdout.on('data', (b) => log.push(String(b)))
+  child.stderr.on('data', (b) => log.push(String(b)))
+  let exited = null
+  child.on('exit', (code) => (exited = code))
+
+  const base = `http://127.0.0.1:${port}`
+  const request = async (method, route, body) => {
+    const res = await fetch(base + route, {
+      method,
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const type = res.headers.get('content-type') ?? ''
+    const data = type.startsWith('application/json') ? await res.json() : Buffer.from(await res.arrayBuffer())
+    return { status: res.status, headers: res.headers, data }
+  }
+
+  const until = Date.now() + timeout
+  for (;;) {
+    if (exited !== null) throw new Error(`studio server exited (${exited}):\n${log.join('')}`)
+    try {
+      const r = await request('GET', '/api/stamp')
+      if (r.status === 200) break
+    } catch {}
+    if (Date.now() > until) {
+      child.kill()
+      throw new Error(`studio server didn't answer in ${timeout} ms:\n${log.join('')}`)
+    }
+    await new Promise((r) => setTimeout(r, 200))
+  }
+
+  return {
+    base,
+    port,
+    log,
+    get: (route) => request('GET', route),
+    post: (route, body) => request('POST', route, body),
+    stop: () =>
+      new Promise((resolve) => {
+        if (exited !== null) return resolve()
+        child.once('exit', () => resolve())
+        child.kill()
+      }),
+  }
+}
+
+/** Remove a temp project copy (retrying: Windows may hold a file briefly after the server exits). */
+export function removeCopy(dir) {
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+}

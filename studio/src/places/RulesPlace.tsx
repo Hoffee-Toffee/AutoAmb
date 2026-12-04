@@ -1,29 +1,277 @@
-// The Rules place (STUDIO-SPEC.md section 12): director, tags, project defaults. Stage 5.
-import { Paper, Table, Text, Title } from '@mantine/core'
+// The Rules place (STUDIO-SPEC.md section 12): how the soundscape moves and
+// how layers relate. Director settings (from the project schema, with fields
+// the v2 director doesn't read marked) beside a forecast of the next hours;
+// tags with their limits, exclusions and each member's share of time; and the
+// project defaults. Every edit goes into the draft, and the forecasts follow
+// the version playing (Draft by default), so a change shows its effect.
+import { useState } from 'react'
+import {
+  ActionIcon, Badge, Button, Group, MultiSelect, NumberInput, Paper, Progress, ScrollArea, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput, Title, Tooltip,
+} from '@mantine/core'
 import { useDraft } from '../state/draft'
-import type { TagRule } from '../model/rules'
+import { useProject } from '../api'
+import { pct, useForecast, type Forecast } from '../state/forecast'
+import { useTransport } from '../transport/transport'
+import { useListen } from '../state/listen'
 
-export function RulesPlace() {
-  const tags = (useDraft((s) => s.draft['tags.json']) ?? {}) as Record<string, TagRule>
+interface Prop { type?: string; description?: string; enum?: string[]; items?: Prop; minimum?: number; maximum?: number; properties?: Record<string, Prop>; oneOf?: Prop[]; 'x-unit'?: string }
+type Json = Record<string, unknown>
+
+// Read by nothing while mode is v2 (STUDIO-SPEC section 12); minLayers by nothing at all.
+const NOT_USED_V2 = new Set(['director.minLayers', 'director.peakIntensity', 'director.fadeOutDuration'])
+const PROJECT_DEFAULTS = ['seed', 'render.masterVolume', 'render.normalize', 'render.fileOrder', 'render.limiter', 'render.constantEpoch']
+
+const get = (o: unknown, path: string[]): unknown => path.reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Json)[k] : undefined), o)
+const label = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())
+
+function useProjectEdit() {
+  const edit = useDraft((s) => s.edit)
+  return (path: string[], value: unknown) =>
+    edit(`project: ${path.join('.')}`, (d) => {
+      let o = d['project.json'] as Json
+      for (const k of path.slice(0, -1)) o = (o[k] ??= {}) as Json
+      if (value === undefined || value === '') delete o[path.at(-1)!]
+      else o[path.at(-1)!] = value
+    })
+}
+
+/** One field from the project schema: numbers, [lo, hi] ranges, enums, strings, and the two special ones. */
+function Field({ path, prop, value, set, mode }: { path: string[]; prop: Prop; value: unknown; set: (path: string[], v: unknown) => void; mode: string }) {
+  const id = path.join('.')
+  const notUsed = mode === 'v2' && NOT_USED_V2.has(id)
+  let control: React.ReactNode
+  if (id === 'render.normalize') {
+    const m = value === undefined ? 'unset' : value === false ? 'off' : value === 'layer' ? 'layer' : 'fixed'
+    control = (
+      <Group gap="xs">
+        <Select size="xs" w={190} allowDeselect={false} value={m} onChange={(v) => set(path, v === 'layer' ? 'layer' : v === 'off' ? false : v === 'fixed' ? -23 : undefined)}
+          data={[{ value: 'layer', label: 'even out per layer' }, { value: 'fixed', label: 'fixed LUFS' }, { value: 'off', label: 'as recorded' }, { value: 'unset', label: 'not set (as recorded)' }]} />
+        {m === 'fixed' && <NumberInput size="xs" w={90} min={-70} max={0} suffix=" LUFS" value={value as number} onChange={(v) => set(path, Number(v))} />}
+      </Group>
+    )
+  } else if (id === 'render.limiter') {
+    const on = value !== false
+    const ceiling = typeof value === 'object' && value ? (value as { ceilingDb?: number }).ceilingDb : undefined
+    control = (
+      <Group gap="xs">
+        <Switch size="xs" checked={on} onChange={(e) => set(path, e.currentTarget.checked ? undefined : false)} label={on ? 'on' : 'off'} />
+        {on && <NumberInput size="xs" w={110} max={0} step={0.5} suffix=" dBFS" placeholder="-1 dBFS" value={ceiling ?? ''} onChange={(v) => set(path, v === '' ? undefined : { ceilingDb: Number(v) })} />}
+      </Group>
+    )
+  } else if (prop.enum) {
+    control = <Select size="xs" w={160} data={prop.enum} value={(value as string) ?? null} onChange={(v) => set(path, v ?? undefined)} />
+  } else if (prop.type === 'array' && prop.items?.type === 'number') {
+    const pair = (value as number[] | undefined) ?? []
+    const upd = (i: number, v: number | string) => {
+      const next = [pair[0] ?? 0, pair[1] ?? 0]
+      next[i] = Number(v)
+      set(path, next)
+    }
+    control = (
+      <Group gap={4}>
+        <NumberInput size="xs" w={80} step={0.1} value={pair[0] ?? ''} onChange={(v) => upd(0, v)} />
+        <Text size="xs">to</Text>
+        <NumberInput size="xs" w={80} step={0.1} value={pair[1] ?? ''} onChange={(v) => upd(1, v)} />
+        {prop['x-unit'] && <Text size="xs" c="dimmed">{prop['x-unit']}</Text>}
+      </Group>
+    )
+  } else if (prop.type === 'number' || prop.type === 'integer') {
+    control = <NumberInput size="xs" w={120} min={prop.minimum} max={prop.maximum} step={prop.type === 'integer' ? 1 : 0.05} value={(value as number) ?? ''} placeholder="default" onChange={(v) => set(path, v === '' ? undefined : Number(v))} />
+  } else if (prop.type === 'string') {
+    control = <TextInput size="xs" w={200} value={(value as string) ?? ''} onChange={(e) => set(path, e.currentTarget.value)} />
+  } else return null
   return (
-    <Paper withBorder p="lg">
-      <Title order={4}>Rules</Title>
-      <Text size="sm" c="dimmed" mt="xs" mb="md">Stage 5 adds the director form with the global curve, editable tags and project defaults. Read-only for now:</Text>
-      <Table striped withTableBorder>
-        <Table.Thead>
-          <Table.Tr><Table.Th>Tag</Table.Th><Table.Th>At most</Table.Th><Table.Th>Never with</Table.Th><Table.Th>Notes</Table.Th></Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {Object.entries(tags).map(([tag, r]) => (
-            <Table.Tr key={tag}>
-              <Table.Td>{tag}</Table.Td>
-              <Table.Td>{r.limit ?? '–'}</Table.Td>
-              <Table.Td>{r.excludes?.join(', ') ?? ''}</Table.Td>
-              <Table.Td>{r.notes ?? ''}</Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Paper>
+    <Stack gap={2} opacity={notUsed ? 0.5 : 1}>
+      <Group gap={6}>
+        <Text size="sm">{label(path.at(-1)!)}</Text>
+        {notUsed && <Badge size="xs" color="gray" variant="outline">not used</Badge>}
+        {value !== undefined && !notUsed && <Badge size="xs" color="yellow" variant="light">set</Badge>}
+      </Group>
+      {control}
+      {prop.description && <Text size="xs" c="dimmed">{prop.description}</Text>}
+    </Stack>
+  )
+}
+
+/** The fields of one schema object, nested objects as titled groups. */
+function Fields({ path, prop, root, set, mode }: { path: string[]; prop: Prop; root: Json; set: (p: string[], v: unknown) => void; mode: string }) {
+  return (
+    <Stack gap="sm">
+      {Object.entries(prop.properties ?? {}).map(([k, p]) => {
+        const sub = [...path, k]
+        if (p.type === 'object' && p.properties)
+          return (
+            <Paper key={k} withBorder p="xs">
+              <Text size="sm" fw={600} mb={4}>{label(k)}</Text>
+              {p.description && <Text size="xs" c="dimmed" mb={6}>{p.description}</Text>}
+              <Fields path={sub} prop={p} root={root} set={set} mode={mode} />
+            </Paper>
+          )
+        return <Field key={k} path={sub} prop={p} value={get(root, sub)} set={set} mode={mode} />
+      })}
+    </Stack>
+  )
+}
+
+function Curve({ f, onListen }: { f: Forecast; onListen: (t: number) => void }) {
+  const W = 760, H = 120
+  const x = (t: number) => ((t - f.from) / (f.to - f.from)) * W
+  const y = (v: number) => H - 6 - (v / 2) * (H - 12)
+  const hours = Array.from({ length: f.hours + 1 }, (_, i) => f.from + i * 3600)
+  return (
+    <svg width="100%" viewBox={`0 0 ${W} ${H + 14}`} style={{ display: 'block' }}>
+      <rect width={W} height={H} fill="var(--mantine-color-dark-6)" rx={4} />
+      <line x1={0} x2={W} y1={y(1.5)} y2={y(1.5)} stroke="#fa5252" strokeDasharray="3 3" opacity={0.5} />
+      {hours.map((t) => <g key={t}><line x1={x(t)} x2={x(t)} y1={0} y2={H} stroke="#373a40" /><text x={x(t) + 2} y={H + 11} fontSize={10} fill="#909296">{new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</text></g>)}
+      <polyline fill="none" stroke="#fab005" strokeWidth={1.5} points={f.times.map((t, i) => `${x(t)},${y(f.global[i])}`).join(' ')} />
+      {f.cuts.map((c, i) => <circle key={i} cx={x(c.time)} cy={y(c.level)} r={3.5} fill="#fa5252" style={{ cursor: 'pointer' }} onClick={() => onListen(c.time)}><title>cut at {new Date(c.time * 1000).toLocaleTimeString()} from {c.level.toFixed(2)}: click to listen</title></circle>)}
+    </svg>
+  )
+}
+
+function Director({ onListen }: { onListen: () => void }) {
+  const project = (useDraft((s) => s.draft['project.json']) ?? {}) as Json
+  const schema = useProject().data?.schemas?.project as Prop | undefined
+  const set = useProjectEdit()
+  const f6 = useForecast(6)
+  const show = useListen((s) => s.show)
+  const listen = (t: number) => {
+    show(t - 40)
+    onListen()
+  }
+  const mode = String(get(project, ['director', 'mode']) ?? 'activation')
+  const f = f6.data
+  const next = (k: 'cut' | 'high') => (k === 'cut' ? f?.cuts[0]?.time : f?.highs.find((h) => h.start > f.from)?.start)
+  return (
+    <Group align="flex-start" gap="md" wrap="nowrap">
+      <ScrollArea h="calc(100vh - 190px)" style={{ flex: '0 0 440px' }}>
+        {schema?.properties?.director && <Fields path={['director']} prop={schema.properties.director} root={project} set={set} mode={mode} />}
+      </ScrollArea>
+      <Stack style={{ flex: 1, minWidth: 0 }} gap="sm">
+        <Group gap="xs"><Title order={5}>The next 6 hours</Title>{f6.pending && <Text size="xs" c="dimmed">updating…</Text>}</Group>
+        {f ? (
+          <>
+            <Curve f={f} onListen={listen} />
+            <SimpleGrid cols={4}>
+              <Stat label="highs an hour" value={f.stats.highsPerHour} />
+              <Stat label="time above 1.5" value={pct(f.stats.above15)} />
+              <Stat label="cuts an hour" value={f.stats.cutsPerHour} />
+              <Stat label="stingers an hour" value={f.stats.stingersPerHour} />
+            </SimpleGrid>
+            <Group gap="xs">
+              <Button size="xs" variant="light" disabled={!next('cut')} onClick={() => listen(next('cut')!)}>Listen to the next cut</Button>
+              <Button size="xs" variant="light" disabled={!next('high')} onClick={() => listen(next('high')!)}>Listen to the next high</Button>
+            </Group>
+            <Text size="xs" c="dimmed">The curve is the global intensity every layer follows; red dots are cuts (click one to listen). Dashed: 1.5. Edits show here as you make them (the forecast uses {useTransport.getState().version}).</Text>
+          </>
+        ) : <Text size="sm" c="dimmed">Forecasting…</Text>}
+      </Stack>
+    </Group>
+  )
+}
+
+function Stat({ label: l, value }: { label: string; value: string | number }) {
+  return <Paper withBorder p="xs"><Text fw={700}>{value}</Text><Text size="xs" c="dimmed">{l}</Text></Paper>
+}
+
+function Tags({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
+  const draft = useDraft((s) => s.draft)
+  const edit = useDraft((s) => s.edit)
+  const tags = (draft['tags.json'] ?? {}) as Record<string, { limit?: number; excludes?: string[]; notes?: string }>
+  const f = useForecast(24)
+  const [newTag, setNewTag] = useState('')
+  const members = (tag: string) =>
+    Object.entries(draft).filter(([p, j]) => p.startsWith('layers/') && j && ((j as Json).tags as string[] | undefined)?.includes(tag)).map(([p]) => p.slice(7, -5)).sort()
+  const setTag = (tag: string, patch: Partial<{ limit: number | undefined; excludes: string[] | undefined; notes: string | undefined }>, what: string) =>
+    edit(`tag ${tag}: ${what}`, (d) => {
+      const t = ((d['tags.json'] as Json)[tag] ??= {}) as Json
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined || (Array.isArray(v) && !v.length) || v === '') delete t[k]
+        else t[k] = v
+      }
+    })
+  const share = (n: string) => f.data?.shares[n] ?? 0
+  return (
+    <Stack gap="sm">
+      <Group gap="xs">
+        <Text size="xs" c="dimmed">Share of time: the next 24 h, as forecast for the version playing{f.pending ? ' (updating…)' : ''}. A limit counts always-on layers too.</Text>
+        <div style={{ flex: 1 }} />
+        <TextInput size="xs" w={160} placeholder="new tag" value={newTag} onChange={(e) => setNewTag(e.currentTarget.value.trim())} />
+        <Button size="xs" variant="light" disabled={!/^[a-z0-9_-]+$/i.test(newTag) || Boolean(tags[newTag])}
+          onClick={() => { edit(`add tag ${newTag}`, (d) => { (d['tags.json'] as Json)[newTag] = {} }); setNewTag('') }}>+ Tag</Button>
+      </Group>
+      <ScrollArea h="calc(100vh - 230px)">
+        <SimpleGrid cols={{ base: 1, md: 2, xl: 3 }}>
+          {Object.entries(tags).sort(([a], [b]) => a.localeCompare(b)).map(([tag, r]) => {
+            const ms = members(tag)
+            const together = ms.reduce((s, n) => s + share(n), 0)
+            return (
+              <Paper key={tag} withBorder p="xs">
+                <Group justify="space-between" mb={4}>
+                  <Text fw={700}>{tag}</Text>
+                  <Tooltip label={ms.length ? `Used by ${ms.length} layer(s): remove it from them first` : 'Delete the tag'}>
+                    <ActionIcon size="sm" variant="subtle" color="red" disabled={ms.length > 0} aria-label={`Delete ${tag}`}
+                      onClick={() => edit(`delete tag ${tag}`, (d) => {
+                        const t = d['tags.json'] as Record<string, { excludes?: string[] }>
+                        delete t[tag]
+                        for (const o of Object.values(t)) if (o.excludes) { o.excludes = o.excludes.filter((x) => x !== tag); if (!o.excludes.length) delete o.excludes }
+                      })}>✕</ActionIcon>
+                  </Tooltip>
+                </Group>
+                <Group gap="xs" align="flex-end" mb={6}>
+                  <NumberInput size="xs" w={110} label="At most at once" min={0} placeholder="no limit" value={r.limit ?? ''} onChange={(v) => setTag(tag, { limit: v === '' ? undefined : Number(v) }, 'limit')} />
+                  <MultiSelect size="xs" style={{ flex: 1 }} label="Never with" data={Object.keys(tags).filter((t) => t !== tag)} value={r.excludes ?? []} onChange={(v) => setTag(tag, { excludes: v }, 'exclusions')} searchable />
+                </Group>
+                <TextInput size="xs" placeholder="notes" value={r.notes ?? ''} onChange={(e) => setTag(tag, { notes: e.currentTarget.value }, 'notes')} mb={6} />
+                {ms.length === 0 ? <Text size="xs" c="dimmed">No layer has this tag.</Text> : (
+                  <Stack gap={2}>
+                    {ms.map((n) => (
+                      <Group key={n} gap={6} wrap="nowrap">
+                        <Text size="xs" w={120} truncate style={{ cursor: 'pointer' }} onClick={() => onOpenLayer(n)} title={`Open ${n}`}>{n}</Text>
+                        <Progress value={share(n) * 100} size="sm" style={{ flex: 1 }} />
+                        <Text size="xs" w={40} ta="right">{pct(share(n))}</Text>
+                      </Group>
+                    ))}
+                    <Text size="xs" c="dimmed">Together {pct(Math.min(1, together))}{r.limit ? ` · at most ${r.limit} at once` : ''}</Text>
+                  </Stack>
+                )}
+              </Paper>
+            )
+          })}
+        </SimpleGrid>
+      </ScrollArea>
+    </Stack>
+  )
+}
+
+function Defaults() {
+  const project = (useDraft((s) => s.draft['project.json']) ?? {}) as Json
+  const schema = useProject().data?.schemas?.project as Prop | undefined
+  const set = useProjectEdit()
+  if (!schema) return null
+  return (
+    <Stack gap="md" maw={560}>
+      {PROJECT_DEFAULTS.map((id) => {
+        const path = id.split('.')
+        const prop = path.reduce<Prop | undefined>((p, k) => p?.properties?.[k], schema)
+        return prop ? <Field key={id} path={path} prop={prop} value={get(project, path)} set={set} mode="v2" /> : null
+      })}
+      <Text size="xs" c="dimmed">The seed decides everything that plays: changing it re-plans the whole stream.</Text>
+    </Stack>
+  )
+}
+
+export function RulesPlace({ onListen, onOpenLayer }: { onListen: () => void; onOpenLayer: (n: string) => void }) {
+  return (
+    <Tabs defaultValue="director">
+      <Tabs.List mb="sm">
+        <Tabs.Tab value="director">Director</Tabs.Tab>
+        <Tabs.Tab value="tags">Tags</Tabs.Tab>
+        <Tabs.Tab value="defaults">Project defaults</Tabs.Tab>
+      </Tabs.List>
+      <Tabs.Panel value="director"><Director onListen={onListen} /></Tabs.Panel>
+      <Tabs.Panel value="tags"><Tags onOpenLayer={onOpenLayer} /></Tabs.Panel>
+      <Tabs.Panel value="defaults"><Defaults /></Tabs.Panel>
+    </Tabs>
   )
 }

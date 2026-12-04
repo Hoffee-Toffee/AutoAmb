@@ -22,10 +22,11 @@ const tags = JSON.parse(readFileSync(path.join(DIR, 'tags.json'), 'utf8'))
 
 describe('kinds (spec section 3)', () => {
   test('every real layer maps as the spec table says', () => {
-    const count = {}
-    for (const l of Object.values(layers)) count[kindOf(l)] = (count[kindOf(l)] ?? 0) + 1
-    expect(Object.keys(layers).length).toBe(56)
-    expect(count).toEqual({ oneshots: 25, sequence: 2, playlist: 1, bed: 21, stems: 6, pulse: 1 })
+    // The project grows as layers are made in the Studio, so no totals: every
+    // layer gets a kind, and the spec table's examples map as it says.
+    for (const [n, l] of Object.entries(layers)) expect(['oneshots', 'sequence', 'playlist', 'bed', 'stems', 'pulse'], n).toContain(kindOf(l))
+    for (const n of ['mus_ch03', 'mus_chase', 'mus_creepy', 'mus_hunter', 'mus_mixed', 'mus_tension']) expect(kindOf(layers[n]), n).toBe('stems')
+    expect(kindOf(layers.heartbeat)).toBe('pulse')
     expect(kindOf(layers.breath)).toBe('sequence')
     expect(kindOf(layers.annc)).toBe('sequence')
     expect(kindOf(layers.guide_annc)).toBe('playlist')
@@ -193,7 +194,13 @@ describe('set actions', async () => {
 
   test('split by files: the new set has exactly those files, the old one loses them, on-ranges copy', () => {
     const names = ['audio_pa_01_01.exa.ogg', 'audio_pa_01_01b.exa.ogg', 'audio_pa_02_04.exa.ogg']
-    const l = S.splitSet(layers.annc, 'ship_pa', ['audio_pa_02_04.exa.ogg'], 'ship_pa_02')
+    // Its own fixture: the real annc layer is edited in the Studio.
+    const annc = {
+      folder: 'npc', tags: [], volume: 1,
+      sets: { other: { files: ['other_.*'] }, ship_pa: { files: [String.raw`audio_pa_\d{2}_\d{2}b?\.exa\.ogg`] } },
+      intensity: [{ at: 0, volume: 1, spacing: 30, on: ['other', 'ship_pa'] }],
+    }
+    const l = S.splitSet(annc, 'ship_pa', ['audio_pa_02_04.exa.ogg'], 'ship_pa_02')
     expect(S.membersOf(l.sets.ship_pa, names)).toEqual(names.slice(0, 2))
     expect(S.membersOf(l.sets.ship_pa_02, names)).toEqual(['audio_pa_02_04.exa.ogg'])
     expect(Object.keys(l.sets).indexOf('ship_pa_02')).toBe(Object.keys(l.sets).indexOf('ship_pa') + 1)
@@ -220,5 +227,75 @@ describe('set actions', async () => {
     // the other pairs are as before
     for (const s of Object.keys(b.sets)) for (const at of [0, 0.7, 1.2, 1.7, 1.9]) expect(weightAt(c, s, at)).toBe(weightAt(compileLayer(b), s, at))
     expect(checkLayer(l, tags)).toEqual([])
+  })
+})
+
+describe('draft store and the disk', () => {
+  const D = () => useDraft.getState()
+  beforeEach(() => D().load({ 'layers/a.json': { volume: 1 }, 'layers/b.json': { volume: 1 }, 'tags.json': {} }))
+
+  test('files without drafts follow the disk, drafts are kept', () => {
+    D().edit('a', (d) => { d['layers/a.json'].volume = 0.5 })
+    D().syncDisk({ 'layers/a.json': { volume: 1 }, 'layers/b.json': { volume: 0.2 }, 'layers/c.json': { volume: 1 }, 'tags.json': {} })
+    expect(D().draft['layers/b.json'].volume).toBe(0.2)
+    expect(D().draft['layers/c.json']).toEqual({ volume: 1 })
+    expect(D().draft['layers/a.json'].volume).toBe(0.5)
+    expect(D().dirty()).toEqual(['layers/a.json'])
+    expect(D().outside).toEqual([])
+  })
+
+  test('a drafted file changed outside: keep mine or reload', () => {
+    D().edit('a', (d) => { d['layers/a.json'].volume = 0.5 })
+    const disk = { 'layers/a.json': { volume: 2 }, 'layers/b.json': { volume: 1 }, 'tags.json': {} }
+    D().syncDisk(disk)
+    expect(D().outside).toEqual(['layers/a.json'])
+    D().keepMine('layers/a.json')
+    expect(D().outside).toEqual([])
+    expect(D().saved['layers/a.json'].volume).toBe(2) // the base a save checks against
+    expect(D().draft['layers/a.json'].volume).toBe(0.5)
+
+    D().syncDisk({ ...disk, 'layers/a.json': { volume: 3 } })
+    D().reload('layers/a.json')
+    expect(D().draft['layers/a.json'].volume).toBe(3)
+    expect(D().dirty()).toEqual([])
+    expect(D().past).toEqual([]) // undo steps on a reloaded file are dropped
+  })
+
+  test('revert is an undoable edit; markSaved makes the draft the base', () => {
+    D().edit('a', (d) => { d['layers/a.json'].volume = 0.5 })
+    D().edit('new', (d) => { d['layers/n.json'] = { volume: 1 } })
+    D().revert('layers/a.json')
+    expect(D().dirty()).toEqual(['layers/n.json'])
+    D().undo()
+    expect(D().dirty()).toEqual(['layers/a.json', 'layers/n.json'])
+    D().markSaved(['layers/a.json', 'layers/n.json'])
+    expect(D().dirty()).toEqual([])
+    // The save shows up on the next poll: no conflict, nothing changes.
+    D().syncDisk({ ...D().saved })
+    expect(D().outside).toEqual([])
+  })
+})
+
+describe('move files to another layer', () => {
+  test('files leave one layer and join the other (same folder only)', async () => {
+    const { moveToLayer, membersOf } = await import('../../studio/src/model/sets.ts')
+    const names = ['a1.ogg', 'a2.ogg', 'b1.ogg']
+    const one = { folder: 'f', sets: { a: { files: ['a.*'] } } }
+    const two = { folder: 'f', sets: { b: { files: ['b.*'] } } }
+    const [x, y] = moveToLayer(one, 'a', two, 'b', ['a2.ogg'])
+    expect(membersOf(x.sets.a, names)).toEqual(['a1.ogg'])
+    expect(membersOf(y.sets.b, names)).toEqual(['a2.ogg', 'b1.ogg'])
+    expect(() => moveToLayer(one, 'a', { ...two, folder: 'g' }, 'b', ['a1.ogg'])).toThrow(/different folders/)
+  })
+})
+
+describe('changes that re-plan the director', () => {
+  test('sound-only edits keep the line-up; director inputs re-plan it', async () => {
+    const { replanReasons } = await import('../../studio/src/model/replan.ts')
+    const saved = { 'tags.json': { a: {} }, 'project.json': { director: { maxLayers: 4 } }, 'layers/x.json': { volume: 1, tags: ['a'] } }
+    expect(replanReasons(saved, { ...saved, 'layers/x.json': { volume: 0.5, tags: ['a'] } })).toEqual([])
+    expect(replanReasons(saved, { ...saved, 'layers/x.json': { volume: 1, tags: ['a'], pickWeight: 2 } })).toEqual(['x: pickWeight'])
+    expect(replanReasons(saved, { ...saved, 'layers/y.json': { volume: 1 } })).toEqual(['y added'])
+    expect(replanReasons(saved, { ...saved, 'project.json': { director: { maxLayers: 3 } } })).toEqual(['director settings changed'])
   })
 })

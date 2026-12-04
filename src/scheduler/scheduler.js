@@ -249,7 +249,7 @@ export function generateTimelineEvents(
         validFiles[currentSet].length === 0 ||
         !durations[currentSet]
       ) {
-        console.warn(`No valid files or duration data for set ${currentSet}`)
+        warnOnce(`${layerName}/${currentSet}/empty`, `No valid files or duration data for set ${currentSet} in layer ${layerName}.`)
         break
       }
 
@@ -350,9 +350,7 @@ export function generateTimelineEvents(
         validFiles[setName].length === 0 ||
         !durations[setName]
       ) {
-        console.warn(
-          `No valid files or duration data for set ${setName} in layer ${layerName}. Skipping.`,
-        )
+        warnOnce(`${layerName}/${setName}/empty`, `No valid files or duration data for set ${setName} in layer ${layerName}. Skipping.`)
         continue
       }
 

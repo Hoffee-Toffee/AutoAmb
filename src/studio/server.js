@@ -8,18 +8,21 @@
  * checking them against the schema. Binds to 127.0.0.1 only.
  */
 import http from 'http'
-import { createReadStream, existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, renameSync } from 'fs'
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, renameSync, unlinkSync } from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { createHash } from 'crypto'
-import { readProject, checkLayer, defaultProjectDir, resolveLibrary, REPO } from '../project/load.js'
+import { spawn } from 'child_process'
+import { ffmpegPath } from '../utils/ffmpeg.js'
+import { readProject, checkLayer, checkProject, defaultProjectDir, resolveLibrary, REPO } from '../project/load.js'
 import { compileProject, compileLayer, setPatterns } from '../project/compile.js'
 import { formatJson } from '../project/format.js'
 import { createDirector } from '../director/stateless.js'
-import { createSoundscape, normalizeLayers } from '../engine/soundscape.js'
+import { createSoundscape, normalizeLayers, directorKeyOf } from '../engine/soundscape.js'
 import { loadAudioFiles, normalizeSets, measurementStore } from '../utils/audio.js'
 import { runStream } from '../stream/streamer.js'
 import { renderChunk } from '../engine/renderChunk.js'
+import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
 import { readFile, unlink } from 'fs/promises'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -95,6 +98,437 @@ function directorOf(s, seed) {
   return s.directors.get(key)
 }
 
+// ── drafts: check, save, history (stage 3) ──
+// A draft is { "project.json" | "tags.json" | "layers/<name>.json": json | null } (null: delete the layer).
+const DRAFT_PATH = /^(project\.json|tags\.json|layers\/[a-z0-9_-]+\.json)$/i
+const HISTORY = path.join(DIR, 'history')
+function mergeRead(read, files) {
+  const out = { ...read, layers: { ...read.layers } }
+  for (const [p, json] of Object.entries(files ?? {})) {
+    if (!DRAFT_PATH.test(p)) throw httpError(400, `not a project file: ${p}`)
+    if (p === 'project.json') out.project = json
+    else if (p === 'tags.json') out.tags = json ?? {}
+    else if (json == null) delete out.layers[p.slice(7, -5)]
+    else out.layers[p.slice(7, -5)] = json
+  }
+  return out
+}
+const onDisk = (p) => {
+  const f = path.join(DIR, p)
+  return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null
+}
+const sameJson = (a, b) => (a == null && b == null) || (a != null && b != null && formatJson(a) === formatJson(b))
+/** Problems a draft has that the disk doesn't (so old problems never block a save). */
+function draftProblems(s, files) {
+  const merged = mergeRead(s.read, files)
+  const before = new Set(s.read.problems.map((p) => `${p.file}\n${p.message}`))
+  const problems = checkProject(merged).filter((p) => !before.has(`${p.file}\n${p.message}`))
+  let error = null
+  if (!problems.length) {
+    try {
+      compileProject(merged, { audioDir: s.audioDir, cacheDir: path.join(DIR, 'cache') })
+    } catch (err) {
+      error = err.message
+    }
+  }
+  return { problems, error }
+}
+const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').replace('.', '-').slice(0, 19)
+
+// ── library (stage 3): waveforms, measuring, copies ──
+const RATE = 8000
+const FRAME = 400 // 50 ms at 8 kHz
+const waveforms = new Map() // "folder/file:mtime" → result
+function decodeMono(file) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(ffmpegPath, ['-v', 'error', '-i', file, '-ac', '1', '-ar', String(RATE), '-f', 'f32le', '-'])
+    const chunks = []
+    p.stdout.on('data', (c) => chunks.push(c))
+    p.on('error', reject)
+    p.on('close', (code) => {
+      if (code !== 0) return reject(new Error(`ffmpeg exited ${code}`))
+      const b = Buffer.concat(chunks)
+      resolve(new Float32Array(b.buffer, b.byteOffset, Math.floor(b.length / 4)))
+    })
+  })
+}
+/**
+ * A file's waveform (min/max per bucket) and how its ends sound: `head` /
+ * `tail` are the seconds at each end quieter than the file's body (more than
+ * 12 dB under its median 50 ms level), `silentHead` / `silentTail` the
+ * seconds under -60 dBFS. A looping layer dips by head + tail at each join.
+ */
+async function waveformOf(folder, name, buckets = 600) {
+  const s = current()
+  const file = under(path.join(s.audioDir, folder), name)
+  if (!file || !existsSync(file)) throw httpError(404, `no file ${folder}/${name}`)
+  const key = `${folder}/${name}:${statSync(file).mtimeMs}:${buckets}`
+  if (waveforms.has(key)) return waveforms.get(key)
+  const x = await decodeMono(file)
+  const n = x.length
+  const peaks = []
+  for (let b = 0; b < buckets; b++) {
+    const lo = Math.floor((b * n) / buckets)
+    const hi = Math.max(lo + 1, Math.floor(((b + 1) * n) / buckets))
+    let mn = 0
+    let mx = 0
+    for (let i = lo; i < hi && i < n; i++) {
+      if (x[i] < mn) mn = x[i]
+      if (x[i] > mx) mx = x[i]
+    }
+    peaks.push([Math.round(mn * 1000) / 1000, Math.round(mx * 1000) / 1000])
+  }
+  const levels = []
+  for (let i = 0; i + FRAME <= n; i += FRAME) {
+    let sum = 0
+    for (let j = i; j < i + FRAME; j++) sum += x[j] * x[j]
+    levels.push(sum > 0 ? 10 * Math.log10(sum / FRAME) : -120)
+  }
+  const sorted = [...levels].sort((a, b) => a - b)
+  const median = sorted[Math.floor(sorted.length / 2)] ?? -120
+  const run = (list, quiet) => {
+    let k = 0
+    while (k < list.length && quiet(list[k])) k++
+    return Math.round(((k * FRAME) / RATE) * 100) / 100
+  }
+  const body = (l) => l < median - 12
+  const silent = (l) => l < -60
+  const out = {
+    duration: n / RATE,
+    peaks,
+    head: run(levels, body),
+    tail: run([...levels].reverse(), body),
+    silentHead: run(levels, silent),
+    silentTail: run([...levels].reverse(), silent),
+  }
+  waveforms.set(key, out)
+  if (waveforms.size > 500) waveforms.delete(waveforms.keys().next().value)
+  return out
+}
+// The copies scan (scripts/duplicates.js) runs as its own process.
+let copiesScan = null // { started, done, error }
+function rescanCopies() {
+  if (copiesScan && !copiesScan.done) return copiesScan
+  copiesScan = { started: Date.now(), done: false, error: null }
+  const p = spawn(process.execPath, [path.join(REPO, 'scripts/duplicates.js')], { cwd: REPO, env: { ...process.env, AUTOAMB_PROJECT: DIR }, stdio: 'ignore' })
+  p.on('close', (code) => {
+    copiesScan.done = true
+    if (code !== 0) copiesScan.error = `the scan exited with code ${code}`
+    listings.clear()
+  })
+  p.on('error', (err) => {
+    copiesScan.done = true
+    copiesScan.error = err.message
+  })
+  return copiesScan
+}
+
+// ── jobs: long tasks in their own process (pack builds, pushes, As-heard renders) ──
+const jobs = new Map() // id → { id, kind, label, started, done, error, log, result }
+let jobCounter = 0
+function runJob(kind, label, args, { result = null, onDone = () => {} } = {}) {
+  const id = `${kind}-${++jobCounter}`
+  const job = { id, kind, label, started: Date.now(), done: false, error: null, log: [], result }
+  jobs.set(id, job)
+  const p = spawn(process.execPath, args, { cwd: REPO, env: { ...process.env, AUTOAMB_PROJECT: DIR } })
+  const take = (b) => {
+    for (const line of String(b).split(/\r?\n/)) if (line.trim()) job.log.push(line.slice(0, 300))
+    if (job.log.length > 200) job.log.splice(0, job.log.length - 200)
+  }
+  p.stdout.on('data', take)
+  p.stderr.on('data', take)
+  p.on('error', (err) => Object.assign(job, { done: true, error: err.message }))
+  p.on('close', (code) => {
+    job.done = true
+    if (code !== 0) job.error = job.log.filter((l) => /error/i.test(l)).at(-1) ?? `exited with code ${code}`
+    else onDone(job)
+  })
+  while (jobs.size > 50) jobs.delete(jobs.keys().next().value)
+  return job
+}
+
+// ── marks (E5): stored in the project, with state and the pack they were heard on ──
+const MARKS = path.join(DIR, 'marks.json')
+const MARK_STATES = ['open', 'fixed', 'file-problem', 'wont-fix']
+const markId = (m) => `${Math.round(Number(m.streamTime) * 1000)}`
+function readMarks() {
+  return existsSync(MARKS) ? JSON.parse(readFileSync(MARKS, 'utf8')).marks : []
+}
+function writeMarks(marks) {
+  writeFileSync(MARKS, formatJson({ marks: marks.sort((a, b) => a.streamTime - b.streamTime) }))
+}
+/** Bring in marks pulled from the phone (out/marks/*.json) that the project doesn't have yet. */
+function importMarks() {
+  const dir = path.join(REPO, 'out/marks')
+  const marks = readMarks()
+  const have = new Set(marks.map((m) => m.id))
+  let added = 0
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
+      for (const m of JSON.parse(readFileSync(path.join(dir, f), 'utf8'))) {
+        const id = markId(m)
+        if (have.has(id)) continue
+        have.add(id)
+        added++
+        marks.push({ id, streamTime: m.streamTime, wallTime: m.wallTimeIso, pack: m.pack, seed: m.seed, engine: m.engine, note: m.note ?? '', state: 'open', comment: '', fixedIn: null })
+      }
+    }
+  }
+  if (added || !existsSync(MARKS)) writeMarks(marks)
+  return added
+}
+
+// ── packs ──
+const PACKS = path.join(REPO, 'out/packs')
+function listPacks() {
+  if (!existsSync(PACKS)) return []
+  return readdirSync(PACKS)
+    .filter((n) => existsSync(path.join(PACKS, n, 'manifest.json')))
+    .map((n) => JSON.parse(readFileSync(path.join(PACKS, n, 'manifest.json'), 'utf8')))
+    .sort((a, b) => Date.parse(a.created) - Date.parse(b.created))
+}
+/**
+ * The pack a mark was heard on: its own if it is on this PC, else the last
+ * pack built before the mark with the same engine commit, else the first one
+ * after (said: it may not be what played).
+ */
+function packFor(mark) {
+  const packs = listPacks()
+  const own = packs.find((p) => p.name === mark.pack)
+  if (own) return { pack: own.name, exact: true, why: `the pack it was heard on (${own.name})` }
+  const t = Number(mark.streamTime) * 1000
+  const same = packs.filter((p) => p.autoamb?.commit === mark.engine)
+  const before = same.filter((p) => Date.parse(p.created) <= t).at(-1)
+  if (before) return { pack: before.name, exact: false, why: `${mark.pack} isn't on this PC; ${before.name} was the last pack built before the mark with the same engine` }
+  const after = (same.length ? same : packs).find((p) => Date.parse(p.created) > t)
+  if (after) return { pack: after.name, exact: false, why: `${mark.pack} isn't on this PC, and no pack was built before the mark; ${after.name} (built after it) may differ from what played` }
+  return null
+}
+const asHeard = new Map() // "pack|start|seconds" → job id
+
+// ── the Listen window ──
+const thin = (env, n = 12) => {
+  if (!env?.length) return []
+  if (env.length <= n) return env.map((p) => [Math.round(p.time * 100) / 100, Math.round(p.volume * 1e4) / 1e4])
+  return Array.from({ length: n }, (_, i) => env[Math.round((i * (env.length - 1)) / (n - 1))]).map((p) => [Math.round(p.time * 100) / 100, Math.round(p.volume * 1e4) / 1e4])
+}
+async function listenWindow(v, seed, from, to) {
+  const { sc, cfg } = await scapeFor(v, { mode: 'mix' }, seed)
+  const d = sc.director
+  const c = v.compiled
+  const events = sc.eventsInWindow(from, to)
+  const lanes = {}
+  for (const e of events) {
+    const lane = (lanes[e.layer] ??= { events: [] })
+    lane.events.push({
+      start: Math.round(e.start * 1000) / 1000,
+      duration: Math.round(e.duration * 1000) / 1000,
+      set: e.set,
+      file: e.filename,
+      peak: Math.round(Math.max(0, ...(e.volumeEnvelope ?? []).map((p) => p.volume)) * 1e4) / 1e4,
+      env: thin(e.volumeEnvelope),
+      fadeIn: e.fadeIn ?? 0,
+      fadeOut: e.fadeOut ?? 0,
+      pan: e.pan ?? null,
+      pitch: e.pitchSpeedFactor ?? null,
+    })
+  }
+  const step = Math.max(1, Math.round((to - from) / 200))
+  const times = []
+  for (let t = from; t <= to; t += step) times.push(t)
+  const activations = d.activationsInRange(from, to).map((a) => ({ layer: a.layer, lane: a.lane, start: a.activationTime, end: a.retirement }))
+  const shown = new Set([...Object.keys(lanes), ...activations.map((a) => a.layer), ...Object.keys(c.layers).filter((n) => c.layers[n].isConstant)])
+  for (const n of shown) {
+    const lane = (lanes[n] ??= { events: [] })
+    lane.constant = Boolean(c.layers[n].isConstant)
+    lane.intensity = times.map((t) => (d.presenceAt(n, t) > 0 ? Math.round(d.intensityAt(n, t) * 1000) / 1000 : null))
+    lane.presence = times.map((t) => Math.round(d.presenceAt(n, t) * 1000) / 1000)
+  }
+  const epoch = cfg.config.constantEpoch ?? 300
+  const joins = []
+  for (let t = Math.ceil(from / epoch) * epoch; t < to; t += epoch) joins.push(t)
+  const marks = readMarks().filter((m) => m.streamTime >= from && m.streamTime <= to)
+  return { from, to, times, global: times.map((t) => Math.round(d.globalAt(t) * 1000) / 1000), highs: d.highsInRange(from, to), cuts: d.cutsInRange(from, to), activations, lanes, joins, epoch, marks }
+}
+/** When something next happens, from `t`: a cut, a high, an epoch join, or a layer's next turn. */
+async function nextOf(v, seed, what, t, layer) {
+  const { sc, cfg } = await scapeFor(v, { mode: 'mix' }, seed)
+  const d = sc.director
+  const horizon = t + 24 * 3600
+  if (what === 'cut') return d.cutsInRange(t + 1, horizon)[0]?.time ?? null
+  if (what === 'high') return d.highsInRange(t + 1, horizon).map((h) => h.start).filter((s) => s > t)[0] ?? null
+  if (what === 'join') {
+    const e = cfg.config.constantEpoch ?? 300
+    return Math.floor(t / e + 1) * e
+  }
+  if (what === 'layer') {
+    for (let a = t; a < horizon; a += 3600) {
+      const hit = d.activationsInRange(a, a + 3600).find((x) => x.layer === layer && x.activationTime > t)
+      if (hit) return hit.activationTime
+    }
+    return null
+  }
+  throw httpError(400, `next what? ${what}`)
+}
+
+// ── forecasts and "why / when it plays" (stage 5, E3) ──
+const directorOfVersion = (v, seed) => {
+  v.directors ??= new Map()
+  if (!v.directors.has(seed)) v.directors.set(seed, createDirector(normalizeLayers(v.compiled.layers), v.compiled.director, seed))
+  return v.directors.get(seed)
+}
+/** Seconds of [t0, t1) each layer is on (activations; constants all of it). */
+function sharesOf(v, d, t0, t1) {
+  const span = t1 - t0
+  const on = {}
+  for (const [n, l] of Object.entries(v.compiled.layers)) if (l.isConstant) on[n] = span
+  for (const a of d.activationsInRange(t0, t1)) on[a.layer] = (on[a.layer] ?? 0) + Math.min(t1, a.retirement) - Math.max(t0, a.activationTime)
+  return Object.fromEntries(Object.entries(on).map(([n, s]) => [n, Math.round((s / span) * 1e4) / 1e4]))
+}
+/** What the director would do over the next hours: the global curve, highs, cuts, stingers and shares of time. */
+function forecast(v, seed, from, hours) {
+  const d = directorOfVersion(v, seed)
+  const c = v.compiled
+  const to = from + hours * 3600
+  const step = Math.max(10, Math.round((hours * 3600) / 720))
+  const times = []
+  for (let t = from; t <= to; t += step) times.push(t)
+  const fine = []
+  for (let t = from; t < to; t += 10) fine.push(d.globalAt(t))
+  const highs = d.highsInRange(from, to).filter((h) => h.start >= from)
+  const cuts = d.cutsInRange(from, to)
+  const triggered = Object.keys(c.layers).filter((n) => c.layers[n].trigger)
+  const shares = sharesOf(v, d, from, to)
+  const tags = {}
+  for (const [n, l] of Object.entries(c.layers)) for (const t of l.tags ?? []) (tags[t] ??= []).push({ layer: n, share: shares[n] ?? 0 })
+  const dynamic = Object.keys(c.layers).filter((n) => !c.layers[n].isConstant && !c.layers[n].trigger)
+  const W = dynamic.reduce((s, n) => s + (c.layers[n].pickWeight ?? 1), 0)
+  const lanes = Math.min(c.director.maxLayers ?? 4, dynamic.length)
+  const expected = Object.fromEntries(dynamic.map((n) => [n, Math.round(Math.min(1, (lanes * (c.layers[n].pickWeight ?? 1)) / W) * 1e4) / 1e4]))
+  return {
+    from, to, hours, times,
+    global: times.map((t) => Math.round(d.globalAt(t) * 1000) / 1000),
+    highs: highs.map((h) => ({ start: h.start, end: h.end, level: h.level, cut: Boolean(h.cut) })),
+    cuts: cuts.map((x) => ({ time: x.time, level: x.level })),
+    stats: {
+      highsPerHour: Math.round((highs.length / hours) * 10) / 10,
+      above15: Math.round((fine.filter((g) => g > 1.5).length / fine.length) * 1000) / 1000,
+      cutsPerHour: Math.round((cuts.length / hours) * 10) / 10,
+      stingersPerHour: Math.round(((cuts.length * triggered.length) / hours) * 10) / 10,
+      lanes,
+    },
+    shares,
+    expected,
+    tags,
+  }
+}
+/**
+ * Why and when a layer plays over the next hours (E3): share of time
+ * (expected vs forecast), its turns, the turns it lost and why, and spans
+ * where it was on but silent, with a likely reason.
+ */
+async function whyWhen(v, seed, name, from, hours, part) {
+  const c = v.compiled
+  const layer = c.layers[name]
+  if (!layer) throw httpError(404, `no layer ${name}`)
+  const d = directorOfVersion(v, seed)
+  const to = from + hours * 3600
+  const f = forecast(v, seed, from, hours)
+  const out = { layer: name, from, to, hours, share: f.shares[name] ?? 0, expected: f.expected[name] ?? null, kind: layer.isConstant ? 'always' : layer.trigger ? 'cut' : 'director' }
+
+  if (layer.trigger) {
+    // A stinger: which highs could cut, which did, and whether it had a set for the cut's size.
+    const cut = c.director.global?.highs?.cut ?? {}
+    const highs = d.highsInRange(from, to).filter((h) => h.holdEnd >= from && h.holdEnd < to)
+    const raw = d.rawCutsInRange(from, to)
+    const fired = d.cutsInRange(from, to)
+    const firedAt = new Set(fired.map((x) => x.time))
+    const rawAt = new Set(raw.map((x) => x.time))
+    const sets = Object.keys(layer.sets ?? {})
+    out.cuts = highs.map((h) => {
+      let reason = null
+      if (h.level < (cut.minPeak ?? Infinity)) reason = `below minPeak (${h.level.toFixed(2)} < ${cut.minPeak})`
+      else if (!h.cut) reason = `no cut this time (chance ${cut.chance})`
+      else if (!rawAt.has(h.holdEnd)) reason = 'inside a bigger high (no audible drop)'
+      else if (!firedAt.has(h.holdEnd)) reason = `the music wasn't clearly playing (cut.audible ${cut.audible ?? 0.6})`
+      else if (!sets.some((s) => weightAt(layer, s, h.level) > 0)) reason = `no set on at this size (${h.level.toFixed(2)})`
+      return { time: h.holdEnd, level: h.level, played: reason === null, reason }
+    })
+    out.next = out.cuts.find((x) => x.played)?.time ?? null
+    return out
+  }
+
+  if (!layer.isConstant) {
+    const acts = d.activationsInRange(from, to).filter((a) => a.layer === name)
+    out.turns = acts.map((a) => ({ start: a.activationTime, end: a.retirement, lane: a.lane }))
+    out.next = acts.find((a) => a.activationTime >= from)?.activationTime ?? null
+    // Lost turns: pieces where it was passed over for a reason other than the running order.
+    const lost = []
+    const counts = { order: 0, busy: 0, 'tag-limit': 0, excluded: 0, chance: 0 }
+    for (const p of d.choicesInRange(from, to)) {
+      const x = p.passed.find((q) => q.layer === name)
+      if (!x) continue
+      counts[x.why.reason] = (counts[x.why.reason] ?? 0) + 1
+      if (x.why.reason === 'order') continue
+      const why = { ...x.why }
+      if (why.reason === 'tag-limit') why.heldBy = d.tagHolders(why.tag, p.lane, p.start, p.end)
+      if (why.reason === 'excluded') why.heldBy = d.tagHolders(why.by, p.lane, p.start, p.end)
+      lost.push({ start: p.start, end: p.end, lane: p.lane, chosen: p.chosen, ...why })
+    }
+    out.lost = lost.slice(0, 200)
+    out.lostCounts = counts
+  } else {
+    out.next = from
+  }
+  // "On but silent" plans every sound of its turns, which can take many
+  // seconds: it is asked for separately (part: 'silent').
+  out.silentChecked = layer.isConstant ? 1800 : null
+  if (part !== 'silent') return out
+  return { layer: name, silent: await silentSpans(v, d, seed, name, from, out.turns), silentChecked: out.silentChecked }
+}
+
+/** On but silent: gaps of 60 s or more inside its turns in the next 6 h (always-on: the first 30 minutes). Planning every sound is slow, so it looks no further. */
+const SILENT_HOURS = 6
+async function silentSpans(v, d, seed, name, from, turns) {
+  const c = v.compiled
+  const layer = c.layers[name]
+  const spans = layer.isConstant ? [{ start: from, end: from + 1800 }] : turns.filter((t) => t.start < from + SILENT_HOURS * 3600).map((t) => ({ start: t.start, end: Math.min(t.end, from + SILENT_HOURS * 3600) }))
+  const files = await filesFor(c, name)
+  const solo = { ...c, layers: { [name]: layer }, config: { ...c.config, seed, outDir: path.join(RENDERS, '_chunks') } }
+  // The same director the mix makes for itself, so these plans are shared with playback.
+  const sc = createSoundscape(solo, { [name]: files }, { director: d, planCache, directorKey: directorKeyOf(c.director, normalizeLayers(c.layers)) })
+  const setsWithFiles = Object.keys(layer.sets ?? {}).filter((s) => files.validFiles[s]?.length)
+  const silent = []
+  for (const sp of spans.slice(0, 60)) {
+    const ev = sc.eventsInWindow(sp.start, sp.end).sort((a, b) => a.start - b.start)
+    let t = sp.start
+    const gaps = []
+    for (const e of ev) {
+      if (e.start - t >= 60) gaps.push([t, e.start])
+      t = Math.max(t, e.start + e.duration)
+    }
+    if (sp.end - t >= 60) gaps.push([t, sp.end])
+    for (const [a, b] of gaps) {
+      const mid = (a + b) / 2
+      const i = d.intensityAt(name, mid)
+      const on = Object.keys(layer.sets ?? {}).filter((s) => weightAt(layer, s, i) > 0)
+      let reason
+      if (!setsWithFiles.length) reason = 'no set matches any files'
+      else if (!on.length) reason = `every set is off at intensity ${i.toFixed(2)}`
+      else if (!on.some((s) => setsWithFiles.includes(s))) reason = `the sets on at ${i.toFixed(2)} (${on.join(', ')}) match no files`
+      else if (d.cutsInRange(a - 30, b).length && layer.onCut === 'stop') reason = 'stopped by a cut'
+      else if (layer.wholeFiles && ev.length === 0) reason = "no whole file fits in the turn"
+      else {
+        const sp2 = on.map((s) => getInterpolatedLayerData(layer, i, s).frequency).filter((fq) => fq > 0).map((fq) => 1 / fq)
+        reason = sp2.length ? `spacing ~${Math.round(Math.min(...sp2))} s at intensity ${i.toFixed(2)}` : `no spacing at intensity ${i.toFixed(2)}`
+        if (sp2.length && Math.min(...sp2) > sp.end - sp.start) reason = `spacing (${Math.round(Math.min(...sp2))} s) is longer than the turn`
+      }
+      silent.push({ start: a, end: b, reason })
+    }
+  }
+  return silent
+}
+
 // ── versions (stage 2: the transport plays drafts) ──
 // A version is the project on disk with some files replaced by the page's
 // draft ({ "layers/x.json": json | null, "tags.json": ..., "project.json": ... }).
@@ -109,16 +543,7 @@ function versionOf(key) {
 }
 function makeVersion(files) {
   const s = current()
-  const read = { ...s.read, layers: { ...s.read.layers } }
-  for (const [p, json] of Object.entries(files ?? {})) {
-    if (p === 'project.json') read.project = json
-    else if (p === 'tags.json') read.tags = json
-    else if (/^layers\/[a-z0-9_-]+\.json$/i.test(p)) {
-      const name = p.slice(7, -5)
-      if (json == null) delete read.layers[name]
-      else read.layers[name] = json
-    } else throw httpError(400, `can't play a draft of ${p}`)
-  }
+  const read = mergeRead(s.read, files)
   const full = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers])).digest('hex')
   if (full === s.key) return { key: 'saved', s }
   const key = full.slice(0, 16)
@@ -206,7 +631,10 @@ async function scapeFor(v, what, seed) {
   if (what.mode === 'solo') {
     const { cfg, director } = soloSetup(c, what.layer, cleanKeys(what.keys), seed)
     const files = { [what.layer]: await filesFor(c, what.layer) }
-    out = { cfg, sc: createSoundscape(cfg, files, { director, planCache, directorKey: JSON.stringify(['shape', what.keys]), notBefore: SHAPE_T }), offset: SHAPE_T }
+    const sc = createSoundscape(cfg, files, { director, planCache, directorKey: JSON.stringify(['shape', what.keys]), notBefore: SHAPE_T })
+    // Some of its sets only (a stem alone): the plan is the whole layer's, so it's shared.
+    const keep = Array.isArray(what.sets) && what.sets.length ? new Set(what.sets.map(String)) : null
+    out = { cfg, sc: keep ? { eventsInWindow: (t0, t1) => sc.eventsInWindow(t0, t1).filter((e) => keep.has(String(e.set))) } : sc, offset: SHAPE_T }
   } else {
     // Solo / mute leave the plan alone (so it is shared) and drop sounds.
     const solo = what.solo?.length ? new Set(what.solo) : null
@@ -356,6 +784,8 @@ const writeLayer = (name, json) => writeFileSync(path.join(DIR, 'layers', `${nam
 
 // ── API ──
 const api = {
+  /** Changes whenever any project file does (the page polls it). */
+  'GET /api/stamp': async () => ({ key: current().key }),
   'GET /api/project': async () => {
     const s = current()
     return {
@@ -458,11 +888,198 @@ const api = {
       layers,
     }
   },
+  /** Library folders with their file counts and the layers using each. */
+  'GET /api/library': async () => {
+    const s = current()
+    if (!s.audioDir || !existsSync(s.audioDir)) return []
+    const users = {}
+    for (const [name, json] of Object.entries(s.read.layers)) (users[json.folder] ??= []).push(name)
+    return readdirSync(s.audioDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && d.name !== 'bin')
+      .map((d) => ({ folder: d.name, files: listFolder(s, d.name).length, layers: (users[d.name] ?? []).sort() }))
+      .sort((a, b) => a.folder.localeCompare(b.folder))
+  },
+  /** Measure (length, loudness) every file of a folder not measured yet. */
+  'POST /api/measure': async (q, body) => {
+    const s = current()
+    const folder = String(body?.folder ?? '')
+    const dir = under(s.audioDir, folder)
+    if (!dir || !existsSync(dir)) throw httpError(404, `no folder ${folder}`)
+    if (!s.compiled) throw httpError(400, s.error ?? 'project has problems')
+    const store = await measurementStore(s.compiled.config.cacheDir, folder)
+    const todo = listFolder(s, folder).filter((n) => !store.data.files[n])
+    let next = 0
+    const worker = async () => {
+      while (next < todo.length) {
+        const n = todo[next++]
+        await store.measure(n, path.join(dir, n)).catch(() => null)
+      }
+    }
+    await Promise.all([worker(), worker(), worker(), worker()])
+    await store.save()
+    return { measured: todo.length }
+  },
+  'GET /api/waveform': async (q) => waveformOf(String(q.folder ?? ''), String(q.file ?? ''), Math.min(2000, Math.max(50, Number(q.buckets ?? 600)))),
+  /** Groups of copies (the same sound under other names), and the scan's state. */
+  'GET /api/copies': async () => {
+    const s = current()
+    const file = s.compiled && path.join(s.compiled.config.cacheDir, 'duplicates.json')
+    const data = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
+    return { groups: data?.groups ?? [], scanned: file && existsSync(file) ? statSync(file).mtimeMs : null, scan: copiesScan }
+  },
+  'POST /api/copies/rescan': async () => rescanCopies(),
+  /** Everything in a window of the mix: sounds per layer, intensity and presence, highs, cuts, joins, marks. */
+  'POST /api/window': async (q, body) => {
+    const v = versionOf(body.version)
+    if (!v.compiled) throw httpError(400, v.error ?? 'project has problems')
+    const from = Number(body.from)
+    const to = Math.min(from + 900, Number(body.to ?? from + 180))
+    if (!Number.isFinite(from) || !(to > from)) throw httpError(400, 'from / to: seconds since 1970')
+    return listenWindow(v, seedOf(v, body.seed), from, to)
+  },
+  'POST /api/next': async (q, body) => {
+    const v = versionOf(body.version)
+    if (!v.compiled) throw httpError(400, v.error ?? 'project has problems')
+    return { time: await nextOf(v, seedOf(v, body.seed), body.what, Number(body.from), body.layer) }
+  },
   'GET /api/marks': async () => {
-    const dir = path.join(REPO, 'out/marks')
-    if (!existsSync(dir)) return []
-    const latest = readdirSync(dir).filter((f) => f.endsWith('.json')).sort().at(-1)
-    return latest ? JSON.parse(readFileSync(path.join(dir, latest), 'utf8')) : []
+    importMarks()
+    return readMarks().map((m) => ({ ...m, asHeard: packFor(m) }))
+  },
+  /** Change a mark: { id, state?, comment?, fixedIn? }. */
+  'POST /api/marks/update': async (q, body) => {
+    const marks = readMarks()
+    const m = marks.find((x) => x.id === String(body.id))
+    if (!m) throw httpError(404, `no mark ${body.id}`)
+    if (body.state !== undefined) {
+      if (!MARK_STATES.includes(body.state)) throw httpError(400, `state: one of ${MARK_STATES.join(', ')}`)
+      m.state = body.state
+      if (body.state !== 'fixed') m.fixedIn = null
+    }
+    if (body.comment !== undefined) m.comment = String(body.comment)
+    writeMarks(marks)
+    return { ...m, asHeard: packFor(m) }
+  },
+  /** Pull the marks logged on the phone (adb), then bring them in. */
+  'POST /api/marks/pull': async () =>
+    runJob('pull', 'Pull marks from the phone', [path.join(REPO, 'scripts/device.js'), 'marks'], { onDone: (job) => (job.result = { added: importMarks() }) }),
+  'GET /api/packs': async () => listPacks(),
+  /** Build a pack from the saved project; marks fixed (not yet in a pack) record it. */
+  'POST /api/packs/build': async (q, body) => {
+    const name = String(body?.name ?? '')
+    if (!/^[a-z0-9_-]+$/i.test(name)) throw httpError(400, 'pack names: letters, digits, _ and -')
+    if (existsSync(path.join(PACKS, name))) throw httpError(400, `a pack named ${name} exists`)
+    return runJob('pack', `Build pack ${name}`, [path.join(REPO, 'scripts/pack.js'), '--name', name, '--project', DIR], {
+      onDone: (job) => {
+        const marks = readMarks()
+        const shipped = marks.filter((m) => m.state === 'fixed' && !m.fixedIn)
+        for (const m of shipped) m.fixedIn = name
+        if (shipped.length) writeMarks(marks)
+        job.result = { pack: name, marksShipped: shipped.length }
+      },
+    })
+  },
+  /** Copy a pack to the phone (adb). */
+  'POST /api/packs/push': async (q, body) => {
+    const name = String(body?.name ?? '')
+    if (!existsSync(path.join(PACKS, name, 'manifest.json'))) throw httpError(404, `no pack ${name}`)
+    return runJob('push', `Push pack ${name} to the phone`, [path.join(REPO, 'scripts/device.js'), 'push', name])
+  },
+  'GET /api/jobs': async (q) => (q.id ? (jobs.get(String(q.id)) ?? null) : [...jobs.values()].reverse()),
+  /**
+   * As heard (E18): a window rendered by a pack's own engine (an older engine
+   * may not render short chunks, so the whole window renders, then plays).
+   */
+  'POST /api/asheard': async (q, body) => {
+    const pack = String(body?.pack ?? '')
+    if (!existsSync(path.join(PACKS, pack, 'manifest.json'))) throw httpError(404, `no pack ${pack}`)
+    const start = Math.floor(Number(body.from))
+    const seconds = Math.min(300, Math.max(10, Math.round(Number(body.seconds ?? 180))))
+    const key = `${pack}|${start}|${seconds}`
+    const file = path.join(RENDERS, 'asheard', `${pack}_${start}_${seconds}.flac`)
+    const url = `/renders/asheard/${pack}_${start}_${seconds}.flac`
+    if (existsSync(file)) return { done: true, error: null, result: { url, start, seconds }, log: [] }
+    const running = asHeard.get(key) && jobs.get(asHeard.get(key))
+    if (running && (!running.done || !running.error)) return running
+    mkdirSync(path.dirname(file), { recursive: true })
+    const job = runJob('asheard', `As heard on ${pack}`, [path.join(REPO, 'scripts/replay.js'), '--pack', pack, '--start', String(start), '--seconds', String(seconds), '--out', file], { result: { url, start, seconds } })
+    asHeard.set(key, job.id)
+    return job
+  },
+  /** The director's next hours for a version: curve, highs, cuts, stingers, shares of time (layers and tags). */
+  'POST /api/forecast': async (q, body) => {
+    const v = versionOf(body.version)
+    if (!v.compiled) throw httpError(400, v.error ?? 'project has problems')
+    const from = Number(body.from ?? Math.floor(Date.now() / 1000))
+    return forecast(v, seedOf(v, body.seed), from, Math.min(48, Math.max(1, Number(body.hours ?? 24))))
+  },
+  /** Why and when one layer plays over the next hours (E3). */
+  'POST /api/why': async (q, body) => {
+    const v = versionOf(body.version)
+    if (!v.compiled) throw httpError(400, v.error ?? 'project has problems')
+    const from = Number(body.from ?? Math.floor(Date.now() / 1000))
+    return whyWhen(v, seedOf(v, body.seed), String(body.layer), from, Math.min(48, Math.max(1, Number(body.hours ?? 24))), body.part)
+  },
+  /** Check a draft: problems it adds (schema, cross-checks) and whether it compiles. */
+  'POST /api/check': async (q, body) => draftProblems(current(), body?.files),
+  /**
+   * Save a draft: { files, base, note }. `base` is each file as the page last
+   * loaded it; a file changed on disk since then is a conflict and nothing is
+   * written. The files replaced are kept in <project>/history/<id>/ first.
+   */
+  'POST /api/save': async (q, body) => {
+    const s = current()
+    const all = body?.files ?? {}
+    for (const p of Object.keys(all)) if (!DRAFT_PATH.test(p)) throw httpError(400, `not a project file: ${p}`)
+    // Files the save wouldn't change (e.g. deleting a layer that isn't there) are left out.
+    const files = Object.fromEntries(Object.entries(all).filter(([p, json]) => !sameJson(onDisk(p), json ?? null)))
+    const paths = Object.keys(files)
+    if (!paths.length) return { saved: true, id: null, unchanged: true, problems: [], conflicts: [] }
+    if (files['project.json'] === null || files['tags.json'] === null) throw httpError(400, "project.json and tags.json can't be deleted")
+    const conflicts = paths.filter((p) => !sameJson(onDisk(p), body.base?.[p] ?? null))
+    if (conflicts.length) return { saved: false, problems: [], conflicts }
+    const { problems, error } = draftProblems(s, files)
+    if (problems.length || error) return { saved: false, problems, error, conflicts: [] }
+    const id = stamp()
+    const dir = path.join(HISTORY, id)
+    const kept = []
+    for (const p of paths) {
+      const before = onDisk(p)
+      if (before != null) {
+        mkdirSync(path.dirname(path.join(dir, p)), { recursive: true })
+        writeFileSync(path.join(dir, p), formatJson(before))
+      }
+      kept.push({ path: p, existed: before != null, deleted: files[p] == null })
+    }
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(path.join(dir, 'save.json'), formatJson({ at: new Date().toISOString(), note: String(body.note ?? ''), files: kept }))
+    for (const p of paths) {
+      const f = path.join(DIR, p)
+      if (files[p] == null) {
+        if (existsSync(f)) unlinkSync(f)
+      } else {
+        mkdirSync(path.dirname(f), { recursive: true })
+        writeFileSync(f, formatJson(files[p]))
+      }
+    }
+    listings.clear()
+    return { saved: true, id }
+  },
+  /** Saves, newest first: when, the note, and the files (kept as they were before). */
+  'GET /api/history': async () => {
+    if (!existsSync(HISTORY)) return []
+    return readdirSync(HISTORY)
+      .filter((d) => existsSync(path.join(HISTORY, d, 'save.json')))
+      .sort()
+      .reverse()
+      .slice(0, 200)
+      .map((id) => ({ id, ...JSON.parse(readFileSync(path.join(HISTORY, id, 'save.json'), 'utf8')) }))
+  },
+  /** A file as it was before a save (null: it didn't exist then). */
+  'GET /api/history/file': async (q) => {
+    if (!/^[\w-]+$/.test(String(q.id)) || !DRAFT_PATH.test(String(q.path))) throw httpError(400, 'bad id or path')
+    const f = path.join(HISTORY, q.id, q.path)
+    return { json: existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null }
   },
   /** Register a draft to play: its version key, and why it can't compile (if so). */
   'POST /api/version': async (q, body) => {
@@ -503,6 +1120,7 @@ const api = {
     const seed = seedOf(v, body.seed)
     const from = Number(body.from ?? 0)
     const to = Math.min(from + 600, Number(body.to ?? from + 120))
+    if (!Number.isFinite(from) || !Number.isFinite(to) || !(to > from)) throw httpError(400, 'from / to: numbers of seconds, to after from')
     const { sc, offset } = await scapeFor(v, what, seed)
     const events = sc.eventsInWindow(offset + from, offset + to)
     return events.slice(0, 2000).map((e) => ({
@@ -604,8 +1222,46 @@ const api = {
   },
 }
 
+// ── playback additions (audit 2026-12-04, items 3.2, 3.6, 3.7) ──
+// Kept in one block: new routes, plus a set filter for solo chunks/events.
+const { normalizeGains } = await import('../engine/normalize.js')
+const { volumeAt } = await import('../utils/intensity.js')
+/**
+ * The level each of a layer's files plays at, as the engine computes it: the
+ * file's normalisation gain (normalize.js), the layer's volume for its set
+ * (volumeAt: layer × set baseline × the volume tracks; the loudest it gets
+ * over intensity 0–2 where the set is on) and the master volume. File
+ * previews play at file × set volume × master. Also gives each set's file
+ * count (whether the seed can change which file plays).
+ * Body: { version, layer }. Returns { master, sets: { [set]: { volume, files: { [file]: gain } } } }.
+ */
+api['POST /api/preview-levels'] = async (q, body) => {
+  const v = versionOf(body?.version)
+  if (!v.compiled) throw httpError(400, v.error ?? 'project has problems')
+  const name = String(body?.layer ?? '')
+  if (!v.compiled.layers[name]) throw httpError(404, `no layer '${name}'`)
+  const layer = normalizeLayers({ [name]: v.compiled.layers[name] })[name]
+  const files = await filesFor(v.compiled, name)
+  const gainOf = normalizeGains(layer, files, v.compiled.config.normalize)
+  const sets = {}
+  for (const [set, list] of Object.entries(files.validFiles ?? {})) {
+    let on = 0
+    let any = 0
+    for (let i = 0; i <= 40; i++) {
+      const x = i / 20
+      const vol = volumeAt(layer, set, x)
+      any = Math.max(any, vol)
+      if (weightAt(layer, set, x) > 0) on = Math.max(on, vol)
+    }
+    const r4 = (x) => Math.round(x * 1e4) / 1e4
+    sets[set] = { volume: r4(on || any), files: Object.fromEntries(list.map((f) => [f, r4(gainOf(set, f))])) }
+  }
+  return { master: v.compiled.config.volume ?? 1, sets }
+}
+// ── end of playback additions ──
+
 // ── static files ──
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav' }
+const TYPES ={ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav' }
 function sendFile(req, res, file) {
   if (!existsSync(file) || !statSync(file).isFile()) {
     res.writeHead(404).end('not found')
@@ -634,7 +1290,11 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' || req.method === 'PUT') {
         const chunks = []
         for await (const c of req) chunks.push(c)
-        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null')
+        try {
+          body = JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null')
+        } catch (err) {
+          throw httpError(400, `the body isn't JSON: ${err.message}`)
+        }
       }
       const out = await route(Object.fromEntries(url.searchParams), body)
       if (out?.binary) {

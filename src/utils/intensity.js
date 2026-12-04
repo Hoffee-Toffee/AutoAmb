@@ -90,9 +90,19 @@ export function getInterpolatedValue(
  * Returns the sorted keys of `layerData.intensity` that define `names` (the
  * first name defined at a point wins), with each key's value.
  */
+// Keys per points object (they're looked up for every sound planned); points aren't edited in place.
+const keysMemo = new WeakMap()
 function trackKeys(layerData, names) {
   const points = layerData.intensity
   if (!points) return []
+  let memo = keysMemo.get(points)
+  if (!memo) keysMemo.set(points, (memo = new Map()))
+  const k = names.join('|')
+  let keys = memo.get(k)
+  if (!keys) memo.set(k, (keys = computeKeys(points, names)))
+  return keys
+}
+function computeKeys(points, names) {
   const out = []
   for (const key of Object.keys(points).map(Number).sort((a, b) => a - b)) {
     const level = points[key]

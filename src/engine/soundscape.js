@@ -355,17 +355,25 @@ function hash53(str) {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
 }
 
+/**
+ * The key of the stateless director made from these (normalized) layers and
+ * director settings: pass it as options.directorKey with that same director
+ * (e.g. one made once and kept) to share plans with soundscapes that make
+ * their own.
+ */
+export function directorKeyOf(directorConfig, layers) {
+  return JSON.stringify([
+    directorConfig,
+    Object.keys(layers)
+      .sort()
+      .map((n) => [n, DIRECTOR_FIELDS.map((f) => layers[n][f])]),
+  ])
+}
+
 /** Per layer, a key for everything its planned sounds depend on (options.planCache). */
 function planKeys(mainConfig, layers, filesData, seed, options) {
   const { outDir, startTime, ...config } = mainConfig.config
-  const directorKey = options.director
-    ? options.directorKey
-    : JSON.stringify([
-        mainConfig.director,
-        Object.keys(layers)
-          .sort()
-          .map((n) => [n, DIRECTOR_FIELDS.map((f) => layers[n][f])]),
-      ])
+  const directorKey = options.director ? options.directorKey : directorKeyOf(mainConfig.director, layers)
   if (directorKey === undefined) throw new Error('planCache with a custom director needs options.directorKey')
   const common = hash53(JSON.stringify([seed, config, mainConfig.director?.slotCrossfade, directorKey]))
   const out = {}

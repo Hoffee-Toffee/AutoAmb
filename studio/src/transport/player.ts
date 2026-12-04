@@ -18,7 +18,7 @@
 import { LoudnessMeter, integratedOf, windowOf } from './loudness'
 
 export type What =
-  | { mode: 'solo'; layer: string; keys: [number, number][] }
+  | { mode: 'solo'; layer: string; keys: [number, number][]; sets?: string[] }
   | { mode: 'mix'; solo?: string[]; mute?: string[] }
 
 export interface Spec {
@@ -152,6 +152,14 @@ export class Player {
   }
 
   get playing() { return this.spec !== null }
+  get mode() { return this.spec?.what.mode ?? null }
+
+  /** Change what plays (e.g. lanes muted in the mix) from the next unstarted chunk. */
+  setWhat(what: What) {
+    if (!this.spec) return
+    this.spec = { ...this.spec, what }
+    this.refresh()
+  }
 
   /**
    * The version (or its gain) changed: drop chunks that haven't started and

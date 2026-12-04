@@ -1,16 +1,21 @@
 // The Studio shell (STUDIO-SPEC.md section 2): three places (Layer, Listen,
 // Rules), the Library and Changes drawers, and one transport bar.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AppShell, Badge, Button, Group, Loader, NavLink, ScrollArea, SegmentedControl, Text, TextInput } from '@mantine/core'
 import { useProject } from './api'
 import { useDraft } from './state/draft'
+import { keepDraft, readKept } from './state/keepDraft'
 import { KIND_LABEL, kindOf, type Kind } from './model/kinds'
 import { LayerPlace } from './places/LayerPlace'
+import { NewLayerDialog } from './places/LayerActions'
 import { ListenPlace } from './places/ListenPlace'
 import { RulesPlace } from './places/RulesPlace'
 import { LibraryDrawer } from './drawers/LibraryDrawer'
+import { MarksDrawer } from './drawers/MarksDrawer'
 import { ChangesDrawer } from './drawers/ChangesDrawer'
 import { TransportBar } from './transport/TransportBar'
+import { ChecksRunner, useChecks } from './state/checks'
+import { api } from './api'
 
 type Place = 'layer' | 'listen' | 'rules'
 const KIND_ORDER: Kind[] = ['oneshots', 'sequence', 'playlist', 'bed', 'stems', 'pulse']
@@ -23,17 +28,55 @@ export function App() {
   const [place, setPlace] = useState<Place>('layer')
   const [layer, setLayer] = useState<string | null>(null)
   const [find, setFind] = useState('')
-  const [drawer, setDrawer] = useState<'library' | 'changes' | null>(null)
+  const [drawer, setDrawer] = useState<'library' | 'changes' | 'marks' | null>(null)
+  const [creating, setCreating] = useState(false)
 
-  // Load the project files into the draft (paths as on disk, relative to the project).
+  const syncDisk = useDraft((s) => s.syncDisk)
+  const loaded = useRef(false)
+  const errorCount = useChecks((s) => [...s.server, ...s.studio].filter((c) => c.level === 'error').length)
+  // The project files into the draft (paths as on disk, relative to the project):
+  // loaded once, then kept in step with the disk (files changed outside).
   useEffect(() => {
     const d = project.data
     if (!d) return
     const files: Record<string, unknown> = { 'project.json': d.project, 'tags.json': d.tags }
     for (const [name, json] of Object.entries(d.layers)) files[`layers/${name}.json`] = json
-    load(files)
+    if (!loaded.current) {
+      load(files)
+      // Unsaved changes from before a reload come back.
+      const kept = readKept()
+      if (kept) useDraft.getState().restore(kept)
+      keepDraft()
+      loaded.current = true
+    } else syncDisk(files)
     setLayer((l) => l ?? Object.keys(d.layers).sort()[0] ?? null)
-  }, [project.data, load])
+  }, [project.data, load, syncDisk])
+  // The open layer went away (deleted, an undone "new layer"): open another.
+  useEffect(() => {
+    if (!loaded.current || !layer || draft[`layers/${layer}.json`]) return
+    setLayer(Object.keys(draft).filter((p) => p.startsWith('layers/') && draft[p]).map((p) => p.slice(7, -5)).sort()[0] ?? null)
+  }, [draft, layer])
+  // Notice edits made outside the Studio: poll a stamp, refetch when it changes.
+  useEffect(() => {
+    let last: string | null = null
+    const poll = async () => {
+      try {
+        const { key } = await api<{ key: string }>('/api/stamp')
+        if (last !== null && key !== last) project.refetch()
+        last = key
+      } catch {
+        /* the server is down: the next poll tries again */
+      }
+    }
+    void poll()
+    const t = setInterval(poll, 3000)
+    window.addEventListener('focus', poll)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('focus', poll)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const groups = useMemo(() => {
     const names = Object.keys(draft).filter((p) => p.startsWith('layers/')).map((p) => p.slice(7, -5))
@@ -67,16 +110,21 @@ export function App() {
           />
           <div style={{ flex: 1 }} />
           {project.data?.problems.length ? <Badge color="red" variant="light">{project.data.problems.length} problems</Badge> : null}
+          <Button size="xs" variant="default" onClick={() => setDrawer('marks')}>Marks & Packs</Button>
           <Button size="xs" variant="default" onClick={() => setDrawer('library')}>Library</Button>
           <Button size="xs" variant={dirty.length ? 'light' : 'default'} onClick={() => setDrawer('changes')}>
             {dirty.length ? `Changes · ${dirty.length} file${dirty.length > 1 ? 's' : ''}` : 'Changes'}
+            {errorCount > 0 && <Badge ml={6} size="xs" color="red">{errorCount}</Badge>}
           </Button>
         </Group>
       </AppShell.Header>
 
       {place === 'layer' && (
         <AppShell.Navbar p="xs">
-          <TextInput size="xs" placeholder="Find a layer" value={find} onChange={(e) => setFind(e.currentTarget.value)} mb="xs" />
+          <Group gap={4} mb="xs" wrap="nowrap">
+            <TextInput size="xs" style={{ flex: 1 }} placeholder="Find a layer" value={find} onChange={(e) => setFind(e.currentTarget.value)} />
+            <Button size="xs" variant="light" px={8} onClick={() => setCreating(true)} title="New layer">+ New</Button>
+          </Group>
           <ScrollArea>
             {groups.map((g) => (
               <div key={g.kind}>
@@ -98,15 +146,18 @@ export function App() {
       )}
 
       <AppShell.Main>
-        {place === 'layer' && layer && <LayerPlace name={layer} />}
-        {place === 'listen' && <ListenPlace />}
-        {place === 'rules' && <RulesPlace />}
+        {place === 'layer' && layer && <LayerPlace name={layer} onSelect={setLayer} onListen={() => setPlace('listen')} />}
+        {place === 'listen' && <ListenPlace onOpenLayer={(n) => { setLayer(n); setPlace('layer') }} />}
+        {place === 'rules' && <RulesPlace onListen={() => setPlace('listen')} onOpenLayer={(n) => { setLayer(n); setPlace('layer') }} />}
       </AppShell.Main>
 
       <AppShell.Footer px="md">
         <TransportBar layer={place === 'layer' ? layer : null} />
       </AppShell.Footer>
 
+      <NewLayerDialog opened={creating} onClose={() => setCreating(false)} onCreated={(n) => { setLayer(n); setPlace('layer') }} />
+      <ChecksRunner open={place === 'layer' ? layer : null} />
+      <MarksDrawer opened={drawer === 'marks'} onClose={() => setDrawer(null)} onOpenListen={() => setPlace('listen')} />
       <LibraryDrawer opened={drawer === 'library'} onClose={() => setDrawer(null)} />
       <ChangesDrawer opened={drawer === 'changes'} onClose={() => setDrawer(null)} onSaved={() => project.refetch()} />
     </AppShell>

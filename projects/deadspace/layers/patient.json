@@ -1,0 +1,16 @@
+{
+  "notes": "Patient stranded during surgery.",
+  "folder": "npc",
+  "tags": ["vocal"],
+  "volume": 1,
+  "normalize": -28,
+  "jitter": 4,
+  "position": "per-appearance",
+  "sets": {
+    "alone": { "files": ["igc_01_05[a-l].exa.ogg"] },
+    "spotted": { "files": ["igc_01_05[m-z]|(af).exa.ogg"] }
+  },
+  "intensity": [{ "at": 0, "volume": 0.6, "spacing": 14 }, { "at": 2, "volume": 1, "spacing": 5 }],
+  "play": "files-in-turn",
+  "spacingFrom": "end"
+}

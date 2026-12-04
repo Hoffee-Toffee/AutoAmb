@@ -80,3 +80,57 @@ export function setOnFrom(points: Point[], at: number, set: string, on: boolean,
   p.on = allSets.filter((s) => list.has(s))
   return sorted(out)
 }
+
+/** Move a whole point (all its values) to another intensity; null if a point is already there. */
+export function movePoint(points: Point[], from: number, to: number): Point[] | null {
+  const a = round(Math.max(0, Math.min(2, to)))
+  if (near(a, from)) return points
+  if (points.some((q) => near(q.at, a))) return null
+  return sorted(points.map((p) => (near(p.at, from) ? { ...structuredClone(p), at: a } : structuredClone(p))))
+}
+
+/** Remove a whole point. */
+export function removePoint(points: Point[], at: number): Point[] {
+  return points.filter((p) => !near(p.at, at)).map((p) => structuredClone(p))
+}
+
+/** Remove a point's on/off list (the list before it then holds on through it). */
+export function clearOn(points: Point[], at: number): Point[] {
+  const out = points.map((p) => structuredClone(p))
+  const p = out.find((q) => near(q.at, at))
+  if (p) delete p.on
+  return sorted(out)
+}
+
+/**
+ * Snap an intensity to 0, 1, 2 or an existing point when within `within`
+ * (clicks near the left edge are meant as 0, not 0.01).
+ */
+export function snapAt(at: number, points: Point[], within = 0.04): number {
+  const targets = [0, 1, 2, ...points.map((p) => p.at)]
+  let best = at
+  let d = within
+  for (const t of targets) {
+    if (Math.abs(t - at) <= d) {
+      best = t
+      d = Math.abs(t - at)
+    }
+  }
+  return round(best)
+}
+
+/**
+ * A fixed log axis for spacings: whole decades around the values with some
+ * headroom (so a single key isn't pinned to the top), and ticks at 1-2-5.
+ */
+export function spacingAxis(values: number[]): { min: number; max: number; ticks: number[] } {
+  const vs = values.filter((v) => v > 0 && Number.isFinite(v))
+  const lo = vs.length ? Math.min(...vs) : 1
+  const hi = vs.length ? Math.max(...vs) : 10
+  const min = Math.max(0.01, 10 ** Math.floor(Math.log10(lo / 1.4)))
+  let max = 10 ** Math.ceil(Math.log10(hi * 1.4))
+  if (max / min < 10) max = min * 10
+  const ticks: number[] = []
+  for (let d = min; d <= max * 1.0001; d *= 10) for (const m of [1, 2, 5]) if (d * m <= max * 1.0001) ticks.push(Number((d * m).toPrecision(3)))
+  return { min, max, ticks }
+}

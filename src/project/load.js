@@ -63,28 +63,35 @@ const describe = (errors) =>
 
 /** Read and check a project folder: { project, tags, layers, problems }. */
 export function readProject(dir) {
-  const v = getValidators()
-  const problems = [] // { file, message }
   const project = readJson(path.join(dir, 'project.json'))
-  if (!v.project(project)) for (const m of describe(v.project.errors)) problems.push({ file: 'project.json', message: m })
   const tagsFile = path.join(dir, 'tags.json')
   const tags = existsSync(tagsFile) ? readJson(tagsFile) : {}
-  if (!v.tags(tags)) for (const m of describe(v.tags.errors)) problems.push({ file: 'tags.json', message: m })
-
   const layers = {}
   const layerDir = path.join(dir, 'layers')
-  for (const f of readdirSync(layerDir).filter((f) => f.endsWith('.json')).sort()) {
-    const name = f.slice(0, -5)
-    const json = readJson(path.join(layerDir, f))
-    const file = `layers/${f}`
+  for (const f of readdirSync(layerDir).filter((f) => f.endsWith('.json')).sort()) layers[f.slice(0, -5)] = readJson(path.join(layerDir, f))
+  return { project, tags, layers, problems: checkProject({ project, tags, layers }) }
+}
+
+/**
+ * Problems with a project's files as { file, message }: the schemas and the
+ * cross-checks (sets named by points, tags). Works on any { project, tags,
+ * layers }, e.g. the Studio's draft before it is saved.
+ */
+export function checkProject({ project, tags = {}, layers }) {
+  const v = getValidators()
+  const problems = []
+  if (!v.project(project)) for (const m of describe(v.project.errors)) problems.push({ file: 'project.json', message: m })
+  if (!v.tags(tags)) for (const m of describe(v.tags.errors)) problems.push({ file: 'tags.json', message: m })
+  for (const [name, json] of Object.entries(layers).sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const file = `layers/${name}.json`
+    if (!/^[a-z0-9_-]+$/i.test(name)) problems.push({ file, message: 'layer names: letters, digits, _ and -' })
     if (!v.layer(json)) for (const m of describe(v.layer.errors)) problems.push({ file, message: m })
     else for (const message of crossCheck(json, tags)) problems.push({ file, message })
-    layers[name] = json
   }
   for (const [tag, t] of Object.entries(tags)) {
     for (const other of t.excludes ?? []) if (!tags[other]) problems.push({ file: 'tags.json', message: `${tag}: excludes unknown tag '${other}'` })
   }
-  return { project, tags, layers, problems }
+  return problems
 }
 
 /** Problems with one layer's JSON (schema and cross-checks), as messages. */

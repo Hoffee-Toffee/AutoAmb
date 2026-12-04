@@ -2,37 +2,46 @@
 // intensity, drawn with the engine's own functions (compileLayer, and the
 // sparse-point lookups valueAt / volumeAt / weightAt), so what's drawn is
 // what plays. Each value is its own track:
-//   drag a key: sideways moves it along intensity, up/down changes its value
-//   double-click a track: add a key there (at the value it has now)
-//   Alt+click a key: remove it
+//   click a key: select it; the key panel below types exact values
+//   drag a key: up/down changes its value; sideways (past a few px) moves it
+//   double-click a track: add a key there (spacing: for the selected set, or
+//     the whole layer when no set is selected)
+//   Alt+click a key: remove it (on a set row: remove the on/off key there)
 //   click a set's row: switch that set on (or off) from there up
 // Every edit goes into the draft (one undo step per drag).
 import { useMemo, useRef, useState } from 'react'
-import { Group, Paper, Table, Text } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, NumberInput, Paper, Stack, Table, Text, Tooltip } from '@mantine/core'
 import { compileLayer } from '@engine/project/compile.js'
 import { valueAt, volumeAt, weightAt } from '@engine/utils/intensity.js'
 import { kindOf, type LayerJson } from '../model/kinds'
 import { useTransport, intensityNow } from '../transport/transport'
-import { moveKey, setKey, setOnFrom, getValue, type Point, type Track } from '../model/points'
+import { clearOn, getValue, moveKey, movePoint, removePoint, setKey, setOnFrom, snapAt, spacingAxis, type Point, type Track } from '../model/points'
 
 const W = 900, LEFT = 120, RIGHT = 16
 const COLORS = ['#4c6ef5', '#be4bdb', '#fa5252', '#12b886', '#fab005', '#15aabf', '#e64980', '#82c91e']
 const x = (i: number) => LEFT + (i / 2) * (W - LEFT - RIGHT)
 const xToI = (px: number) => Math.max(0, Math.min(2, ((px - LEFT) / (W - LEFT - RIGHT)) * 2))
 const db = (v: number) => (v > 0 ? 20 * Math.log10(v) : -Infinity)
+const fromDb = (d: number) => Number((10 ** (d / 20)).toPrecision(4))
 const STEPS = 200
 const grid = Array.from({ length: STEPS + 1 }, (_, i) => (2 * i) / STEPS)
-const VOL_H = 110, ROW = 16, SP_H = 90, MIN_DB = -40, MAX_DB = 6
+const VOL_H = 110, ROW = 16, SP_H = 110, MIN_DB = -40, MAX_DB = 6
+// A drag only moves a key sideways once the pointer has gone this far sideways (px on screen).
+const SIDEWAYS = 8
 
-interface Drag { track: Track; at: number; spMin: number; spMax: number }
+interface Drag { track: Track; at: number; spMin: number; spMax: number; x0: number; free: boolean }
+type Sel = { at: number; track?: Track }
+const label = (t: Track) => ('set' in t ? `${t.set} ${t.field}` : t.field)
+const sameTrack = (a?: Track, b?: Track) => Boolean(a && b) && label(a!) === label(b!)
 
-export function ResponseView({ layer, name, onPoints }: { layer: LayerJson; name?: string; onPoints?: (points: Point[], label: string) => void }) {
+export function ResponseView({ layer, name, onPoints, activeSet }: { layer: LayerJson; name?: string; onPoints?: (points: Point[], label: string) => void; activeSet?: string | null }) {
   // While this layer plays alone, where along intensity it is now.
   const playingHere = useTransport((s) => Boolean(name) && s.playing?.layer === name && s.status.pos !== null)
   useTransport((s) => s.status.pos)
   const now = playingHere ? intensityNow() : null
   const [probe, setProbe] = useState<number | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
+  const [sel, setSel] = useState<Sel | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const model = useMemo(() => {
     let compiled: Record<string, unknown>
@@ -57,20 +66,22 @@ export function ResponseView({ layer, name, onPoints }: { layer: LayerJson; name
   // Beds and stems shape their levels with their own editors (tiers, stem levels).
   const editable = Boolean(onPoints) && !['bed', 'stems'].includes(kindOf(layer))
   const layerVolume = (layer.volume as number | undefined) ?? 1
+  const selPoint = sel ? points.find((p) => Math.abs(p.at - sel.at) < 1e-9) ?? null : null
 
   const onTop = VOL_H + 20
   const spTop = onTop + sets.length * ROW + 24
   const H = spTop + SP_H + 24
   const yVol = (v: number) => 8 + (1 - (Math.max(MIN_DB, Math.min(MAX_DB, db(v))) - MIN_DB) / (MAX_DB - MIN_DB)) * (VOL_H - 8)
-  const yToVol = (py: number) => 10 ** ((MIN_DB + (1 - (py - 8) / (VOL_H - 8)) * (MAX_DB - MIN_DB)) / 20)
-  const spacings = sets.flatMap((s) => grid.map((i) => spacing(s, i))).filter((v) => v > 0)
-  // While dragging, the spacing axis stays as it was, so the key doesn't jump.
-  const spMin = drag?.spMin ?? Math.max(0.05, Math.min(...spacings, 1))
-  const spMax = drag?.spMax ?? Math.max(...spacings, 2)
-  const span = Math.log(spMax / spMin || 2)
+  const yToVol = (py: number) => 10 ** ((MIN_DB + (1 - (Math.max(8, Math.min(VOL_H, py)) - 8) / (VOL_H - 8)) * (MAX_DB - MIN_DB)) / 20)
+  // The spacing axis: whole decades around every spacing drawn, fixed while dragging.
+  const keyed = points.flatMap((p) => [p.spacing ?? 0, ...Object.values(p.sets ?? {}).map((v) => v.spacing ?? 0)])
+  const axis = spacingAxis([...sets.flatMap((s) => grid.filter((_, n) => n % 10 === 0).map((i) => spacing(s, i))), ...keyed])
+  const spMin = drag?.spMin ?? axis.min
+  const spMax = drag?.spMax ?? axis.max
+  const span = Math.log(spMax / spMin)
   // Spacing 0 (back to back) sits at the bottom of the scale.
   const ySp = (s: number) => spTop + 4 + (1 - Math.log(Math.max(spMin, Math.min(spMax, s || spMin)) / spMin) / span) * (SP_H - 8)
-  const yToSp = (py: number) => spMin * Math.exp((1 - (py - spTop - 4) / (SP_H - 8)) * span)
+  const yToSp = (py: number) => spMin * Math.exp((1 - (Math.max(spTop + 4, Math.min(spTop + SP_H - 4, py)) - spTop - 4) / (SP_H - 8)) * span)
   const line = (f: (i: number) => number, y: (v: number) => number) => grid.map((i) => `${x(i).toFixed(1)},${y(f(i)).toFixed(1)}`).join(' ')
 
   const toSvg = (e: { clientX: number; clientY: number }) => {
@@ -81,8 +92,7 @@ export function ResponseView({ layer, name, onPoints }: { layer: LayerJson; name
     const p = pt.matrixTransform(svg.getScreenCTM()!.inverse())
     return { px: p.x, py: p.y }
   }
-  const commit = (next: Point[], label: string) => onPoints?.(next, `${label}`)
-  const label = (t: Track) => ('set' in t ? `${t.set} ${t.field}` : t.field)
+  const commit = (next: Point[], what: string) => onPoints?.(next, what)
   const valueFromY = (t: Track, py: number) => {
     if (t.field === 'volume') {
       const v = yToVol(py)
@@ -101,6 +111,7 @@ export function ResponseView({ layer, name, onPoints }: { layer: LayerJson; name
       if (v.spacing !== undefined) keys.push({ track: { set: n, field: 'spacing' }, at: p.at, cx: x(p.at), cy: ySp(v.spacing), color: COLORS[k % COLORS.length] })
     }
   }
+  const isSel = (k: { track: Track; at: number }) => Boolean(sel) && Math.abs(sel!.at - k.at) < 1e-9 && sameTrack(sel!.track, k.track)
 
   return (
     <Paper withBorder p="xs">
@@ -112,11 +123,14 @@ export function ResponseView({ layer, name, onPoints }: { layer: LayerJson; name
           const { px, py } = toSvg(e)
           setProbe(px < LEFT ? null : xToI(px))
           if (!drag) return
-          const to = Number(xToI(px).toFixed(2))
+          // Sideways only once clearly meant, so an up/down drag keeps its intensity.
+          const free = drag.free || Math.abs(e.clientX - drag.x0) > SIDEWAYS
+          const to = free ? Number(xToI(px).toFixed(2)) : drag.at
           const v = valueFromY(drag.track, py)
-          const moved = moveKey(points, drag.track, drag.at, to)
+          const moved = to === drag.at ? points : moveKey(points, drag.track, drag.at, to)
           commit(setKey(moved, to, drag.track, v), `move ${label(drag.track)} key`)
-          setDrag({ ...drag, at: to })
+          if (to !== drag.at || free !== drag.free) setDrag({ ...drag, at: to, free })
+          setSel({ at: to, track: drag.track })
         }}
         onPointerUp={() => setDrag(null)}
         onPointerLeave={() => {
@@ -127,29 +141,35 @@ export function ResponseView({ layer, name, onPoints }: { layer: LayerJson; name
           if (!editable) return
           const { px, py } = toSvg(e)
           if (px < LEFT) return
-          const at = Number(xToI(px).toFixed(2))
-          if (py < VOL_H) commit(setKey(points, at, { field: 'volume' }, Number((vol(null, at) / layerVolume).toPrecision(3))), 'add volume key')
-          else if (py > spTop && py < spTop + SP_H) {
-            // The nearest set's spacing line gets the key.
-            const s = sets.reduce((best, n) => (Math.abs(ySp(spacing(n, at) || spMax) - py) < Math.abs(ySp(spacing(best, at) || spMax) - py) ? n : best), sets[0])
-            commit(setKey(points, at, { set: s, field: 'spacing' }, Number((spacing(s, at) || 1).toPrecision(3))), `add ${s} spacing key`)
+          const at = snapAt(xToI(px), points, 0.02)
+          if (py < VOL_H) {
+            commit(setKey(points, at, { field: 'volume' }, Number((vol(null, at) / layerVolume).toPrecision(3))), 'add volume key')
+            setSel({ at, track: { field: 'volume' } })
+          } else if (py > spTop && py < spTop + SP_H) {
+            // The selected set gets the key; with none selected, the whole layer does.
+            const t: Track = activeSet && sets.includes(activeSet) ? { set: activeSet, field: 'spacing' } : { field: 'spacing' }
+            const now = 'set' in t ? spacing(t.set, at) : spacing(sets[0], at)
+            commit(setKey(points, at, t, Number((now || 1).toPrecision(3))), `add ${label(t)} key`)
+            setSel({ at, track: t })
           }
         }}
         role="img"
-        aria-label="Response editor: volume per set in dB, which sets are on, and spacing per set, over intensity 0 to 2"
+        aria-label="Response editor: volume in dB, which sets are on, and spacing per set, over intensity 0 to 2"
       >
         <rect width={W} height={H} fill="#141517" />
         <text x={8} y={20} fill="#a6a7ab" fontSize={12}>Volume</text>
-        <text x={8} y={34} fill="#909296" fontSize={10}>dB, per set</text>
+        <text x={8} y={34} fill="#909296" fontSize={10}>dB · lines: each set</text>
+        <text x={8} y={47} fill="#909296" fontSize={10}>keys: whole layer</text>
         {[0, -10, -20, -30].map((d) => (
           <g key={d}>
             <line x1={LEFT} x2={W - RIGHT} y1={yVol(10 ** (d / 20))} y2={yVol(10 ** (d / 20))} stroke="#25262b" />
-            <text x={LEFT - 30} y={yVol(10 ** (d / 20)) + 4} fill="#5c5f66" fontSize={10}>{d}</text>
+            <text x={LEFT - 8} y={yVol(10 ** (d / 20)) + 4} fill="#5c5f66" fontSize={10} textAnchor="end">{d}</text>
           </g>
         ))}
         {sets.map((s, k) => (
-          <polyline key={s} points={line((i) => (on(s, i) ? vol(s, i) : 0), yVol)} fill="none" stroke={COLORS[k % COLORS.length]} strokeWidth={1.8} />
+          <polyline key={s} points={line((i) => (on(s, i) ? vol(s, i) : 0), yVol)} fill="none" stroke={COLORS[k % COLORS.length]} strokeWidth={1.8} opacity={0.9} pointerEvents="none" clipPath="url(#volclip)" />
         ))}
+        <clipPath id="volclip"><rect x={LEFT} y={0} width={W - LEFT} height={VOL_H + 4} /></clipPath>
 
         <text x={8} y={onTop + 10} fill="#a6a7ab" fontSize={12}>Sets on</text>
         {sets.map((s, k) => {
@@ -166,18 +186,24 @@ export function ResponseView({ layer, name, onPoints }: { layer: LayerJson; name
           })
           return (
             <g key={s}>
-              <text x={LEFT - 6} y={y + 11} fill="#909296" fontSize={10} textAnchor="end">{s}</text>
+              <text x={LEFT - 6} y={y + 11} fill={activeSet === s ? '#fab005' : '#909296'} fontSize={10} textAnchor="end">{s}</text>
               <rect
                 x={LEFT} y={y + 1} width={W - LEFT - RIGHT} height={ROW - 3} fill="transparent"
                 style={{ cursor: editable ? 'pointer' : 'default' }}
                 onClick={(e) => {
                   if (!editable) return
-                  const at = Number(xToI(toSvg(e).px).toFixed(2))
+                  const at = snapAt(xToI(toSvg(e).px), points)
+                  if (e.altKey) {
+                    const p = points.find((q) => q.on && Math.abs(q.at - at) < 1e-9)
+                    if (p) commit(clearOn(points, p.at), `remove on/off key at ${p.at}`)
+                    return
+                  }
                   const isOn = on(s, at)
                   commit(setOnFrom(points, at, s, !isOn, sets.filter((n) => on(n, at)), sets), `${s} ${isOn ? 'off' : 'on'} from ${at}`)
+                  setSel({ at })
                 }}
               >
-                <title>{editable ? `Click to switch ${s} on or off from here up` : s}</title>
+                <title>{editable ? `Click to switch ${s} on or off from here up · Alt+click an on/off key (▾) to remove it` : s}</title>
               </rect>
               {runs.map(([a, b]) => (
                 <rect key={a} x={x(a)} y={y + 2} width={Math.max(3, x(b) - x(a))} height={ROW - 5} rx={2} fill={COLORS[k % COLORS.length]} pointerEvents="none" />
@@ -185,37 +211,56 @@ export function ResponseView({ layer, name, onPoints }: { layer: LayerJson; name
             </g>
           )
         })}
+        {/* The on/off keys: where an `on` list is written. */}
+        {points.filter((p) => p.on).map((p) => (
+          <path key={`on${p.at}`} d={`M ${x(p.at) - 4} ${onTop - 7} L ${x(p.at) + 4} ${onTop - 7} L ${x(p.at)} ${onTop - 1} Z`} fill="#ced4da" pointerEvents="none" />
+        ))}
 
         <text x={8} y={spTop + 12} fill="#a6a7ab" fontSize={12}>Spacing</text>
-        <text x={8} y={spTop + 26} fill="#909296" fontSize={10}>seconds, log</text>
+        <text x={8} y={spTop + 26} fill="#909296" fontSize={10}>seconds (log)</text>
+        <text x={8} y={spTop + 39} fill="#909296" fontSize={10}>white: whole layer</text>
+        <text x={8} y={spTop + 52} fill="#909296" fontSize={10}>colour: one set</text>
+        {axis.ticks.filter((t) => t >= spMin && t <= spMax).map((t) => (
+          <g key={t}>
+            <line x1={LEFT} x2={W - RIGHT} y1={ySp(t)} y2={ySp(t)} stroke="#25262b" />
+            <text x={LEFT - 8} y={ySp(t) + 4} fill="#5c5f66" fontSize={10} textAnchor="end">{t >= 1 ? t : t.toFixed(t < 0.1 ? 2 : 1)}</text>
+          </g>
+        ))}
         {sets.map((s, k) =>
           grid.some((i) => spacing(s, i) > 0) ? (
-            <polyline key={s} points={line((i) => spacing(s, i) || spMax, ySp)} fill="none" stroke={COLORS[k % COLORS.length]} strokeWidth={1.5} strokeDasharray={grid.every((i) => spacing(s, i) === spacing(s, 0)) ? '5 3' : undefined} />
+            <polyline key={s} points={line((i) => spacing(s, i) || spMax, ySp)} fill="none" stroke={COLORS[k % COLORS.length]} strokeWidth={activeSet === s ? 2.5 : 1.5} pointerEvents="none" />
           ) : null,
         )}
 
-        {points.map((p) => <line key={`k${p.at}`} x1={x(p.at)} x2={x(p.at)} y1={4} y2={H - 20} stroke="#373a40" strokeDasharray="3 3" pointerEvents="none" />)}
+        {points.map((p) => <line key={`k${p.at}`} x1={x(p.at)} x2={x(p.at)} y1={4} y2={H - 20} stroke={sel && Math.abs(sel.at - p.at) < 1e-9 ? '#fab005' : '#373a40'} strokeDasharray="3 3" pointerEvents="none" />)}
         {keys.map((k) => (
           <circle
             key={`${label(k.track)}@${k.at}`}
-            cx={k.cx} cy={k.cy} r={drag && drag.at === k.at && label(drag.track) === label(k.track) ? 7 : 5}
-            fill={k.color} stroke="#141517" strokeWidth={2}
-            style={{ cursor: editable ? 'grab' : 'default' }}
+            cx={k.cx} cy={k.cy} r={isSel(k) ? 7 : 5}
+            fill={k.color} stroke={isSel(k) ? '#fab005' : '#141517'} strokeWidth={2}
+            style={{ cursor: editable ? 'grab' : 'pointer' }}
             onPointerDown={(e) => {
-              if (!editable) return
               e.stopPropagation()
+              // Keys on the same spot: each click takes the next one.
+              const stack = keys.filter((o) => Math.abs(o.cx - k.cx) < 6 && Math.abs(o.cy - k.cy) < 6)
+              const i = stack.findIndex(isSel)
+              const pick = i >= 0 ? stack[(i + 1) % stack.length] : k
+              setSel({ at: pick.at, track: pick.track })
+              if (!editable) return
               if (e.altKey) {
-                commit(setKey(points, k.at, k.track, undefined), `remove ${label(k.track)} key`)
+                commit(setKey(points, pick.at, pick.track, undefined), `remove ${label(pick.track)} key`)
+                setSel({ at: pick.at })
                 return
               }
-              ;(e.target as Element).setPointerCapture?.(e.pointerId)
-              setDrag({ track: k.track, at: k.at, spMin, spMax })
+              ;(e.currentTarget.ownerSVGElement ?? e.currentTarget).setPointerCapture?.(e.pointerId)
+              setDrag({ track: pick.track, at: pick.at, spMin, spMax, x0: e.clientX, free: false })
             }}
           >
-            <title>{`${label(k.track)} at ${k.at}: ${getValue(points.find((p) => p.at === k.at)!, k.track)}${editable ? ' · drag to move, Alt+click to remove' : ''}`}</title>
+            <title>{`${label(k.track)} at ${k.at}: ${getValue(points.find((p) => p.at === k.at)!, k.track)}${editable ? ' · click to edit below, drag to move, Alt+click to remove' : ''}`}</title>
           </circle>
         ))}
-        {[0, 0.5, 1, 1.5, 2].map((i) => <text key={i} x={x(i) - 6} y={H - 6} fill="#909296" fontSize={10}>{i}</text>)}
+        {[0, 0.5, 1, 1.5, 2].map((i) => <text key={i} x={x(i)} y={H - 6} fill="#909296" fontSize={10} textAnchor="middle">{i}</text>)}
+        <text x={8} y={H - 6} fill="#909296" fontSize={10}>intensity</text>
         {now !== null && (
           <g pointerEvents="none">
             {/* Where along intensity the layer plays now: a marker on the intensity axis, not a time playhead. */}
@@ -228,11 +273,12 @@ export function ResponseView({ layer, name, onPoints }: { layer: LayerJson; name
         {probe !== null && <line x1={x(probe)} x2={x(probe)} y1={4} y2={H - 20} stroke="#4dabf7" strokeWidth={1.5} pointerEvents="none" />}
       </svg>
 
-      <Group gap="lg" mt={6} wrap="wrap">
+      <Group gap="lg" mt={6} wrap="wrap" mih={20}>
         {probe === null ? (
           <Text size="xs" c="dimmed">
-            {editable ? 'Drag keys · double-click a track to add one · Alt+click removes · click a set row to switch it on or off from there. ' : ''}
-            Hover to read values. Dashed lines are baselines with no keys.
+            {editable
+              ? `Click a key to type its values below · drag to shape · double-click a track to add a key (spacing: ${activeSet ? `for ${activeSet}, the selected set` : 'for the whole layer; select a set above to key just that set'}) · Alt+click removes · click a set row to switch it on or off from there up (▾ marks those keys; each holds until the next, and the first also holds back to 0; with none, every set is on).`
+              : 'Hover to read values.'}
           </Text>
         ) : (
           sets.map((s, k) => (
@@ -243,16 +289,24 @@ export function ResponseView({ layer, name, onPoints }: { layer: LayerJson; name
         )}
       </Group>
 
+      {editable && selPoint && (
+        <KeyPanel
+          point={selPoint} points={points} sets={sets} track={sel?.track}
+          onNow={sets.filter((n) => on(n, selPoint.at))}
+          commit={commit} onMoved={(at) => setSel(sel ? { ...sel, at } : null)} onClose={() => setSel(null)}
+        />
+      )}
+
       {points.length > 0 && (
-        <Table mt="xs" fz="xs" ff="monospace" striped withTableBorder>
+        <Table mt="xs" fz="xs" ff="monospace" striped highlightOnHover withTableBorder>
           <Table.Thead>
             <Table.Tr><Table.Th>at</Table.Th><Table.Th>volume</Table.Th><Table.Th>spacing</Table.Th><Table.Th>on</Table.Th><Table.Th>per set</Table.Th></Table.Tr>
           </Table.Thead>
           <Table.Tbody>
             {points.map((p) => (
-              <Table.Tr key={p.at}>
+              <Table.Tr key={p.at} onClick={() => setSel({ at: p.at })} style={{ cursor: 'pointer', outline: selPoint === p ? '1px solid #fab005' : undefined }}>
                 <Table.Td>{p.at}</Table.Td>
-                <Table.Td>{p.volume !== undefined ? `${db(p.volume).toFixed(1)} dB` : ''}</Table.Td>
+                <Table.Td>{p.volume !== undefined ? `${db(p.volume).toFixed(1)} dB (×${p.volume})` : ''}</Table.Td>
                 <Table.Td>{p.spacing !== undefined ? `${p.spacing} s` : ''}</Table.Td>
                 <Table.Td>{p.on?.join(' ') ?? ''}</Table.Td>
                 <Table.Td>
@@ -264,6 +318,111 @@ export function ResponseView({ layer, name, onPoints }: { layer: LayerJson; name
           </Table.Tbody>
         </Table>
       )}
+      {editable && points.length > 0 && <Text size="xs" c="dimmed" mt={4}>Click a row to edit that key.</Text>}
+    </Paper>
+  )
+}
+
+/** Exact values for one key (a point): its intensity, volume, spacing, sets on and each set's own values. */
+function KeyPanel({ point, points, sets, track, onNow, commit, onMoved, onClose }: {
+  point: Point; points: Point[]; sets: string[]; track?: Track; onNow: string[]
+  commit: (next: Point[], what: string) => void; onMoved: (at: number) => void; onClose: () => void
+}) {
+  const at = point.at
+  const [atText, setAtText] = useState<string | number>(at)
+  const [atError, setAtError] = useState<string | null>(null)
+  const [last, setLast] = useState(at)
+  if (last !== at) {
+    setLast(at)
+    setAtText(at)
+    setAtError(null)
+  }
+  const put = (t: Track, v: number | undefined, what: string) => commit(setKey(points, at, t, v), what)
+  const num = (v: string | number) => (v === '' || v === '-' ? undefined : Number(v))
+  const moveTo = () => {
+    const to = Number(atText)
+    if (!Number.isFinite(to) || to < 0 || to > 2) return setAtError('0 to 2')
+    const next = movePoint(points, at, to)
+    if (!next) return setAtError(`there's already a key at ${to}`)
+    setAtError(null)
+    commit(next, `move key ${at} → ${to}`)
+    onMoved(Number(to.toFixed(2)))
+  }
+  const hl = (t: Track) => (sameTrack(track, t) ? { outline: '1px solid #fab005', borderRadius: 4 } : undefined)
+  const clear = (t: Track, what: string) => (
+    <Tooltip label={`Remove this key's ${what}`}><ActionIcon size="sm" variant="subtle" color="gray" onClick={() => put(t, undefined, `remove ${what} at ${at}`)}>×</ActionIcon></Tooltip>
+  )
+
+  return (
+    <Paper withBorder p="xs" mt="xs" bg="dark.8">
+      <Stack gap={6}>
+        <Group justify="space-between">
+          <Text size="sm" fw={600}>Key at intensity {at}</Text>
+          <Group gap={4}>
+            <Button size="compact-xs" variant="subtle" color="red" onClick={() => { commit(removePoint(points, at), `remove key at ${at}`); onClose() }}>Remove key</Button>
+            <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Close" onClick={onClose}>✕</ActionIcon>
+          </Group>
+        </Group>
+        <Group gap="xs" align="flex-end">
+          <NumberInput size="xs" w={110} label="At intensity" min={0} max={2} step={0.05} decimalScale={2} value={atText} error={atError}
+            onChange={setAtText} onBlur={moveTo} onKeyDown={(e) => e.key === 'Enter' && moveTo()} />
+          <div style={hl({ field: 'volume' })}>
+            <Group gap={4} align="flex-end" wrap="nowrap">
+              <NumberInput size="xs" w={100} label="Volume" suffix=" dB" step={0.5} max={12} decimalScale={1} placeholder="not keyed"
+                value={point.volume !== undefined ? Number(db(point.volume).toFixed(1)) : ''}
+                onChange={(v) => num(v) !== undefined && put({ field: 'volume' }, fromDb(num(v)!), 'key volume')} />
+              <NumberInput size="xs" w={80} label="as gain" step={0.05} min={0} decimalScale={3} placeholder="–"
+                value={point.volume ?? ''}
+                onChange={(v) => num(v) !== undefined && put({ field: 'volume' }, num(v)!, 'key volume')} />
+              {point.volume !== undefined && clear({ field: 'volume' }, 'volume')}
+            </Group>
+          </div>
+          <div style={hl({ field: 'spacing' })}>
+            <Group gap={4} align="flex-end" wrap="nowrap">
+              <NumberInput size="xs" w={110} label="Spacing (layer)" suffix=" s" min={0} step={0.5} decimalScale={2} placeholder="not keyed"
+                value={point.spacing ?? ''}
+                onChange={(v) => num(v) !== undefined && put({ field: 'spacing' }, num(v)!, 'key spacing')} />
+              {point.spacing !== undefined && clear({ field: 'spacing' }, 'spacing')}
+            </Group>
+          </div>
+        </Group>
+
+        <Group gap="xs" align="center">
+          <Text size="xs" fw={600} w={90}>Sets on</Text>
+          {point.on ? (
+            <>
+              {sets.map((s) => (
+                <Checkbox key={s} size="xs" label={s} checked={point.on!.includes(s)}
+                  onChange={(e) => commit(setOnFrom(points, at, s, e.currentTarget.checked, onNow, sets), `${s} ${e.currentTarget.checked ? 'on' : 'off'} from ${at}`)} />
+              ))}
+              <Button size="compact-xs" variant="subtle" color="gray" onClick={() => commit(clearOn(points, at), `remove on/off key at ${at}`)}>Remove on/off key</Button>
+            </>
+          ) : (
+            <>
+              <Text size="xs" c="dimmed">Not keyed here: {onNow.length ? onNow.join(', ') : 'none'} (from the key before)</Text>
+              <Button size="compact-xs" variant="light" onClick={() => commit(onNow.length ? setOnFrom(points, at, onNow[0], true, onNow, sets) : setOnFrom(points, at, sets[0], false, onNow, sets), `key sets on at ${at}`)}>Key it here</Button>
+            </>
+          )}
+        </Group>
+
+        {sets.map((s) => {
+          const own = point.sets?.[s] ?? {}
+          return (
+            <Group key={s} gap="xs" align="flex-end" style={hl({ set: s, field: 'spacing' })}>
+              <Text size="xs" w={90} pb={6}>{s}</Text>
+              <NumberInput size="xs" w={110} label="Spacing" suffix=" s" min={0} step={0.5} decimalScale={2} placeholder={point.spacing !== undefined ? `layer: ${point.spacing}` : 'not keyed'}
+                value={own.spacing ?? ''}
+                onChange={(v) => num(v) !== undefined && put({ set: s, field: 'spacing' }, num(v)!, `key ${s} spacing`)} />
+              {own.spacing !== undefined && clear({ set: s, field: 'spacing' }, `${s} spacing`)}
+              <NumberInput size="xs" w={90} label="Volume (gain)" min={0} step={0.05} decimalScale={3} placeholder="1"
+                value={own.volume ?? ''}
+                onChange={(v) => num(v) !== undefined && put({ set: s, field: 'volume' }, num(v)!, `key ${s} volume`)} />
+              {own.volume !== undefined && clear({ set: s, field: 'volume' }, `${s} volume`)}
+            </Group>
+          )
+        })}
+        <Text size="xs" c="dimmed">A set's own spacing wins over the layer's at this key. Empty means not keyed here: the value is drawn between the keys around it.</Text>
+      </Stack>
     </Paper>
   )
 }

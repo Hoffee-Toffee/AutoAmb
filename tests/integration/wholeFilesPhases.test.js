@@ -52,7 +52,7 @@ describe('wholeFiles', () => {
       }
     }
     expect(n).toBeGreaterThan(acts.length * 3)
-  })
+  }, 180_000) // plans six hours at 10 ms steps: ~40 s alone, longer beside the server tests
 
   test('without it, the last file is faded out as the layer leaves', () => {
     const { ss, acts } = run(false)

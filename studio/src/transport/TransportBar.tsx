@@ -1,10 +1,16 @@
 // The transport bar (STUDIO-SPEC.md section 7): play a layer alone along a
 // test shape, or the mix from a moment; Saved / Draft / variants, held-step
-// A/B and loudness matching; the seed; render time and measured loudness.
+// A/B and loudness matching (under More); a random seed; render time and
+// measured loudness; and what the preview player is playing.
 import { useEffect, useState } from 'react'
-import { ActionIcon, Badge, Button, Checkbox, Group, Menu, NumberInput, Popover, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, Checkbox, Group, Loader, Menu, NumberInput, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core'
+import { useQuery } from '@tanstack/react-query'
+import { compileLayer } from '@engine/project/compile.js'
 import { filesOf, useTransport, versionFor, type Moment } from './transport'
 import { SHAPE_LABEL, shapeOf, type ShapeId } from './shapes'
+import { levelsOf } from './preview'
+import { PreviewStrip } from './PreviewControls'
+import { randomnessOf } from './randomness'
 import { useDraft } from '../state/draft'
 
 const lufs = (v: number) => (Number.isFinite(v) && v > -70 ? v.toFixed(1) : '–')
@@ -23,19 +29,19 @@ interface Scheduled { set: string; file: string; start: number; duration: number
  * version and seed that would play), refetched as the draft changes. Shows
  * whether a silent stretch has no sounds or only quiet ones.
  */
-function useScheduled(layer: string | null, keys: [number, number][], length: number) {
+function useScheduled(layer: string | null, keys: [number, number][], length: number, only: string[] | null = null) {
   const { seed, version, held, status } = useTransport()
   const draft = useDraft((s) => s.draft)
   const label = held.on ? (status.label ?? version) : version
   const [events, setEvents] = useState<Scheduled[] | null>(null)
-  const k = JSON.stringify([layer, keys, length, seed, label])
+  const k = JSON.stringify([layer, keys, length, seed, label, only])
   useEffect(() => {
     if (!layer) return setEvents(null)
     let gone = false
     const timer = setTimeout(async () => {
       try {
         const v = await versionFor(filesOf(label))
-        const res = await fetch('/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: v, what: { mode: 'solo', layer, keys }, seed, from: 0, to: length }) })
+        const res = await fetch('/api/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: v, what: { mode: 'solo', layer, keys, ...(only?.length ? { sets: only } : {}) }, seed, from: 0, to: length }) })
         if (!gone && res.ok) setEvents(await res.json())
       } catch {
         if (!gone) setEvents(null)
@@ -47,15 +53,22 @@ function useScheduled(layer: string | null, keys: [number, number][], length: nu
   return events
 }
 
-function ShapeMini({ keys, length, pos, onSeek, events, sets }: { keys: [number, number][]; length: number; pos: number | null; onSeek: (t: number) => void; events: Scheduled[] | null; sets: string[] }) {
+function ShapeMini({ keys, length, pos, onSeek, events, sets, busy }: { keys: [number, number][]; length: number; pos: number | null; onSeek: (t: number) => void; events: Scheduled[] | null; sets: string[]; busy: boolean }) {
   const W = 220, H = 34, STRIP = 8
   const db = (v: number) => (v > 0 ? 20 * Math.log10(v) : -60)
   const x = (t: number) => (t / length) * W
   const y = (v: number) => H - STRIP - 3 - (v / 2) * (H - STRIP - 6)
   const pts = [...keys, [length, keys.at(-1)![1]] as [number, number]]
   return (
+    <div style={{ position: 'relative', width: W, height: H }}>
+    {/* While the first chunk of what now plays renders: greyed, with a loader over it. */}
+    {busy && (
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', zIndex: 1 }} aria-label="Rendering">
+        <Loader size="xs" />
+      </div>
+    )}
     <svg
-      width={W} height={H} style={{ display: 'block', cursor: 'pointer' }} aria-label="Shape: click to play from there"
+      width={W} height={H} style={{ display: 'block', cursor: 'pointer', filter: busy ? 'grayscale(1)' : undefined, opacity: busy ? 0.45 : 1, transition: 'opacity 120ms' }} aria-label="Shape: click to play from there"
       onClick={(e) => {
         const r = e.currentTarget.getBoundingClientRect()
         onSeek(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * length)
@@ -72,6 +85,7 @@ function ShapeMini({ keys, length, pos, onSeek, events, sets }: { keys: [number,
       ))}
       {pos !== null && <line x1={x(pos)} x2={x(pos)} y1={0} y2={H} stroke="#4dabf7" strokeWidth={1.5} />}
     </svg>
+    </div>
   )
 }
 
@@ -83,19 +97,66 @@ function scheduledNote(events: Scheduled[] | null, pos: number | null) {
   return `${events.length} sounds scheduled (bars under the shape, brighter = louder)${quiet ? `, ${quiet} under -30 dB` : ''}.${next ? ` Next at ${clock(next.start)} (${next.set}).` : ''} Click the shape to play from there.`
 }
 
-export function TransportBar({ layer }: { layer: string | null }) {
+
+/**
+ * Whether the seed changes anything the layer alone plays (3.7): from the
+ * layer as the engine sees it and each set's file count. null: not known yet
+ * (the seed control stays on).
+ */
+function useRandomness(layer: string | null, label: string) {
+  const json = useDraft((s) => (layer ? s.draft[`layers/${layer}.json`] : undefined))
+  const q = useQuery({
+    queryKey: ['randomness', layer, label, JSON.stringify(json ?? null)],
+    enabled: Boolean(layer && json),
+    staleTime: Infinity,
+    queryFn: async () => {
+      let compiled: Record<string, unknown>
+      try {
+        compiled = compileLayer(json as never) as Record<string, unknown>
+      } catch {
+        return ['the layer has problems']
+      }
+      let counts: Record<string, number> | null = null
+      try {
+        const l = await levelsOf(await versionFor(filesOf(label)), layer!)
+        counts = Object.fromEntries(Object.entries(l.sets).map(([s, v]) => [s, Object.keys(v.files).length]))
+      } catch { /* unknown: counts as random */ }
+      return randomnessOf(compiled, counts)
+    },
+  })
+  return q.data ?? null
+}
+
+export function TransportBar({ layer: onScreen }: { layer: string | null }) {
   const t = useTransport()
   const dirty = useDraft((s) => s.dirty().length)
   const [variantName, setVariantName] = useState('')
+  // Off a layer's page, a layer playing alone stays shown (and stoppable).
+  const layer = onScreen ?? (t.status.playing && t.playing?.layer ? t.playing.layer : null)
   const alone = t.hearing === 'alone' && Boolean(layer)
   const shape = shapeOf(t.shape, t.holdAt)
   const labels = ['Saved', 'Draft', ...t.variants.map((v) => v.name)]
   const st = t.status
   const playingLayer = t.playing?.layer
-  const events = useScheduled(alone ? layer : null, shape.keys, shape.length)
+  const events = useScheduled(alone ? layer : null, shape.keys, shape.length, playingLayer === layer && st.playing ? (t.playing?.sets ?? null) : null)
   const layerSets = useDraft((s) => (s.draft[`layers/${layer}.json`] as { sets?: object } | undefined)?.sets)
   const sets = Object.keys(layerSets ?? {})
   const toggle = () => (st.playing ? t.stop() : void t.play(layer))
+  const random = useRandomness(alone ? layer : null, t.version)
+  const fixed = alone && random !== null && random.length === 0
+  const partial = t.playing?.sets?.length ? ` (stem${t.playing.sets.length > 1 ? 's' : ''} ${t.playing.sets.map((s) => Number(s) + 1).join(', ')} alone)` : ''
+
+  // The layer on screen, for editors that play it (stems).
+  useEffect(() => {
+    useTransport.setState({ onScreen })
+  }, [onScreen])
+  // Another layer opened while one plays alone: the bar follows it, from the same point along the shape (3.5).
+  useEffect(() => {
+    const s = useTransport.getState()
+    if (onScreen && s.status.playing && s.hearing === 'alone' && s.playing?.layer && s.playing.layer !== onScreen) void s.play(onScreen, s.status.pos ?? 0)
+  }, [onScreen])
+
+  const busy = alone && st.playing && st.waiting && playingLayer === layer
 
   return (
     <Group h="100%" gap="sm" wrap="nowrap">
@@ -108,7 +169,7 @@ export function TransportBar({ layer }: { layer: string | null }) {
       <Text size="sm" c="dimmed">Hearing</Text>
       <Select
         size="xs" w={170} aria-label="What" allowDeselect={false}
-        data={[...(layer ? [{ value: 'alone', label: `${layer} alone` }] : []), { value: 'mix', label: 'the mix' }]}
+        data={[...(layer ? [{ value: 'alone', label: `${layer} alone${partial && playingLayer === layer ? partial : ''}` }] : []), { value: 'mix', label: 'the mix' }]}
         value={alone ? 'alone' : 'mix'}
         onChange={(v) => t.set({ hearing: v as 'alone' | 'mix' })}
       />
@@ -117,8 +178,8 @@ export function TransportBar({ layer }: { layer: string | null }) {
           <Text size="sm" c="dimmed">along</Text>
           <Select size="xs" w={150} aria-label="Along" allowDeselect={false} data={Object.entries(SHAPE_LABEL).map(([value, label]) => ({ value, label }))} value={t.shape} onChange={(v) => t.set({ shape: v as ShapeId })} />
           {t.shape === 'hold' && <NumberInput size="xs" w={70} min={0} max={2} step={0.1} decimalScale={2} value={t.holdAt} onChange={(v) => t.set({ holdAt: Number(v) })} aria-label="Hold at" />}
-          <Tooltip multiline w={300} label={scheduledNote(events, playingLayer === layer ? st.pos : null)}>
-            <div><ShapeMini keys={shape.keys} length={shape.length} pos={playingLayer === layer ? st.pos : null} onSeek={(at) => t.seek(layer, at)} events={events} sets={sets} /></div>
+          <Tooltip multiline w={300} label={busy ? 'Rendering the first chunk…' : scheduledNote(events, playingLayer === layer ? st.pos : null)}>
+            <div><ShapeMini keys={shape.keys} length={shape.length} pos={playingLayer === layer && !busy ? st.pos : null} onSeek={(at) => t.seek(layer, at)} events={events} sets={sets} busy={busy} /></div>
           </Tooltip>
         </>
       ) : (
@@ -135,10 +196,25 @@ export function TransportBar({ layer }: { layer: string | null }) {
         disabled={t.held.on}
         onChange={(v) => t.set({ version: v })}
       />
+
+      {/* The seed (3.7): a new random take, or back to the project's. */}
+      <Tooltip multiline w={300} label={
+        fixed
+          ? `Nothing in ${layer} is random (one file per set, no jitter, no pan, pitch or burst randomness), so every seed plays the same take.`
+          : `New take: a random seed${t.seed ? ` (now ${t.seed})` : ''}. It changes ${alone ? `what is random in ${layer}${random?.length ? ` (${random.slice(0, 3).join('; ')}${random.length > 3 ? '…' : ''})` : ''}` : 'the line-up, the global curve and every layer; its first mix chunk takes several seconds to plan'}.`
+      }>
+        <ActionIcon size="md" variant="light" disabled={fixed} aria-label="Random seed" onClick={t.newTake}>🎲</ActionIcon>
+      </Tooltip>
+      {t.seed && (
+        <Tooltip label={`Seed ${t.seed}: click to go back to the project's own seed (as streamed)`}>
+          <Button size="compact-xs" variant="subtle" disabled={fixed} onClick={() => t.setSeed('')}>project seed</Button>
+        </Tooltip>
+      )}
+
       <Menu position="top" closeOnItemClick={false}>
-        <Menu.Target><Button size="compact-xs" variant="subtle">Compare…</Button></Menu.Target>
+        <Menu.Target><Button size="compact-xs" variant="subtle" rightSection={(t.variants.length || t.held.on || t.matched) ? <Badge size="xs" circle>•</Badge> : undefined}>More ▾</Button></Menu.Target>
         <Menu.Dropdown>
-          <Menu.Label>Variants (the draft as it is now)</Menu.Label>
+          <Menu.Label>Compare: variants (the draft as it is now)</Menu.Label>
           <Group gap={4} px="xs" pb={4}>
             <TextInput size="xs" w={140} placeholder="Name, e.g. louder" value={variantName} onChange={(e) => setVariantName(e.currentTarget.value)} />
             <Button size="xs" disabled={!variantName.trim() || labels.includes(variantName.trim()) || t.variants.length >= 4} onClick={() => { t.addVariant(variantName.trim()); setVariantName('') }}>Keep</Button>
@@ -165,43 +241,32 @@ export function TransportBar({ layer }: { layer: string | null }) {
             <Checkbox size="xs" label="Match loudness" checked={t.matched} onChange={(e) => t.set({ matched: e.currentTarget.checked })} />
             <Text size="xs" c="dimmed">Each version is brought to the first one's measured level once it has played a few seconds, so level doesn't decide.</Text>
           </Stack>
+          <Menu.Divider />
+          <Text size="xs" c="dimmed" px="xs" pb={6}>Seed: {t.seed || "the project's own"}</Text>
         </Menu.Dropdown>
       </Menu>
 
-      <Popover position="top" withArrow>
-        <Popover.Target>
-          <Button size="compact-xs" variant="subtle" ff="monospace">seed {t.seed || 'project'}</Button>
-        </Popover.Target>
-        <Popover.Dropdown>
-          <Stack gap={6}>
-            <TextInput size="xs" label="Seed" description="The same seed plays the same take. Empty: the project's own (as streamed)." placeholder="project" value={t.seed} onChange={(e) => t.set({ seed: e.currentTarget.value.trim() })} />
-            <Group gap={4}>
-              <Button size="xs" variant="light" onClick={t.newTake}>New take</Button>
-              {t.seed && <Button size="xs" variant="subtle" onClick={() => t.set({ seed: '' })}>Project seed</Button>}
-            </Group>
-            {!alone && <Text size="xs" c="dimmed">In the mix, a new take also changes the line-up and the global curve, and its first chunk takes several seconds to plan.</Text>}
-          </Stack>
-        </Popover.Dropdown>
-      </Popover>
-
       <div style={{ flex: 1 }} />
-      {st.error && <Tooltip label={st.error} multiline w={320}><Badge color="red" variant="light">can't play</Badge></Tooltip>}
-      {st.playing && (
-        <Group gap={8} wrap="nowrap">
-          {st.waiting ? <Badge variant="light" color="gray">rendering…</Badge> : st.label && t.held.on && <Badge variant="light">{st.label}</Badge>}
-          <Text size="xs" ff="monospace">{st.pos !== null ? (alone ? clock(st.pos) : new Date(st.pos * 1000).toLocaleTimeString()) : '–:––'}</Text>
-          <Tooltip label="How long the last chunk took to render">
-            <Text size="xs" c="dimmed" ff="monospace">{st.renderMs !== null ? `${(st.renderMs / 1000).toFixed(1)} s` : ''}{st.stalls ? ` · ${st.stalls} gap${st.stalls > 1 ? 's' : ''}` : ''}</Text>
-          </Tooltip>
-        </Group>
-      )}
+      <PreviewStrip />
+      {/* Status (3.4): fixed widths, so nothing moves as it changes. */}
+      <Group gap={8} wrap="nowrap" style={{ flexShrink: 0 }}>
+        <div style={{ width: 104, display: 'flex', justifyContent: 'flex-end' }}>
+          {st.error ? <Tooltip label={st.error} multiline w={320}><Badge color="red" variant="light">can't play</Badge></Tooltip>
+            : st.playing && st.waiting ? <Badge variant="light" color="gray">rendering…</Badge>
+            : st.playing && st.label && t.held.on ? <Badge variant="light">{st.label}</Badge> : null}
+        </div>
+        <Text size="xs" ff="monospace" w={alone ? 40 : 76} ta="right" c={st.playing ? undefined : 'dimmed'}>{st.playing && st.pos !== null ? (alone ? clock(st.pos) : new Date(st.pos * 1000).toLocaleTimeString()) : '–:––'}</Text>
+        <Tooltip label="How long the last chunk took to render">
+          <Text size="xs" c="dimmed" ff="monospace" w={112} style={{ whiteSpace: 'nowrap' }}>{st.playing && st.renderMs !== null ? `${(st.renderMs / 1000).toFixed(1)} s` : ''}{st.playing && st.stalls ? ` · ${st.stalls} gap${st.stalls > 1 ? 's' : ''}` : ''}</Text>
+        </Tooltip>
+      </Group>
       <Tooltip multiline w={300} label={
         <span>
           Measured loudness of what you hear (LUFS, before the limiter): momentary (0.4 s) / short-term (3 s) / integrated since play.
           {Object.keys(st.byLabel).length > 1 && <><br />{Object.entries(st.byLabel).map(([l, v]) => `${l} ${lufs(v)}${t.matched && Math.abs(st.gainDb[l] ?? 0) > 0.05 ? ` (played ${(st.gainDb[l] > 0 ? '+' : '') + st.gainDb[l].toFixed(1)} dB)` : ''}`).join(' · ')}</>}
         </span>
       }>
-        <Text size="xs" ff="monospace" c={st.playing ? undefined : 'dimmed'}>
+        <Text size="xs" ff="monospace" c={st.playing ? undefined : 'dimmed'} style={{ flexShrink: 0, minWidth: 170 }}>
           M {lufs(st.momentary)} · S {lufs(st.shortTerm)} · I {lufs(st.integrated)}
         </Text>
       </Tooltip>

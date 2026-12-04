@@ -8,20 +8,17 @@
   "hold": "set",
   "play": "in-turn",
   "spacingFrom": "end",
-  "jitter": 15,
+  "jitter": 0,
   "position": "per-appearance",
   "sets": {
-    "ship_pa": { "files": ["audio_pa_0[12]_\\d{2}b?\\.exa\\.ogg"] },
+    "evac_in_progress": { "files": ["audio_pa_01_01.exa.ogg"] },
     "docking": { "include": ["docking_announce_01.exa.ogg"] },
     "soldier": { "files": ["soldier_pa_01_\\d{2}\\.ogg"] },
     "city": { "files": ["amb_city_near_pa_\\d{2}\\.ogg"] },
-    "city_muffled": {
-      "files": ["amb_city_occluded_pa_\\d{2}\\.ogg"],
-      "notes": "The same lines as city, through a wall."
-    }
+    "transport_hub": { "files": ["audio_pa_02_04.exa.ogg"] }
   },
   "intensity": [
-    { "at": 0, "volume": 0.15, "spacing": 40 },
-    { "at": 2, "volume": 0.15, "spacing": 25 }
+    { "at": 0, "volume": 0.145, "spacing": 8.5 },
+    { "at": 2, "volume": 0.15, "spacing": 9.09 }
   ]
 }

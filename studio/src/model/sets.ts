@@ -145,3 +145,25 @@ export function addPair(
   l.intensity = pts.sort((a, b) => a.at - b.at)
   return l
 }
+
+/**
+ * Move named files from a set of one layer to a set of another (two files
+ * change). Both layers must use the same folder: sets name files in it.
+ */
+export function moveToLayer(from: SetsLayer, fromSet: string, to: SetsLayer, toSet: string, files: string[]): [SetsLayer, SetsLayer] {
+  if (from.folder !== to.folder) throw new Error(`the layers use different folders (${String(from.folder)}, ${String(to.folder)})`)
+  if (!from.sets?.[fromSet] || !to.sets?.[toSet]) throw new Error('no such set')
+  const a = clone(from)
+  const b = clone(to)
+  const src = a.sets![fromSet]
+  src.include = (src.include ?? []).filter((f) => !files.includes(f))
+  src.exclude = uniq([...(src.exclude ?? []), ...files])
+  const dst = b.sets![toSet]
+  dst.exclude = (dst.exclude ?? []).filter((f) => !files.includes(f))
+  dst.include = uniq([...(dst.include ?? []), ...files])
+  for (const d of [src, dst]) {
+    if (!d.include?.length) delete d.include
+    if (!d.exclude?.length) delete d.exclude
+  }
+  return [a, b]
+}

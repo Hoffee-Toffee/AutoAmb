@@ -10,6 +10,9 @@
  *   --pack     which pack (out/packs/<name>; default "default")
  *   --before   seconds to include before the moment (default 30)
  *   --minutes  length (default 2)
+ *   --start    instead of --at / --before: the exact start (seconds since 1970)
+ *   --seconds  instead of --minutes
+ *   --out      the file to write (default out/replays/<pack>_<time>.flac)
  *
  * Writes out/replays/<pack>_<time>.flac (16-bit, like the phone's stream).
  */
@@ -25,8 +28,9 @@ const arg = (name, fallback) => {
 }
 const pack = arg('pack', 'default')
 const atRaw = arg('at')
-if (!atRaw) throw new Error('Pass --at <NZ time>, e.g. --at 20:42:10 or --at "2026-12-01 20:42:10"')
-const at = parseTime(atRaw)
+const exactStart = arg('start') === undefined ? null : Number(arg('start'))
+if (!atRaw && exactStart === null) throw new Error('Pass --at <NZ time>, e.g. --at 20:42:10 or --at "2026-12-01 20:42:10"')
+const at = exactStart ?? parseTime(atRaw)
 
 const PACK = path.join(ROOT, 'out/packs', pack)
 const engine = (p) => import(pathToFileURL(path.join(PACK, 'engine/src', p)).href)
@@ -37,8 +41,8 @@ const { runStream } = await engine('stream/streamer.js')
 
 const chunk = mainConfig.config.chunkDuration
 // Start on the chunk grid, as the phone's stream does.
-const startTime = Math.floor((at - Number(arg('before', 30))) / chunk) * chunk
-const seconds = Number(arg('minutes', 2)) * 60
+const startTime = exactStart ?? Math.floor((at - Number(arg('before', 30))) / chunk) * chunk
+const seconds = arg('seconds') !== undefined ? Number(arg('seconds')) : Number(arg('minutes', 2)) * 60
 const config = {
   ...mainConfig.config,
   audioDir: path.join(PACK, 'audio'),
@@ -55,7 +59,7 @@ for (const [name, layer] of Object.entries(cfg.layers)) {
 console.log = quiet
 
 const stamp = formatNz(at).replace(/[: ]/g, '-')
-const out = path.join(ROOT, 'out/replays', `${pack}_${stamp}.flac`)
+const out = arg('out') ? path.resolve(arg('out')) : path.join(ROOT, 'out/replays', `${pack}_${stamp}.flac`)
 await fs.mkdir(path.dirname(out), { recursive: true })
 console.log(
   `Replaying '${pack}' from ${formatNz(startTime)} (${(at - startTime).toFixed(0)} s before ${formatNz(at)}) for ${seconds / 60} min`,

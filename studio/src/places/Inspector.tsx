@@ -5,10 +5,15 @@
 // levels are edited in their own views, not here.
 import { useState } from 'react'
 import {
-  Accordion, Badge, Button, Group, Menu, NumberInput, Paper, SegmentedControl, Select, Stack, Switch, TagsInput, Text, Textarea,
+  Accordion, ActionIcon, Button, Checkbox, Group, Menu, NumberInput, Paper, SegmentedControl, Select, Stack, Switch, TagsInput, Text, Textarea, Tooltip,
 } from '@mantine/core'
 import { useDraft } from '../state/draft'
+import { checksFor, useChecks } from '../state/checks'
+import { useShallow } from 'zustand/react/shallow'
 import type { LayerJson } from '../model/kinds'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../api'
+import { pct, useForecast } from '../state/forecast'
 import { fieldsFor, type LayerSchema as Schema, type Prop } from '../model/inspector'
 const ENUM_LABELS: Record<string, Record<string, string>> = {
   play: { together: 'Together', 'in-turn': 'In turn', 'files-in-turn': 'Files in turn', stems: 'Stems' },
@@ -35,25 +40,58 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
       else l[field] = value
     })
 
+  const library = useQuery({ queryKey: ['library'], queryFn: () => api<{ folder: string; files: number }[]>('/api/library') })
+  const forecast = useForecast()
   const plan = fieldsFor(schema, layer)
+  const fieldChecks = useChecks(useShallow((s) => checksFor(s, path)))
   const pr = (k: string) => schema.properties[k]
+  // Tags the project knows: those with rules (tags.json) and those other layers use.
+  const draft = useDraft((s) => s.draft)
+  const ruled = Object.keys((draft['tags.json'] ?? {}) as Record<string, unknown>)
+  const knownTags = [...new Set([...ruled, ...Object.entries(draft).filter(([p, j]) => p.startsWith('layers/') && p !== path && j).flatMap(([, j]) => ((j as LayerJson).tags as string[] | undefined) ?? [])])].sort()
+  // Spacing keys in the response editor win over the inspector's Spacing.
+  const keyed = (layer.intensity as { spacing?: number; sets?: Record<string, { spacing?: number }> }[] | undefined) ?? []
+  const layerKeys = keyed.filter((pt) => pt.spacing !== undefined).length
+  const setKeys = keyed.some((pt) => Object.values(pt.sets ?? {}).some((x) => x.spacing !== undefined))
 
   const field = (k: string, raw: Prop) => {
     const p = resolve(schema, raw)
     const value = layer[k]
     const own = value !== undefined
+    // A setting this layer sets itself can go back to the default (or to not set).
+    const resettable = own && !['notes', 'folder', 'tags'].includes(k)
     const label = (
       <Group gap={6} wrap="nowrap">
         <Text size="sm">{p['x-label']}</Text>
-        {own ? <Badge size="xs" variant="light" color="yellow">set here</Badge> : p.default !== undefined ? <Badge size="xs" variant="light" color="gray">default</Badge> : null}
+        {resettable && (
+          <Tooltip label={p.default !== undefined ? `Changed for this layer. Click to go back to the default (${ENUM_LABELS[k]?.[String(p.default)] ?? JSON.stringify(p.default)}).` : 'Set for this layer. Click to clear it.'}>
+            <ActionIcon size="xs" variant="subtle" color="yellow" aria-label={`Reset ${p['x-label']}`} onClick={() => set(k, undefined)}>↺</ActionIcon>
+          </Tooltip>
+        )}
       </Group>
     )
-    const help = <Text size="xs" c="dimmed">{p['x-help']}</Text>
+    const notes = fieldChecks.filter((c) => c.field === k)
+    const share = k === 'pickWeight' && forecast.data ? forecast.data.shares[name] : undefined
+    const help = (
+      <>
+        <Text size="xs" c="dimmed">{p['x-help']}</Text>
+        {share !== undefined && (
+          <Text size="xs" c="teal.3">Forecast: on {pct(share)} of the next 24 h{forecast.data?.expected[name] !== undefined ? ` (by weight alone ${pct(forecast.data.expected[name])})` : ''}{forecast.pending ? ' · updating…' : ''}</Text>
+        )}
+        {k === 'spacing' && (layerKeys > 0 || setKeys) && (
+          <Text size="xs" c="yellow">{layerKeys > 0 ? `The response editor's spacing keys (${layerKeys}) set the spacing, so this value is only used for sets and points they don't cover.` : 'Sets with their own spacing keys in the response editor use those instead of this.'}</Text>
+        )}
+        {k === 'tags' && ((value as string[]) ?? []).filter((t) => !knownTags.includes(t)).map((t) => (
+          <Text key={t} size="xs" c="yellow">{t} is a new tag: no other layer has it and it has no limit (set one under Rules → Tags).</Text>
+        ))}
+        {notes.map((c, i) => <Text key={i} size="xs" c={c.level === 'warning' ? 'yellow' : c.level === 'error' ? 'red' : 'blue.3'}>{c.message}</Text>)}
+      </>
+    )
     let control: React.ReactNode
     if (k === 'notes') {
       control = <Textarea autosize minRows={2} value={String(value ?? '')} onChange={(e) => set(k, e.currentTarget.value)} />
     } else if (k === 'tags') {
-      control = <TagsInput size="xs" value={(value as string[]) ?? []} onChange={(v) => set(k, v.length ? v : undefined)} />
+      control = <TagsInput size="xs" data={knownTags} maxDropdownHeight={200} placeholder="Type to pick or add a tag" value={(value as string[]) ?? []} onChange={(v) => set(k, v.length ? v : undefined)} />
     } else if (k === 'normalize') {
       const mode = value === undefined ? 'project' : value === false ? 'off' : value === 'layer' ? 'layer' : 'fixed'
       control = (
@@ -87,6 +125,8 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
           <Group gap="xs"><Text size="xs" w={60}>Gap</Text><NumberInput size="xs" w={70} min={0} step={0.01} suffix=" s" value={b.gap[0]} onChange={(v) => upd('gap', 0, Number(v))} /><Text size="xs">to</Text><NumberInput size="xs" w={70} min={0} step={0.01} suffix=" s" value={b.gap[1]} onChange={(v) => upd('gap', 1, Number(v))} /></Group>
         </Stack>
       )
+    } else if (k === 'spacingFrom') {
+      control = <Checkbox size="xs" label="From the end of each sound (the gap after it; 0 = back to back)" checked={(value ?? p.default) === 'end'} onChange={(e) => set(k, e.currentTarget.checked ? 'end' : undefined)} />
     } else if (p.enum && p.type === 'string') {
       const data = p.enum.map((v: string) => ({ value: v, label: ENUM_LABELS[k]?.[v] ?? v }))
       control = data.length <= 4
@@ -103,6 +143,12 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
           <Text size="xs">to</Text>
           <NumberInput size="xs" w={90} step={0.05} value={pair[1]} onChange={(v) => upd(1, Number(v))} />
         </Group>
+      )
+    } else if (k === 'folder') {
+      control = (
+        <Select size="xs" searchable allowDeselect={false} value={String(value ?? '')}
+          data={(library.data ?? []).map((f) => ({ value: f.folder, label: `${f.folder} (${f.files} files)` }))}
+          onChange={(v) => v && set(k, v)} />
       )
     } else if (p.type === 'number' && p['x-scale'] === 'db') {
       control = <NumberInput size="xs" w={120} suffix=" dB" step={0.5} max={12} value={db((value as number) ?? p.default ?? 1)} onChange={(v) => set(k, fromDb(Number(v)))} />

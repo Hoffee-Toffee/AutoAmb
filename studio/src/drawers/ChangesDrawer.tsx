@@ -1,59 +1,198 @@
-// The Changes drawer (STUDIO-SPEC.md section 13): unsaved files, the edit
-// history, and Save. Layer files save through PUT /api/layer (checked by the
-// schema on the server); other files get a save endpoint in stage 3.
+// The Changes drawer (STUDIO-SPEC.md section 13): what the draft changes, per
+// file (each changed value, before → after), the checks, a save note and
+// Save; files changed outside the Studio ("reload / keep mine"); the edit
+// history; and earlier saves, whose files can be restored into the draft.
 import { useState } from 'react'
-import { Alert, Button, Drawer, Group, List, Stack, Text } from '@mantine/core'
+import { Accordion, Alert, Badge, Button, Code, Drawer, Group, ScrollArea, Stack, Tabs, Text, TextInput } from '@mantine/core'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { useDraft } from '../state/draft'
+import { useChecks } from '../state/checks'
+import { diffJson, show } from '../model/diff'
+import type { Check } from '../model/checks'
+
+interface SaveResult { saved: boolean; id?: string; problems?: { file: string; message: string }[]; error?: string | null; conflicts?: string[] }
+interface HistoryEntry { id: string; at: string; note: string; files: { path: string; existed: boolean; deleted: boolean }[] }
+
+const LEVEL_COLOR = { error: 'red', warning: 'yellow', note: 'gray' } as const
+const nameOf = (p: string) => (p.startsWith('layers/') ? p.slice(7, -5) : p)
+
+function CheckLine({ c }: { c: Check }) {
+  return (
+    <Group gap={6} wrap="nowrap" align="flex-start">
+      <Badge size="xs" color={LEVEL_COLOR[c.level]} variant="light" style={{ flexShrink: 0 }}>{c.level}</Badge>
+      <Text size="xs">{c.message}</Text>
+    </Group>
+  )
+}
 
 export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; onClose: () => void; onSaved: () => void }) {
-  const draft = useDraft((s) => s.draft)
-  const past = useDraft((s) => s.past)
-  const dirty = useDraft((s) => s.dirty)()
-  const undo = useDraft((s) => s.undo)
-  const [problems, setProblems] = useState<string[]>([])
+  const d = useDraft()
+  const dirty = d.dirty()
+  const checks = useChecks()
+  const qc = useQueryClient()
+  const [note, setNote] = useState('')
+  const [result, setResult] = useState<SaveResult | null>(null)
   const [saving, setSaving] = useState(false)
+  const history = useQuery({ queryKey: ['history'], queryFn: () => api<HistoryEntry[]>('/api/history'), enabled: opened })
+
+  const all = [...checks.server, ...checks.studio]
+  const forFile = (p: string) => all.filter((c) => c.file === p)
+  const errors = all.filter((c) => c.level === 'error' && (c.file === 'project' || dirty.includes(c.file)))
 
   const save = async () => {
     setSaving(true)
-    setProblems([])
-    const found: string[] = []
-    for (const path of dirty) {
-      if (!path.startsWith('layers/')) {
-        found.push(`${path}: saving this file comes in stage 3`)
-        continue
-      }
-      const name = path.slice(7, -5)
-      const r = await api<{ saved: boolean; problems?: string[] }>(`/api/layer?name=${encodeURIComponent(name)}`, { method: 'PUT', body: draft[path] })
-      if (!r.saved) found.push(...(r.problems ?? []).map((p) => `${name}: ${p}`))
+    setResult(null)
+    const files = Object.fromEntries(dirty.map((p) => [p, d.draft[p] ?? null]))
+    const base = Object.fromEntries(dirty.map((p) => [p, d.saved[p] ?? null]))
+    try {
+      const r = await api<SaveResult>('/api/save', { method: 'POST', body: { files, base, note } })
+      setResult(r)
+      if (r.saved) {
+        d.markSaved(dirty)
+        setNote('')
+        qc.invalidateQueries({ queryKey: ['history'] })
+        qc.invalidateQueries({ queryKey: ['folder'] })
+        onSaved()
+      } else if (r.conflicts?.length) onSaved() // fetch the disk: the conflicts show as "changed outside"
+    } catch (err) {
+      setResult({ saved: false, error: String(err) })
     }
     setSaving(false)
-    setProblems(found)
-    if (!found.length) onSaved()
+  }
+
+  const restore = async (id: string, path: string) => {
+    const { json } = await api<{ json: unknown }>(`/api/history/file?id=${encodeURIComponent(id)}&path=${encodeURIComponent(path)}`)
+    d.edit(`restore ${nameOf(path)} from ${id}`, (draft) => {
+      if (json === null) delete draft[path]
+      else draft[path] = json
+    })
   }
 
   return (
-    <Drawer opened={opened} onClose={onClose} position="right" size="lg" title="Changes">
-      <Stack>
-        {dirty.length ? (
-          <List size="sm">{dirty.map((p) => <List.Item key={p}>{p}</List.Item>)}</List>
-        ) : (
-          <Text size="sm" c="dimmed">No unsaved changes.</Text>
-        )}
-        {past.length > 0 && (
-          <div>
-            <Text size="sm" fw={600} mb={4}>History</Text>
-            {past.slice().reverse().map((s, i) => (
-              <Text key={s.at + s.label} size="xs" c={i === 0 ? undefined : 'dimmed'}>{new Date(s.at).toLocaleTimeString()} · {s.label}</Text>
+    <Drawer opened={opened} onClose={onClose} position="right" size="xl" title="Changes">
+      <Tabs defaultValue="changes">
+        <Tabs.List mb="sm">
+          <Tabs.Tab value="changes">Unsaved {dirty.length ? `(${dirty.length})` : ''}</Tabs.Tab>
+          <Tabs.Tab value="edits">Edit history</Tabs.Tab>
+          <Tabs.Tab value="saves">Earlier saves</Tabs.Tab>
+        </Tabs.List>
+
+        <Tabs.Panel value="changes">
+          <Stack gap="sm">
+            {d.outside.map((p) => (
+              <Alert key={p} color="orange" title={`${nameOf(p)} changed on disk`}>
+                <Text size="sm" mb="xs">Something outside the Studio changed this file while you have unsaved changes to it.</Text>
+                <Group gap="xs">
+                  <Button size="xs" variant="default" onClick={() => d.reload(p)}>Reload (drop my changes)</Button>
+                  <Button size="xs" onClick={() => d.keepMine(p)}>Keep mine (save over it)</Button>
+                </Group>
+              </Alert>
             ))}
-          </div>
-        )}
-        {problems.length > 0 && <Alert color="red" title="Not saved">{problems.map((p) => <div key={p}>{p}</div>)}</Alert>}
-        <Group justify="flex-end">
-          <Button variant="default" disabled={!past.length} onClick={undo}>Undo last</Button>
-          <Button disabled={!dirty.length} loading={saving} onClick={save}>Save {dirty.length || ''}</Button>
-        </Group>
-      </Stack>
+
+            {!dirty.length && <Text size="sm" c="dimmed">No unsaved changes.</Text>}
+            {dirty.length > 0 && (
+              <Accordion multiple variant="separated" defaultValue={dirty.length <= 3 ? dirty : []}>
+                {dirty.map((p) => {
+                  const before = d.saved[p]
+                  const after = d.draft[p]
+                  const changes = diffJson(before, after)
+                  const fc = forFile(p)
+                  const status = before === undefined ? 'new' : after === undefined ? 'deleted' : `${changes.length} change${changes.length === 1 ? '' : 's'}`
+                  return (
+                    <Accordion.Item key={p} value={p}>
+                      <Accordion.Control>
+                        <Group gap="xs">
+                          <Text size="sm" fw={600}>{nameOf(p)}</Text>
+                          <Text size="xs" c="dimmed">{status}</Text>
+                          {(['error', 'warning'] as const).map((l) => {
+                            const n = fc.filter((c) => c.level === l).length
+                            return n ? <Badge key={l} size="xs" color={LEVEL_COLOR[l]} variant="light">{n} {l}{n > 1 ? 's' : ''}</Badge> : null
+                          })}
+                          {d.outside.includes(p) && <Badge size="xs" color="orange">changed on disk</Badge>}
+                        </Group>
+                      </Accordion.Control>
+                      <Accordion.Panel>
+                        <Stack gap={6}>
+                          {after !== undefined && before !== undefined && changes.map((c, i) => (
+                            <Group key={i} gap={6} wrap="nowrap" align="baseline">
+                              <Code style={{ flexShrink: 0 }}>{c.path}</Code>
+                              <Text size="xs" c="red.4" style={{ textDecoration: 'line-through' }}>{show(c.before)}</Text>
+                              <Text size="xs">→</Text>
+                              <Text size="xs" c="green.4">{show(c.after)}</Text>
+                            </Group>
+                          ))}
+                          {/* A new file has nothing to compare with: show it whole. */}
+                          {before === undefined && after !== undefined && (
+                            <Code block style={{ maxHeight: 320, overflow: 'auto', fontSize: 11 }}>{JSON.stringify(after, null, 2)}</Code>
+                          )}
+                          {fc.map((c, i) => <CheckLine key={i} c={c} />)}
+                          <Group justify="flex-end">
+                            <Button size="compact-xs" variant="subtle" color="red" onClick={() => d.revert(p)}>Revert this file</Button>
+                          </Group>
+                        </Stack>
+                      </Accordion.Panel>
+                    </Accordion.Item>
+                  )
+                })}
+              </Accordion>
+            )}
+
+            {all.some((c) => c.file === 'project') && all.filter((c) => c.file === 'project').map((c, i) => <CheckLine key={i} c={c} />)}
+
+            {result && !result.saved && (
+              <Alert color="red" title="Not saved">
+                {result.conflicts?.length ? <Text size="sm">Changed on disk since you loaded them: {result.conflicts.map(nameOf).join(', ')}. Choose reload or keep mine above, then save.</Text> : null}
+                {result.problems?.map((p, i) => <Text key={i} size="sm">{nameOf(p.file)}: {p.message}</Text>)}
+                {result.error && <Text size="sm">{result.error}</Text>}
+              </Alert>
+            )}
+            {result?.saved && <Alert color="green">Saved. The files it replaced are kept under Earlier saves.</Alert>}
+
+            {dirty.length > 0 && (
+              <Group align="flex-end">
+                <TextInput style={{ flex: 1 }} size="sm" label="Note" placeholder="What this change is for (optional)" value={note} onChange={(e) => setNote(e.currentTarget.value)} />
+                <Button disabled={!dirty.length || errors.length > 0 || d.outside.some((p) => dirty.includes(p)) || checks.checking} loading={saving} onClick={save}>
+                  Save {dirty.length} file{dirty.length > 1 ? 's' : ''}
+                </Button>
+              </Group>
+            )}
+            {errors.length > 0 && <Text size="xs" c="red">Fix the errors to save.</Text>}
+          </Stack>
+        </Tabs.Panel>
+
+        <Tabs.Panel value="edits">
+          <ScrollArea.Autosize mah="75vh">
+            {d.past.length === 0 && <Text size="sm" c="dimmed">No edits yet.</Text>}
+            {d.past.slice().reverse().map((s, i) => (
+              <Text key={s.at + s.label + i} size="xs" c={i === 0 ? undefined : 'dimmed'}>{new Date(s.at).toLocaleTimeString()} · {s.label}</Text>
+            ))}
+            {d.past.length > 0 && <Button mt="sm" size="xs" variant="default" onClick={d.undo}>Undo last</Button>}
+          </ScrollArea.Autosize>
+        </Tabs.Panel>
+
+        <Tabs.Panel value="saves">
+          <ScrollArea.Autosize mah="75vh">
+            <Text size="xs" c="dimmed" mb="sm">Each save keeps the files as they were before it. Restoring puts that version in the draft; save to keep it.</Text>
+            {history.data?.length === 0 && <Text size="sm" c="dimmed">No saves from the Studio yet.</Text>}
+            <Stack gap="xs">
+              {history.data?.map((h) => (
+                <div key={h.id}>
+                  <Text size="sm" fw={600}>{new Date(h.at).toLocaleString()}{h.note ? ` · ${h.note}` : ''}</Text>
+                  {h.files.map((f) => (
+                    <Group key={f.path} gap="xs">
+                      <Text size="xs">{nameOf(f.path)} {f.deleted ? '(deleted)' : !f.existed ? '(new)' : ''}</Text>
+                      <Button size="compact-xs" variant="subtle" onClick={() => restore(h.id, f.path)}>
+                        {f.existed ? 'restore the version before' : 'remove (it was new)'}
+                      </Button>
+                    </Group>
+                  ))}
+                </div>
+              ))}
+            </Stack>
+          </ScrollArea.Autosize>
+        </Tabs.Panel>
+      </Tabs>
     </Drawer>
   )
 }

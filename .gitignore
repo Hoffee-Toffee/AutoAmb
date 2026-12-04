@@ -108,3 +108,6 @@ scripts/_xdev*
 
 # Built Studio web app (npm run studio:build)
 studio/dist/
+
+# Studio save history (earlier versions of saved project files)
+projects/*/history/
