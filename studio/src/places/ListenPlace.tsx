@@ -9,7 +9,7 @@
 // reads out its time and value. Files and "As heard" play in the shared
 // preview player (transport/preview.ts).
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Badge, Button, Checkbox, Group, Loader, Paper, SegmentedControl, Select, Stack, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Alert, Badge, Button, Checkbox, Group, Loader, Paper, SegmentedControl, Select, Stack, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 import { useDraft } from '../state/draft'
@@ -66,6 +66,13 @@ function parseLocal(s: string): number | null {
   return d.getTime() / 1000
 }
 
+/** Seconds → the value a datetime-local input takes (local time, to the second). */
+function toPickerValue(t: number) {
+  const d = new Date(t * 1000)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
 export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => void }) {
   const { from, length, mark, show } = useListen()
   const to = from + length
@@ -76,6 +83,7 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
   const [boxRef, width] = useWidth<HTMLDivElement>()
   const [picked, setPicked] = useState<{ layer: string; sound: Sound } | null>(null)
   const [timeText, setTimeText] = useState('')
+  const pickerRef = useRef<HTMLInputElement>(null)
   const [nextLayer, setNextLayer] = useState<string | null>(null)
   const [heard, setHeard] = useState<{ job: Job | null; pack: string | null }>({ job: null, pack: null })
   // Layers split into a row per set (5.7), and the hover readout on the global curve.
@@ -208,8 +216,30 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
         <Button size="xs" variant="default" onClick={() => show(from - length / 2)}>← earlier</Button>
         <Button size="xs" variant="default" onClick={() => show(from + length / 2)}>later →</Button>
         <Button size="xs" variant="default" onClick={() => show(Date.now() / 1000 - 10)}>Now</Button>
-        <TextInput size="xs" w={190} placeholder="2026-12-02 11:05:41" value={timeText} onChange={(e) => setTimeText(e.currentTarget.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') { const s = parseLocal(timeText); if (s) show(s - length / 3) } }} rightSection={<Text size="xs" c="dimmed">↵</Text>} />
+        <TextInput size="xs" w={210} placeholder="2026-12-02 11:05:41" value={timeText} onChange={(e) => setTimeText(e.currentTarget.value)}
+          error={timeText && parseLocal(timeText) === null ? true : undefined}
+          onKeyDown={(e) => { if (e.key === 'Enter') { const s = parseLocal(timeText); if (s) show(s - length / 3) } }}
+          rightSectionWidth={34}
+          rightSection={
+            <>
+              <ActionIcon size="sm" variant="subtle" aria-label="Pick a date and time" title="Pick a date and time" onClick={() => {
+                const el = pickerRef.current
+                if (!el) return
+                el.value = toPickerValue(parseLocal(timeText) ?? from + length / 3)
+                el.showPicker?.()
+              }}>📅</ActionIcon>
+              {/* The browser's own date-time picker; typing in the box works as before. */}
+              <input ref={pickerRef} type="datetime-local" step={1} tabIndex={-1} aria-hidden
+                style={{ position: 'absolute', right: 0, bottom: 0, width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+                onChange={(e) => {
+                  if (!e.currentTarget.value) return
+                  const text = e.currentTarget.value.replace('T', ' ')
+                  setTimeText(text)
+                  const t = parseLocal(text)
+                  if (t) show(t - length / 3)
+                }} />
+            </>
+          } />
         <Text size="xs" c="dimmed">Next:</Text>
         <Button size="xs" variant="light" onClick={() => jump('cut')}>cut</Button>
         <Button size="xs" variant="light" onClick={() => jump('high')}>high</Button>

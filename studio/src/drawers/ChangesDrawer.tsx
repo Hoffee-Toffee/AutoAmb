@@ -10,8 +10,8 @@ import { useDraft } from '../state/draft'
 import { useChecks } from '../state/checks'
 import { diffJson, show } from '../model/diff'
 import type { Check } from '../model/checks'
+import { saveDraft, type SaveResult } from '../state/save'
 
-interface SaveResult { saved: boolean; id?: string; problems?: { file: string; message: string }[]; error?: string | null; conflicts?: string[] }
 interface HistoryEntry { id: string; at: string; note: string; files: { path: string; existed: boolean; deleted: boolean }[] }
 
 const LEVEL_COLOR = { error: 'red', warning: 'yellow', note: 'gray' } as const
@@ -43,21 +43,12 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
   const save = async () => {
     setSaving(true)
     setResult(null)
-    const files = Object.fromEntries(dirty.map((p) => [p, d.draft[p] ?? null]))
-    const base = Object.fromEntries(dirty.map((p) => [p, d.saved[p] ?? null]))
-    try {
-      const r = await api<SaveResult>('/api/save', { method: 'POST', body: { files, base, note } })
-      setResult(r)
-      if (r.saved) {
-        d.markSaved(dirty)
-        setNote('')
-        qc.invalidateQueries({ queryKey: ['history'] })
-        qc.invalidateQueries({ queryKey: ['lib-info'] })
-        onSaved()
-      } else if (r.conflicts?.length) onSaved() // fetch the disk: the conflicts show as "changed outside"
-    } catch (err) {
-      setResult({ saved: false, error: String(err) })
-    }
+    const r = await saveDraft(qc, note)
+    setResult(r)
+    if (r.saved) {
+      setNote('')
+      onSaved()
+    } else if (r.conflicts?.length) onSaved() // fetch the disk: the conflicts show as "changed outside"
     setSaving(false)
   }
 

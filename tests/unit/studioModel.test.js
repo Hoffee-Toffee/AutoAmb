@@ -33,7 +33,7 @@ describe('kinds (spec section 3)', () => {
     expect(kindOf(layers.room)).toBe('bed')
     expect(kindOf(layers.bg)).toBe('bed')
     expect(kindOf(layers.stinger)).toBe('oneshots')
-    expect(kindOf(layers.computer)).toBe('oneshots')
+    expect(kindOf(layers.necro_slasher)).toBe('oneshots')
   })
 
   test('when it plays, and play order', () => {
@@ -49,9 +49,11 @@ describe('kinds (spec section 3)', () => {
 })
 
 describe('plays with', () => {
-  test('annc: speech limit shared with guide_annc and computer; never with music', () => {
+  test('annc: speech limit shared with the other speech layers; never with music', () => {
     const r = playsWith('annc', layers, tags)
-    expect(r.tags).toEqual([{ tag: 'speech', limit: 1, sharedWith: ['computer', 'guide_annc'] }])
+    const speech = Object.keys(layers).filter((n) => n !== 'annc' && (layers[n].tags ?? []).includes('speech')).sort()
+    expect(speech).toContain('guide_annc')
+    expect(r.tags).toEqual([{ tag: 'speech', limit: 1, sharedWith: speech }])
     const music = r.excluded.find((x) => x.tag === 'music')
     expect(music.layers).toContain('mus_hunter')
     expect(music.layers.length).toBe(8)

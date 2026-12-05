@@ -11,8 +11,8 @@
 // limiter as the transport.
 import { create } from 'zustand'
 
-/** A file in a layer: where its level comes from. */
-export interface LevelOf { layer: string; set?: string; file: string }
+/** A file in a layer: where its level comes from. `candidate`: not in the set yet (being picked), level as if it were. */
+export interface LevelOf { layer: string; set?: string; file: string; candidate?: boolean }
 
 export interface PreviewState {
   /** What is loaded (the caller's key, e.g. "file:folder/name"), null: nothing. */
@@ -70,11 +70,12 @@ function graph() {
 
 // Levels per (version, layer), fetched once.
 const levels = new Map<string, Promise<{ master: number; sets: Record<string, { volume: number; files: Record<string, number> }> }>>()
-export function levelsOf(version: string, layer: string) {
-  const k = `${version}|${layer}`
+export function levelsOf(version: string, layer: string, candidate?: { set: string; file: string }) {
+  const k = `${version}|${layer}${candidate ? `|${candidate.set}|${candidate.file}` : ''}`
   let p = levels.get(k)
   if (!p) {
-    p = fetch('/api/preview-levels', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, layer }) }).then(async (r) => {
+    const body = { version, layer, ...(candidate ? { set: candidate.set, candidates: [candidate.file] } : {}) }
+    p = fetch('/api/preview-levels', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => {
       const data = await r.json()
       if (!r.ok) throw new Error(data.error ?? r.statusText)
       return data
@@ -89,13 +90,13 @@ export function levelsOf(version: string, layer: string) {
 /** The gain a file plays at in its layer, and a note on where it comes from. */
 export async function levelFor(of: LevelOf): Promise<{ gain: number; note: string }> {
   const v = await hooks.version()
-  const l = await levelsOf(v, of.layer)
+  const l = await levelsOf(v, of.layer, of.candidate && of.set ? { set: of.set, file: of.file } : undefined)
   const set = of.set && l.sets[of.set]?.files[of.file] !== undefined ? of.set : Object.keys(l.sets).find((s) => l.sets[s].files[of.file] !== undefined)
   if (!set) throw new Error(`${of.file} isn't in ${of.layer}`)
   const norm = l.sets[set].files[of.file]
   const vol = l.sets[set].volume
   const db = (x: number) => (x > 0 ? `${(20 * Math.log10(x)).toFixed(1)} dB` : '−∞ dB')
-  return { gain: norm * vol * l.master, note: `as ${of.layer}/${set} plays it at its loudest: file ${db(norm)}, layer ${db(vol)}, master ${db(l.master)}` }
+  return { gain: norm * vol * l.master, note: `as ${of.layer}/${set} would play it at its loudest${of.candidate ? ' once added' : ''}: file ${db(norm)}, layer ${db(vol)}, master ${db(l.master)}` }
 }
 
 async function applyLevel(mine: number) {

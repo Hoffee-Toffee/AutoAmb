@@ -77,12 +77,17 @@ function ShapeMini({ keys, length, pos, onSeek, events, sets, busy }: { keys: [n
       <title>Click to play from there</title>
       <rect width={W} height={H} rx={3} fill="var(--mantine-color-dark-6)" />
       <polyline points={pts.map(([t, v]) => `${x(t)},${y(v)}`).join(' ')} fill="none" stroke="#fab005" strokeWidth={1.5} />
-      {/* Scheduled sounds: a bar per sound (its length), coloured by set, brighter = louder. */}
-      {events?.map((e, i) => (
-        <rect key={i} x={x(e.start)} y={H - STRIP} width={Math.max(1.5, x(e.duration))} height={STRIP - 1}
-          fill={COLORS[Math.max(0, sets.indexOf(e.set)) % COLORS.length]}
-          opacity={0.25 + 0.75 * Math.max(0, Math.min(1, (db(e.peak) + 40) / 40))} />
-      ))}
+      {/* Scheduled sounds: a bar per sound (its length), coloured by set, brighter = louder.
+          Overlapping sounds blend (screen), so sets playing together mix their colours
+          instead of the last one drawn covering the rest; silent ones barely show. */}
+      <g style={{ isolation: 'isolate' }}>
+        {events?.map((e, i) => (
+          <rect key={i} x={x(e.start)} y={H - STRIP} width={Math.max(1.5, x(e.duration))} height={STRIP - 1}
+            fill={COLORS[Math.max(0, sets.indexOf(e.set)) % COLORS.length]}
+            style={{ mixBlendMode: 'screen' }}
+            opacity={0.06 + 0.64 * Math.max(0, Math.min(1, (db(e.peak) + 40) / 40))} />
+        ))}
+      </g>
       {pos !== null && <line x1={x(pos)} x2={x(pos)} y1={0} y2={H} stroke="#4dabf7" strokeWidth={1.5} />}
     </svg>
     </div>

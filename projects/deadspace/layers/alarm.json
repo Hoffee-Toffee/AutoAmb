@@ -3,7 +3,6 @@
   "preset": "bed",
   "tags": ["alarm"],
   "crossfade": 1,
-  "position": "per-appearance",
   "sets": {
     "soft": {
       "files": [
@@ -28,5 +27,6 @@
     { "at": 0, "set": "soft", "volume": 0.12 },
     { "at": 0.8, "set": "soft", "volume": 0.12 },
     { "at": 1.6, "set": "loud", "volume": 0.15 }
-  ]
+  ],
+  "position": "per-appearance"
 }

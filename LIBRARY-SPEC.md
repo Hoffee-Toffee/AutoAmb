@@ -149,7 +149,8 @@ All six steps are in. Where the build differs from the draft above:
   `stemFiles`.
 - **Migration result:** 57 layers, 1,082 files. Each layer resolved to the same files, lengths and loudness, and the
   full mix planned the same 11,971 sounds over two 30-min windows.
-- **Not ported:** the classic UI's (`/classic/`) file and library panels. They used the removed folder routes.
+- **The classic UI (`/classic/`) is retired.** Its file and library panels used the removed folder routes. The server
+  now serves only the built Studio (`npm run studio:build`).
 
 ## 7. Decisions (user, 2026-12-05)
 

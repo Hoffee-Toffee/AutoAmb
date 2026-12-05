@@ -9,11 +9,16 @@ const LEVELS = ['core', 'more', 'expert']
 const KINDS = ['oneshots', 'sequence', 'playlist', 'bed', 'stems', 'pulse']
 const WHENS = ['director', 'always', 'cut']
 
-test('every layer setting has a label, one line of help, a level and a section', () => {
+test('every layer setting has a label, help (unless its label is enough), a level and a section', () => {
   for (const [name, p] of Object.entries(schema.properties)) {
     expect(p['x-label'], name).toBeTruthy()
-    expect(p['x-help'], name).toBeTruthy()
-    expect(p['x-help'].length, `${name}: help should be one line`).toBeLessThanOrEqual(130)
+    // Help is one line, or one line per option (shown for the chosen one); a few
+    // settings need none (their label says enough: notes, tags, volume, fades).
+    const LABEL_ENOUGH = ['notes', 'tags', 'volume', 'fadeIn', 'fadeOut']
+    if (p['x-options']) for (const [o, h] of Object.entries(p['x-options'])) expect(String(h).length, `${name}.${o}`).toBeLessThanOrEqual(130)
+    else if (!LABEL_ENOUGH.includes(name)) expect(p['x-help'], name).toBeTruthy()
+    if (p['x-help']) expect(p['x-help'].length, `${name}: help should be one line`).toBeLessThanOrEqual(130)
+    if (p['x-options'] && p.enum) expect(Object.keys(p['x-options']).sort(), name).toEqual([...p.enum].sort())
     expect(LEVELS, name).toContain(p['x-level'])
     expect(p['x-section'], name).toBeTruthy()
   }

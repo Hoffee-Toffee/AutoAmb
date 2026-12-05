@@ -183,10 +183,10 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
         </Table>
       </ScrollArea.Autosize>
 
-      <FilePicker opened={adding} onClose={() => setAdding(false)} title={`Add files to ${set}`} exclude={members}
+      <FilePicker opened={adding} onClose={() => setAdding(false)} title={`Add files to ${set}`} exclude={members} target={layerName ? { layer: layerName, set } : null}
         initial={members.length ? nameOf(members[0]).replace(/[_\s-]*\d+.*$/, '').replace(/[_-]/g, ' ') : ''}
         onPick={(paths) => onChange(addFiles(layer, set, paths), `add ${paths.length} file${paths.length > 1 ? 's' : ''} to ${set}`)} />
-      <FilePicker opened={locating !== null} onClose={() => setLocating(null)} single title={`Locate ${locating ? nameOf(locating) : ''}`}
+      <FilePicker opened={locating !== null} onClose={() => setLocating(null)} single target={layerName ? { layer: layerName, set } : null} title={`Locate ${locating ? nameOf(locating) : ''}`}
         initial={locating ? nameOf(locating).replace(/\.[^.]+$/, '').replace(/[_-]/g, ' ') : ''} exclude={members}
         onPick={([p]) => locating && replace({ [locating]: p }, `${set}: locate ${nameOf(locating)}`)} />
 

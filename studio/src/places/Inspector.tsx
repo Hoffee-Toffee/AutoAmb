@@ -11,8 +11,8 @@ import { useDraft } from '../state/draft'
 import { checksFor, useChecks } from '../state/checks'
 import { useShallow } from 'zustand/react/shallow'
 import type { LayerJson } from '../model/kinds'
-import { useQuery } from '@tanstack/react-query'
-import { api } from '../api'
+import { compileLayer } from '@engine/project/compile.js'
+import { weightAt } from '@engine/utils/intensity.js'
 import { pct, useForecast } from '../state/forecast'
 import { fieldsFor, type LayerSchema as Schema, type Prop } from '../model/inspector'
 const ENUM_LABELS: Record<string, Record<string, string>> = {
@@ -22,6 +22,27 @@ const ENUM_LABELS: Record<string, Record<string, string>> = {
   transition: { any: 'Any', fast: 'Fast', slow: 'Slow' },
   onCut: { ease: 'Ease down', instant: 'Drop at once', stop: 'Stop' },
   fileOrder: { shuffle: 'Shuffle', weighted: 'Weighted' },
+}
+
+/**
+ * Notes on the play order that depend on the rest of the layer: when its sets
+ * never overlap (they switch with intensity, or there is one), Together and
+ * In turn sound the same.
+ */
+function playNote(layer: LayerJson): string | null {
+  const play = (layer.play as string | undefined) ?? 'together'
+  if (play !== 'together' && play !== 'in-turn') return null
+  const names = Object.keys(layer.sets ?? {})
+  if (names.length <= 1) return 'With one set, Together and In turn sound the same.'
+  let c: Record<string, unknown>
+  try {
+    c = compileLayer(layer) as Record<string, unknown>
+  } catch {
+    return null
+  }
+  const grid = Array.from({ length: 41 }, (_, i) => i / 20)
+  const overlap = grid.some((i) => names.filter((s) => (weightAt(c, s, i) as number) > 0).length > 1)
+  return overlap ? null : 'Only one set is on at any intensity here (they switch at the response points), so Together and In turn sound the same.'
 }
 
 const resolve = (schema: Schema, p: Prop): Prop => (p.$ref ? { ...schema.definitions[p.$ref.split('/').pop()!], ...p } : p)
@@ -73,7 +94,12 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
     const share = k === 'pickWeight' && forecast.data ? forecast.data.shares[name] : undefined
     const help = (
       <>
-        <Text size="xs" c="dimmed">{p['x-help']}</Text>
+        {p['x-help'] && <Text size="xs" c="dimmed">{p['x-help']}</Text>}
+        {p['x-options'] && (() => {
+          const chosen = k === 'spacingFrom' ? ((value ?? p.default) === 'end' ? 'end' : 'start') : String(value ?? p.default ?? p.enum?.[0] ?? '')
+          return p['x-options'][chosen] ? <Text size="xs" c="dimmed">{p['x-options'][chosen]}</Text> : null
+        })()}
+        {k === 'play' && playNote(layer) && <Text size="xs" c="blue.3">{playNote(layer)}</Text>}
         {share !== undefined && (
           <Text size="xs" c="teal.3">Forecast: on {pct(share)} of the next 24 h{forecast.data?.expected[name] !== undefined ? ` (by weight alone ${pct(forecast.data.expected[name])})` : ''}{forecast.pending ? ' · updating…' : ''}</Text>
         )}
@@ -125,7 +151,7 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
         </Stack>
       )
     } else if (k === 'spacingFrom') {
-      control = <Checkbox size="xs" label="From the end of each sound (the gap after it; 0 = back to back)" checked={(value ?? p.default) === 'end'} onChange={(e) => set(k, e.currentTarget.checked ? 'end' : undefined)} />
+      control = <Checkbox size="xs" label="From the end of each sound" checked={(value ?? p.default) === 'end'} onChange={(e) => set(k, e.currentTarget.checked ? 'end' : undefined)} />
     } else if (p.enum && p.type === 'string') {
       const data = p.enum.map((v: string) => ({ value: v, label: ENUM_LABELS[k]?.[v] ?? v }))
       control = data.length <= 4

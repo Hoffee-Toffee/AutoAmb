@@ -16,6 +16,8 @@ import { ChangesDrawer } from './drawers/ChangesDrawer'
 import { TransportBar } from './transport/TransportBar'
 import { ChecksRunner, useChecks } from './state/checks'
 import { api } from './api'
+import { useQueryClient } from '@tanstack/react-query'
+import { saveDraft, whyNotSave } from './state/save'
 
 type Place = 'layer' | 'listen' | 'rules'
 const KIND_ORDER: Kind[] = ['oneshots', 'sequence', 'playlist', 'bed', 'stems', 'pulse']
@@ -29,6 +31,54 @@ export function App() {
   const [layer, setLayer] = useState<string | null>(null)
   const [find, setFind] = useState('')
   const [drawer, setDrawer] = useState<'library' | 'changes' | 'marks' | null>(null)
+  // Keyboard: Ctrl+S saves, Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo and redo the
+  // draft. In a text field, undo and redo stay the field's own.
+  const qc = useQueryClient()
+  const [flash, setFlash] = useState<{ text: string; color: string } | null>(null)
+  useEffect(() => {
+    if (!flash) return
+    const t = setTimeout(() => setFlash(null), 3500)
+    return () => clearTimeout(t)
+  }, [flash])
+  useEffect(() => {
+    const onKey = async (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      const key = e.key.toLowerCase()
+      const typing = Boolean((e.target as HTMLElement)?.closest('input, textarea, [contenteditable]'))
+      if (key === 's') {
+        e.preventDefault()
+        const why = whyNotSave()
+        if (why) {
+          setFlash({ text: why, color: 'yellow' })
+          if (why !== 'Nothing to save.') setDrawer('changes')
+          return
+        }
+        setFlash({ text: 'Saving…', color: 'gray' })
+        const r = await saveDraft(qc)
+        if (r.saved) setFlash({ text: 'Saved', color: 'green' })
+        else {
+          setFlash({ text: r.conflicts?.length ? 'Not saved: files changed on disk' : 'Not saved: see Changes', color: 'red' })
+          setDrawer('changes')
+        }
+        if (r.saved || r.conflicts?.length) project.refetch()
+        return
+      }
+      if (typing || (key !== 'z' && key !== 'y')) return
+      const redo = key === 'y' || (key === 'z' && e.shiftKey)
+      const st = useDraft.getState()
+      const step = redo ? st.future[0] : st.past.at(-1)
+      if (!step) return
+      e.preventDefault()
+      if (redo) st.redo()
+      else st.undo()
+      setFlash({ text: `${redo ? 'Redo' : 'Undo'}: ${step.label}`, color: 'gray' })
+      // Open the layer the step changed, if it's another one.
+      const touched = [...new Set(step.patches.map((x) => String(x.path[0])).filter((x) => x.startsWith('layers/')))]
+      if (touched.length && !touched.includes(`layers/${layer}.json`)) setLayer(touched[0].slice(7, -5))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
   const [creating, setCreating] = useState(false)
 
   const syncDisk = useDraft((s) => s.syncDisk)
@@ -109,6 +159,7 @@ export function App() {
             data={[{ value: 'layer', label: 'Layer' }, { value: 'listen', label: 'Listen' }, { value: 'rules', label: 'Rules' }]}
           />
           <div style={{ flex: 1 }} />
+          {flash && <Badge color={flash.color} variant="light" style={{ textTransform: 'none', maxWidth: 360 }}>{flash.text}</Badge>}
           {project.data?.problems.length ? <Badge color="red" variant="light">{project.data.problems.length} problems</Badge> : null}
           <Button size="xs" variant="default" onClick={() => setDrawer('marks')}>Marks & Packs</Button>
           <Button size="xs" variant="default" onClick={() => setDrawer('library')}>Library</Button>

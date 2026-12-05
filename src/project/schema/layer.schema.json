@@ -80,7 +80,6 @@
       "description": "Free text: why the layer is set up this way.",
       "x-ui": "notes",
       "x-label": "Notes",
-      "x-help": "Why this layer is set up the way it is.",
       "x-level": "core",
       "x-section": "Basics"
     },
@@ -95,7 +94,12 @@
       "x-label": "Preset",
       "x-help": "Defaults for this kind of layer; your own settings always win. \"Make custom\" writes them out.",
       "x-level": "more",
-      "x-section": "Basics"
+      "x-section": "Basics",
+      "x-options": {
+        "bed": "Long loops that crossfade by intensity.",
+        "stems": "Parts of one piece played together, building with intensity.",
+        "heartbeat": "A beat set by BPM."
+      }
     },
     "tags": {
       "type": "array",
@@ -107,7 +111,6 @@
       "description": "Labels for director rules (limits, exclusions). A layer can have several.",
       "x-ui": "tags",
       "x-label": "Tags",
-      "x-help": "Labels the director uses to limit or separate layers (e.g. one music layer at a time).",
       "x-level": "core",
       "x-section": "Basics"
     },
@@ -160,7 +163,6 @@
       "description": "Baseline volume; multiplies the intensity volume.",
       "x-ui": "volume",
       "x-label": "Volume",
-      "x-help": "Overall level; the response curve scales it up and down.",
       "x-level": "core",
       "x-section": "Level",
       "x-scale": "db"
@@ -201,7 +203,6 @@
       ],
       "description": "How sets play: 'together' (each set on its own clock, all at once: one-shots, beds), 'in-turn' (one set after another on one clock, e.g. breath in/out), 'files-in-turn' (every file in order), 'stems' (parts of one piece, in sync). Spacing from a sound's end never changes this.",
       "x-label": "Play order",
-      "x-help": "Together: each set on its own clock. In turn: sets take turns. Files in turn: every file in order.",
       "x-level": "core",
       "x-section": "Timing",
       "x-when": {
@@ -210,6 +211,12 @@
           "sequence",
           "playlist"
         ]
+      },
+      "x-options": {
+        "together": "Each set plays on its own clock, all at once.",
+        "in-turn": "Sets take turns on one clock (e.g. breath in, then out).",
+        "files-in-turn": "Files play one after another in list order, instead of being picked at random.",
+        "stems": "Parts of one music piece, played in sync."
       }
     },
     "spacingFrom": {
@@ -221,7 +228,6 @@
       "default": "start",
       "description": "What spacing measures: 'start' (start to start) or 'end' (silence after a sound ends; 0 = gapless).",
       "x-label": "Spacing measured from",
-      "x-help": "Sound start: a steady clock. Sound end: the silence after each sound (0 = back to back).",
       "x-level": "core",
       "x-section": "Timing",
       "x-when": {
@@ -231,6 +237,10 @@
           "playlist",
           "pulse"
         ]
+      },
+      "x-options": {
+        "start": "A steady clock: spacing runs from the start of each sound.",
+        "end": "The silence after each sound (0 = back to back)."
       }
     },
     "spacing": {
@@ -278,7 +288,6 @@
       "$ref": "#/definitions/seconds",
       "description": "Fade-in of every sound.",
       "x-label": "Fade in (each sound)",
-      "x-help": "A fade at the start of every single sound, not the layer.",
       "x-level": "expert",
       "x-section": "Timing"
     },
@@ -286,7 +295,6 @@
       "$ref": "#/definitions/seconds",
       "description": "Fade-out of every sound.",
       "x-label": "Fade out (each sound)",
-      "x-help": "A fade at the end of every single sound, not the layer.",
       "x-level": "expert",
       "x-section": "Timing"
     },
@@ -354,9 +362,12 @@
       ],
       "description": "How a set picks its next file (default: the project's). 'shuffle': every file once before any repeats; 'weighted': random, favouring files played less.",
       "x-label": "File order",
-      "x-help": "Shuffle: every file once before any repeats. Weighted: random, favouring files played less.",
       "x-level": "expert",
-      "x-section": "Timing"
+      "x-section": "Timing",
+      "x-options": {
+        "shuffle": "Every file once before any repeats.",
+        "weighted": "Random, favouring files played less."
+      }
     },
     "position": {
       "type": "string",
@@ -367,9 +378,13 @@
       ],
       "description": "Where sounds sit left to right: 'centre'; 'per-appearance' (one random spot each time the layer comes in, e.g. a creature in one place); 'per-sound' (a new spot for every sound).",
       "x-label": "Position",
-      "x-help": "Left to right: centred, one spot per appearance, or a new spot for every sound.",
       "x-level": "core",
-      "x-section": "Space"
+      "x-section": "Space",
+      "x-options": {
+        "centre": "Always in the middle.",
+        "per-appearance": "One spot each time the layer comes in.",
+        "per-sound": "A new spot for every sound."
+      }
     },
     "pitch": {
       "type": "array",
@@ -396,13 +411,17 @@
       "default": "any",
       "description": "How fast the layer comes in and goes out (the director's 'transitions' ranges). Long looped beds should be 'slow'.",
       "x-label": "Fade speed",
-      "x-help": "How quickly the whole layer comes in and leaves; long loops should be slow.",
       "x-level": "core",
       "x-section": "When it plays",
       "x-when": {
         "when": [
           "director"
         ]
+      },
+      "x-options": {
+        "any": "Fast or slow, picked each time it comes in or leaves.",
+        "fast": "Comes in and leaves quickly.",
+        "slow": "Comes in and leaves slowly (long loops)."
       }
     },
     "onCut": {
@@ -415,7 +434,6 @@
       "default": "ease",
       "description": "What the layer does when a high ends in a cut (director: global > highs > cut). 'ease': falls quickly over the cut's ease time (e.g. heartbeat, breath). 'instant': drops at once with the global level. 'stop': goes silent within 0.3 s and stays silent for the rest of its activation (music); a cut only fires stingers when it stops something.",
       "x-label": "On a cut",
-      "x-help": "When a big moment cuts off: ease down, drop at once, or stop dead (music).",
       "x-level": "more",
       "x-section": "When it plays",
       "x-when": {
@@ -423,6 +441,11 @@
           "director",
           "always"
         ]
+      },
+      "x-options": {
+        "ease": "Eases down when a big moment cuts off.",
+        "instant": "Drops at once.",
+        "stop": "Stops dead (music)."
       }
     },
     "trigger": {

@@ -27,7 +27,6 @@ import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
 import { readFile, unlink } from 'fs/promises'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const PUBLIC = path.join(HERE, 'public')
 const WEB = path.join(HERE, '..', '..', 'studio', 'dist')
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -1268,7 +1267,22 @@ api['POST /api/preview-levels'] = async (q, body) => {
   const name = String(body?.layer ?? '')
   if (!v.compiled.layers[name]) throw httpError(404, `no layer '${name}'`)
   const layer = normalizeLayers({ [name]: v.compiled.layers[name] })[name]
-  const files = await filesFor(v.compiled, name)
+  let files = await filesFor(v.compiled, name)
+  // Candidates (files being picked for a set): levels as if they were in it.
+  const set0 = String(body?.set ?? '')
+  const candidates = (body?.candidates ?? []).map(String).filter((p) => files.validFiles?.[set0] && !files.validFiles[set0].includes(p))
+  if (candidates.length) {
+    const store = await libStore()
+    const s = current()
+    files = structuredClone(files)
+    for (const p of candidates.slice(0, 50)) {
+      const abs = s.audioDir && under(s.audioDir, p)
+      const m = abs && existsSync(abs) ? await store.measure(p, abs).catch(() => null) : null
+      files.validFiles[set0].push(p)
+      files.loudness[set0].push(m && Number.isFinite(m.loudness) ? m.loudness : null)
+    }
+    await store.save()
+  }
   const gainOf = normalizeGains(layer, files, v.compiled.config.normalize)
   const sets = {}
   for (const [set, list] of Object.entries(files.validFiles ?? {})) {
@@ -1341,16 +1355,9 @@ const server = http.createServer(async (req, res) => {
       const file = under(RENDERS, p.slice('/renders/'.length))
       return file ? sendFile(req, res, file) : res.writeHead(404).end()
     }
-    // The new Studio (studio/, built to studio/dist) at /, once built; the classic
-    // plain-JS Studio stays at /classic/ until the new one covers everything.
-    if (p === '/classic') return res.writeHead(301, { Location: '/classic/' }).end()
-    if (p.startsWith('/classic/')) {
-      const rest = p.slice('/classic'.length).replace(/^\//, '')
-      const file = under(PUBLIC, rest || 'index.html')
-      return file ? sendFile(req, res, file) : res.writeHead(404).end()
-    }
-    const root = existsSync(path.join(WEB, 'index.html')) ? WEB : PUBLIC
-    const file = under(root, p === '/' ? 'index.html' : p.slice(1))
+    // The Studio (studio/, built to studio/dist by npm run studio:build).
+    if (!existsSync(path.join(WEB, 'index.html'))) return res.writeHead(503, { 'Content-Type': 'text/plain' }).end('The Studio is not built yet: run npm run studio:build')
+    const file = under(WEB, p === '/' ? 'index.html' : p.slice(1))
     return file ? sendFile(req, res, file) : res.writeHead(404).end()
   } catch (err) {
     res.writeHead(err.status ?? 500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: err.message }))

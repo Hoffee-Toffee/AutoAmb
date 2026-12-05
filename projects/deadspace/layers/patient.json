@@ -37,7 +37,11 @@
       ]
     }
   },
-  "intensity": [{ "at": 0, "volume": 0.6, "spacing": 14 }, { "at": 2, "volume": 1, "spacing": 5 }],
-  "play": "files-in-turn",
+  "intensity": [
+    { "at": 0, "volume": 0.6, "spacing": 14, "on": ["alone"] },
+    { "at": 1, "spacing": 5, "on": ["spotted"] },
+    { "at": 2, "volume": 1, "spacing": 3 }
+  ],
+  "play": "in-turn",
   "spacingFrom": "end"
 }

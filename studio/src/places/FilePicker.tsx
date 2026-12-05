@@ -30,7 +30,7 @@ export function useLibSearch(q: string, under: string, hidden: boolean, enabled 
 
 const len = (s: number | null) => (s == null ? '' : `${s.toFixed(1)} s`)
 
-export function FilePicker({ opened, onClose, title, single, initial = '', onPick, exclude = [] }: {
+export function FilePicker({ opened, onClose, title, single, initial = '', onPick, exclude = [], target }: {
   opened: boolean
   onClose: () => void
   title: string
@@ -38,12 +38,16 @@ export function FilePicker({ opened, onClose, title, single, initial = '', onPic
   single?: boolean
   initial?: string
   onPick: (paths: string[]) => void
-  /** Paths already in the set (shown ticked and greyed). */
+  /** Paths already in the set. */
   exclude?: string[]
+  /** The set the files are for: previews play at the level they would have there. */
+  target?: { layer: string; set: string } | null
 }) {
   const [q, setQ] = useState(initial)
   const [under, setUnder] = useState('')
   const [bin, setBin] = useState(false)
+  const [hideAdded, setHideAdded] = useState(true)
+  const [hideCopies, setHideCopies] = useState(true)
   const [picked, setPicked] = useState<string[]>([])
   useEffect(() => {
     if (opened) {
@@ -53,7 +57,13 @@ export function FilePicker({ opened, onClose, title, single, initial = '', onPic
   }, [opened, initial])
   const folders = useLibFolders(opened)
   const found = useLibSearch(q, under, bin, opened)
-  const rows = found.data?.files ?? []
+  // Copies: the same sound as a file already in the set, or a later copy (by path) of one shown.
+  const rows = (found.data?.files ?? []).filter((r) => {
+    if (hideAdded && exclude.includes(r.path)) return false
+    if (hideCopies && r.copies.some((c) => exclude.includes(c) || c < r.path)) return false
+    return true
+  })
+  const hidden = (found.data?.files.length ?? 0) - rows.length
   const toggle = (p: string) => setPicked((l) => (single ? [p] : l.includes(p) ? l.filter((x) => x !== p) : [...l, p]))
   return (
     <Modal opened={opened} onClose={onClose} title={title} size="xl">
@@ -63,9 +73,15 @@ export function FilePicker({ opened, onClose, title, single, initial = '', onPic
           <Select size="xs" w={200} label="In" searchable clearable placeholder="the whole library"
             data={(folders.data?.folders ?? []).filter((f) => f.path && (bin || !f.hidden)).map((f) => ({ value: f.path, label: `${f.path} (${f.files})` }))}
             value={under || null} onChange={(v) => setUnder(v ?? '')} comboboxProps={{ withinPortal: true }} />
-          <Checkbox size="xs" mb={6} label="Include bin" checked={bin} onChange={(e) => setBin(e.currentTarget.checked)} />
+          <Stack gap={4} mb={2}>
+            <Checkbox size="xs" label="Include bin" checked={bin} onChange={(e) => setBin(e.currentTarget.checked)} />
+            <Group gap="sm">
+              {exclude.length > 0 && <Checkbox size="xs" label="Hide files already added" checked={hideAdded} onChange={(e) => setHideAdded(e.currentTarget.checked)} />}
+              <Checkbox size="xs" label="Hide copies" checked={hideCopies} onChange={(e) => setHideCopies(e.currentTarget.checked)} />
+            </Group>
+          </Stack>
         </Group>
-        <Text size="xs" c="dimmed">{found.isFetching ? 'Searching…' : `${found.data?.total ?? 0} files${(found.data?.total ?? 0) > rows.length ? ` (first ${rows.length}; add words to narrow it)` : ''}`}</Text>
+        <Text size="xs" c="dimmed">{found.isFetching ? 'Searching…' : `${found.data?.total ?? 0} files${(found.data?.total ?? 0) > (found.data?.files.length ?? 0) ? ` (first ${found.data?.files.length}; add words to narrow it)` : ''}${hidden ? ` · ${hidden} hidden (already added or copies)` : ''}${target ? ' · previews play at the level they would have in the set' : ''}`}</Text>
         <ScrollArea h={380}>
           <Table fz="xs" highlightOnHover stickyHeader>
             <Table.Tbody>
@@ -74,7 +90,7 @@ export function FilePicker({ opened, onClose, title, single, initial = '', onPic
                 return (
                   <Table.Tr key={r.path} style={{ cursor: already ? 'default' : 'pointer', opacity: already ? 0.5 : 1 }} onClick={() => !already && toggle(r.path)}>
                     <Table.Td w={24}><Checkbox size="xs" readOnly checked={already || picked.includes(r.path)} disabled={already} aria-label={`Pick ${r.path}`} /></Table.Td>
-                    <Table.Td w={24} onClick={(e) => e.stopPropagation()}><PreviewButton url={audioUrl(r.path)} k={`pick:${r.path}`} label={nameOf(r.path)} level={null} /></Table.Td>
+                    <Table.Td w={24} onClick={(e) => e.stopPropagation()}><PreviewButton url={audioUrl(r.path)} k={`pick:${r.path}`} label={nameOf(r.path)} level={target ? { ...target, file: r.path, candidate: !exclude.includes(r.path) } : null} /></Table.Td>
                     <Table.Td ff="monospace" style={{ wordBreak: 'break-all' }}>{nameOf(r.path)}</Table.Td>
                     <Table.Td c="dimmed">{folderOf(r.path)}</Table.Td>
                     <Table.Td>{len(r.duration)}</Table.Td>
