@@ -11,7 +11,7 @@ import { gaussianClamp } from './math.js'
 import { random } from './rng.js'
 import { fileURLToPath } from 'url'
 import { resolveListed } from './library.js'
-import { fadesOf, usesAutoCrossfade } from './envelopes.js'
+import { fadesOf, quietOf, usesAutoCrossfade, usesQuiet } from './envelopes.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 export function normalizeSets(sets) {
   if (typeof sets === 'string') {
@@ -287,6 +287,8 @@ async function loadListedFiles(layerName, layerData, config) {
   const sets = Object.keys(layerData.sets)
   const listed = [...new Set(Object.values(layerData.sets).flat())]
   const auto = usesAutoCrossfade(layerData)
+  const quiet = usesQuiet(layerData)
+  const quietKey = JSON.stringify([layerData.quiet ?? {}, Boolean(layerData.holdFile)])
   const { found, moved, missing } = await resolveListed(config.audioDir ?? '', cacheDir, listed, config.fileIds ?? {})
   const stamps = {}
   for (const p of listed) {
@@ -297,7 +299,7 @@ async function loadListedFiles(layerName, layerData, config) {
     try {
       const c = JSON.parse(await fs.readFile(cacheFile, 'utf8'))
       // crossfade "auto" needs each file's built-in fades (kept in this cache, so packs carry them).
-      if (c.version === CACHE_VERSION && c.fileList && JSON.stringify(c.sets) === JSON.stringify(layerData.sets) && JSON.stringify(c.stamps) === JSON.stringify(stamps) && (c.fades || !auto)) {
+      if (c.version === CACHE_VERSION && c.fileList && JSON.stringify(c.sets) === JSON.stringify(layerData.sets) && JSON.stringify(c.stamps) === JSON.stringify(stamps) && (c.fades || !auto) && (!quiet || c.quietKey === quietKey)) {
         return { ...c, playCounts: Object.fromEntries(sets.map((s) => [s, {}])), moved, missing, options: fileOptions(layerData, found) }
       }
     } catch {}
@@ -332,6 +334,11 @@ async function loadListedFiles(layerName, layerData, config) {
   await store.save()
   const out = { version: CACHE_VERSION, fileList: true, sets: layerData.sets, validFiles, lastPlayedFiles, durations, loudness, stamps }
   if (auto) out.fades = await fadesOf(validFiles, config.audioDir, cacheDir)
+  // enter / leave "quiet": each file's quiet regions (kept in this cache, so packs carry them).
+  if (quiet) {
+    out.quiet = await quietOf(validFiles, config.audioDir, cacheDir, { ...layerData.quiet, loops: Boolean(layerData.holdFile) })
+    out.quietKey = quietKey
+  }
   try {
     await fs.mkdir(cacheDir, { recursive: true })
     await fs.writeFile(cacheFile, JSON.stringify(out, null, 2))
@@ -345,9 +352,12 @@ export async function loadAudioFiles(layerName, layerData, config) {
   if (layerData.fileList) return loadListedFiles(layerName, layerData, config)
   const files = await loadFolderFiles(layerName, layerData, config)
   // crossfade "auto": each file's built-in fades, from its cached envelope.
-  if (!usesAutoCrossfade(layerData) || files.fades) return files
   const cacheDir = config.cacheDir ?? path.join(__dirname, '..', '..', 'cache')
-  return { ...files, fades: await fadesOf(files.validFiles ?? {}, path.join(config.audioDir ?? '', layerData.category ?? ''), cacheDir) }
+  const dir = path.join(config.audioDir ?? '', layerData.category ?? '')
+  let out = files
+  if (usesAutoCrossfade(layerData) && !files.fades) out = { ...out, fades: await fadesOf(files.validFiles ?? {}, dir, cacheDir) }
+  if (usesQuiet(layerData) && !files.quiet) out = { ...out, quiet: await quietOf(files.validFiles ?? {}, dir, cacheDir, { ...layerData.quiet, loops: Boolean(layerData.holdFile) }) }
+  return out
 }
 
 /** The older form: each set is regexes over the names in one folder (`category`). */

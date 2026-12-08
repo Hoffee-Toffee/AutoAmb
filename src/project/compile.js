@@ -96,6 +96,10 @@ const LAYER_FIELDS = [
   ['pickRange', 'pickRange', (r) => [...r], (r) => [...r]],
   ['stay', 'stay', (r) => [...r], (r) => [...r]],
   ['playlist', 'playlist', same, same],
+  ['enter', 'enter', same, same],
+  ['leave', 'leave', same, same],
+  ['fadeFollows', 'fadeFollows', same, same],
+  ['quiet', 'quiet', (q) => ({ ...q }), (q) => ({ ...q })],
   ['duck', 'duck', (d) => structuredClone(d), (d) => structuredClone(d)],
   ['burst', 'burst', (b) => ({ count: [...b.count], gap: [...b.gap] }), (b) => ({ count: [...b.count], gap: [...b.gap] })],
 ]

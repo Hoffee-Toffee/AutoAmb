@@ -103,3 +103,12 @@ describe('the seam', () => {
     expect(seamPlan(3, { crossfade: 2 })).toMatchObject({ crossfade: 1.5, endPart: 3, startsAt: 1.5 })
   })
 })
+
+import { fallingInto } from '../../src/utils/quiet.js'
+describe('fallingInto', () => {
+  test('walks back over the fall into a quiet point', () => {
+    const levels = [...Array(40).fill(-10), -12, -15, -20, -25, -30, -40, ...Array(20).fill(-60)]
+    const env = { frame: 0.05, duration: levels.length * 0.05, median: -10, levels }
+    expect(fallingInto(env, 45 * 0.05)).toBeCloseTo(39 * 0.05, 6)
+  })
+})

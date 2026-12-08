@@ -542,6 +542,64 @@
       "x-level": "more",
       "x-section": "Timing"
     },
+    "enter": {
+      "type": "string",
+      "enum": [
+        "quiet"
+      ],
+      "description": "'quiet': each time the layer comes in, its first sound starts inside one of its file's quiet regions (a seeded pick) and fades in across it, so it never begins mid-scream. Always-on layers' epochs are not affected.",
+      "x-label": "Come in at a quiet point",
+      "x-help": "Its first sound starts in a quiet stretch of the file and fades in across it.",
+      "x-level": "more",
+      "x-section": "When it plays",
+      "x-options": {
+        "quiet": "Start in a quiet stretch."
+      }
+    },
+    "leave": {
+      "type": "string",
+      "enum": [
+        "quiet"
+      ],
+      "description": "'quiet': when the director retires the layer, the sound playing then ends in a quiet region of its file near that time (up to 30 s before, or 10 s after), fading out across it, instead of fading wherever it is.",
+      "x-label": "Leave at a quiet point",
+      "x-help": "Ends in a quiet stretch near when it is due to leave (up to 30 s early or 10 s late).",
+      "x-level": "more",
+      "x-section": "When it plays",
+      "x-options": {
+        "quiet": "Stop in a quiet stretch."
+      }
+    },
+    "fadeFollows": {
+      "type": "boolean",
+      "description": "With leave: 'quiet': the fade-out follows the file's own level, over the stretch where it is already falling, ending where it drops under the quiet threshold (instead of fading across the quiet region).",
+      "x-label": "Fade with the file's own fall",
+      "x-help": "Leaving at a quiet point: fade over the stretch where the file is already falling.",
+      "x-level": "expert",
+      "x-section": "When it plays"
+    },
+    "quiet": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "below": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "dB under the file's typical (median) level that counts as quiet (default 12)."
+        },
+        "minLength": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Shortest quiet stretch, seconds (default 1): skips the gaps between words."
+        }
+      },
+      "description": "What counts as quiet for enter / leave: 'quiet' (default: 12 dB under the file's median for at least 1 s).",
+      "x-label": "Quiet means",
+      "x-help": "For coming in / leaving at quiet points: dB under the file's usual level, for at least this long.",
+      "x-level": "expert",
+      "x-section": "When it plays"
+    },
     "position": {
       "$ref": "#/definitions/position",
       "description": "Where sounds sit left to right: 'centre'; 'per-appearance' (one random spot each time the layer comes in, e.g. a creature in one place); 'per-sound' (a new spot for every sound); 'near-centre' (a new spot per sound, close to the middle); 'alternate' (sounds swap sides each time, e.g. footsteps passing between ears); or a number for a fixed spot (-1 hard left, 0 centre, 1 hard right, e.g. a radio on the left).",

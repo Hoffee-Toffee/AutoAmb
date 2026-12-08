@@ -8,7 +8,7 @@ import { promises as fs } from 'fs'
 import path from 'path'
 import { decodeMono } from './ffmpeg.js'
 import { fingerprint } from './library.js'
-import { levelEnvelope, builtInFades } from './quiet.js'
+import { levelEnvelope, builtInFades, quietRegions, fallingInto } from './quiet.js'
 
 // Bump when the stored envelope changes meaning.
 export const ENVELOPE_VERSION = 1
@@ -70,5 +70,31 @@ export async function fadesOf(validFiles, dir, cacheDir) {
   }
   return out
 }
+
+/**
+ * Each listed file's quiet regions ({ set: [[[start, end], ...]] }), from its
+ * cached envelope: the data behind `enter` / `leave: "quiet"`. `opts` are the
+ * layer's `quiet` settings ({ below: dB under the file's median, minLength })
+ * and `loops` (a held loop joins its end to its start).
+ */
+export async function quietOf(validFiles, dir, cacheDir, { below = 12, minLength = 1, loops = false } = {}) {
+  const out = {}
+  for (const [set, names] of Object.entries(validFiles)) {
+    out[set] = []
+    for (const name of names) {
+      try {
+        const env = await envelopeOf(path.join(dir, name), cacheDir)
+        // Each region also notes where the level starts falling into it.
+        out[set].push(quietRegions(env, { thresholdDb: below, minLength, loops }).map(([s0, e0]) => [s0, e0, fallingInto(env, s0)]))
+      } catch {
+        out[set].push([])
+      }
+    }
+  }
+  return out
+}
+
+/** Whether a layer comes in or leaves at quiet points (it then needs quietOf). */
+export const usesQuiet = (layerData) => layerData.enter === 'quiet' || layerData.leave === 'quiet'
 
 export { usesAutoCrossfade } from './quiet.js'

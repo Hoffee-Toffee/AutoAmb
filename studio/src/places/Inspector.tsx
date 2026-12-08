@@ -182,6 +182,17 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
           </Tooltip>
         </Group>
       )
+    } else if (k === 'enter' || k === 'leave') {
+      control = <Switch size="sm" checked={value === 'quiet'} onChange={(e) => set(k, e.currentTarget.checked ? 'quiet' : undefined)} />
+    } else if (k === 'quiet') {
+      const q = (value as { below?: number; minLength?: number }) ?? {}
+      const upd = (key: string, v: string | number) => set(k, Object.fromEntries(Object.entries({ ...q, [key]: v === '' ? undefined : Number(v) }).filter(([, x]) => x !== undefined)))
+      control = (
+        <Group gap="xs">
+          <NumberInput size="xs" w={110} label="Below its level" suffix=" dB" min={0} max={60} placeholder="12" value={q.below ?? ''} onChange={(v) => upd('below', v)} />
+          <NumberInput size="xs" w={110} label="For at least" suffix=" s" min={0} step={0.5} placeholder="1" value={q.minLength ?? ''} onChange={(v) => upd('minLength', v)} />
+        </Group>
+      )
     } else if (k === 'spacingFrom') {
       control = <Checkbox size="xs" label="From the end of each sound" checked={(value ?? p.default) === 'end'} onChange={(e) => set(k, e.currentTarget.checked ? 'end' : undefined)} />
     } else if (p.enum && p.type === 'string') {

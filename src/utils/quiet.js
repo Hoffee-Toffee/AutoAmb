@@ -80,6 +80,20 @@ export function quietRegions(envelope, { thresholdDb = 12, level, minLength = 1,
 }
 
 /**
+ * Where the level starts falling into a quiet point at `at` seconds: walking
+ * back from it while the level keeps rising (backwards), up to `maxLen` s.
+ * A fade from there to `at` follows the file's own fall (FILES-SPEC §4).
+ */
+export function fallingInto(envelope, at, maxLen = 10) {
+  const { levels } = envelope
+  const frame = envelope.frame ?? FRAME
+  let k = Math.min(levels.length - 1, Math.max(0, Math.round(at / frame)))
+  const stop = Math.max(0, k - Math.round(maxLen / frame))
+  while (k > stop && levels[k - 1] > levels[k] + 0.5) k--
+  return r3(Math.min(at, k * frame))
+}
+
+/**
  * A file's built-in fades: the seconds at its start (`head`) and end
  * (`tail`) that are quieter than its body (under the threshold, default
  * 12 dB under the median). A file that loops dips by head + tail at the seam.

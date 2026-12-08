@@ -115,6 +115,11 @@ Proposal: **A** for trims, loop points and gain (the file's own facts), and **B*
 - **Seam listen:** "▶ Seam" and "▶ Seam, auto crossfade" in the Library (`GET /api/seam`, 4 s around the join).
 - Options 2–4 of §5 (trims are built as per-file settings), §3 and §4: not built.
 
+### Built (2026-12-08, later)
+
+`enter` / `leave: "quiet"` with `quiet: { below, minLength }`, and `fadeFollows` for leaves (see HANDOFF).
+Not built: loop points, the seam graph, and snapping fades at always-on epoch joins or cuts.
+
 ## 8. Suggested order
 
 1. Quiet-region analysis (cached by fingerprint, shown on the scrub bar).

@@ -10,6 +10,10 @@ import { usesAutoCrossfade } from '../utils/quiet.js'
 const SAMPLE_RATE = 44100
 // startAt 'anywhere' never joins a file this close to its end (s).
 const JOIN_MIN_LEFT = 10
+// leave: "quiet": how far before / after the retirement the cut may land, and the longest fade across a quiet region.
+const LEAVE_BEFORE = 30
+const LEAVE_AFTER = 10
+const QUIET_FADE_MAX = 10
 
 /**
  * A soundscape whose content at any time is a pure function of
@@ -174,6 +178,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     const fresh = (fn) =>
       Object.fromEntries(Object.keys(files.validFiles).map((s) => [s, fn()]))
     const chain = {
+      isEpoch,
       start,
       end,
       next: start,
@@ -205,6 +210,18 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
         layerData = { ...layerData, startAt: 'anywhere' }
         cfg = { ...cfg, joinAt: (name, length) => (name === at.name && length - at.offset >= Math.min(JOIN_MIN_LEFT, length / 2) ? Math.round(at.offset * SAMPLE_RATE) / SAMPLE_RATE : 0) }
       }
+    } else if (layerData.enter === 'quiet' && !isEpoch) {
+      // enter: "quiet": the appearance's first sound starts in one of its
+      // file's quiet regions (a seeded pick) and fades in across it.
+      const pick = makeRng(seed, 'enter', layerName, key)()
+      layerData = { ...layerData, startAt: 'anywhere' }
+      cfg = {
+        ...cfg,
+        joinAt: (name, length) => {
+          const rs = quietByName(layerName, name).filter(([s0]) => s0 > 0 && s0 < length - Math.min(JOIN_MIN_LEFT, length / 2))
+          return rs.length ? Math.round(rs[Math.floor(pick * rs.length)][0] * SAMPLE_RATE) / SAMPLE_RATE : 0
+        },
+      }
     }
 
     const tail = isEpoch ? epochTail(layerName) : 0
@@ -234,6 +251,8 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
           for (const e of events) {
             // wholeFiles: a file that would run past the activation's end is not started.
             let fits = layerData.wholeFiles && !isEpoch ? e.start + e.duration <= chain.end : e.start < chain.end + tail
+            // leave: "quiet": nothing starts after the quiet point the layer leaves at.
+            if (chain.leaveAt !== undefined && e.start >= chain.leaveAt) fits = false
             // A trigger layer (e.g. a stinger) plays one sound per trigger.
             if (layerData.trigger && chain.events.length > 0) fits = false
             if (fits) chain.events.push(finishEvent(e, layerData, layerName, layerData.wholeFiles && !isEpoch ? chain.end : Infinity, chain))
@@ -307,6 +326,20 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     return length - p < minLeft ? 0 : Math.round(p * SAMPLE_RATE) / SAMPLE_RATE
   }
 
+  /** A file's quiet regions ([start, end] in the file) in a set, or by name in any set. */
+  function quietOf(layerName, set, name) {
+    const fd = filesData[layerName]
+    const i = fd?.validFiles?.[set]?.indexOf(name) ?? -1
+    return i >= 0 ? (fd.quiet?.[set]?.[i] ?? []) : []
+  }
+  function quietByName(layerName, name) {
+    for (const set of Object.keys(filesData[layerName]?.validFiles ?? {})) {
+      const r = quietOf(layerName, set, name)
+      if (r.length) return r
+    }
+    return []
+  }
+
   /** Where a playlist layer is at time t: { index, name, offset } in its files (all sets, in order). */
   function playlistAt(layerName, layerData, files, t) {
     const names = Object.values(files.validFiles).flat()
@@ -337,8 +370,37 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     // Snap to the output sample grid so a sound starts on the same sample
     // whether it is delayed into a chunk or resumed part-way through one.
     event.start = Math.round(event.start * SAMPLE_RATE) / SAMPLE_RATE
+    // leave: "quiet": the sound playing as the layer retires ends in a quiet
+    // region of its file near the retirement (earlier preferred: up to
+    // LEAVE_BEFORE s before, else up to LEAVE_AFTER s after), fading out
+    // across it instead of with the director's fade-out.
+    let holdPresence = Infinity
+    let leaveFade = 0
+    if (layerData.leave === 'quiet' && chain && !chain.isEpoch && event.start < chain.end && event.start + event.duration > chain.end) {
+      const T = chain.end
+      const off = event.fileOffset ?? 0
+      const rs = quietOf(layerName, event.set, event.filename)
+        .map(([a, b, fall]) => [event.start - off + a, event.start - off + b, fall === undefined ? undefined : event.start - off + fall])
+        .filter(([a]) => a > event.start + 0.5 && a < event.start + event.duration && a >= T - LEAVE_BEFORE && a <= T + LEAVE_AFTER)
+      if (rs.length) {
+        const before = rs.filter(([a]) => a <= T)
+        const [a, b, fall] = before.length ? before[before.length - 1] : rs[0]
+        // fadeFollows: fade over the file's own fall into the quiet point,
+        // ending as it drops under the threshold; else fade across the region.
+        if (layerData.fadeFollows && fall !== undefined && fall < a - 0.05 && fall > event.start) {
+          leaveFade = Math.min(a - fall, QUIET_FADE_MAX)
+          event.duration = Math.min(event.duration, a - event.start)
+        } else {
+          leaveFade = Math.max(0.05, Math.min(b - a, QUIET_FADE_MAX))
+          event.duration = Math.min(event.duration, a + leaveFade - event.start)
+        }
+        chain.leaveAt = a
+        const fadeOutLen = chain.activation && director.fadesOf ? director.fadesOf(chain.activation).fadeOut : 0
+        holdPresence = T - fadeOutLen - 1e-3
+      }
+    }
     const ducks = duckersOf[layerName] ? duckSpans(layerName, event.start, event.start + event.duration) : []
-    const presence = presenceAt && ((t) => presenceAt(layerName, at(t)))
+    const presence = presenceAt && ((t) => presenceAt(layerName, at(Math.min(t, holdPresence))))
     event.volumeEnvelope = buildVolumeEnvelope(
       layerData,
       event.set,
@@ -368,6 +430,13 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     const fadeOut = own.fadeOut ?? layerData[`${event.set}_fadeOut`] ?? layerData.fadeOut ?? autoOut
     if (fadeIn > 0) event.fadeIn = Math.min(fadeIn, event.duration)
     if (fadeOut > 0) event.fadeOut = Math.min(fadeOut, event.duration)
+    if (leaveFade > 0) event.fadeOut = Math.min(leaveFade, event.duration)
+    // enter: "quiet": the appearance's first sound fades in across the quiet region it joined in.
+    if (layerData.enter === 'quiet' && chain && !chain.isEpoch && chain.events.length === 0 && event.fileOffset > 0) {
+      const off = event.fileOffset - (own.trimStart ?? 0)
+      const r = quietOf(layerName, event.set, event.filename).find(([a, b]) => a <= off + 1e-6 && off < b)
+      if (r) event.fadeIn = Math.min(Math.max(event.fadeIn ?? 0, Math.min(r[1] - off, QUIET_FADE_MAX)), event.duration)
+    }
     // Distance (0 close to 1 far; rendered by processor/distance.js): the
     // set's or layer's range at this intensity. A range is drawn per sound
     // (hashed from the sound, so no other pick moves), or once per
@@ -486,7 +555,9 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     } else {
       for (const a of director.activationsInRange(from, t1)) {
         if (a.layer !== layerName) continue
-        out.push(chainFor(`${layerName}:a${a.id}`, layerName, a.activationTime, a.retirement, false, a.set))
+        const ch = chainFor(`${layerName}:a${a.id}`, layerName, a.activationTime, a.retirement, false, a.set)
+        ch.activation = a
+        out.push(ch)
       }
     }
     return out

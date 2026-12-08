@@ -4,7 +4,7 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
 
 ## State
 
-- All tests pass (464) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
+- All tests pass (470) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
   2026-12-08 to do sections 1–5 of the work list, commit included). Otherwise commit only when asked.
 - The user's Studio server must be restarted after schema changes: it reads the schema once at startup.
 
@@ -270,12 +270,30 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
   done (417 files, no name clashes, nothing in the project referred to them).
 - Tests: `playlist.test.js` (2), `setTags.test.js` (4).
 
+## Done since (FILES-SPEC §3–4: quiet points and fades that follow the file)
+
+- Layer `enter: "quiet"` / `leave: "quiet"`, `quiet: { below, minLength }` (defaults 12 dB under the file's median,
+  1 s), `fadeFollows`. The loader adds each file's quiet regions `[start, end, fallStart]` (`quietOf` in
+  envelopes.js, from the cached envelope; in the layer audio cache, so packs carry them; held loops join the seam).
+- **enter:** an appearance's first sound joins one of its file's quiet regions (seeded per appearance) and fades
+  in across it (up to 10 s). Not on always-on epochs; a playlist takes precedence.
+- **leave:** the sound playing at retirement T ends in the region nearest T, preferring the latest one up to
+  30 s before, else the first up to 10 s after (the user: "before, or a little after"); it fades across the
+  region (up to 10 s), is held at its level until then (no director fade-out), and nothing starts after.
+  No region in the window: as before.
+- **fadeFollows** (FILES-SPEC §4, as far as built): the leave fades over the stretch where the file is already
+  falling into the quiet point (`fallingInto`), ending where it goes quiet. Cuts at always-on epoch joins and
+  `onCut` eases don't snap yet.
+- Trims (per-file `trimStart`) aren't taken into account by enter's region pick (rare together).
+- Tests: `quietPoints.test.js` (5), quiet.test.js (+1).
+
 ## Next (the user approved all of these, 2026-12-07)
 
 1. **Rest of the design-gap audit**, from the user's notes in Human Review.md (summarised at the top of the audit):
    - **Later or out of scope:** scenes and cross-layer triggers (#8, #9), and day/night keyframes (37).
 2. **TAGS-SPEC.md** (draft 3): built (pair rules, companions, set tags). Not built: the forecast line "x % → y %".
-3. **FILES-SPEC.md:** quiet regions, `enter` / `leave: "quiet"`, threshold fades, loop help. Per-file settings
+3. **FILES-SPEC.md:** built: quiet regions, loop help (auto crossfade, seam listen), `enter` / `leave: "quiet"`,
+   fades that follow the file (for leaves). Not built: loop points, seam graph, snapping epoch / cut fades. Per-file settings
    are built (question 2 answered: per set). Questions 1 and 3 answered 2026-12-08 (leave before or a little
    after; auto loop crossfade first); 4 defaults to per layer + per set. Not built.
 4. **PLAN.md** has the roadmap at the top.
