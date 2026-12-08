@@ -46,3 +46,10 @@ describe('new project', () => {
     expect(listProjects(path.join(REPO, 'projects'))).toContain('deadspace')
   })
 })
+
+describe('new project: audit regressions', () => {
+  test('names Windows reserves for devices are refused', () => {
+    for (const name of ['CON', 'nul', 'Aux', 'com1', 'LPT9']) expect(() => createProject(root, { name }), name).toThrow(/reserves/)
+    expect(createProject(root, { name: 'Console', ownAudio: true }).slug).toBe('console')
+  })
+})

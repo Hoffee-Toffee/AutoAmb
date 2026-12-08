@@ -51,8 +51,17 @@ export const ASSETS = {
 }
 const TEXT_COLOR = '0x141414'
 
-/** A path as a filter option value: forward slashes, ':' escaped, quoted. */
-export const filterPath = (p) => `'${path.resolve(p).replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "'\\''")}'`
+/**
+ * A path as a filter option value: forward slashes, then escaped for both
+ * levels FFmpeg parses (the option value: \ : ' ; then the filtergraph:
+ * \ ' [ ] , ;), so any character, an apostrophe included, gets through.
+ */
+export const filterPath = (p) =>
+  path
+    .resolve(p)
+    .replace(/\\/g, '/')
+    .replace(/[\\:']/g, (m) => `\\${m}`)
+    .replace(/[\\'[\],;]/g, (m) => `\\${m}`)
 
 const num = (x) => {
   const s = Number(x).toFixed(6).replace(/\.?0+$/, '')
@@ -328,6 +337,8 @@ export async function buildLoop({
   const loop = visuals.loop
   const total = frames ?? Math.round(loop * fps)
   const base = out ? path.dirname(out) : path.join(REPO, 'out', 'stream')
+  // Each build writes its own temp file, so two builds of one loop never share it.
+  const part = out ? `${out}.${process.pid}-${Math.random().toString(36).slice(2, 8)}.part` : null
   await fs.mkdir(base, { recursive: true })
   const work = await fs.mkdtemp(path.join(base, '.loop-'))
   try {
@@ -393,7 +404,7 @@ export async function buildLoop({
           '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
           '-g', String(fps * KEYFRAME_SECONDS), '-keyint_min', String(fps * KEYFRAME_SECONDS), '-sc_threshold', '0', '-bf', '0',
           '-an', '-movflags', '+faststart',
-          '-f', 'mp4', `${out}.part`,
+          '-f', 'mp4', part,
         ]
     st.push(raw ? `[${cur}]format=rgb24[out]` : `[${cur}]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[out]`)
     const script = path.join(work, 'graph.txt')
@@ -422,7 +433,9 @@ export async function buildLoop({
     await done
     if (raw) return Buffer.concat(chunks)
     if (discard) return null
-    await fs.rename(`${out}.part`, out)
+    // Another build of the same loop may have finished first: keep that one.
+    if (existsSync(out)) await fs.rm(part, { force: true })
+    else await fs.rename(part, out)
     return out
   } finally {
     await fs.rm(work, { recursive: true, force: true })
@@ -440,7 +453,28 @@ export async function ensureLoop({ visuals, dir, project = '', size, fps, videoB
   onBuild({ file, key })
   const t0 = performance.now()
   await buildLoop({ visuals, dir, project, size, fps, videoBitrate, preset, out: file, assets })
+  await pruneLoops(path.dirname(file), file).catch(() => {})
   return { file, cached: false, key, seconds: (performance.now() - t0) / 1000 }
+}
+
+/**
+ * Keep a project's loop folder from growing: the newest KEEP_LOOPS loops stay
+ * (switching back to a recent look needs no rebuild); older ones, and temp
+ * files or work folders left by a stopped build (over an hour old), go.
+ */
+const KEEP_LOOPS = 3
+export async function pruneLoops(folder, keep) {
+  const entries = await fs.readdir(folder, { withFileTypes: true })
+  const mtime = async (n) => (await fs.stat(path.join(folder, n))).mtimeMs
+  const loops = []
+  for (const e of entries) if (e.isFile() && /^loop-[0-9a-f]+.mp4$/.test(e.name)) loops.push({ n: e.name, t: await mtime(e.name) })
+  loops.sort((a, b) => b.t - a.t)
+  for (const { n } of loops.slice(KEEP_LOOPS)) if (path.join(folder, n) !== keep) await fs.rm(path.join(folder, n), { force: true })
+  const hourAgo = Date.now() - 3600_000
+  for (const e of entries) {
+    if (!(e.name.endsWith('.part') || (e.isDirectory() && e.name.startsWith('.loop-')))) continue
+    if ((await mtime(e.name)) < hourAgo) await fs.rm(path.join(folder, e.name), { recursive: true, force: true })
+  }
 }
 
 /**

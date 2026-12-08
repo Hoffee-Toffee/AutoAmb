@@ -154,3 +154,33 @@ describe.skipIf(!hasFfmpeg)('render — stream loop', () => {
     expect(r.writtenSeconds).toBeCloseTo(8, 6)
   })
 })
+
+describe.skipIf(!hasFfmpeg)('stream loop: audit regressions', () => {
+  test("a font under a folder with an apostrophe still draws text", async () => {
+    const { filterPath, ASSETS } = await import('../../src/stream/loop.js')
+    const { copyFileSync } = await import('fs')
+    const dir = path.join(makeTempDir(), "it's [odd], dir; x")
+    mkdirSync(dir, { recursive: true })
+    const font = path.join(dir, 'font.ttf')
+    copyFileSync(ASSETS.font, font)
+    const r = spawnSync(ffmpegPath, ['-hide_banner', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=160x90:d=0.2', '-vf', `drawtext=fontfile=${filterPath(font)}:text=hi:fontcolor=white`, '-f', 'null', '-'], { encoding: 'utf8' })
+    expect(r.status, r.stderr).toBe(0)
+    rmSync(path.dirname(dir), { recursive: true, force: true })
+  })
+
+  test('old loops are pruned: the newest three stay, the one in use always stays', async () => {
+    const { pruneLoops } = await import('../../src/stream/loop.js')
+    const { writeFileSync, utimesSync, readdirSync } = await import('fs')
+    const dir = makeTempDir()
+    const names = ['loop-aa.mp4', 'loop-bb.mp4', 'loop-cc.mp4', 'loop-dd.mp4', 'loop-ee.mp4']
+    names.forEach((n, i) => {
+      writeFileSync(path.join(dir, n), 'x')
+      utimesSync(path.join(dir, n), new Date(1000 * (i + 1)), new Date(1000 * (i + 1)))
+    })
+    writeFileSync(path.join(dir, 'loop-ff.mp4.123-abc.part'), 'x')
+    utimesSync(path.join(dir, 'loop-ff.mp4.123-abc.part'), new Date(0), new Date(0))
+    await pruneLoops(dir, path.join(dir, 'loop-aa.mp4'))
+    expect(readdirSync(dir).sort()).toEqual(['loop-aa.mp4', 'loop-cc.mp4', 'loop-dd.mp4', 'loop-ee.mp4'])
+    rmSync(dir, { recursive: true, force: true })
+  })
+})

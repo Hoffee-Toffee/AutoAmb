@@ -1491,6 +1491,16 @@ const server = http.createServer(async (req, res) => {
     if (route) {
       let body = null
       if (req.method === 'POST' || req.method === 'PUT') {
+        // Only the Studio's own page may change things: a page from elsewhere
+        // (its Origin) can't create projects or start renders here.
+        const origin = req.headers.origin
+        if (origin) {
+          let host = ''
+          try {
+            host = new URL(origin).host
+          } catch {}
+          if (host !== req.headers.host) throw httpError(403, 'requests from other sites are refused')
+        }
         const chunks = []
         for await (const c of req) chunks.push(c)
         try {

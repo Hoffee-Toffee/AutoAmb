@@ -42,6 +42,9 @@ describe('Studio: streams and projects', () => {
   })
 
   test('start and stop are not built (501); a segment-mode preview is refused', async () => {
+    // A page from another site can't change anything (its Origin), even with a body browsers send without asking.
+    const cross = await fetch(`${studio.base}/api/projects/new`, { method: 'POST', headers: { Origin: 'https://evil.example' }, body: '{"name":"x"}' })
+    expect(cross.status).toBe(403)
     expect((await studio.post('/api/streams/start', { stream: 'main' })).status).toBe(501)
     expect((await studio.post('/api/streams/stop', { stream: 'main' })).status).toBe(501)
     const p = await studio.post('/api/streams/preview', { stream: 'debug' })

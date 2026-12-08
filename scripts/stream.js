@@ -75,6 +75,9 @@ if (stream.mode === 'segments') fail(`${path.basename(dir)}/${name} uses segment
 
 const outDir = streamOutDir(dir, name)
 mkdirSync(outDir, { recursive: true })
+// A preview keeps its own control files, so it never touches a running stream's.
+const runDir = arg('preview') ? path.join(outDir, 'preview') : outDir
+mkdirSync(runDir, { recursive: true })
 const render = read.config.render ?? {}
 
 // ── where it goes ──
@@ -129,7 +132,10 @@ const cfg = { ...mainConfig, config }
 const start = resolveStartTime(config)
 config.startTime = start // one T for the audio and the picture's phase
 const phase = flag('phase0') ? { exact: 0, offset: 0 } : startPhase(start, visuals.loop)
-const videoLoop = await rotateLoop(loop.file, phase.offset, path.join(outDir, 'loop-phase.mp4'))
+// The rotated copy is this run's own (another start or a preview can't rewrite it under a running stream).
+const phaseFile = path.join(runDir, `loop-phase-${process.pid}.mp4`)
+process.on('exit', () => rmSync(phaseFile, { force: true }))
+const videoLoop = await rotateLoop(loop.file, phase.offset, phaseFile)
 say(`Start phase ${phase.exact.toFixed(1)} s of ${visuals.loop} (keyframe at ${phase.offset} s)`)
 
 const files = {}
@@ -145,7 +151,7 @@ say(
 
 // ── control: Ctrl+C or a `stop` file; status.json every 5 s ──
 const stop = new AbortController()
-const stopFile = path.join(outDir, 'stop')
+const stopFile = path.join(runDir, 'stop')
 rmSync(stopFile, { force: true })
 process.on('SIGINT', () => {
   say('\nStopping after the current chunk...')
@@ -155,7 +161,7 @@ let last = null
 const status = (state) => {
   const s = { pid: process.pid, stream: `${path.basename(dir)}/${name}`, state, destination: what, updated: Date.now() / 1000, ...(last ?? {}) }
   try {
-    writeFileSync(path.join(outDir, 'status.json'), JSON.stringify(s, null, 2))
+    writeFileSync(path.join(runDir, 'status.json'), JSON.stringify(s, null, 2))
   } catch {
     /* a status file is best effort */
   }

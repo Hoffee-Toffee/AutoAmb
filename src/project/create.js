@@ -62,6 +62,8 @@ export function createProject(root, { name, library = null, ownAudio = false }) 
   const title = String(name ?? '').trim()
   const slug = slugify(title)
   if (!slug) throw new Error('give the project a name with letters or digits')
+  // Names Windows reserves for devices make folders other tools (zips, git elsewhere) trip on.
+  if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(slug)) throw new Error(`"${slug}" is a name Windows reserves: pick another`)
   const dir = path.join(root, slug)
   if (existsSync(dir)) throw new Error(`projects/${slug} exists already`)
   const lib = ownAudio ? title : String(library ?? '').trim()

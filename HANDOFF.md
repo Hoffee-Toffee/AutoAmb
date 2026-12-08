@@ -363,6 +363,17 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
   cache, phase, drift, dry run), `tests/integration/newProject.test.js`, `tests/integration/studioStreams.test.js`.
 - The engine, director and scheduler are unchanged.
 
+## Done since (stream build: mini-audit fixes, 2026-12-09)
+
+- Loop builds write a unique `.part` each (two builds of one loop can't corrupt the cache); the newest 3 loops
+  per project are kept and stale temp files / work folders (over an hour) removed (`pruneLoops`).
+- `stream.js`: the rotated loop is per run (`loop-phase-<pid>.mp4`, removed on exit); a preview keeps its own
+  status and stop files (`…/<stream>/preview/`), so it can't disturb a running stream.
+- Studio server: POST/PUT from another site (an Origin that isn't the Studio's host) get 403.
+- `filterPath` escapes both FFmpeg levels (paths with `'`, `[`, `,` or `;` work); New project refuses Windows
+  device names (con, nul, com1…).
+- Tests: newProject (+1), studioStreams (cross-site), streamLoop (+2).
+
 ## Next (the user approved all of these, 2026-12-07)
 
 1. **Rest of the design-gap audit**, from the user's notes in Human Review.md (summarised at the top of the audit):
