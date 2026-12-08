@@ -120,7 +120,8 @@
       "at": 0,
       "volume": 0.2,
       "on": ["move", "snarl"],
-      "sets": { "move": { "spacing": 30 }, "snarl": { "spacing": 18 } }
+      "sets": { "move": { "spacing": 30 }, "snarl": { "spacing": 18 } },
+      "distance": [0.2, 0.6]
     },
     {
       "at": 0.8,
@@ -138,7 +139,9 @@
       "at": 2,
       "volume": 0.45,
       "on": ["howl", "roar"],
-      "sets": { "howl": { "spacing": 7 }, "roar": { "spacing": 9 } }
+      "sets": { "howl": { "spacing": 7 }, "roar": { "spacing": 9 } },
+      "distance": [0, 0.2]
     }
-  ]
+  ],
+  "distanceVaries": "per-appearance"
 }

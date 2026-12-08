@@ -41,6 +41,10 @@
         "position": {
           "$ref": "#/definitions/position",
           "description": "This set's position from this point up (switches at the point, like 'on')."
+        },
+        "distance": {
+          "$ref": "#/definitions/distance",
+          "description": "This set's distance at this point. Blends between the points that set it."
         }
       }
     },
@@ -131,13 +135,44 @@
       "description": "Random pitch change per sound, as a factor range [min, max] (e.g. [0.95, 1.05]); the length stays the same. Stems never change pitch."
     },
     "position": {
-      "type": "string",
-      "enum": [
-        "centre",
-        "per-appearance",
-        "per-sound"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "centre",
+            "per-appearance",
+            "per-sound",
+            "near-centre",
+            "alternate"
+          ]
+        },
+        {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
       ],
-      "description": "Where sounds sit left to right: 'centre', 'per-appearance' (one spot each time the layer comes in) or 'per-sound'."
+      "description": "Where sounds sit left to right: 'centre', 'per-appearance' (one spot each time the layer comes in), 'per-sound', 'near-centre' (a new spot per sound, close to the middle), 'alternate' (sounds swap sides, left then right), or a number for a fixed spot (-1 hard left, 0 centre, 1 hard right; numbers blend between response points)."
+    },
+    "distance": {
+      "oneOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      ],
+      "description": "How far away sounds are: 0 = close (as recorded) to 1 = far, behind a wall (quieter, duller, more echo). A number, or a range [near, far] drawn per sound or per appearance (distanceVaries)."
     }
   },
   "properties": {
@@ -274,6 +309,41 @@
       "x-help": "Plays quiet and loud recordings at a similar level before your volumes apply.",
       "x-level": "core",
       "x-section": "Level"
+    },
+    "duck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Layers with any of these tags are turned down; none = every other layer."
+        },
+        "by": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60,
+          "description": "How far down, dB (default 6)."
+        },
+        "attack": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Seconds to go down, ending as the sound starts (default 0.3)."
+        },
+        "release": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Seconds to come back up after it ends (default 1.5)."
+        }
+      },
+      "description": "While this layer plays a sound, turn other layers down (e.g. music under a PA voice).",
+      "x-label": "Ducks others",
+      "x-help": "While this plays a sound, layers with these tags go down by the set dB (none = all).",
+      "x-level": "more",
+      "x-section": "Level",
+      "x-module": true
     },
     "play": {
       "type": "string",
@@ -452,20 +522,42 @@
       }
     },
     "position": {
-      "type": "string",
-      "enum": [
-        "centre",
-        "per-appearance",
-        "per-sound"
-      ],
-      "description": "Where sounds sit left to right: 'centre'; 'per-appearance' (one random spot each time the layer comes in, e.g. a creature in one place); 'per-sound' (a new spot for every sound).",
+      "$ref": "#/definitions/position",
+      "description": "Where sounds sit left to right: 'centre'; 'per-appearance' (one random spot each time the layer comes in, e.g. a creature in one place); 'per-sound' (a new spot for every sound); 'near-centre' (a new spot per sound, close to the middle); 'alternate' (sounds swap sides each time, e.g. footsteps passing between ears); or a number for a fixed spot (-1 hard left, 0 centre, 1 hard right, e.g. a radio on the left).",
+      "default": "centre",
       "x-label": "Position",
       "x-level": "core",
       "x-section": "Space",
       "x-options": {
         "centre": "Always in the middle.",
         "per-appearance": "One spot each time the layer comes in.",
-        "per-sound": "A new spot for every sound."
+        "per-sound": "A new spot for every sound.",
+        "near-centre": "A new spot for every sound, close to the middle.",
+        "alternate": "Sounds swap sides: one on the left, the next on the right (the first side is random each time the layer comes in)."
+      }
+    },
+    "distance": {
+      "$ref": "#/definitions/distance",
+      "description": "How far away sounds are: 0 = close (as recorded) to 1 = far, behind a wall (quieter, duller, more echo). A number, or a range [near, far] drawn per sound or per appearance (distanceVaries). Sets and response keys can set their own; numbers and ranges blend between keys.",
+      "x-label": "Distance",
+      "x-help": "0 = close, as recorded; 1 = far, behind a wall (quieter, muffled, echoing). Add \"to\" for a range.",
+      "x-level": "more",
+      "x-section": "Space"
+    },
+    "distanceVaries": {
+      "type": "string",
+      "enum": [
+        "per-sound",
+        "per-appearance"
+      ],
+      "description": "With a distance range: a new distance for every sound ('per-sound', the default) or one each time the layer comes in ('per-appearance').",
+      "default": "per-sound",
+      "x-label": "Distance varies",
+      "x-level": "more",
+      "x-section": "Space",
+      "x-options": {
+        "per-sound": "A new distance within the range for every sound.",
+        "per-appearance": "One distance within the range each time the layer comes in."
       }
     },
     "pitch": {
@@ -603,6 +695,21 @@
         ]
       }
     },
+    "pickRange": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 2
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "The director only picks this layer when the soundscape's overall (global) intensity, on average over the stay, is within [min, max], e.g. [1.2, 2] for highs only (mode v2). With a density curve, such a layer mostly plays in the lanes that open for highs.",
+      "x-label": "Picked at intensity",
+      "x-help": "Only picked when the overall intensity over its stay is in this range (e.g. 1.2 to 2: highs only).",
+      "x-level": "core",
+      "x-section": "When it plays"
+    },
     "intensityRange": {
       "type": "array",
       "items": {
@@ -631,6 +738,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "disabled": {
+            "type": "boolean",
+            "description": "Kept in the layer but never played (packs, streams, renders and the mix leave it out), so it can be switched back on later."
+          },
           "files": {
             "type": "array",
             "items": {
@@ -666,6 +777,18 @@
           "position": {
             "$ref": "#/definitions/position",
             "description": "Where this set's sounds sit (overrides the layer's), e.g. thunder per sound in a centred rain bed."
+          },
+          "distance": {
+            "$ref": "#/definitions/distance",
+            "description": "This set's distance (overrides the layer's)."
+          },
+          "distanceVaries": {
+            "type": "string",
+            "enum": [
+              "per-sound",
+              "per-appearance"
+            ],
+            "description": "With a distance range: a new distance for every sound ('per-sound', the default) or one each time the layer comes in ('per-appearance'). Overrides the layer's."
           },
           "spacingFrom": {
             "type": "string",
@@ -746,6 +869,10 @@
           "position": {
             "$ref": "#/definitions/position",
             "description": "Position from this point up (switches at the point)."
+          },
+          "distance": {
+            "$ref": "#/definitions/distance",
+            "description": "Distance at this point. Blends between the points that set it (e.g. far at calm, close at a high)."
           },
           "on": {
             "type": "array",

@@ -35,7 +35,13 @@
     }
   },
   "intensity": [
-    { "at": 0, "volume": 0.2, "on": ["vox"], "sets": { "vox": { "spacing": 25 } } },
+    {
+      "at": 0,
+      "volume": 0.2,
+      "on": ["vox"],
+      "sets": { "vox": { "spacing": 25 } },
+      "distance": [0.2, 0.6]
+    },
     {
       "at": 0.8,
       "volume": 0.3,
@@ -52,7 +58,9 @@
       "at": 2,
       "volume": 0.45,
       "on": ["vox", "roar", "regen"],
-      "sets": { "vox": { "spacing": 10 }, "roar": { "spacing": 10 }, "regen": { "spacing": 25 } }
+      "sets": { "vox": { "spacing": 10 }, "roar": { "spacing": 10 }, "regen": { "spacing": 25 } },
+      "distance": [0, 0.2]
     }
-  ]
+  ],
+  "distanceVaries": "per-appearance"
 }

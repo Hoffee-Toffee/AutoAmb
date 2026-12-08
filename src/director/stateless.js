@@ -46,7 +46,14 @@ import { createGlobalIntensity } from './globalIntensity.js'
  * settings). The Studio's plan cache relies on this list: a field the
  * director starts reading must be added here (tests/unit/planCache.test.js).
  */
-export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'tags', 'onCut', 'restIntensity', 'follow', 'buildIn', 'transition', 'wholeFiles']
+export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'pickRange', 'tags', 'onCut', 'restIntensity', 'follow', 'buildIn', 'transition', 'wholeFiles']
+
+/**
+ * onCut 'stop' (music): the layer fades out over the CUT_LEAD seconds before
+ * a cut, so it is gone exactly as the stinger starts on the cut (E12; cuts
+ * are known ahead, so this stays stateless).
+ */
+export const CUT_LEAD = 0.25
 
 export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   // Trigger layers (`trigger: 'cut'`, e.g. stingers) are never picked for a
@@ -77,7 +84,24 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     ;(excluded[a] ??= new Set()).add(b)
     ;(excluded[b] ??= new Set()).add(a)
   }
-  const lanes = Math.max(0, Math.min(directorConfig.maxLayers ?? 4, dynamic.length))
+  // Density curve (V2, director `density`: [{ at, layers }]): how many
+  // dynamic layers play at each global intensity. Points at or below 0 set
+  // the base lane count (else maxLayers); higher points open extra "high
+  // lanes" during the highs that reach them (see highLaneGroups).
+  const v2Mode = directorConfig.mode === 'v2'
+  const density = v2Mode && Array.isArray(directorConfig.density)
+    ? [...directorConfig.density].sort((a, b) => a.at - b.at)
+    : []
+  const calm = density.filter((p) => p.at <= 0).at(-1)?.layers
+  const lanes = Math.max(0, Math.min(calm ?? directorConfig.maxLayers ?? 4, dynamic.length))
+  /** Each high lane's level: the lowest point with more layers than the lanes below it. */
+  const highLanes = []
+  for (let j = lanes; j < dynamic.length; j++) {
+    const p = density.find((q) => q.at > 0 && q.layers > j)
+    if (!p) break
+    highLanes.push(p.at)
+  }
+  const densityPad = directorConfig.densityPad ?? 20
   const minDuration = directorConfig.minDuration ?? 150
   const maxDuration = Math.max(minDuration, directorConfig.maxDuration ?? 300)
   const slot = directorConfig.slotDuration ?? maxDuration
@@ -100,6 +124,171 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   // piece, as both pieces' edges may move toward each other.
   const MOVE = Math.min(gapMax / 2 + Math.max(...SHIFTS), maxDuration / 4)
   const BUSY_MARGIN = 2 * MOVE
+
+  // pickRange (V2, a layer's [min, max] global intensity): a lane only takes
+  // the layer for a stay whose mean global intensity (sampled every 10 s) is
+  // inside the range, e.g. [1.2, 2] for a layer meant for highs, which then
+  // mostly plays in the density curve's high lanes.
+  const ranged = v2Mode && dynamic.some((n) => Array.isArray(layers[n].pickRange))
+  function meanGlobal(start, end) {
+    const n = Math.max(1, Math.round((end - start) / 10))
+    let sum = 0
+    for (let i = 0; i < n; i++) sum += global.at(start + ((i + 0.5) * (end - start)) / n)
+    return sum / n
+  }
+  const inRange = (name, mean) => {
+    const r = layers[name].pickRange
+    return !Array.isArray(r) || mean === null || (mean >= r[0] - 1e-9 && mean <= r[1] + 1e-9)
+  }
+
+  // ── high lanes (density curve) ─────────────────────────────────────────
+  // High lane m opens for every high that reaches its level: from when the
+  // high climbs past the level to when it falls back below it (or its cut),
+  // padded by densityPad seconds each side so the layer is in by then.
+  // Overlapping windows of nearby highs make one group (one activation),
+  // found by walking slots either way, so every query agrees on them.
+  const highEvery = global.every
+  const smoothInv = (y) => {
+    let lo = 0
+    let hi = 1
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2
+      if (mid * mid * (3 - 2 * mid) < y) lo = mid
+      else hi = mid
+    }
+    return (lo + hi) / 2
+  }
+  function highWindow(k, level) {
+    const h = global.high(k)
+    if (!h || h.level < level) return null
+    const x = smoothInv(level / h.level)
+    const up = h.start + (h.top - h.start) * x
+    const down = h.cut ? h.holdEnd : h.end - (h.end - h.holdEnd) * x
+    return { start: up - densityPad, end: down + densityPad, slot: k }
+  }
+  const windowReach = Math.ceil((global.longest + 2 * densityPad) / highEvery) + 1
+  const groupMemo = new Map()
+  /**
+   * The group (merged windows) holding slot k's window at a level, or null:
+   * every window linked to it by overlaps, found to a fixed point (windows
+   * aren't in slot order: a slow rise can open before an earlier high), so
+   * the group is the same from whichever member it is asked.
+   */
+  function highGroup(k, level) {
+    const own = highWindow(k, level)
+    if (!own) return null
+    const key = `${level}:${k}`
+    if (groupMemo.has(key)) return groupMemo.get(key)
+    const span = global.longest + 2 * densityPad
+    const members = new Set([k])
+    let start = own.start
+    let end = own.end
+    for (let changed = true; changed && members.size < 500; ) {
+      changed = false
+      const lo = Math.floor((start - span) / highEvery) - 1
+      const hi = Math.ceil((end + span) / highEvery) + 1
+      for (let i = lo; i <= hi; i++) {
+        if (members.has(i)) continue
+        const w = highWindow(i, level)
+        if (w && w.start <= end && w.end >= start) {
+          members.add(i)
+          start = Math.min(start, w.start)
+          end = Math.max(end, w.end)
+          changed = true
+        }
+      }
+    }
+    const g = { first: Math.min(...members), start, end }
+    for (const m of members) groupMemo.set(`${level}:${m}`, g)
+    while (groupMemo.size > 4096) groupMemo.delete(groupMemo.keys().next().value)
+    return g
+  }
+  /** High lane m's groups overlapping [t0, t1). */
+  function highLaneGroups(m, t0, t1) {
+    const level = highLanes[m]
+    const byFirst = new Map()
+    for (let k = Math.floor(t0 / highEvery) - windowReach; k <= Math.floor(t1 / highEvery) + windowReach; k++) {
+      const g = highGroup(k, level)
+      if (g && g.start < t1 && g.end > t0 && !byFirst.has(g.first)) byFirst.set(g.first, g)
+    }
+    return [...byFirst.values()]
+  }
+  const highPickMemo = new Map()
+  /**
+   * The layer for a high lane's group: the first in a seeded order that is
+   * free (not in a base lane or a lower high lane around it) and within the
+   * tag limits. With `trace`, records the choice as pickSlot does.
+   */
+  function highPick(m, g, trace) {
+    const key = `${m}:${g.first}`
+    if (!trace && highPickMemo.has(key)) return highPickMemo.get(key)
+    const lane = lanes + m
+    const busy = new Set()
+    for (let other = 0; other < lanes; other++) {
+      for (const a of rawLaneActivations(other, g.start - BUSY_MARGIN, g.end + BUSY_MARGIN)) busy.add(a.layer)
+    }
+    for (let lower = 0; lower < m; lower++) {
+      for (const lg of highLaneGroups(lower, g.start - BUSY_MARGIN, g.end + BUSY_MARGIN)) {
+        const l = highPick(lower, lg)
+        if (l) busy.add(l)
+      }
+    }
+    const tagCount = {}
+    for (const name of [...busy, ...constants]) for (const tag of tagsOf(name)) tagCount[tag] = (tagCount[tag] ?? 0) + 1
+    const fits = (name) => tagsOf(name).every((tag) => (tagCount[tag] ?? 0) < (tagLimits[tag] ?? Infinity) && ![...(excluded[tag] ?? [])].some((o) => (tagCount[o] ?? 0) > 0))
+    const rng = makeRng(seed, 'density', lane, g.first)
+    const order = [...pool]
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1))
+      ;[order[i], order[j]] = [order[j], order[i]]
+    }
+    // A fractional pickWeight's chance place sits out as in the base lanes.
+    const absent = new Set()
+    for (const name of dynamic) {
+      const f = fractionOf(name)
+      if (f > 0 && rng() >= f) absent.add(order.indexOf(name))
+    }
+    const mean = ranged ? meanGlobal(g.start, g.end) : null
+    let layer = null
+    const seen = []
+    for (let i = 0; i < order.length; i++) {
+      const name = order[i]
+      if (absent.has(i)) {
+        if (!seen.some((x) => x.layer === name)) seen.push({ layer: name, why: whyNot(name, true, busy, tagCount, mean) })
+        continue
+      }
+      if (seen.some((x) => x.layer === name && x.why.reason !== 'chance')) continue
+      if (!busy.has(name) && fits(name) && inRange(name, mean)) {
+        layer = name
+        break
+      }
+      seen.push({ layer: name, why: whyNot(name, false, busy, tagCount, mean) })
+    }
+    if (trace) trace.push({ lane, start: g.start, end: g.end, chosen: layer, passed: seen })
+    highPickMemo.set(key, layer)
+    if (highPickMemo.size > 4096) highPickMemo.delete(highPickMemo.keys().next().value)
+    return layer
+  }
+  /** High lane m's activations overlapping [t0, t1). */
+  function highLaneActivations(m, t0, t1) {
+    const out = []
+    for (const g of highLaneGroups(m, t0, t1)) {
+      const layer = highPick(m, g)
+      if (!layer) continue
+      const duration = g.end - g.start
+      out.push({
+        id: `d${lanes + m}.${g.first}`,
+        layer,
+        lane: lanes + m,
+        activationTime: g.start,
+        retirement: g.end,
+        duration,
+        peakIntensity,
+        fadeOutDuration: Math.min(duration, Math.max(0, directorConfig.fadeOutDuration ?? duration * fadeOutFraction)),
+      })
+    }
+    return out
+  }
 
   const phase = (lane) => (lane * slot) / Math.max(1, lanes)
   const slotOf = (lane, t) => Math.floor((t - phase(lane)) / slot)
@@ -208,13 +397,14 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       const round = Math.floor(p / pool.length)
       const offset = p - round * pool.length
       const order = laneOrder(lane, round)
+      const mean = ranged ? meanGlobal(start, end) : null
       let layer
       const seen = trace ? [] : null
       for (let k = 0; k < order.length && !layer; k++) {
         const i = (offset + k) % order.length
         const name = order[i]
-        if (!order.absent.has(i) && !busy.has(name) && fits(name)) layer = name
-        else if (seen) seen.push({ layer: name, why: whyNot(name, order.absent.has(i), busy, tagCount) })
+        if (!order.absent.has(i) && !busy.has(name) && fits(name) && inRange(name, mean)) layer = name
+        else if (seen) seen.push({ layer: name, why: whyNot(name, order.absent.has(i), busy, tagCount, mean) })
       }
       if (trace) {
         const reached = new Set([...seen.map((x) => x.layer), layer])
@@ -228,9 +418,10 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   }
 
   /** Why a layer couldn't take a piece: the first rule that stopped it. */
-  function whyNot(name, absent, busy, tagCount) {
+  function whyNot(name, absent, busy, tagCount, mean = null) {
     if (absent) return { reason: 'chance', pickWeight: layers[name].pickWeight }
     if (busy.has(name)) return { reason: 'busy' }
+    if (!inRange(name, mean)) return { reason: 'intensity', mean: Math.round(mean * 100) / 100, pickRange: layers[name].pickRange }
     for (const tag of tagsOf(name)) {
       if ((tagCount[tag] ?? 0) >= (tagLimits[tag] ?? Infinity)) return { reason: 'tag-limit', tag, limit: tagLimits[tag] }
       const by = [...(excluded[tag] ?? [])].find((other) => (tagCount[other] ?? 0) > 0)
@@ -255,6 +446,9 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         pickSlot(lane, i, trace)
         for (const c of trace) if (c.start < t1 && c.end > t0) out.push(c)
       }
+    }
+    for (let m = 0; m < highLanes.length; m++) {
+      for (const g of highLaneGroups(m, t0, t1)) highPick(m, g, out)
     }
     return out.sort((a, b) => a.start - b.start || a.lane - b.lane)
   }
@@ -488,6 +682,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   function activationsInRange(t0, t1) {
     const out = []
     for (let lane = 0; lane < lanes; lane++) out.push(...laneActivations(lane, t0, t1))
+    for (let m = 0; m < highLanes.length; m++) out.push(...highLaneActivations(m, t0, t1))
     out.push(...triggerActivations(t0, t1))
     return out.sort((a, b) => a.activationTime - b.activationTime)
   }
@@ -495,7 +690,6 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   // ── cuts and trigger layers (V2) ───────────────────────────────────────
 
   const onCut = (layer) => layers[layer]?.onCut ?? 'ease'
-  const CUT_STOP = 0.3 // seconds: how fast an onCut 'stop' layer goes
   const TRIGGER_WINDOW = 30 // seconds a trigger activation lasts (its one sound may run on)
 
   /**
@@ -512,7 +706,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     // like it came from nowhere.
     const audible = directorConfig.global?.highs?.cut?.audible ?? 0.6
     return global.cutsInRange(t0, t1).filter((c) =>
-      stoppers.some((n) => presenceAt(n, c.time - 1e-3) * Math.min(1, intensityAt(n, c.time - 1e-3)) >= audible),
+      stoppers.some((n) => presenceAt(n, c.time - CUT_LEAD - 1e-3) * Math.min(1, intensityAt(n, c.time - CUT_LEAD - 1e-3)) >= audible),
     )
   }
 
@@ -541,6 +735,11 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     for (let lane = 0; lane < lanes; lane++) {
       for (const a of laneActivations(lane, t, t + 1e-9)) {
         if (a.layer === layer) return a
+      }
+    }
+    for (let m = 0; m < highLanes.length; m++) {
+      for (const a of highLaneActivations(m, t, t + 1e-9)) {
+        if (a.layer === layer && a.activationTime <= t && t < a.retirement) return a
       }
     }
     return null
@@ -598,11 +797,14 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     // whole files that fit).
     if (layers[layer]?.trigger || layers[layer]?.wholeFiles) return 1
     let p = presenceBeforeCut(a, t)
-    // onCut 'stop': gone within CUT_STOP of a cut during the activation, and
-    // silent for the rest of it.
+    // onCut 'stop': fades out over the CUT_LEAD seconds before a cut in the
+    // activation, silent from the cut for the rest of it.
     if (onCut(layer) === 'stop' && p > 0) {
-      const cut = global.cutsInRange(a.activationTime, t + 1e-9)[0]
-      if (cut) p = t >= cut.time + CUT_STOP - 1e-6 ? 0 : p * Math.max(0, 1 - (t - cut.time) / CUT_STOP)
+      const cut = global.cutsInRange(a.activationTime + CUT_LEAD, t + CUT_LEAD + 1e-9)[0]
+      if (cut) {
+        const from = cut.time - CUT_LEAD
+        p = t >= cut.time - 1e-6 ? 0 : t <= from ? p : p * Math.max(0, (cut.time - t) / CUT_LEAD)
+      }
     }
     return p
   }
@@ -619,6 +821,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   return {
     slot,
     lanes,
+    highLanes: [...highLanes],
     activationsInRange,
     activationAt,
     isActive,

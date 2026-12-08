@@ -443,3 +443,36 @@ describe.skipIf(!hasFfmpeg)('render — joining a file part-way (startAt anywher
     expect(levelDb(file, { start: 3.05, duration: 2.9 })).toBeLessThan(-80)
   })
 })
+
+describe.skipIf(!hasFfmpeg)('render — distance (wall graded)', () => {
+  let low, high
+  beforeAll(() => {
+    outDir = makeTempDir()
+    low = makeTone(outDir, { freq: 441, seconds: 10 })
+    high = makeTone(outDir, { freq: 5000, seconds: 10 })
+  })
+  afterAll(() => rmSync(outDir, { recursive: true, force: true }))
+
+  const sound = (file, o = {}) => event({ file, filename: path.basename(file), start: 0.5, duration: 8, ...o })
+  const level = async (events) => levelDb((await renderTimeline(events, 10, 5)).file, { start: 1, duration: 7 })
+
+  test('far is quieter, and highs go far more than lows; near is as recorded', { timeout: 120_000 }, async () => {
+    const lowNear = await level([sound(low)])
+    const lowFar = await level([sound(low, { distance: 1 })])
+    const highNear = await level([sound(high)])
+    const highFar = await level([sound(high, { distance: 1 })])
+    const lowHalf = await level([sound(low, { distance: 0.5 })])
+    expect(lowNear - lowFar).toBeGreaterThan(25)
+    expect(lowNear - lowFar).toBeLessThan(50)
+    expect(highNear - highFar).toBeGreaterThan(lowNear - lowFar + 20)
+    expect(lowHalf).toBeLessThan(lowNear - 8)
+    expect(lowHalf).toBeGreaterThan(lowFar + 5)
+  })
+
+  test('a far sound across chunks matches one rendered in one chunk', { timeout: 60_000 }, async () => {
+    const e = sound(low, { distance: 0.7, start: 0.5, duration: 8 })
+    const split = levelDb((await renderTimeline([e], 10, 3)).file, { start: 1, duration: 7 })
+    const whole = levelDb((await renderTimeline([e], 10, 10)).file, { start: 1, duration: 7 })
+    expect(Math.abs(split - whole)).toBeLessThan(0.2)
+  })
+})

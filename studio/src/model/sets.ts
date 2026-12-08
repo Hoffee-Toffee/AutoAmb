@@ -121,6 +121,16 @@ export function mergeSet(layer: SetsLayer, from: string, into: string): SetsLaye
   return deleteSet(l, from)
 }
 
+/** Switch a set off (kept in the layer, never played) or back on. */
+export function setDisabled(layer: SetsLayer, name: string, disabled: boolean): SetsLayer {
+  const l = clone(layer)
+  const d = l.sets?.[name]
+  if (!d) return layer
+  if (disabled) d.disabled = true
+  else delete d.disabled
+  return l
+}
+
 /** Move a set to a new position in the list (play order for in turn and pairs). */
 export function reorderSet(layer: SetsLayer, name: string, index: number): SetsLayer {
   const l = clone(layer)

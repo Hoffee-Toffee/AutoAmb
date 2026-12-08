@@ -6,6 +6,7 @@
   "spacingFrom": "end",
   "jitter": 3,
   "position": "per-appearance",
+  "duck": { "tags": ["music", "room"], "by": 6, "attack": 0.3, "release": 1.5 },
   "sets": {
     "main": {
       "files": [

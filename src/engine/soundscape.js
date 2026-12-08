@@ -1,8 +1,8 @@
 import { normalizeSets, generatePosition } from '../utils/audio.js'
-import { buildVolumeEnvelope, usesSharedPosition } from '../utils/intensity.js'
+import { buildVolumeEnvelope, usesSharedPosition, valueAt } from '../utils/intensity.js'
 import { generateTimelineEvents } from '../scheduler/scheduler.js'
-import { createDirector, DIRECTOR_FIELDS } from '../director/stateless.js'
-import { makeRng } from '../utils/hash.js'
+import { createDirector, DIRECTOR_FIELDS, CUT_LEAD } from '../director/stateless.js'
+import { makeRng, hashFloat } from '../utils/hash.js'
 import { withRng } from '../utils/rng.js'
 import { normalizeGains } from './normalize.js'
 
@@ -72,6 +72,60 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     longestFile[name] = all.length ? Math.max(...all) : 0
   }
 
+  // Ducking (layer `duck`: { tags, by, attack, release }): while a ducking
+  // layer's sound plays, every layer with one of `tags` (all others when
+  // none) is turned down by `by` dB, from `attack` s before the sound
+  // starts (its start is known ahead) back up over `release` s after it
+  // ends. A pair that ducks each other is ignored.
+  const duckersOf = {}
+  for (const [d, l] of Object.entries(layers)) {
+    if (!l.duck) continue
+    for (const [t, lt] of Object.entries(layers)) {
+      if (t === d) continue
+      if (l.duck.tags?.length && !(lt.tags ?? []).some((x) => l.duck.tags.includes(x))) continue
+      ;(duckersOf[t] ??= []).push(d)
+    }
+  }
+  const allDuckers = structuredClone(duckersOf)
+  for (const [t, ds] of Object.entries(allDuckers)) duckersOf[t] = ds.filter((d) => !(allDuckers[d] ?? []).includes(t))
+  const ducking = new Set()
+  /** Sounds of a ducking layer near [t0, t1): [start, end, attack, release, factor]. */
+  function duckSpans(target, t0, t1) {
+    const out = []
+    if (ducking.has(target)) return out // a longer loop of duckers: ignored
+    ducking.add(target)
+    try {
+      for (const d of duckersOf[target] ?? []) {
+        const { by = 6, attack = 0.3, release = 1.5 } = layers[d].duck
+        const factor = 10 ** (-Math.abs(by) / 20)
+        for (const chain of chainsFor(d, t0 - release, t1 + attack, true)) {
+          chain.ensure(t1 + attack)
+          for (const e of chain.eventsFor()) {
+            const end = e.start + e.duration
+            if (e.start - attack >= t1 || end + release <= t0) continue
+            if (!(e.startVolume > 0) && !(e.endVolume > 0)) continue
+            out.push([e.start, end, attack, release, factor])
+          }
+        }
+      }
+    } finally {
+      ducking.delete(target)
+    }
+    return out
+  }
+  /** The duck gain at t from those spans (1 = not ducked); overlapping ducks don't stack. */
+  function duckGain(spans, t) {
+    let g = 1
+    for (const [s, e, a, r, f] of spans) {
+      let x = 0
+      if (t >= s && t <= e) x = 1
+      else if (t < s && t > s - a) x = 1 - (s - t) / a
+      else if (t > e && t < e + r) x = 1 - (t - e) / r
+      if (x > 0) g = Math.min(g, 1 - (1 - f) * x)
+    }
+    return g
+  }
+
   // Per-layer file gains (normalize), worked out once.
   const gains = {}
   const gainOf = (name) => (gains[name] ??= normalizeGains(layers[name], filesData[name], config.normalize))
@@ -129,6 +183,9 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
         usesSharedPosition(layerData)
           ? withRng(rng, () => generatePosition())
           : undefined,
+      // A distance range drawn per appearance: one point in each range, from
+      // its own seed, so setting a distance never changes what else is picked.
+      distanceU: usesDistance(layerData) ? makeRng(seed, 'distance', layerName, key)() : undefined,
     }
     // Starts are bounded by the loop below, not by a run length.
     const cfg = { ...config, duration: Infinity, joinAt }
@@ -162,7 +219,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
             let fits = layerData.wholeFiles && !isEpoch ? e.start + e.duration <= chain.end : e.start < chain.end + tail
             // A trigger layer (e.g. a stinger) plays one sound per trigger.
             if (layerData.trigger && chain.events.length > 0) fits = false
-            if (fits) chain.events.push(finishEvent(e, layerData, layerName, layerData.wholeFiles && !isEpoch ? chain.end : Infinity))
+            if (fits) chain.events.push(finishEvent(e, layerData, layerName, layerData.wholeFiles && !isEpoch ? chain.end : Infinity, chain))
           }
           if (setToggled) chain.setIndex = advanceSet(layerData, files, used ?? chain.setIndex)
           chain.step++
@@ -223,16 +280,18 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
 
   function cutTimes(t0, t1) {
     if (!director.cutsInRange) return []
-    return director.cutsInRange(t0 - 1, t1).flatMap((c) => [c.time - 1e-3, c.time, c.time + 0.3])
+    return director.cutsInRange(t0 - 1, t1 + CUT_LEAD).flatMap((c) => [c.time - CUT_LEAD - 1e-3, c.time - CUT_LEAD, c.time - 1e-3, c.time, c.time + 0.3])
   }
 
-  function finishEvent(event, layerData, layerName, until = Infinity) {
+  function finishEvent(event, layerData, layerName, until = Infinity, chain = null) {
     // wholeFiles: a file may end exactly as its activation does; read its
     // level just inside the activation, so its last moment isn't silenced.
     const at = (t) => Math.min(t, until - 1e-3)
     // Snap to the output sample grid so a sound starts on the same sample
     // whether it is delayed into a chunk or resumed part-way through one.
     event.start = Math.round(event.start * SAMPLE_RATE) / SAMPLE_RATE
+    const ducks = duckersOf[layerName] ? duckSpans(layerName, event.start, event.start + event.duration) : []
+    const presence = presenceAt && ((t) => presenceAt(layerName, at(t)))
     event.volumeEnvelope = buildVolumeEnvelope(
       layerData,
       event.set,
@@ -240,8 +299,8 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
       event.duration,
       (t) => intensityAt(layerName, at(t)),
       automationStep,
-      presenceAt && ((t) => presenceAt(layerName, at(t))),
-      cutTimes(event.start, event.start + event.duration),
+      ducks.length ? (t) => (presence ? presence(t) : 1) * duckGain(ducks, t) : presence,
+      [...cutTimes(event.start, event.start + event.duration), ...ducks.flatMap(([s, e, a, r]) => [s - a, s, e, e + r])],
     )
     // normalize: even out files recorded at different levels (see normalize.js).
     // A file's own settings (its set's `fileSettings`): level, trims, fades.
@@ -259,6 +318,24 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     const fadeOut = own.fadeOut ?? layerData[`${event.set}_fadeOut`] ?? layerData.fadeOut ?? xfade
     if (fadeIn > 0) event.fadeIn = Math.min(fadeIn, event.duration)
     if (fadeOut > 0) event.fadeOut = Math.min(fadeOut, event.duration)
+    // Distance (0 close to 1 far; rendered by processor/distance.js): the
+    // set's or layer's range at this intensity. A range is drawn per sound
+    // (hashed from the sound, so no other pick moves), or once per
+    // appearance (distanceVaries); stems share the appearance's. Always
+    // recorded once worked out (0 renders as recorded), so a second pass
+    // (rhythm splices) never draws again.
+    if (event.distance === undefined) {
+      const range = valueAt(layerData, event.set, 'distance', intensityAt(layerName, at(event.start)))
+      if (Array.isArray(range)) {
+        const [near, far] = range
+        let u = 0
+        if (far !== near) {
+          const varies = layerData[`${event.set}_distanceVaries`] ?? layerData.distanceVaries
+          u = varies === 'per-appearance' || layerData.cycleMode === 'stems' ? (chain?.distanceU ?? 0.5) : hashFloat(seed, 'distance', layerName, event.set, event.filename, event.start)
+        }
+        event.distance = Math.round((near + (far - near) * u) * 1000) / 1000
+      }
+    }
     return event
   }
 
@@ -435,11 +512,16 @@ function planKeys(mainConfig, layers, filesData, seed, options) {
   const directorKey = options.director ? options.directorKey : directorKeyOf(mainConfig.director, layers)
   if (directorKey === undefined) throw new Error('planCache with a custom director needs options.directorKey')
   const common = hash53(JSON.stringify([seed, config, mainConfig.director?.slotCrossfade, directorKey]))
-  const out = {}
+  const own = {}
   for (const [n, l] of Object.entries(layers)) {
     const f = filesData[n]
-    out[n] = `${n}:${common}:${hash53(JSON.stringify([l, f?.validFiles, f?.durations]))}`
+    own[n] = hash53(JSON.stringify([l, f?.validFiles, f?.durations]))
   }
+  // A ducked layer's sounds depend on its duckers' plans too (layer `duck`).
+  const duckers = Object.keys(layers).filter((n) => layers[n].duck)
+  const duckKey = duckers.length ? hash53(JSON.stringify(duckers.map((n) => own[n]))) : ''
+  const out = {}
+  for (const n of Object.keys(layers)) out[n] = `${n}:${common}:${own[n]}${duckKey ? `:${duckKey}` : ''}`
   return out
 }
 
@@ -478,4 +560,10 @@ export function resolveStartTime(config) {
   const chunk = config.chunkDuration
   // Align to the chunk grid so restarts land on the same chunk boundaries.
   return Math.floor(Date.now() / 1000 / chunk) * chunk
+}
+
+/** Whether a layer, a set or a response key sets a distance. */
+function usesDistance(layerData) {
+  const has = (o) => Object.keys(o ?? {}).some((k) => k === 'distance' || k.endsWith('_distance'))
+  return has(layerData) || Object.values(layerData.intensity ?? {}).some(has)
 }

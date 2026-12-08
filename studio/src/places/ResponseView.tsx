@@ -15,6 +15,8 @@ import { compileLayer } from '@engine/project/compile.js'
 import { valueAt, volumeAt, weightAt } from '@engine/utils/intensity.js'
 import { kindOf, type LayerJson } from '../model/kinds'
 import { useTransport, intensityNow } from '../transport/transport'
+import { PositionPicker, positionLabel, type Position } from './PositionPicker'
+import { DistanceInput, distanceLabel, type Distance } from './DistanceInput'
 import { clearOn, getValue, moveKey, movePoint, removePoint, runsWhere, setKey, setOnFrom, setPointValue, snapAt, spacingAxis, type Point, type PointSetting, type Track } from '../model/points'
 
 const W = 900, LEFT = 120, RIGHT = 16
@@ -325,7 +327,7 @@ export function ResponseView({ layer, name, onPoints, activeSet }: { layer: Laye
       {points.length > 0 && (
         <Table mt="xs" fz="xs" ff="monospace" striped highlightOnHover withTableBorder>
           <Table.Thead>
-            <Table.Tr><Table.Th>at</Table.Th><Table.Th>volume</Table.Th><Table.Th>spacing</Table.Th><Table.Th>on</Table.Th><Table.Th>per set</Table.Th></Table.Tr>
+            <Table.Tr><Table.Th>at</Table.Th><Table.Th>volume</Table.Th><Table.Th>spacing</Table.Th><Table.Th>on</Table.Th><Table.Th>per set</Table.Th><Table.Th>other</Table.Th></Table.Tr>
           </Table.Thead>
           <Table.Tbody>
             {points.map((p) => (
@@ -338,6 +340,7 @@ export function ResponseView({ layer, name, onPoints, activeSet }: { layer: Laye
                   {Object.entries(p.sets ?? {}).map(([n, v]) => `${n}: ${[v.spacing !== undefined ? `${v.spacing} s` : '', v.volume !== undefined ? `×${v.volume}` : ''].filter(Boolean).join(' ')}`).join(' · ')}
                   {p.bpm !== undefined ? `${p.bpm} BPM` : ''}
                 </Table.Td>
+                <Table.Td>{extrasText(p as never)}</Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
@@ -462,11 +465,23 @@ function KeyPanel({ point, points, sets, track, onNow, commit, onMoved, onClose 
   )
 }
 
-const POSITIONS = [{ value: 'centre', label: 'Centre' }, { value: 'per-appearance', label: 'Per appearance' }, { value: 'per-sound', label: 'Per sound' }]
+
+/** A key's values the graph doesn't draw, in a few words (the table's "other" column). */
+function extrasText(p: { jitter?: number; pitch?: number[]; position?: Position; distance?: Distance; sets?: Record<string, { jitter?: number; pitch?: number[]; position?: Position; distance?: Distance }> }): string {
+  const one = (v: { jitter?: number; pitch?: number[]; position?: Position; distance?: Distance }) => [
+    v.jitter !== undefined ? `jitter ${v.jitter} s` : '',
+    v.pitch ? `pitch ${v.pitch.join('–')}` : '',
+    v.position !== undefined ? `pos ${positionLabel(v.position).toLowerCase()}` : '',
+    v.distance !== undefined ? `dist ${distanceLabel(v.distance)}` : '',
+  ].filter(Boolean).join(' ')
+  const own = one(p)
+  const sets = Object.entries(p.sets ?? {}).map(([n, v]) => (one(v) ? `${n}: ${one(v)}` : '')).filter(Boolean)
+  return [own, ...sets].filter(Boolean).join(' · ')
+}
 
 /** A key's jitter, pitch range and position (not drawn on the graph). */
 function PointExtras({ values, set, onPut }: {
-  values: { jitter?: number; pitch?: number[]; position?: string }
+  values: { jitter?: number; pitch?: number[]; position?: Position; distance?: Distance }
   set?: string
   onPut: (field: PointSetting, v: number | number[] | string | undefined, what: string) => void
 }) {
@@ -491,8 +506,10 @@ function PointExtras({ values, set, onPut }: {
       <NumberInput size="xs" w={70} label="to" min={0.1} step={0.05} decimalScale={3} placeholder="–"
         value={pitch?.[1] ?? ''} onChange={(v) => putPitch(1, num(v))} />
       {pitch !== undefined && x('pitch')}
-      <Select size="xs" w={140} label="Position" data={POSITIONS} placeholder="not keyed" clearable
-        value={values.position ?? null} onChange={(v) => onPut('position', v ?? undefined, v ? `key ${of}position` : `remove ${of}position`)} />
+      <PositionPicker w={140} label="Position" placeholder="not keyed" clearable
+        value={values.position} onChange={(v) => onPut('position', v, v !== undefined ? `key ${of}position` : `remove ${of}position`)} />
+      <DistanceInput w={64} placeholder="not keyed" value={values.distance}
+        onChange={(v) => onPut('distance', v, v !== undefined ? `key ${of}distance` : `remove ${of}distance`)} />
     </Group>
   )
 }

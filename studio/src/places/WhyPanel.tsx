@@ -25,6 +25,7 @@ const WHY: Record<string, string> = {
   'tag-limit': 'a tag at its limit',
   excluded: 'excluded by a tag playing',
   chance: 'sat the round out by chance (pickWeight)',
+  intensity: 'the overall intensity was outside its pick range',
 }
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const dur = (s: number) => (s >= 90 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`)

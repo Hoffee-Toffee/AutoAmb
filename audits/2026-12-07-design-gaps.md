@@ -9,6 +9,11 @@
 >   16 is closer.
 > - **#1 done** (except cue points). Each set has `fileSettings` by path: volume, weight, trims and fades. Intents
 >   5, 6 and 7 are now Yes.
+> - **12 done.** `position` takes a fixed spot (-1 to 1), `near-centre` and `alternate`, on a layer, set or key.
+> - **15 done.** `distance` (0-1 or a range, per sound or per appearance) on a layer, set or key, rendered as the
+>   review's graded wall.
+> - **32 done** (more layers during highs): director `density`, extra lanes open during highs. Not on yet.
+> - **#4 done:** layer `pickRange` (global intensity range a lane takes it in).
 > - **User decisions** are in `C:\Users\Admin\Human Review.md`:
 >   - Scenes and cross-layer triggers (#8, #9) are later or out of scope.
 >   - Day/night keyframes (37) are later.

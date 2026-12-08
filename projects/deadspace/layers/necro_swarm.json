@@ -37,7 +37,13 @@
     "bed": { "files": ["nec/swarm_skitter_01.exa.ogg"] }
   },
   "intensity": [
-    { "at": 0, "volume": 0.2, "on": ["scurry"], "sets": { "scurry": { "spacing": 10 } } },
+    {
+      "at": 0,
+      "volume": 0.2,
+      "on": ["scurry"],
+      "sets": { "scurry": { "spacing": 10 } },
+      "distance": [0.2, 0.6]
+    },
     {
       "at": 0.8,
       "volume": 0.3,
@@ -48,7 +54,9 @@
       "at": 2,
       "volume": 0.45,
       "on": ["scurry", "bed"],
-      "sets": { "scurry": { "spacing": 3 }, "bed": { "spacing": 30 } }
+      "sets": { "scurry": { "spacing": 3 }, "bed": { "spacing": 30 } },
+      "distance": [0, 0.2]
     }
-  ]
+  ],
+  "distanceVaries": "per-appearance"
 }

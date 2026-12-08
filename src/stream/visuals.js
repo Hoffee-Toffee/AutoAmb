@@ -253,6 +253,19 @@ function sample(img, S, x, y, out, o) {
 }
 
 /** Decode an image to S x S RGBA. */
+/** One still frame of the logo (gear and bars at time t) as a PNG, S px square (the Studio's favicon). */
+export async function logoPng({ gear, out, S = 64, t = 2 }) {
+  const frame = renderLogo(await decodeRgba(gear, S), S, t)
+  await new Promise((resolve, reject) => {
+    const p = spawn(ffmpegPath, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${S}x${S}`, '-i', '-', '-frames:v', '1', out])
+    let err = ''
+    p.stderr.on('data', (d) => (err += d))
+    p.on('error', reject)
+    p.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(err))))
+    p.stdin.end(frame)
+  })
+}
+
 async function decodeRgba(file, S) {
   return new Promise((resolve, reject) => {
     const p = spawn(ffmpegPath, ['-v', 'error', '-i', file, '-vf', `scale=${S}:${S}:flags=lanczos,format=rgba`, '-f', 'rawvideo', '-'])

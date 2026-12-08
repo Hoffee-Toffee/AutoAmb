@@ -9,7 +9,7 @@ export interface Point {
   spacing?: number
   jitter?: number
   on?: string[]
-  sets?: Record<string, { volume?: number; spacing?: number; jitter?: number; pitch?: number[]; position?: string }>
+  sets?: Record<string, { volume?: number; spacing?: number; jitter?: number; pitch?: number[]; position?: string | number; distance?: number | [number, number] }>
   bpm?: number
   [key: string]: unknown
 }
@@ -55,7 +55,7 @@ export function setKey(points: Point[], at: number, t: Track, v: number | undefi
 }
 
 /** A value the graph doesn't draw (pitch ranges, positions): set or clear it at a key. */
-export type PointSetting = 'jitter' | 'pitch' | 'position'
+export type PointSetting = 'jitter' | 'pitch' | 'position' | 'distance'
 export function setPointValue(points: Point[], at: number, set: string | null, field: PointSetting, v: number | number[] | string | undefined): Point[] {
   const t = (set ? { set, field } : { field }) as unknown as Track
   return setKey(points, at, t, v as number | undefined)

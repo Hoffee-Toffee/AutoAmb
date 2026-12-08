@@ -137,5 +137,5 @@ export function createGlobalIntensity(options = {}, seed = 'autoamb') {
     return out
   }
 
-  return { at, softAt, baseAt, highsInRange, cutsInRange }
+  return { at, softAt, baseAt, highsInRange, cutsInRange, high, every: highs.every, longest }
 }

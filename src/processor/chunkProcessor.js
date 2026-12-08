@@ -2,6 +2,7 @@ import { promises as fs } from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { getAudioDuration, getAudioChannels } from '../utils/audio.js'
+import { distanceFilters } from './distance.js'
 import { processAudioChunk as processAudioChunkCli } from '../utils/ffmpeg.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -126,6 +127,7 @@ export async function generateFilterComplex(
         layer: event.layer,
         pan: event.pan,
         dist: event.dist,
+        distance: event.distance,
         offset: event.offset || 0,
         duration,
         processingTime: Date.now() - processingStartTime,
@@ -182,15 +184,21 @@ export async function generateFilterComplex(
       // e.g. at a constant layer's epoch handover), then fades. A sound that
       // joins its file part-way (startAt 'anywhere') starts fileOffset
       // seconds in, and is shaped from there like any sound of its duration.
-      const shape = [
+      // A distant sound (event.distance, see distance.js) is filtered before
+      // the fades, so its echo ends inside the sound's own fade-out.
+      const far = distanceFilters(event.distance, `a${index}_cut`, `a${index}_far`, `a${index}_dist`)
+      const cut = [
         'aresample=44100',
         event.fileOffset > 0 ? `atrim=start_sample=${samples(event.fileOffset)},asetpts=PTS-STARTPTS` : '',
         `atrim=end_sample=${samples(duration)}`,
-        fadeFilters(event, duration),
-      ]
-        .filter(Boolean)
-        .join(',')
-      chainParts.push(`[${currentInputLabel}]${shape}[a${index}_fade]`)
+      ].filter(Boolean)
+      const fades = fadeFilters(event, duration)
+      if (far.length) {
+        chainParts.push(`[${currentInputLabel}]${cut.join(',')}[a${index}_cut]`, ...far)
+        chainParts.push(`[a${index}_far]${fades || 'anull'}[a${index}_fade]`)
+      } else {
+        chainParts.push(`[${currentInputLabel}]${[...cut, fades].filter(Boolean).join(',')}[a${index}_fade]`)
+      }
       currentInputLabel = `a${index}_fade`
 
       if (preprocessFilter) {

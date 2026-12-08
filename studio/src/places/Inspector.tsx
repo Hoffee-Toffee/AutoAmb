@@ -15,13 +15,16 @@ import { compileLayer } from '@engine/project/compile.js'
 import { weightAt } from '@engine/utils/intensity.js'
 import { pct, useForecast } from '../state/forecast'
 import { fieldsFor, type LayerSchema as Schema, type Prop } from '../model/inspector'
+import { PositionPicker } from './PositionPicker'
+import { DistanceInput, type Distance } from './DistanceInput'
 const ENUM_LABELS: Record<string, Record<string, string>> = {
   play: { together: 'Together', 'in-turn': 'In turn', 'files-in-turn': 'Files in turn', stems: 'Stems' },
   spacingFrom: { start: 'Sound start', end: 'Sound end' },
-  position: { centre: 'Centre', 'per-appearance': 'Per appearance', 'per-sound': 'Per sound' },
+  position: { centre: 'Centre', 'per-appearance': 'Per appearance', 'per-sound': 'Per sound', 'near-centre': 'Near centre', alternate: 'Alternate L/R' },
   transition: { any: 'Any', fast: 'Fast', slow: 'Slow' },
   onCut: { ease: 'Ease down', instant: 'Drop at once', stop: 'Stop' },
   fileOrder: { shuffle: 'Shuffle', weighted: 'Weighted' },
+  distanceVaries: { 'per-sound': 'Per sound', 'per-appearance': 'Per appearance' },
   startAt: { beginning: 'From the beginning', anywhere: 'Anywhere (joins part-way)' },
 }
 
@@ -151,6 +154,24 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
           <Group gap="xs"><Text size="xs" w={60}>Gap</Text><NumberInput size="xs" w={70} min={0} step={0.01} suffix=" s" value={b.gap[0]} onChange={(v) => upd('gap', 0, Number(v))} /><Text size="xs">to</Text><NumberInput size="xs" w={70} min={0} step={0.01} suffix=" s" value={b.gap[1]} onChange={(v) => upd('gap', 1, Number(v))} /></Group>
         </Stack>
       )
+    } else if (k === 'position') {
+      control = <PositionPicker w={200} slider value={value as string | number | undefined} onChange={(v) => set(k, v === 'centre' ? undefined : v)} placeholder="Centre" />
+    } else if (k === 'distance') {
+      control = <DistanceInput label="From" w={90} value={value as Distance | undefined} onChange={(v) => set(k, v)} />
+    } else if (k === 'duck') {
+      const dk = (value as { tags?: string[]; by?: number; attack?: number; release?: number }) ?? {}
+      const upd = (key: string, v: unknown) => set(k, Object.fromEntries(Object.entries({ ...dk, [key]: v }).filter(([, x]) => x !== undefined && !(Array.isArray(x) && !x.length))))
+      const n = (v: string | number) => (v === '' ? undefined : Number(v))
+      control = (
+        <Stack gap={4}>
+          <TagsInput size="xs" label="Turns down layers tagged" data={knownTags} placeholder="none = every other layer" value={dk.tags ?? []} onChange={(v) => upd('tags', v)} />
+          <Group gap="xs">
+            <NumberInput size="xs" w={90} label="By" suffix=" dB" min={0} max={60} step={1} placeholder="6" value={dk.by ?? ''} onChange={(v) => upd('by', n(v))} />
+            <NumberInput size="xs" w={90} label="Down over" suffix=" s" min={0} step={0.1} decimalScale={2} placeholder="0.3" value={dk.attack ?? ''} onChange={(v) => upd('attack', n(v))} />
+            <NumberInput size="xs" w={90} label="Back up over" suffix=" s" min={0} step={0.5} decimalScale={2} placeholder="1.5" value={dk.release ?? ''} onChange={(v) => upd('release', n(v))} />
+          </Group>
+        </Stack>
+      )
     } else if (k === 'spacingFrom') {
       control = <Checkbox size="xs" label="From the end of each sound" checked={(value ?? p.default) === 'end'} onChange={(e) => set(k, e.currentTarget.checked ? 'end' : undefined)} />
     } else if (p.enum && p.type === 'string') {
@@ -210,7 +231,7 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
           <Menu.Target><Button size="xs" variant="default">+ Add behaviour</Button></Menu.Target>
           <Menu.Dropdown>
             {plan.modulesOff.map((k) => [k, pr(k)] as const).map(([k, p]) => (
-              <Menu.Item key={k} onClick={() => set(k, k === 'hold' ? 'file' : k === 'wholeFiles' ? true : k === 'buildIn' ? 60 : k === 'intensityRange' ? [0, 2] : { count: [3, 6], gap: [0.1, 0.25] })}>
+              <Menu.Item key={k} onClick={() => set(k, k === 'hold' ? 'file' : k === 'wholeFiles' ? true : k === 'buildIn' ? 60 : k === 'intensityRange' ? [0, 2] : k === 'duck' ? { tags: ['music'], by: 6 } : { count: [3, 6], gap: [0.1, 0.25] })}>
                 <Text size="sm">{p['x-label']}</Text>
                 <Text size="xs" c="dimmed">{p['x-help']}</Text>
               </Menu.Item>

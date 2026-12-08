@@ -123,8 +123,8 @@ describe('inspector field plan (E14)', async () => {
     expect(shown).toContain('volume')
   })
 
-  test('annc: its behaviours show as cards (hold, whole files); breath shows pairs', () => {
-    expect(fieldsFor(schema, layers.annc).modulesOn.sort()).toEqual(['hold', 'wholeFiles'])
+  test('annc: its behaviours show as cards (ducking, hold, whole files); breath shows pairs', () => {
+    expect(fieldsFor(schema, layers.annc).modulesOn.sort()).toEqual(['duck', 'hold', 'wholeFiles'])
     expect(all(fieldsFor(schema, layers.breath))).toContain('phases')
   })
 

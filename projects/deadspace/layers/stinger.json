@@ -1,12 +1,14 @@
 {
-  "notes": "Stingers: one hit at each cut that halts the music (a high ending in a sudden drop). Bigger highs get bigger stingers: brass stabs from 1.5, medium hits from 1.7, the long large ones from 1.85.",
+  "notes": "Stingers: one hit at each cut that halts the music (a high ending in a sudden drop). Bigger highs get bigger stingers: medium hits from 1.5 (cuts start there), the long large ones from 1.85. The small brass stabs are disabled (the user found them all bad, 2026-12-03); enable the set to bring them back.",
   "status": "published",
   "tags": ["stinger"],
   "trigger": "cut",
   "volume": 1,
   "normalize": -16,
+  "duck": { "by": 6, "attack": 0.3, "release": 1.5 },
   "sets": {
     "small": {
+      "disabled": true,
       "files": [
         "sfx/stng_sml_brass_01.exa.ogg",
         "sfx/stng_sml_brass_02.exa.ogg",
@@ -121,8 +123,7 @@
     }
   },
   "intensity": [
-    { "at": 0, "volume": 1, "on": ["small"] },
-    { "at": 1.7, "volume": 1, "on": ["medium"] },
+    { "at": 0, "volume": 1, "on": ["medium"] },
     { "at": 1.85, "volume": 1, "on": ["large"] }
   ]
 }

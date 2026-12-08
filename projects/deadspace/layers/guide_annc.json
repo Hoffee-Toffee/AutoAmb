@@ -5,6 +5,7 @@
   "volume": 1,
   "play": "files-in-turn",
   "spacingFrom": "end",
+  "duck": { "tags": ["music", "room"], "by": 6, "attack": 0.3, "release": 1.5 },
   "sets": {
     "altman_pa": {
       "files": [

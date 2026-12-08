@@ -4,8 +4,8 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
 
 ## State
 
-- All tests pass (391) and the Studio builds. The working tree has a lot of **uncommitted** changes since commit
-  `4a10524`. Commit or stage only when the user asks.
+- All tests pass (423) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
+  2026-12-08 to do sections 1–5 of the work list, commit included). Otherwise commit only when asked.
 - The user's Studio server must be restarted after schema changes: it reads the schema once at startup.
 
 ## Done in the last session (uncommitted)
@@ -105,18 +105,98 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
   start with `breathe_in` (it lists `breathe_out` first; left for the user to drag).
 - Tests: `tests/integration/setOrder.test.js` (2).
 
+## Done since (position modes, design-gap intent 12, uncommitted)
+
+- `position` (layer, set, response key, a key's set) now also takes:
+  - `"near-centre"`: a new spot per sound, within ±0.25 of the middle (`NEAR_CENTRE` in scheduler.js).
+  - `"alternate"`: sounds swap sides (0.3–0.9 from the middle); the first side is random each appearance or
+    epoch. The side is kept in the clock's state (`lastEventEndTimes[layer].side`, stems `state.side`).
+  - A number from -1 (hard left) to 1 (hard right): a fixed spot. Numbers blend between response keys.
+- The new modes draw their spot when a sound starts (the together path used to draw every sub-block); the older
+  modes keep their draws, so existing output is unchanged. A burst in an in-turn layer gives each sound its own
+  spot with the new modes (older modes: one spot per run, as before).
+- Studio: `PositionPicker` (layer inspector with an L–R slider; set panel and key panel with a number).
+- Tests: `tests/integration/positionModes.test.js` (7).
+
+## Done since (distance, design-gap intent 15, uncommitted; the user chose "wall graded" 2026-12-08)
+
+- `distance`: 0 close (as recorded) to 1 far, behind a wall. A number or a range `[near, far]`. Set on the
+  layer, a set, a response key or a key's set, combined like spacing (a set wins over its layer; keys blend,
+  numbers and ranges alike). `distanceVaries` (layer or set): a range is drawn `per-sound` (default) or
+  `per-appearance` (from its own seed, so setting a distance never changes which files play). Stems share the
+  appearance's draw. compile keeps a range in the engine (a number becomes [d, d]).
+- Engine: `finishEvent` puts `event.distance` on sounds (none at 0). Positions still draw their old `dist`,
+  which stays unused (applying it would have moved every per-sound layer far away).
+- Render: `src/processor/distance.js`, the review's 4_wall_graded chain: up to 24 + 8 dB quieter, air low-pass
+  16 kHz → 1.8 kHz, steep wall low-pass 16 kHz → 700 Hz, echo 10 % → 70 % wet (taps up to 0.23 s). Applied before
+  the fades, inside the sound's length. Distance 0 is untouched (the demo's nearest step still had 10 % echo).
+- Studio: `DistanceInput` (from / to) in the layer inspector, the set's own settings, and the key panel;
+  "Distance varies" beside it. Distance ranges count as random for the seed control.
+- Not done: no layer uses it yet; the Studio's level previews and meters don't include it.
+- Tests: `tests/integration/distance.test.js` (6), render "distance (wall graded)" (2).
+
+## Done since (density curve, design-gap intent 32, uncommitted; the user chose "lanes open with intensity")
+
+- Director config `density: [{ at, layers }]` (mode v2 only; project schema). A point at 0 sets the base lanes
+  (instead of `maxLayers`); each higher point opens one more "high lane" per extra layer.
+- A high lane opens for every high that reaches its level: from when that high climbs past the level until it
+  falls back below it (or its cut), padded by `densityPad` (default 20 s) each side. Windows of overlapping highs
+  merge into one stay. The layer is the first in a seeded order (per lane and group) that isn't on in a base lane
+  or a lower high lane and fits the tag limits. Base lanes are exactly as before.
+- `stateless.js`: `highWindow`, `highGroup`, `highLaneGroups`, `highPick`, `highLaneActivations`; wired
+  into `activationsInRange`, `activationAt` and `choicesInRange` (Why panel). `globalIntensity.js` now
+  exposes `high`, `every` and `longest`. The forecast's `lanes` stat is the base lanes.
+- Not on for deadspace yet (the user's call). A start: `"density": [{ "at": 0, "layers": 3 }, { "at": 1.5, "layers": 4 }]`.
+  High lanes don't follow transitionSpacing (their edges can fall near other lanes' edges). "Sparse at calm"
+  (fewer lanes at low intensity) is not built.
+- Tests: `tests/integration/density.test.js` (5).
+
+## Done since (intensity-aware picking, design-gap #4, uncommitted)
+
+- Layer `pickRange: [min, max]` (global intensity, mode v2; schema "Picked at intensity", Basics section like pick
+  weight). A lane only takes the layer for a stay whose mean global intensity (sampled every 10 s) is inside it,
+  in base lanes and high lanes alike, so a highs-only layer ([1.2, 2]) mostly plays in the density curve's high
+  lanes. Layers without it are untouched. A stay that merges pieces or moves at a handover can drift a little
+  outside the range.
+- Why panel: a new reason, "intensity" (with the stay's mean and the range). `DIRECTOR_FIELDS` has `pickRange`.
+- Tests: `tests/integration/pickRange.test.js` (4).
+- Later (the user's note): tags whose layers rise or fall with intensity (proportional or inverse).
+
+## Done since (2026-12-08: sections 1–3 of the work list, ducking, audit fixes)
+
+- **Disabled sets** (the user asked): `sets.<name>.disabled: true` keeps a set in the layer but nothing plays it.
+  compile takes it out with its point values, `on` entries and stem level column (`withoutSets`) and keeps it
+  in `disabledSets`; decompile gives it back (at the end, without its point values: nothing but tests uses
+  decompile). Studio: "Disable set / Enable set" in the set's menu; the chip is greyed, struck through, "off".
+- **Stingers:** `small` disabled; medium from the first cut (1.5), large from 1.85. Cuts still start at 1.5.
+- **E12:** an onCut `stop` layer (music) fades out over the 0.25 s *before* a cut (`CUT_LEAD`), so it is gone as
+  the stinger starts. Stinger audibility is checked before the fade.
+- **Ducking:** layer `duck: { tags, by, attack, release }` (defaults 6 dB, 0.3 s, 1.5 s). While a ducking layer's
+  sound plays, layers with those tags (all others if none) go down; down starts `attack` s before the sound.
+  Overlapping ducks don't stack; a pair ducking each other is ignored. The ducked layer's plan key includes
+  the duckers' (plan cache). Studio: a "Ducks others" behaviour card.
+- **deadspace config:** annc, anti and guide_annc duck `music` and `room` by 6 dB; stingers duck everything by
+  6 dB; wheezer starts with `breathe_in`; annc `distance [0, 0.5]` per appearance (its far copy was already
+  gone); the 13 published creature layers: `distance` 0.2–0.6 at calm → 0–0.2 at 2, per appearance;
+  director `density` 3 lanes, 4 from 1.5. No layer is highs-only, so no `pickRange` is set.
+  `startAt: anywhere` was already on for hum, dementia and bg.
+- **Mini-audit (agent) fixes:** high-lane groups are a fixed point (the same from any query window; it was
+  window-dependent with dense highs); per-sound distance is hashed from the sound (no chain draws, so
+  adding it moves no other pick, and a second pass never redraws; distance is always recorded, 0 renders
+  as recorded); high lanes honour fractional pickWeight; a stem with its own `alternate` keeps its own side.
+- Studio: the key table has an "other" column (jitter, pitch, position, distance); the favicon is the stream
+  logo (gear with yellow bars): `node scripts/make-favicon.js` → `studio/public/favicon.png`.
+- Tests: disabledSets (3), ducking (3), density (+1 dense highs), distance (+1), cuts (updated).
+
 ## Next (the user approved all of these, 2026-12-07)
 
 1. **Rest of the design-gap audit**, from the user's notes in Human Review.md (summarised at the top of the audit):
-   - **Position modes (intent 12):** a fixed pan, alternating left/right, and "central-ish".
-   - **Distance (15):** per layer, changing over time.
-   - **Density curve (32):** more layers during highs.
-   - **#4 intensity-aware picking:** related to the user's note that some tags rise or fall with intensity
-     (proportional or inverse). That relationship comes later.
    - **Later or out of scope:** scenes and cross-layer triggers (#8, #9), and day/night keyframes (37).
-2. **TAGS-SPEC.md** (draft 2): pair rules `together` / `overlap`, companions, set tags. Open: E, F.
+2. **TAGS-SPEC.md** (draft 3): pair rules `together` / `overlap`, companions, set tags. E and F answered
+   (2026-12-08: exact shares; a companion takes a lane); section 6 has how they fit the director. Not built.
 3. **FILES-SPEC.md:** quiet regions, `enter` / `leave: "quiet"`, threshold fades, loop help. Per-file settings
-   are built (question 2 answered: per set). Open: questions 1, 3 and 4.
+   are built (question 2 answered: per set). Questions 1 and 3 answered 2026-12-08 (leave before or a little
+   after; auto loop crossfade first); 4 defaults to per layer + per set. Not built.
 4. **PLAN.md** has the roadmap at the top.
 
 ## How the user likes to work

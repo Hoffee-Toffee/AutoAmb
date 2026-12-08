@@ -37,6 +37,7 @@
     "transitions": { "fast": [4, 15], "slow": [25, 60] },
     "minLayers": 4,
     "maxLayers": 3,
+    "density": [{ "at": 0, "layers": 3 }, { "at": 1.5, "layers": 4 }],
     "minDuration": 180,
     "maxDuration": 360,
     "maxExtended": 720,

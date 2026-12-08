@@ -8,6 +8,9 @@
   "spacingFrom": "end",
   "jitter": 0,
   "position": "per-appearance",
+  "distance": [0, 0.5],
+  "distanceVaries": "per-appearance",
+  "duck": { "tags": ["music", "room"], "by": 6, "attack": 0.3, "release": 1.5 },
   "sets": {
     "evac_in_progress": { "files": ["sfx/audio_pa_01_01.exa.ogg"] },
     "docking": {

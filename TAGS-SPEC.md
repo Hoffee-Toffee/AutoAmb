@@ -1,6 +1,7 @@
-# Tags on layers and sets, and how combinations play (draft 2, 2026-12-07)
+# Tags on layers and sets, and how combinations play (draft 3, 2026-12-08)
 
-Draft 2 takes in the user's answers to draft 1 (section 5). Not built yet.
+Draft 2 takes in the user's answers to draft 1 (section 5). Draft 3 adds the answers to E and F and how they fit
+the director (section 6). Not built yet.
 
 **The goal:** some combinations should play together more or less often. Sometimes they should line up exactly:
 `mus_pensive` with the train-station ambience works like two stems of one piece. Each can still play on its own.
@@ -95,12 +96,30 @@ The companion's length equals A's. The shared part is placed at the start or end
 - **D.** Pair rules only raise or lower the chance they play together. Instead of stretching their time together,
   there's a separate `overlap` (0–1) for how much they overlap, with 1 for start and stop together.
 
-## 6. Open questions
+## 6. Decisions on E and F (user, 2026-12-08), and how they fit the director
 
-- **E.** When the `together` roll fails, should B be kept away from A for that appearance, so the number is exact?
-  Or should it be a minimum, so B can still overlap by its own picks?
-- **F.** Should a companion count towards the director's layer count (`maxLayers`), or sit outside it like
-  always-on layers?
+- **E. Exact:** "integrated into the spacing decided by the seeds so all our probabilities are accurate". A failed
+  roll keeps B away from A, so `together` is the real share, and the forecast counts it.
+- **F. A companion takes a lane**, enforced in the director (it never adds a layer on top of the lane count).
+
+How this fits the stateless lanes (proposal, draft 3):
+- **The roll belongs to A's appearance** (its block id, so a stay that merges pieces rolls once).
+- **Lower lanes are fixed first.** When lane i is about to pick A for a piece:
+  - A B layer already overlaps it from a lower lane: A is only eligible if the roll succeeds (that B is its
+    companion, nothing to add). A failed roll makes A ineligible there, like `excludes`, so B doesn't overlap
+    it by accident.
+  - No B overlaps: A is eligible either way. Success reserves a companion; failure marks B as "kept away" for
+    A's span.
+- **Higher lanes:** a reservation from a lower lane claims the lowest higher lane over the companion's span
+  (2.2): that lane's pieces are cut around the span, and the span plays the companion. "Kept away" makes every B
+  layer ineligible in higher lanes during A's span (why/when: "kept away: hunter roll").
+- **Edge cases:**
+  - **No higher lane** (A in the top lane): the companion goes in the first density high lane open then, or is
+    dropped and shown as "companion: no lane".
+  - **Both ways:** a rule is symmetric, but it can only be exact from one side, since one A can overlap two Bs.
+    It's measured from the appearance that starts first, and the forecast shows both sides.
+  - **Tag limits:** a companion that would break a limit is dropped and shown as "companion: music at its limit".
+    The forecast counts this, so the shown share is the real one.
 
 ## 7. Order of work
 

@@ -405,7 +405,7 @@ function forecast(v, seed, from, hours) {
   for (const [n, l] of Object.entries(c.layers)) for (const t of l.tags ?? []) (tags[t] ??= []).push({ layer: n, share: shares[n] ?? 0 })
   const dynamic = Object.keys(c.layers).filter((n) => !c.layers[n].isConstant && !c.layers[n].trigger)
   const W = dynamic.reduce((s, n) => s + (c.layers[n].pickWeight ?? 1), 0)
-  const lanes = Math.min(c.director.maxLayers ?? 4, dynamic.length)
+  const lanes = d.lanes // base lanes (high lanes open only during highs; see the density curve)
   const expected = Object.fromEntries(dynamic.map((n) => [n, Math.round(Math.min(1, (lanes * (c.layers[n].pickWeight ?? 1)) / W) * 1e4) / 1e4]))
   return {
     from, to, hours, times,
@@ -467,7 +467,7 @@ async function whyWhen(v, seed, name, from, hours, part) {
     out.next = acts.find((a) => a.activationTime >= from)?.activationTime ?? null
     // Lost turns: pieces where it was passed over for a reason other than the running order.
     const lost = []
-    const counts = { order: 0, busy: 0, 'tag-limit': 0, excluded: 0, chance: 0 }
+    const counts = { order: 0, busy: 0, 'tag-limit': 0, excluded: 0, chance: 0, intensity: 0 }
     for (const p of d.choicesInRange(from, to)) {
       const x = p.passed.find((q) => q.layer === name)
       if (!x) continue
@@ -1326,7 +1326,7 @@ api['POST /api/preview-levels'] = async (q, body) => {
 // ── end of playback additions ──
 
 // ── static files ──
-const TYPES ={ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav' }
+const TYPES ={ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav' }
 function sendFile(req, res, file) {
   if (!existsSync(file) || !statSync(file).isFile()) {
     res.writeHead(404).end('not found')

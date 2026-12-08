@@ -52,7 +52,8 @@
       "at": 0,
       "volume": 0.2,
       "on": ["distant"],
-      "sets": { "distant": { "spacing": 15 }, "idle": { "spacing": 20 } }
+      "sets": { "distant": { "spacing": 15 }, "idle": { "spacing": 20 } },
+      "distance": [0.2, 0.6]
     },
     {
       "at": 0.8,
@@ -66,7 +67,14 @@
       "on": ["idle", "roar"],
       "sets": { "roar": { "spacing": 10 }, "idle": { "spacing": 15 } }
     },
-    { "at": 2, "volume": 0.45, "on": ["roar"], "sets": { "roar": { "spacing": 10 } } }
+    {
+      "at": 2,
+      "volume": 0.45,
+      "on": ["roar"],
+      "sets": { "roar": { "spacing": 10 } },
+      "distance": [0, 0.2]
+    }
   ],
-  "spacingFrom": "end"
+  "spacingFrom": "end",
+  "distanceVaries": "per-appearance"
 }

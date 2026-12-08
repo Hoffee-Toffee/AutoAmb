@@ -30,8 +30,9 @@
     }
   },
   "intensity": [
-    { "at": 0, "volume": 0.2, "spacing": 14 },
+    { "at": 0, "volume": 0.2, "spacing": 14, "distance": [0.2, 0.6] },
     { "at": 1, "volume": 0.32, "spacing": 8 },
-    { "at": 2, "volume": 0.45, "spacing": 4 }
-  ]
+    { "at": 2, "volume": 0.45, "spacing": 4, "distance": [0, 0.2] }
+  ],
+  "distanceVaries": "per-appearance"
 }

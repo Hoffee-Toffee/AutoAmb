@@ -56,7 +56,13 @@
     }
   },
   "intensity": [
-    { "at": 0, "volume": 0.2, "on": ["growl"], "sets": { "growl": { "spacing": 14 } } },
+    {
+      "at": 0,
+      "volume": 0.2,
+      "on": ["growl"],
+      "sets": { "growl": { "spacing": 14 } },
+      "distance": [0.2, 0.6]
+    },
     {
       "at": 0.8,
       "volume": 0.3,
@@ -73,7 +79,9 @@
       "at": 2,
       "volume": 0.45,
       "on": ["snarl", "roar", "attack"],
-      "sets": { "snarl": { "spacing": 7 }, "roar": { "spacing": 10 }, "attack": { "spacing": 9 } }
+      "sets": { "snarl": { "spacing": 7 }, "roar": { "spacing": 10 }, "attack": { "spacing": 9 } },
+      "distance": [0, 0.2]
     }
-  ]
+  ],
+  "distanceVaries": "per-appearance"
 }

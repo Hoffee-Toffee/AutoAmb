@@ -102,6 +102,7 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
           {sets.length ? (
             sets.map((s, k) => {
               const count = membersOf(layer.sets![s] as never).length
+              const off = Boolean((layer.sets![s] as { disabled?: boolean }).disabled)
               const from = dragging ? sets.indexOf(dragging) : -1
               const mark = dragging && dropAt === k && from !== k ? (k < from ? 'left' : 'right') : null
               return (
@@ -121,10 +122,11 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
                   onDragEnd={() => { setDragging(null); setDropAt(null) }}
                   style={{ cursor: sets.length > 1 ? 'grab' : undefined, opacity: dragging === s ? 0.4 : 1, boxShadow: mark === 'left' ? '-3px 0 0 #fab005' : mark === 'right' ? '3px 0 0 #fab005' : undefined, borderRadius: 4 }}
                 >
-                  <Paper withBorder px="sm" py={4} style={{ borderColor: selected === s ? '#fab005' : undefined }}>
+                  <Paper withBorder px="sm" py={4} style={{ borderColor: selected === s ? '#fab005' : undefined, opacity: off ? 0.5 : 1 }} title={off ? 'Disabled: kept in the layer, never played (enable it from the set menu)' : undefined}>
                     <Group gap={6}>
                       <span style={{ width: 9, height: 9, borderRadius: 9, background: COLORS[k % COLORS.length] }} />
-                      <Text size="sm" fw={600}>{s}</Text>
+                      <Text size="sm" fw={600} td={off ? 'line-through' : undefined}>{s}</Text>
+                      {off && <Badge size="xs" color="gray" variant="outline">off</Badge>}
                       {count === 0 ? <Badge size="xs" color="red">0 files</Badge> : <Text size="xs" c="dimmed">{count} files</Text>}
                       {/* What's wrong, in a word (the whole message on hover and under the editor). */}
                       {layerChecks.filter((c) => c.set === s && c.level === 'warning' && !c.message.includes('has no files')).map((c, i) => (

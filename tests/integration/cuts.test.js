@@ -72,17 +72,20 @@ describe('layers at a cut', () => {
   const d = ss.director
   const cuts = d.cutsInRange(T, T + 6 * H)
 
-  test('a cut that stops music stops it within 0.3 s, for the rest of its activation', () => {
+  test('a cut that stops music fades it out over the 0.25 s before it, silent for the rest of its activation', () => {
     expect(cuts.length).toBeGreaterThan(3)
     for (const c of cuts) {
-      expect(d.presenceAt('music', c.time - 1e-3)).toBeGreaterThan(0.3)
+      expect(d.presenceAt('music', c.time - 0.25 - 1e-3)).toBeGreaterThan(0.3)
+      expect(d.presenceAt('music', c.time - 0.125)).toBeCloseTo(d.presenceAt('music', c.time - 0.25 - 1e-6) / 2, 2)
       const a = d.activationAt('music', c.time - 1e-3)
-      for (let t = c.time + 0.3; t < a.retirement; t += 7) expect(d.presenceAt('music', t)).toBe(0)
-      const music = ss.eventsInWindow(c.time - 1, c.time + 1).filter((e) => e.layer === 'music' && e.start < c.time && e.start + e.duration > c.time + 0.3)
+      for (let t = c.time; t < a.retirement; t += 7) expect(d.presenceAt('music', t)).toBe(0)
+      // Sounds playing through the fade (a loop can restart inside it).
+      const music = ss.eventsInWindow(c.time - 1, c.time + 1).filter((e) => e.layer === 'music' && e.start < c.time && e.start + e.duration >= c.time - 1e-3)
       expect(music.length).toBeGreaterThan(0)
       for (const e of music) {
-        const p = e.volumeEnvelope.find((q) => Math.abs(q.time - (c.time + 0.3)) < 1e-6)
-        expect(p?.volume).toBe(0)
+        const at = (t) => e.volumeEnvelope.find((q) => Math.abs(q.time - t) < 1e-6)
+        if (e.start < c.time - 0.25) expect(at(c.time - 0.25)?.volume).toBeGreaterThan(0)
+        expect(at(c.time)?.volume).toBe(0)
       }
     }
   })

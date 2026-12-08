@@ -1,13 +1,5 @@
 {
   "sets": {
-    "breathe_out": {
-      "files": [
-        "To Sort/poison_pod_19.ogg",
-        "To Sort/poison_pod_20.ogg",
-        "To Sort/poison_pod_21.ogg",
-        "To Sort/poison_pod_22.ogg"
-      ]
-    },
     "breathe_in": {
       "files": [
         "To Sort/poison_pod_31.ogg",
@@ -15,15 +7,26 @@
         "To Sort/poison_pod_29.ogg",
         "To Sort/poison_pod_28.ogg"
       ]
+    },
+    "breathe_out": {
+      "files": [
+        "To Sort/poison_pod_19.ogg",
+        "To Sort/poison_pod_20.ogg",
+        "To Sort/poison_pod_21.ogg",
+        "To Sort/poison_pod_22.ogg"
+      ]
     }
   },
+  "distanceVaries": "per-appearance",
   "intensity": [
     {
       "at": 0,
       "volume": 1,
       "spacing": 20,
-      "sets": { "breathe_in": { "spacing": 5 }, "breathe_out": { "spacing": 0.5, "jitter": 1 } }
-    }
+      "sets": { "breathe_in": { "spacing": 5 }, "breathe_out": { "spacing": 0.5, "jitter": 1 } },
+      "distance": [0.2, 0.6]
+    },
+    { "at": 2, "distance": [0, 0.2] }
   ],
   "play": "in-turn",
   "spacingFrom": "end",

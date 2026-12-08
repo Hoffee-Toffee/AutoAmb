@@ -4,9 +4,12 @@
 // The engine's random choices for one layer along a shape are: which file a
 // set plays (unless it has one file, or files take turns), which set a held
 // layer plays, jitter on spacing, pan / distance per sound or per appearance,
-// pitch ranges and burst counts / gaps. Anything unknown counts as random.
+// pitch ranges, distance ranges and burst counts / gaps. Anything unknown counts as random.
 
 type EngineLayer = Record<string, unknown>
+
+// Positions drawn at random (a fixed spot and the centre are not).
+const RANDOM_SPOT: Record<string, string> = { unique: 'per sound', shared: 'per appearance', near: 'near centre', alternate: 'alternating sides' }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
 const isRange = (x: unknown): x is [number, number] => Array.isArray(x) && x.length >= 2
@@ -38,8 +41,9 @@ export function randomnessOf(layer: EngineLayer | null | undefined, fileCounts: 
   if (layer.holdSet && sets.length > 1) why.push('it holds one of its sets, picked at random')
   for (const [k, v, where] of entries(layer)) {
     if (/(^|_)variance$/.test(k) && (!isNum(v) || v > 0)) why.push(`jitter${where}`)
-    else if (/(^|_)directionality$/.test(k) && (v === 'unique' || v === 'shared')) why.push(`position ${v === 'unique' ? 'per sound' : 'per appearance'}${where}`)
+    else if (/(^|_)directionality$/.test(k) && typeof v === 'string' && v in RANDOM_SPOT) why.push(`position ${RANDOM_SPOT[v]}${where}`)
     else if (/(^|_)pitchSpeedRange$/.test(k) && varies(v)) why.push(`pitch range${where}`)
+    else if (/(^|_)distance$/.test(k) && varies(v)) why.push(`distance range${where}`)
     else if (/(^|_)burst$/.test(k) && v) {
       const b = v as { count?: unknown; gap?: unknown }
       if (varies(b.count) || (varies(b.gap) && Number((b.count as number[] | undefined)?.[1] ?? 2) > 1)) why.push(`burst${where}`)

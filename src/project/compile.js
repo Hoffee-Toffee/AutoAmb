@@ -26,8 +26,15 @@ const tidy = (x) => (Number.isFinite(x) ? Number(x.toPrecision(12)) : x)
 const toSeconds = (rate) => (rate > 0 ? tidy(1 / rate) : 0)
 
 // Where each sound sits (R11): centre, one spot per appearance, a new spot per sound.
-const POSITION = { centre: 'none', 'per-appearance': 'shared', 'per-sound': 'unique' }
-const POSITION_BACK = { none: 'centre', shared: 'per-appearance', unique: 'per-sound' }
+// Position: a mode, or a number for a fixed pan (-1 left to 1 right).
+const POSITION = { centre: 'none', 'per-appearance': 'shared', 'per-sound': 'unique', 'near-centre': 'near', alternate: 'alternate' }
+const POSITION_BACK = { none: 'centre', shared: 'per-appearance', unique: 'per-sound', near: 'near-centre', alternate: 'alternate' }
+// Distance: a number or [near, far]; the engine always has a range, so numbers and ranges blend.
+const toDistance = (d) => (typeof d === 'number' ? [d, d] : [...d])
+const fromDistance = (d) => (d[0] === d[1] ? d[0] : [...d])
+const DISTANCE_FIELD = ['distance', 'distance', toDistance, fromDistance]
+const toPosition = (p) => (typeof p === 'number' ? p : POSITION[p])
+const fromPosition = (d) => (typeof d === 'number' ? d : POSITION_BACK[d])
 
 /** hold (R3): 'file' | 'set' | ['set', 'file'] ⇄ the engine's holdFile / holdSet. */
 function holdToEngine(hold, layer) {
@@ -75,7 +82,9 @@ const LAYER_FIELDS = [
   ['fadeOut', 'fadeOut', same, same],
   ['epochCrossfade', 'epochCrossfade', same, same],
   ['fileOrder', 'fileOrder', same, same],
-  ['position', 'directionality', (p) => POSITION[p], (d) => POSITION_BACK[d]],
+  ['position', 'directionality', toPosition, fromPosition],
+  DISTANCE_FIELD,
+  ['distanceVaries', 'distanceVaries', same, same],
   ['pitch', 'pitchSpeedRange', (p) => [...p], (p) => [...p]],
   ['transition', 'transition', same, same],
   ['buildIn', 'buildIn', same, same],
@@ -84,10 +93,12 @@ const LAYER_FIELDS = [
   ['onCut', 'onCut', same, same],
   ['trigger', 'trigger', same, same],
   ['pickWeight', 'pickWeight', same, same],
+  ['pickRange', 'pickRange', (r) => [...r], (r) => [...r]],
+  ['duck', 'duck', (d) => structuredClone(d), (d) => structuredClone(d)],
   ['burst', 'burst', (b) => ({ count: [...b.count], gap: [...b.gap] }), (b) => ({ count: [...b.count], gap: [...b.gap] })],
 ]
 const PITCH = ['pitch', 'pitchSpeedRange', (p) => [...p], (p) => [...p]]
-const POSITION_FIELD = ['position', 'directionality', (p) => POSITION[p], (d) => POSITION_BACK[d]]
+const POSITION_FIELD = ['position', 'directionality', toPosition, fromPosition]
 // Per-set values: [friendly, engine suffix, toEngine, toFriendly]. A set's
 // value wins over the layer's; spacingFrom and crossfade per set only apply
 // to sets that play together (each on its own clock).
@@ -99,6 +110,8 @@ const SET_FIELDS = [
   ['fadeOut', 'fadeOut', same, same],
   PITCH,
   POSITION_FIELD,
+  DISTANCE_FIELD,
+  ['distanceVaries', 'distanceVaries', same, same],
   ['spacingFrom', 'bufferBetweenSounds', (s) => s === 'end', (b) => (b ? 'end' : 'start')],
   ['crossfade', 'crossfade', same, same],
   ['startAt', 'startAt', same, same],
@@ -112,6 +125,7 @@ const POINT_FIELDS = [
   ['jitter', 'variance', same, same],
   PITCH,
   POSITION_FIELD,
+  DISTANCE_FIELD,
 ]
 const POINT_SET_FIELDS = [
   ['volume', 'volume', same, same],
@@ -119,6 +133,7 @@ const POINT_SET_FIELDS = [
   ['jitter', 'variance', same, same],
   PITCH,
   POSITION_FIELD,
+  DISTANCE_FIELD,
 ]
 
 /** A file name as a pattern that matches exactly that name. */
@@ -293,7 +308,33 @@ function mergePoints(base, own) {
 
 // ── JSON → engine ────────────────────────────────────────────────────────
 
+/** A layer's JSON without some sets: their point values, `on` entries and stem levels go too. */
+function withoutSets(json, names) {
+  const drop = new Set(names)
+  const out = structuredClone(json)
+  const order = stemNames(json)
+  out.sets = Object.fromEntries(Object.entries(json.sets).filter(([n]) => !drop.has(n)).map(([n, s]) => [n, structuredClone(s)]))
+  if (json.preset === 'stems' && Array.isArray(json.stemLevels)) {
+    const keep = order.map((n, i) => (drop.has(n) ? -1 : i)).filter((i) => i >= 0)
+    out.stemLevels = json.stemLevels.map((p) => ({ ...p, levels: keep.map((i) => p.levels[i] ?? 0) }))
+  }
+  for (const p of out.intensity ?? []) {
+    if (p.on) p.on = p.on.filter((n) => !drop.has(n))
+    if (p.sets) for (const n of drop) delete p.sets[n]
+  }
+  return out
+}
+
 export function compileLayer(json) {
+  // Disabled sets (`disabled: true`) stay in the layer's JSON but play
+  // nowhere: they are taken out here, with their keys and stem levels, and
+  // kept aside (disabledSets) so decompiling gives them back.
+  const off = Object.entries(json.sets ?? {}).filter(([, s]) => s?.disabled)
+  if (off.length) {
+    const compiled = compileLayer(withoutSets(json, off.map(([n]) => n)))
+    compiled.disabledSets = Object.fromEntries(off.map(([n, s]) => [n, structuredClone(s)]))
+    return compiled
+  }
   const preset = json.preset ? PRESETS[json.preset] : null
   if (json.preset && !preset) throw new Error(`unknown preset '${json.preset}'`)
   const layer = preset ? preset.base(json) : {}
@@ -407,7 +448,7 @@ const setsOf = (sets) => {
 /** Engine layer → friendly JSON (no preset). Throws on anything it can't express. */
 export function decompileLayer(layer) {
   const json = {}
-  const known = new Set(['sets', 'intensity', 'holdFile', 'holdSet', 'follow', 'restIntensity', 'fileList', 'fileSettings'])
+  const known = new Set(['sets', 'intensity', 'holdFile', 'holdSet', 'follow', 'restIntensity', 'fileList', 'fileSettings', 'disabledSets'])
   for (const [f, e, , back] of LAYER_FIELDS) {
     known.add(e)
     if (layer[e] !== undefined) json[f] = back(layer[e])
@@ -427,6 +468,7 @@ export function decompileLayer(layer) {
     if (layer.fileSettings?.[name]) set.fileSettings = structuredClone(layer.fileSettings[name])
     json.sets[name] = set
   }
+  for (const [name, set] of Object.entries(layer.disabledSets ?? {})) json.sets[name] = structuredClone(set)
   const unknown = Object.keys(layer).filter((k) => !known.has(k))
   if (unknown.length) throw new Error(`can't express: ${unknown.join(', ')}`)
 

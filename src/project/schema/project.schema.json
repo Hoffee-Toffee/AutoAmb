@@ -378,6 +378,37 @@
           "minimum": 0,
           "description": "Lanes: dynamic layers at once (plus the always-on ones)."
         },
+        "density": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "layers"
+            ],
+            "properties": {
+              "at": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2,
+                "description": "Global intensity."
+              },
+              "layers": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Dynamic layers at once from this intensity up."
+              }
+            }
+          },
+          "description": "Density curve (mode v2): how many dynamic layers play at once by global intensity, e.g. [{ at: 0, layers: 3 }, { at: 1.5, layers: 4 }]. A point at 0 sets the lanes (instead of maxLayers); each higher point opens one more lane per extra layer during every high that reaches it, from when the high climbs past it until it falls back (padded by densityPad)."
+        },
+        "densityPad": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "Seconds a density lane opens before a high reaches its level, and stays after it falls back (default 20)."
+        },
         "minDuration": {
           "type": "number",
           "minimum": 0,

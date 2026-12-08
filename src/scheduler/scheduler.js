@@ -304,7 +304,7 @@ export function generateTimelineEvents(
         intensityAt,
       )
 
-      const position = positionFor(directionality, sharedPosition)
+      const position = positionFor(directionality, sharedPosition, lastEventEndTimes[layerName])
 
       const event = createAudioEvent(
         selectedFileDetails.path,
@@ -357,7 +357,7 @@ export function generateTimelineEvents(
           if (!next || t + next.duration > config.duration) break
           const vols = calculateDynamicVolumes(t, next.duration, layerName, currentSet, layerData, config, intensityAt)
           events.push(
-            createAudioEvent(next.path, next.name, t, next.duration, vols.startVolume, vols.endVolume, layerName, currentSet, position, pitchSpeedRange),
+            createAudioEvent(next.path, next.name, t, next.duration, vols.startVolume, vols.endVolume, layerName, currentSet, PER_SOUND.has(directionality) ? positionFor(directionality, sharedPosition, lastEventEndTimes[layerName]) : position, pitchSpeedRange),
           )
           lastPlayedFiles[currentSet] = next.name
           const ci = Math.floor(t / config.chunkDuration)
@@ -408,7 +408,9 @@ export function generateTimelineEvents(
         directionality,
       } = getInterpolatedLayerData(layerData, intensity, setName)
 
-      const position = positionFor(directionality, sharedPosition)
+      // Spots drawn per sound by the newer modes are drawn when a sound starts
+      // (this runs every sub-block); the older modes keep their draws here.
+      const position = PER_SOUND.has(directionality) ? undefined : positionFor(directionality, sharedPosition, lastEventEndTimes[layerName])
       let currentFileCycleGlobalIndex = 0
       if (layerData.cycleMode === 'files') {
         currentFileCycleGlobalIndex = setIndex
@@ -454,7 +456,7 @@ export function generateTimelineEvents(
             endVolume,
             layerName,
             setName,
-            position,
+            position ?? positionFor(directionality, sharedPosition, lastEventEndTimes[layerName]),
             pitchSpeedRange,
             details.fileOffset,
           ),
@@ -664,7 +666,7 @@ function scheduleStems(
   // One spot for the whole piece; a stem set with its own position (set
   // value or point keys) gets its own spot. No pitch: it would break alignment.
   const { directionality } = getInterpolatedLayerData(layerData, intensity)
-  const piecePosition = positionFor(directionality, sharedPosition)
+  const piecePosition = positionFor(directionality, sharedPosition, state)
   const ownPosition = (s) =>
     layerData[`${s}_directionality`] !== undefined ||
     Object.values(layerData.intensity ?? {}).some((lv) => lv?.[`${s}_directionality`] !== undefined)
@@ -681,7 +683,7 @@ function scheduleStems(
   for (const [setName, i] of stemsOf) {
     if (durations[setName][i] - skip <= 0) continue
     const position = ownPosition(setName)
-      ? positionFor(getInterpolatedLayerData(layerData, intensity, setName).directionality, sharedPosition)
+      ? positionFor(getInterpolatedLayerData(layerData, intensity, setName).directionality, sharedPosition, ((state.ownSides ??= {})[setName] ??= {}))
       : piecePosition
     const fileName = validFiles[setName][i]
     const duration = durations[setName][i] - skip
@@ -738,11 +740,24 @@ function joinPart(details, layerData, setName, startTime, config, store, key) {
 
 /**
  * Where a sound sits: a new spot ('unique', per sound), the appearance's spot
- * ('shared'), or the centre ('none'). A set or point can differ from its layer.
+ * ('shared'), the centre ('none'), a fixed pan (a number, -1 left to 1
+ * right), a new spot near the middle ('near'), or alternating sides
+ * ('alternate': a random side first each appearance, then the other side for
+ * each sound; `store` is the clock's state, which keeps the side). A set or
+ * point can differ from its layer.
  */
-function positionFor(directionality, sharedPosition) {
+export const NEAR_CENTRE = 0.25
+const PER_SOUND = new Set(['near', 'alternate'])
+function positionFor(directionality, sharedPosition, store) {
+  if (typeof directionality === 'number') return { pan: Math.max(-1, Math.min(1, directionality)) }
   if (directionality === 'unique') return generatePosition()
   if (directionality === 'shared') return sharedPosition ?? {}
+  if (directionality === 'near') return { pan: (random() * 2 - 1) * NEAR_CENTRE }
+  if (directionality === 'alternate') {
+    const first = random() < 0.5 ? -1 : 1
+    const side = store ? (store.side = store.side === undefined ? first : -store.side) : first
+    return { pan: side * (0.3 + random() * 0.6) }
+  }
   return {}
 }
 

@@ -202,7 +202,7 @@ describe('studio server: forecast and why', () => {
     expect(r.data.share).toBeGreaterThanOrEqual(0)
     expect(r.data.share).toBeLessThanOrEqual(1)
     expect(Array.isArray(r.data.turns)).toBe(true)
-    const known = ['order', 'busy', 'tag-limit', 'excluded', 'chance']
+    const known = ['order', 'busy', 'tag-limit', 'excluded', 'chance', 'intensity']
     expect(Object.keys(r.data.lostCounts).every((k) => known.includes(k))).toBe(true)
     for (const x of Object.values(r.data.lostCounts)) expect(Number.isInteger(x)).toBe(true)
     // 'On but silent' is slow, so it's a separate request.

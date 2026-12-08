@@ -4,7 +4,9 @@
 // again by fingerprint) or are missing; and set actions.
 import { useMemo, useRef, useState } from 'react'
 import { ActionIcon, Badge, Button, Checkbox, Collapse, Group, Menu, Modal, NumberInput, Paper, Popover, SegmentedControl, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
-import { deleteSet, membersOf, mergeSet, moveFiles, removeFiles, addFiles, renameSet, reorderSet, splitSet, rekeySettings, setFileSetting, type FileSettings, type SetsLayer } from '../model/sets'
+import { deleteSet, membersOf, mergeSet, moveFiles, removeFiles, addFiles, renameSet, reorderSet, setDisabled, splitSet, rekeySettings, setFileSetting, type FileSettings, type SetsLayer } from '../model/sets'
+import { PositionPicker, positionLabel, type Position } from './PositionPicker'
+import { DistanceInput, distanceLabel, type Distance } from './DistanceInput'
 import { audioUrl, folderOf, nameOf, useFileInfo, type FileInfo } from '../model/library'
 import { useTransport } from '../transport/transport'
 import { useSelection } from '../model/selection'
@@ -117,6 +119,9 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
             <Menu.Item disabled={index <= 0} onClick={() => onChange(reorderSet(layer, set, index - 1), `move ${set} up`)}>Move up (earlier in turn)</Menu.Item>
             <Menu.Item disabled={index >= others.length} onClick={() => onChange(reorderSet(layer, set, index + 1), `move ${set} down`)}>Move down</Menu.Item>
             <Menu.Divider />
+            {layer.sets?.[set]?.disabled
+              ? <Menu.Item onClick={() => onChange(setDisabled(layer, set, false), `enable set ${set}`)}>Enable set (play it again)</Menu.Item>
+              : <Menu.Item onClick={() => onChange(setDisabled(layer, set, true), `disable set ${set}`)}>Disable set (keep it, don't play it)</Menu.Item>}
             <Menu.Item color="red" onClick={() => { onChange(deleteSet(layer, set), `delete set ${set}`); onSelect(null) }}>Delete set</Menu.Item>
           </Menu.Dropdown>
         </Menu>
@@ -330,7 +335,6 @@ function SetBurst({ set, def, layerBurst, onChange }: { set: string; def: Record
   )
 }
 
-const POSITION_LABEL: Record<string, string> = { centre: 'Centre', 'per-appearance': 'Per appearance', 'per-sound': 'Per sound' }
 const dB = (v: number) => (v > 0 ? Number((20 * Math.log10(v)).toFixed(1)) : -60)
 const fromDb = (d: number) => Number((10 ** (d / 20)).toPrecision(4))
 
@@ -346,7 +350,7 @@ function SetSettings({ set, def, layer, onChange }: {
   onChange: (key: string, value: unknown, what: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const keys = ['spacing', 'jitter', 'volume', 'fadeIn', 'fadeOut', 'pitch', 'position', 'spacingFrom', 'crossfade', 'startAt']
+  const keys = ['spacing', 'jitter', 'volume', 'fadeIn', 'fadeOut', 'pitch', 'position', 'distance', 'distanceVaries', 'spacingFrom', 'crossfade', 'startAt']
   const own = keys.filter((k) => def[k] !== undefined)
   const together = (layer.play ?? 'together') === 'together' && !layer.trigger
   const num = (v: string | number) => (v === '' || v === '-' ? undefined : Number(v))
@@ -396,13 +400,21 @@ function SetSettings({ set, def, layer, onChange }: {
             <NumberInput size="xs" w={80} label="to" min={0.1} step={0.05} decimalScale={3} placeholder={layerPitch ? String(layerPitch[1]) : '1'}
               value={pitch?.[1] ?? ''} onChange={(v) => putPitch(1, num(v))} />
             {reset('pitch')}
-            <Select size="xs" w={150} label="Position" clearable data={Object.entries(POSITION_LABEL).map(([value, label]) => ({ value, label }))}
-              placeholder={`layer: ${POSITION_LABEL[(layer.position as string) ?? 'centre']}`}
-              value={(def.position as string) ?? null} onChange={(v) => put('position', v ?? undefined)} />
+            <PositionPicker label="Position" clearable placeholder={`layer: ${positionLabel(layer.position as Position | undefined)}`}
+              value={def.position as Position | undefined} onChange={(v) => put('position', v)} />
             <Select size="xs" w={170} label="Start in the file" clearable
               data={[{ value: 'beginning', label: 'From the beginning' }, { value: 'anywhere', label: 'Anywhere (joins part-way)' }]}
               placeholder={`layer: ${layer.startAt === 'anywhere' ? 'anywhere' : 'beginning'}`}
               value={(def.startAt as string) ?? null} onChange={(v) => put('startAt', v ?? undefined)} />
+          </Group>
+          <Group gap="xs" align="flex-end">
+            <DistanceInput placeholder={`layer: ${distanceLabel(layer.distance as Distance | undefined)}`}
+              value={def.distance as Distance | undefined} onChange={(v) => put('distance', v)} />
+            {reset('distance')}
+            <Select size="xs" w={150} label="Distance varies" clearable
+              data={[{ value: 'per-sound', label: 'Per sound' }, { value: 'per-appearance', label: 'Per appearance' }]}
+              placeholder={`layer: ${layer.distanceVaries === 'per-appearance' ? 'per appearance' : 'per sound'}`}
+              value={(def.distanceVaries as string) ?? null} onChange={(v) => put('distanceVaries', v ?? undefined)} />
           </Group>
           {together ? (
             <Group gap="xs" align="flex-end">

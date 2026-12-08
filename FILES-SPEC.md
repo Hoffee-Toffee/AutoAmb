@@ -95,6 +95,14 @@ Proposal: **A** for trims, loop points and gain (the file's own facts), and **B*
    points (3)?
 4. **Threshold:** set per layer, per set, or per file?
 
+### Answers (user, 2026-12-07 and 2026-12-08)
+
+1. **Leaving at a quiet point:** before, or a little after: earlier is preferred, later only within the overlap
+   the lane already allows at a handover, so tag limits stay intact.
+2. **Per-file settings:** per set, in each layer (built: `sets.<name>.fileSettings`).
+3. **Loops:** auto crossfade from the file's built-in fades first. Trims are built (per-file settings).
+4. **Threshold:** not asked; the default is per layer with a per-set override, like the other settings.
+
 ## 8. Suggested order
 
 1. Quiet-region analysis (cached by fingerprint, shown on the scrub bar).
