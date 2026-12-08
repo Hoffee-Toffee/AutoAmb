@@ -335,6 +335,12 @@ project's live stream also shows in the header as a red "LIVE: deadspace/main" b
 
 ## 7. Questions for the user
 
+**Answers (user, 2026-12-09):** 1, loop first and stepped content later. 2, a separate private debug stream
+stepping every 10 s. 5, `stream.json`. 8, YouTube settings by hand first, the API later. Not asked yet, so the
+recommended defaults apply: 3 (1080p at 4500k, 720p if the upload can't keep up), 4 (120 s loops), 6 (the
+streaming machine isn't known yet; the dev box is the weak tier), 7 (a detached process started by the Studio),
+9 (secrets in `%USERPROFILE%\.autoamb\`).
+
 1. **Stepped content on normal streams** ("now playing", a clock to the minute, intensity)? It's known ahead, so it
    fits segment mode, but it needs the stronger tier. *Recommended:* normal streams start in loop mode (periodic
    only). Stepped bar text is added once the streaming machine is known and measured.

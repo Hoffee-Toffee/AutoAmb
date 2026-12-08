@@ -324,6 +324,13 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
    are built (question 2 answered: per set). Questions 1 and 3 answered 2026-12-08 (leave before or a little
    after; auto loop crossfade first); 4 defaults to per layer + per set. Not built.
 4. **PLAN.md** has the roadmap at the top.
+5. **STREAM-SPEC.md** (draft 1, from an audit and a design agent; audit in `audits/2026-12-09-streaming-audit.md`):
+   the picture as layers rendered ahead (still / periodic / stepped). Normal streams use one cached, seamless,
+   pre-encoded loop that is stream-copied. Debug streams use segments rendered ahead, stepping every 10 s. A
+   `stream.json` per project, several projects in the Studio, a Streams place, YouTube settings by hand first.
+   The user answered questions 1, 2, 5 and 8; the rest use the recommended defaults. Build order in §8. Not
+   started. The dev PC isn't the streaming machine. The old Datacord bot's logs may hold the stream key (don't
+   open them).
 
 ## How the user likes to work
 
