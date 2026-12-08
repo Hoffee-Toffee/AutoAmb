@@ -1,0 +1,34 @@
+{
+  "notes": "Dead Space 2 OST, Cryo Morgue: 4 stems (core1, core2, buildup, layer), 2 at a time as intensity rises. Built 2026-12-08 from audits/2026-12-08-ds2-ost-stems.md; the pre-mixed files are left out. Trimmed to the shortest stem (decay tails): core2 −0 s, buildup −0 s.",
+  "status": "unpublished",
+  "preset": "stems",
+  "tags": ["music"],
+  "sets": {
+    "core1": { "files": ["mus/Dead_Space_2_Ingame_OST_-_76_Cryo_Morgue_Ambient_Core_1_(CH5).mp3"] },
+    "core2": {
+      "files": ["mus/Dead_Space_2_Ingame_OST_-_77_Cryo_Morgue_Ambient_Core_2_(CH5).mp3"],
+      "fileSettings": {
+        "mus/Dead_Space_2_Ingame_OST_-_77_Cryo_Morgue_Ambient_Core_2_(CH5).mp3": { "trimEnd": 0.22 }
+      }
+    },
+    "buildup": {
+      "files": ["mus/Dead_Space_2_Ingame_OST_-_79_Cryo_Morgue_Chase_Buildup_(CH5).mp3"],
+      "fileSettings": {
+        "mus/Dead_Space_2_Ingame_OST_-_79_Cryo_Morgue_Chase_Buildup_(CH5).mp3": { "trimEnd": 0.22 }
+      }
+    },
+    "layer": { "files": ["mus/Dead_Space_2_Ingame_OST_-_80_Cryo_Morgue_Chase_Layer_(CH5).mp3"] }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    { "at": 0, "levels": [0.5, 0, 0, 0] },
+    { "at": 0.6, "levels": [0.55, 0.7, 0, 0] },
+    { "at": 1.2, "levels": [0, 0.75, 0.9, 0] },
+    { "at": 1.8, "levels": [0, 0, 0.95, 1] }
+  ],
+  "startAt": "anywhere"
+}

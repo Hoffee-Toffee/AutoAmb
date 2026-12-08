@@ -4,7 +4,7 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
 
 ## State
 
-- All tests pass (474) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
+- All tests pass (475) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
   2026-12-08 to do sections 1–5 of the work list, commit included). Otherwise commit only when asked.
 - The user's Studio server must be restarted after schema changes: it reads the schema once at startup.
 
@@ -304,6 +304,14 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
   = A + B already mixed, and Chase Buildup / Layer (C, D) plus "Chase Peak" = C + D. Every mix fitted its stems
   (loudness envelopes, 10–35 dB residual). ~10 s longer stems carry a decay tail past the loop point. 93 files are
   standalone cues. Suggested (the user's call): one four-stem layer per area, mixes left out, tails trimmed.
+- **Layers built (the user chose one four-stem layer per area, 2026-12-09):** 35 unpublished `mus_ds2_*` stems
+  layers: sets core1, core2, buildup, layer (two-stem where an area has only one pair; Processing Facility split
+  into ambient and chase, its chase stems being 516 s). Stem levels: the "2 at a time, build" preset. Stems up
+  to 15 s longer than the shortest in the layer have `trimEnd` (the decay tails); Sequence 05's double Core 1 is
+  trimmed to its first pass. Settings as the other music layers (onCut stop, slow, buildIn 90, startAt anywhere,
+  volume 0.4) with pickWeight 0.25, so publishing many doesn't swamp the music. Not listened to yet.
+- Engine: a stems layer whose sets hold one file each plays them as one piece whatever their names (pieceKey
+  only matched names differing by a number). Test: `stemsByPosition.test.js`.
 - The "48 problems" badge the user saw was their Studio server running the old schema (disk: 0 problems).
 
 ## Next (the user approved all of these, 2026-12-07)

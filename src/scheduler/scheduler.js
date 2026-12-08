@@ -676,8 +676,12 @@ function scheduleStems(
 
   // startAt 'anywhere': the piece's first play joins part-way, every stem at
   // the same point (measured on the longest stem), so they stay aligned.
+  // Stems of a piece share its name (bar a number). When every set holds just
+  // one file, they are one piece whatever their names (e.g. "… Ambient Core 1"
+  // and "… Chase Buildup").
+  const single = setNames.every((s) => validFiles[s].length === 1)
   const stemsOf = setNames
-    .map((s) => [s, validFiles[s].findIndex((f) => pieceKey(f) === piece)])
+    .map((s) => [s, single ? 0 : validFiles[s].findIndex((f) => pieceKey(f) === piece)])
     .filter(([, i]) => i >= 0)
   const pieceLength = Math.max(...stemsOf.map(([s, i]) => durations[s][i]))
   const skip = joinPart({ name: piece, duration: pieceLength }, layerData, undefined, startTime, config, state, 'stemsJoined').fileOffset ?? 0

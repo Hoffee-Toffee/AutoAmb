@@ -20,7 +20,7 @@ const presetLayers = Object.entries(layers).filter(([, j]) => j.preset)
 
 describe('make custom (expandPreset)', () => {
   test('every preset layer expands to a plain layer with the same engine config', () => {
-    expect(presetLayers.length).toBe(26)
+    expect(presetLayers.length).toBe(61) // 26 + the 35 Dead Space 2 stems layers (2026-12-08)
     for (const [name, json] of presetLayers) {
       const plain = expandPreset(json)
       expect(plain.preset, name).toBeUndefined()

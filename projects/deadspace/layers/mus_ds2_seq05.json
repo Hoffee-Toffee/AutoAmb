@@ -1,0 +1,36 @@
+{
+  "notes": "Dead Space 2 OST, Sequence 05: 4 stems (core1, core2, buildup, layer), 2 at a time as intensity rises. Built 2026-12-08 from audits/2026-12-08-ds2-ost-stems.md; the pre-mixed files are left out. Trimmed to the shortest stem (decay tails): core1 −104 s, buildup −10 s.",
+  "status": "unpublished",
+  "preset": "stems",
+  "tags": ["music"],
+  "sets": {
+    "core1": {
+      "files": ["mus/Dead_Space_2_Ingame_OST_-_56_Sequence_05_Ambient_Core_1_(CH4).mp3"],
+      "fileSettings": {
+        "mus/Dead_Space_2_Ingame_OST_-_56_Sequence_05_Ambient_Core_1_(CH4).mp3": {
+          "trimEnd": 104.11
+        }
+      }
+    },
+    "core2": { "files": ["mus/Dead_Space_2_Ingame_OST_-_57_Sequence_05_Ambient_Core_2_(CH4).mp3"] },
+    "buildup": {
+      "files": ["mus/Dead_Space_2_Ingame_OST_-_59_Sequence_05_Chase_Buildup_(CH4).mp3"],
+      "fileSettings": {
+        "mus/Dead_Space_2_Ingame_OST_-_59_Sequence_05_Chase_Buildup_(CH4).mp3": { "trimEnd": 9.67 }
+      }
+    },
+    "layer": { "files": ["mus/Dead_Space_2_Ingame_OST_-_60_Sequence_05_Chase_Layer_(CH4).mp3"] }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    { "at": 0, "levels": [0.5, 0, 0, 0] },
+    { "at": 0.6, "levels": [0.55, 0.7, 0, 0] },
+    { "at": 1.2, "levels": [0, 0.75, 0.9, 0] },
+    { "at": 1.8, "levels": [0, 0, 0.95, 1] }
+  ],
+  "startAt": "anywhere"
+}

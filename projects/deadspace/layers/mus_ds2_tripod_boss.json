@@ -1,0 +1,17 @@
+{
+  "notes": "Dead Space 2 OST, Tripod Boss: 2 stems (core1, core2), 2 at a time as intensity rises. Built 2026-12-08 from audits/2026-12-08-ds2-ost-stems.md; the pre-mixed files are left out.",
+  "status": "unpublished",
+  "preset": "stems",
+  "tags": ["music"],
+  "sets": {
+    "core1": { "files": ["mus/Dead_Space_2_Ingame_OST_-_32_Tripod_Boss_Layer_1_(CH1).mp3"] },
+    "core2": { "files": ["mus/Dead_Space_2_Ingame_OST_-_33_Tripod_Boss_Layer_2_(CH1).mp3"] }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [{ "at": 0, "levels": [0.5, 0] }, { "at": 1.8, "levels": [0.55, 0.7] }],
+  "startAt": "anywhere"
+}
