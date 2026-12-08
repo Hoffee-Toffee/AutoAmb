@@ -25,6 +25,9 @@ export function copyProject(src, { cache = true } = {}) {
   for (const f of readdirSync(path.join(src, 'layers')).filter((f) => f.endsWith('.json'))) {
     cpSync(path.join(src, 'layers', f), path.join(dir, 'layers', f))
   }
+  // Its streams (stream.json and the images in stream/).
+  if (existsSync(path.join(src, 'stream.json'))) cpSync(path.join(src, 'stream.json'), path.join(dir, 'stream.json'))
+  if (existsSync(path.join(src, 'stream'))) cpSync(path.join(src, 'stream'), path.join(dir, 'stream'), { recursive: true })
   if (cache && existsSync(path.join(src, 'cache'))) cpSync(path.join(src, 'cache'), path.join(dir, 'cache'), { recursive: true })
   return dir
 }

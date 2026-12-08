@@ -1378,8 +1378,91 @@ api['POST /api/preview-levels'] = async (q, body) => {
 }
 // ── end of playback additions ──
 
+// ── streams and projects (STREAM-SPEC.md sections 4-5; scaffolding) ──
+// Read-only views of stream.json and the projects folder, a 30 s preview (a
+// job running scripts/stream.js --preview), and New project. NOT BUILT:
+// starting and stopping streams (501), switching projects (restart the
+// Studio with --project), keys (never read here).
+const { readStreamConfig, streamSettings, checkStreamConfig, streamOutDir } = await import('../stream/config.js')
+const { secretPaths } = await import('../stream/secrets.js')
+const { createProject, listProjects } = await import('../project/create.js')
+const { localSettings } = await import('../project/load.js')
+const PROJECTS = path.join(REPO, 'projects')
+const STREAM_OUT = path.join(REPO, 'out', 'stream')
+const NOT_BUILT = 'streaming from the Studio is not built yet (STREAM-SPEC step 6)'
+
+api['GET /api/streams'] = async () => {
+  const s = current()
+  const read = readStreamConfig(DIR)
+  const checks = read.problems.some((p) => p.level === 'error') ? [] : checkStreamConfig(read.config, { dir: DIR, project: s.read.project.name })
+  const project = path.basename(DIR)
+  const streams = Object.keys(read.config.streams ?? {}).map((name) => {
+    const st = streamSettings(read.config, name)
+    const preview = path.join(streamOutDir(DIR, name), 'preview.mp4')
+    return {
+      id: `${project}/${name}`,
+      ...st,
+      status: { state: 'not running', note: NOT_BUILT },
+      destination: 'dry run (no key: stream keys are not wired in yet)',
+      preview: existsSync(preview) ? { url: `/stream-files/${project}/${name}/preview.mp4?t=${Math.floor(statSync(preview).mtimeMs)}`, at: statSync(preview).mtimeMs / 1000 } : null,
+    }
+  })
+  return {
+    project,
+    projectName: s.read.project.name,
+    source: read.source,
+    problems: [...read.problems, ...checks],
+    visuals: read.config.visuals ?? {},
+    render: read.config.render ?? {},
+    streams,
+    secretsDir: secretPaths().dir,
+  }
+}
+/** 30 s of a stream at full speed into out/stream/<project>/<stream>/preview.mp4 (builds the loop first if needed). */
+api['POST /api/streams/preview'] = async (q, body) => {
+  const name = String(body?.stream ?? '')
+  if (!/^[a-z0-9_-]+$/.test(name)) throw httpError(400, 'no stream named')
+  const read = readStreamConfig(DIR)
+  const st = streamSettings(read.config, name)
+  if (st.mode === 'segments') throw httpError(400, 'segment mode is not built yet: no preview')
+  const project = path.basename(DIR)
+  return runJob('preview', `Preview 30 s of ${project}/${name}`, [path.join(REPO, 'scripts/stream.js'), '--project', DIR, '--stream', name, '--preview', '30'], {
+    onDone: (job) => (job.result = { url: `/stream-files/${project}/${name}/preview.mp4?t=${Date.now()}` }),
+  })
+}
+api['POST /api/streams/start'] = async () => {
+  throw httpError(501, NOT_BUILT)
+}
+api['POST /api/streams/stop'] = async () => {
+  throw httpError(501, NOT_BUILT)
+}
+api['GET /api/projects'] = async () => ({
+  current: path.basename(DIR),
+  dir: path.relative(REPO, DIR),
+  projects: listProjects(PROJECTS).map((name) => {
+    let title = name
+    try {
+      title = JSON.parse(readFileSync(path.join(PROJECTS, name, 'project.json'), 'utf8')).name ?? name
+    } catch {
+      /* a broken project.json still lists by its folder */
+    }
+    return { name, title, current: path.resolve(PROJECTS, name) === path.resolve(DIR) }
+  }),
+  libraries: Object.keys(localSettings().libraries ?? {}),
+  switching: 'not built yet: restart the Studio with --project projects/<name>',
+})
+/** New project from the template (src/project/create.js). It doesn't switch to it. */
+api['POST /api/projects/new'] = async (q, body) => {
+  try {
+    const { slug } = createProject(PROJECTS, { name: body?.name, library: body?.library, ownAudio: Boolean(body?.ownAudio) })
+    return { created: slug, dir: `projects/${slug}`, open: `npm run studio -- --project projects/${slug}` }
+  } catch (err) {
+    throw httpError(400, err.message)
+  }
+}
+
 // ── static files ──
-const TYPES ={ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav' }
+const TYPES ={ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav', '.mp4': 'video/mp4' }
 function sendFile(req, res, file) {
   if (!existsSync(file) || !statSync(file).isFile()) {
     res.writeHead(404).end('not found')
@@ -1428,6 +1511,12 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/audio/')) {
       const lib = current().audioDir
       const file = lib && under(lib, p.slice('/audio/'.length))
+      return file ? sendFile(req, res, file) : res.writeHead(404).end()
+    }
+    if (p.startsWith('/stream-files/')) {
+      // Only the streams' previews: out/stream/<project>/<stream>/preview.mp4
+      const rel = p.slice('/stream-files/'.length)
+      const file = /^[a-z0-9_-]+\/[a-z0-9_-]+\/preview\.mp4$/i.test(rel) && under(STREAM_OUT, rel)
       return file ? sendFile(req, res, file) : res.writeHead(404).end()
     }
     if (p.startsWith('/renders/')) {

@@ -1,5 +1,6 @@
-// The Studio shell (STUDIO-SPEC.md section 2): three places (Layer, Listen,
-// Rules), the Library and Changes drawers, and one transport bar.
+// The Studio shell (STUDIO-SPEC.md section 2): four places (Layer, Listen,
+// Rules, Streams), the Library and Changes drawers, the project menu and one
+// transport bar.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AppShell, Badge, Button, Group, Loader, NavLink, ScrollArea, SegmentedControl, Text, TextInput } from '@mantine/core'
 import { useProject } from './api'
@@ -11,6 +12,8 @@ import { Light } from './places/StatusLight'
 import { NewLayerDialog } from './places/LayerActions'
 import { ListenPlace } from './places/ListenPlace'
 import { RulesPlace } from './places/RulesPlace'
+import { StreamsPlace } from './places/StreamsPlace'
+import { ProjectMenu } from './places/ProjectMenu'
 import { LibraryDrawer } from './drawers/LibraryDrawer'
 import { MarksDrawer } from './drawers/MarksDrawer'
 import { ChangesDrawer } from './drawers/ChangesDrawer'
@@ -20,7 +23,7 @@ import { api } from './api'
 import { useQueryClient } from '@tanstack/react-query'
 import { saveDraft, whyNotSave } from './state/save'
 
-type Place = 'layer' | 'listen' | 'rules'
+type Place = 'layer' | 'listen' | 'rules' | 'streams'
 const KIND_ORDER: Kind[] = ['oneshots', 'sequence', 'playlist', 'bed', 'stems', 'pulse']
 // The open layer and place survive a reload (per Studio address, like the draft).
 const OPEN_KEY = `autoamb.open:${location.host}`
@@ -40,7 +43,7 @@ export function App() {
   const dirty = useDraft((s) => s.dirty)()
   const [place, setPlace] = useState<Place>(() => {
     const p = readOpen().place
-    return p === 'listen' || p === 'rules' ? p : 'layer'
+    return p === 'listen' || p === 'rules' || p === 'streams' ? p : 'layer'
   })
   const [layer, setLayer] = useState<string | null>(null)
   const [find, setFind] = useState('')
@@ -180,11 +183,12 @@ export function App() {
       <AppShell.Header px="md">
         <Group h="100%" gap="md">
           <Text fw={600}>AutoAmb Studio</Text>
+          <ProjectMenu name={String(project.data?.project.name ?? project.data?.dir ?? 'project')} />
           <SegmentedControl
             size="xs"
             value={place}
             onChange={(v) => setPlace(v as Place)}
-            data={[{ value: 'layer', label: 'Layer' }, { value: 'listen', label: 'Listen' }, { value: 'rules', label: 'Rules' }]}
+            data={[{ value: 'layer', label: 'Layer' }, { value: 'listen', label: 'Listen' }, { value: 'rules', label: 'Rules' }, { value: 'streams', label: 'Streams' }]}
           />
           <div style={{ flex: 1 }} />
           {flash && <Badge color={flash.color} variant="light" style={{ textTransform: 'none', maxWidth: 360 }}>{flash.text}</Badge>}
@@ -227,6 +231,7 @@ export function App() {
       <AppShell.Main>
         {place === 'layer' && layer && <LayerPlace name={layer} onSelect={setLayer} onListen={() => setPlace('listen')} onSaved={() => project.refetch()} />}
         {place === 'listen' && <ListenPlace onOpenLayer={(n) => { setLayer(n); setPlace('layer') }} />}
+        {place === 'streams' && <StreamsPlace />}
         {place === 'rules' && <RulesPlace onListen={() => setPlace('listen')} onOpenLayer={(n) => { setLayer(n); setPlace('layer') }} />}
       </AppShell.Main>
 
