@@ -172,6 +172,16 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
           </Group>
         </Stack>
       )
+    } else if (k === 'crossfade') {
+      // Seconds, or "auto": each file's own quiet head + tail (measured once per file).
+      control = (
+        <Group gap="xs">
+          <NumberInput size="xs" w={120} min={0} step={0.5} decimalScale={2} suffix=" s" disabled={value === 'auto'} value={typeof value === 'number' ? value : ''} placeholder={value === 'auto' ? 'auto' : 'not set'} onChange={(v) => set(k, v === '' ? undefined : Number(v))} />
+          <Tooltip label="Overlap each file by its own fade-out + fade-in (its quieter ends), so a looping file's dip at the join fills in.">
+            <Checkbox size="xs" label="From the file's own fades" checked={value === 'auto'} onChange={(e) => set(k, e.currentTarget.checked ? 'auto' : undefined)} />
+          </Tooltip>
+        </Group>
+      )
     } else if (k === 'spacingFrom') {
       control = <Checkbox size="xs" label="From the end of each sound" checked={(value ?? p.default) === 'end'} onChange={(e) => set(k, e.currentTarget.checked ? 'end' : undefined)} />
     } else if (p.enum && p.type === 'string') {

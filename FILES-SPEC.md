@@ -1,6 +1,6 @@
 # Quiet points, loops and per-file settings (ideas, draft 1, 2026-12-07)
 
-Ideas for review, not built. They come from the user's notes of 2026-12-06 and 2026-12-07:
+Ideas for review; parts are built (see "Built (2026-12-08)" after the answers). They come from the user's notes of 2026-12-06 and 2026-12-07:
 - start and stop long files at quiet points;
 - fades that follow volume thresholds;
 - help getting files to loop: built-in fades, fades at both ends;
@@ -102,6 +102,18 @@ Proposal: **A** for trims, loop points and gain (the file's own facts), and **B*
 2. **Per-file settings:** per set, in each layer (built: `sets.<name>.fileSettings`).
 3. **Loops:** auto crossfade from the file's built-in fades first. Trims are built (per-file settings).
 4. **Threshold:** not asked; the default is per layer with a per-set override, like the other settings.
+
+### Built (2026-12-08)
+
+- **Quiet regions (§2):** level envelopes (RMS per 50 ms) measured once per file and cached by fingerprint
+  (`cache/envelopes/<id>.json`); `quietRegions(envelope, { thresholdDb, minLength, loops })` in `src/utils/quiet.js`
+  (default 12 dB under the median, 1 s). A loop-seam region is `[start, end]` with end past the file's length.
+  `GET /api/quiet`; shaded on the Library's scrub bar. Not yet in the set's file list, and the threshold isn't a
+  layer setting yet (it arrives with `enter` / `leave: "quiet"`).
+- **Loop help, option 1 (§5):** `crossfade: "auto"` (layer or set): each file's crossfade is its own head + tail,
+  faded over them. Measured fades travel in the layer's audio cache, so packs carry them.
+- **Seam listen:** "▶ Seam" and "▶ Seam, auto crossfade" in the Library (`GET /api/seam`, 4 s around the join).
+- Options 2–4 of §5 (trims are built as per-file settings), §3 and §4: not built.
 
 ## 8. Suggested order
 

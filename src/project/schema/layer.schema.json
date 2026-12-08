@@ -11,6 +11,19 @@
       "minimum": 0,
       "x-unit": "s"
     },
+    "crossfade": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/seconds"
+        },
+        {
+          "type": "string",
+          "enum": [
+            "auto"
+          ]
+        }
+      ]
+    },
     "intensity": {
       "type": "number",
       "minimum": 0,
@@ -429,10 +442,10 @@
       }
     },
     "crossfade": {
-      "$ref": "#/definitions/seconds",
-      "description": "Back-to-back sounds overlap and fade into each other by this long.",
+      "$ref": "#/definitions/crossfade",
+      "description": "Back-to-back sounds overlap and fade into each other by this long (seconds). 'auto': by each file's own built-in fades (its quieter head + tail, measured once per file), so a looping file's fade-out and fade-in overlap and the dip at the join fills in.",
       "x-label": "Loop crossfade",
-      "x-help": "Back-to-back sounds overlap and fade into each other by this long.",
+      "x-help": "Back-to-back sounds overlap and fade into each other by this long. Auto: by each file's own quiet ends.",
       "x-level": "more",
       "x-section": "Timing"
     },
@@ -814,8 +827,8 @@
             "description": "What this set's spacing measures (overrides the layer's). Only for sets that play together: in turn, the sets share one clock."
           },
           "crossfade": {
-            "$ref": "#/definitions/seconds",
-            "description": "This set's loop crossfade (overrides the layer's; 0 = none). Only for sets that play together, measured from the end."
+            "$ref": "#/definitions/crossfade",
+            "description": "This set's loop crossfade (overrides the layer's; 0 = none; 'auto' = each file's own quiet ends). Only for sets that play together, measured from the end."
           },
           "startAt": {
             "type": "string",

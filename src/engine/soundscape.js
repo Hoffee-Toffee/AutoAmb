@@ -5,6 +5,7 @@ import { createDirector, DIRECTOR_FIELDS, CUT_LEAD } from '../director/stateless
 import { makeRng, hashFloat } from '../utils/hash.js'
 import { withRng } from '../utils/rng.js'
 import { normalizeGains } from './normalize.js'
+import { usesAutoCrossfade } from '../utils/quiet.js'
 
 const SAMPLE_RATE = 44100
 // startAt 'anywhere' never joins a file this close to its end (s).
@@ -151,6 +152,8 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     const rng = makeRng(seed, 'chain', layerName, key)
     // holdSet: this activation plays one set (picked from the chain's seed).
     let layerData = files.weights ? { ...layers[layerName], fileWeights: files.weights } : layers[layerName]
+    // crossfade "auto": each file's built-in fades (its measured head and tail).
+    if (files.fades && usesAutoCrossfade(layerData)) layerData = { ...layerData, fileFades: files.fades }
     if (layerData.holdSet) {
       const names = Object.keys(layerData.sets).filter((s) => files.validFiles[s]?.length)
       if (names.length > 1) {
@@ -255,9 +258,21 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
       const ws = names.map((n) => opt(s, n).weight ?? 1)
       if (ws.some((w) => w !== 1)) weights[s] = ws
     }
-    const own = { ...files, durations, weights: Object.keys(weights).length ? weights : undefined }
+    // A trimmed file's built-in fades shrink by its trims (crossfade "auto").
+    const fades = files.fades && Object.fromEntries(Object.entries(files.fades).map(([s, fs]) => [s, fs.map(([h, t], i) => {
+      const o = opt(s, files.validFiles[s]?.[i])
+      return [Math.max(0, h - (o.trimStart ?? 0)), Math.max(0, t - (o.trimEnd ?? 0))]
+    })]))
+    const own = { ...files, durations, weights: Object.keys(weights).length ? weights : undefined, ...(fades ? { fades } : {}) }
     ownFilesMemo.set(layerName, { of: files, files: own })
     return own
+  }
+
+  /** A file's measured [head, tail] (crossfade "auto"); [0, 0] when not measured. */
+  function builtInFadesOf(layerName, set, filename) {
+    const files = ownFiles(layerName)
+    const i = files?.validFiles?.[set]?.indexOf(filename) ?? -1
+    return (i >= 0 && files.fades?.[set]?.[i]) || [0, 0]
   }
 
   /** Envelope points a cut needs to be exact: the cut and the moment it has stopped a layer. */
@@ -313,9 +328,12 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     // Per-file fades in seconds: `<set>_fadeIn` overrides `fadeIn`, and a
     // crossfade (the set's, else the layer's) fades both ends by that length
     // unless a fade is set.
+    // crossfade "auto": the file's own fades (in over its quiet head, out over
+    // its quiet tail), which the next sound overlaps (see the scheduler).
     const xfade = layerData[`${event.set}_crossfade`] ?? layerData.crossfade
-    const fadeIn = own.fadeIn ?? layerData[`${event.set}_fadeIn`] ?? layerData.fadeIn ?? xfade
-    const fadeOut = own.fadeOut ?? layerData[`${event.set}_fadeOut`] ?? layerData.fadeOut ?? xfade
+    const [autoIn, autoOut] = xfade === 'auto' ? builtInFadesOf(layerName, event.set, event.filename) : [xfade, xfade]
+    const fadeIn = own.fadeIn ?? layerData[`${event.set}_fadeIn`] ?? layerData.fadeIn ?? autoIn
+    const fadeOut = own.fadeOut ?? layerData[`${event.set}_fadeOut`] ?? layerData.fadeOut ?? autoOut
     if (fadeIn > 0) event.fadeIn = Math.min(fadeIn, event.duration)
     if (fadeOut > 0) event.fadeOut = Math.min(fadeOut, event.duration)
     // Distance (0 close to 1 far; rendered by processor/distance.js): the
@@ -515,7 +533,7 @@ function planKeys(mainConfig, layers, filesData, seed, options) {
   const own = {}
   for (const [n, l] of Object.entries(layers)) {
     const f = filesData[n]
-    own[n] = hash53(JSON.stringify([l, f?.validFiles, f?.durations]))
+    own[n] = hash53(JSON.stringify([l, f?.validFiles, f?.durations, ...(usesAutoCrossfade(l) ? [f?.fades] : [])]))
   }
   // A ducked layer's sounds depend on its duckers' plans too (layer `duck`).
   const duckers = Object.keys(layers).filter((n) => layers[n].duck)

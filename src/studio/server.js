@@ -13,7 +13,11 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { createHash } from 'crypto'
 import { spawn } from 'child_process'
-import { ffmpegPath } from '../utils/ffmpeg.js'
+import { decodeMono as decodeMonoAt } from '../utils/ffmpeg.js'
+import { envelopeOf } from '../utils/envelopes.js'
+import { quietRegions, builtInFades, quietLevel, autoCrossfade } from '../utils/quiet.js'
+import { renderSeam } from '../utils/seam.js'
+import os from 'os'
 import { readProject, checkLayer, checkProject, defaultProjectDir, resolveLibrary, REPO } from '../project/load.js'
 import { compileProject, compileLayer } from '../project/compile.js'
 import { formatJson } from '../project/format.js'
@@ -142,19 +146,7 @@ const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace('T', '
 const RATE = 8000
 const FRAME = 400 // 50 ms at 8 kHz
 const waveforms = new Map() // "folder/file:mtime" → result
-function decodeMono(file) {
-  return new Promise((resolve, reject) => {
-    const p = spawn(ffmpegPath, ['-v', 'error', '-i', file, '-ac', '1', '-ar', String(RATE), '-f', 'f32le', '-'])
-    const chunks = []
-    p.stdout.on('data', (c) => chunks.push(c))
-    p.on('error', reject)
-    p.on('close', (code) => {
-      if (code !== 0) return reject(new Error(`ffmpeg exited ${code}`))
-      const b = Buffer.concat(chunks)
-      resolve(new Float32Array(b.buffer, b.byteOffset, Math.floor(b.length / 4)))
-    })
-  })
-}
+const decodeMono = (file) => decodeMonoAt(file, RATE)
 /**
  * A file's waveform (min/max per bucket) and how its ends sound: `head` /
  * `tail` are the seconds at each end quieter than the file's body (more than
@@ -207,6 +199,13 @@ async function waveformOf(rel, buckets = 600) {
   waveforms.set(key, out)
   if (waveforms.size > 500) waveforms.delete(waveforms.keys().next().value)
   return out
+}
+/** A library file's level envelope (cached by fingerprint in the project's cache/envelopes). */
+async function envelopeFor(rel) {
+  const s = current()
+  const file = s.audioDir && rel && under(s.audioDir, rel)
+  if (!file || !existsSync(file)) throw httpError(404, `no file ${rel}`)
+  return envelopeOf(file, path.join(DIR, 'cache'))
 }
 // The copies scan (scripts/duplicates.js) runs as its own process.
 let copiesScan = null // { started, done, error }
@@ -968,6 +967,60 @@ const api = {
     }
   },
   'GET /api/waveform': async (q) => waveformOf(String(q.path ?? ''), Math.min(2000, Math.max(50, Number(q.buckets ?? 600)))),
+  /**
+   * A file's quiet regions (FILES-SPEC.md section 2), from its level envelope
+   * (measured once, cached by fingerprint): threshold = dB under the file's
+   * median (default 12), min = shortest region (s, default 1), loops = 1 joins
+   * the end to the start. Also its built-in fades and the auto loop crossfade.
+   */
+  'GET /api/quiet': async (q) => {
+    const env = await envelopeFor(String(q.path ?? ''))
+    const thresholdDb = q.threshold !== undefined ? Number(q.threshold) : 12
+    const minLength = q.min !== undefined ? Number(q.min) : 1
+    if (!Number.isFinite(thresholdDb) || !Number.isFinite(minLength) || minLength < 0) throw httpError(400, 'threshold / min: numbers')
+    const loops = q.loops === '1' || q.loops === 'true'
+    const { head, tail } = builtInFades(env)
+    return {
+      id: env.id,
+      duration: env.duration,
+      frame: env.frame,
+      median: env.median,
+      level: quietLevel(env, { thresholdDb }),
+      thresholdDb,
+      minLength,
+      loops,
+      regions: quietRegions(env, { thresholdDb, minLength, loops }),
+      head,
+      tail,
+      autoCrossfade: autoCrossfade([head, tail], env.duration),
+    }
+  },
+  /**
+   * "Listen to the seam": the 4 s around a file's loop join (end → start), as
+   * WAV. crossfade: seconds, or "auto" (the file's own head + tail, fading
+   * over them, as `crossfade: "auto"` plays it); default 0, a plain loop.
+   */
+  'GET /api/seam': async (q) => {
+    const rel = String(q.path ?? '')
+    const env = await envelopeFor(rel)
+    const seconds = Math.min(20, Math.max(1, Number(q.seconds ?? 4)))
+    let options = { seconds, crossfade: 0 }
+    if (q.crossfade === 'auto') {
+      const { head, tail } = builtInFades(env)
+      options = { seconds, crossfade: head + tail, fadeIn: head, fadeOut: tail }
+    } else if (q.crossfade !== undefined) {
+      const x = Number(q.crossfade)
+      if (!(x >= 0)) throw httpError(400, 'crossfade: seconds or "auto"')
+      options = { seconds, crossfade: x }
+    }
+    const out = path.join(os.tmpdir(), `autoamb-seam-${process.pid}-${chunkCounter++}.wav`)
+    const plan = await renderSeam(under(current().audioDir, rel), env.duration, out, options)
+    try {
+      return { binary: await readFile(out), type: 'audio/wav', headers: { 'X-Seam-Join': String(plan.join), 'X-Seam-Crossfade': String(plan.crossfade) } }
+    } finally {
+      unlink(out).catch(() => {})
+    }
+  },
   /** Groups of copies (the same sound under other names), and the scan's state. */
   'GET /api/copies': async () => {
     const s = current()
