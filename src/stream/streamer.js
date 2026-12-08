@@ -32,6 +32,9 @@ const AUDIO_ONLY = new Set(['.wav', '.mp3', '.flac', '.m4a', '.aac', '.ogg', '.o
 /** True for an RTMP(S) URL (a live ingest), false for a file path. */
 export const isRtmp = (output) => /^rtmps?:\/\//i.test(output)
 
+/** True for "null": a dry run, encoded and thrown away (FFmpeg's null output), so nothing fills the disk. */
+export const isNull = (output) => output === 'null'
+
 /** True for "pipe:<format>": the encoder writes to its stdout. */
 export const isPipe = (output) => /^pipe:[a-z0-9]+$/i.test(output)
 
@@ -113,6 +116,10 @@ export function encoderArgs({ output, videoLoop = null, realtime = false, audioB
     args.push('-f', pipeFormat, 'pipe:1')
     return args
   }
+  if (isNull(output)) {
+    args.push('-f', 'null', '-')
+    return args
+  }
   if (rtmp) args.push('-f', 'flv')
   else if (ext === '.mp4' || ext === '.m4a') args.push('-movflags', '+faststart')
   args.push(output)
@@ -127,7 +134,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)))
  * @param {object} o
  * @param {object} o.soundscape     from createSoundscape(mainConfig, filesData)
  * @param {object} o.mainConfig     { config, director, layers }
- * @param {string} o.output         rtmp(s):// URL or a file path (.mp4/.mkv/.flv, or audio-only .wav/.mp3/.m4a/.flac)
+ * @param {string} o.output         rtmp(s):// URL, a file path (.mp4/.mkv/.flv, or audio-only .wav/.mp3/.m4a/.flac),
+ *                                  or "null" (a dry run: encoded, then discarded)
  * @param {string} [o.videoLoop]    pre-encoded picture loop (visuals.js buildVideoLoop) (omit for audio only)
  * @param {number} [o.seconds]      how much to stream (default: forever)
  * @param {boolean} [o.realtime]    pace to the wall clock (default: true for RTMP)
@@ -250,7 +258,7 @@ export async function runStream({
   // ── encoder ──
   const quiet = console.log
   const args = encoderArgs({ output, videoLoop, realtime, audioBitrate, limiter: config.limiter, seconds })
-  if (!isRtmp(output) && !isPipe(output)) await fs.mkdir(path.dirname(path.resolve(output)), { recursive: true })
+  if (!isRtmp(output) && !isPipe(output) && !isNull(output)) await fs.mkdir(path.dirname(path.resolve(output)), { recursive: true })
 
   // Startup: fill the buffer before the encoder starts, so the stream begins
   // with headroom (the startup wait vs headroom trade-off).

@@ -121,7 +121,7 @@
       "type": "object",
       "additionalProperties": false,
       "x-group": "Stream",
-      "description": "The live encoder (npm run stream). The RTMP URL holds the stream key, so it comes from AUTOAMB_STREAM_URL, never from here.",
+      "description": "Deprecated: stream settings live in <project>/stream.json now (npm run migrate-stream moves them). Still read, with a warning, for one release.",
       "properties": {
         "output": {
           "type": "string",
@@ -129,7 +129,7 @@
         },
         "background": {
           "type": "string",
-          "description": "Background image, relative to the repo."
+          "description": "Background image, relative to the repo (deprecated: stream.json layers are relative to <project>/stream/)."
         },
         "bufferChunks": {
           "type": "integer",

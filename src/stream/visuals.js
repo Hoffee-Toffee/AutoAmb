@@ -266,7 +266,7 @@ export async function logoPng({ gear, out, S = 64, t = 2 }) {
   })
 }
 
-async function decodeRgba(file, S) {
+export async function decodeRgba(file, S) {
   return new Promise((resolve, reject) => {
     const p = spawn(ffmpegPath, ['-v', 'error', '-i', file, '-vf', `scale=${S}:${S}:flags=lanczos,format=rgba`, '-f', 'rawvideo', '-'])
     const chunks = []

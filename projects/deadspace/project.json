@@ -11,15 +11,6 @@
     "fileOrder": "shuffle",
     "normalize": "layer"
   },
-  "stream": {
-    "output": "out/stream/stream.mp4",
-    "background": "assets/deadspace-background.jpg",
-    "bufferChunks": 4,
-    "workers": 2,
-    "fps": 30,
-    "videoBitrate": "2500k",
-    "audioBitrate": "192k"
-  },
   "director": {
     "mode": "v2",
     "global": {

@@ -29,7 +29,12 @@ let validators = null
 function getValidators() {
   if (validators) return validators
   const ajv = new Ajv({ allErrors: true, strict: false })
-  validators = { project: ajv.compile(schema('project')), tags: ajv.compile(schema('tags')), layer: ajv.compile(schema('layer')) }
+  validators = {
+    project: ajv.compile(schema('project')),
+    tags: ajv.compile(schema('tags')),
+    layer: ajv.compile(schema('layer')),
+    stream: ajv.compile(schema('stream')),
+  }
   return validators
 }
 
@@ -103,6 +108,12 @@ export function checkLayer(json, tags = {}) {
   const v = getValidators()
   if (!v.layer(json)) return describe(v.layer.errors)
   return crossCheck(json, tags)
+}
+
+/** Schema problems with a stream.json (STREAM-SPEC section 3), as messages. More checks: src/stream/config.js. */
+export function checkStreamJson(json) {
+  const v = getValidators()
+  return v.stream(json) ? [] : describe(v.stream.errors)
 }
 
 /** Checks the schema can't express: references to sets and tags. */

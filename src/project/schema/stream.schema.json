@@ -1,0 +1,179 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "autoamb/stream.schema.json",
+  "title": "Streams",
+  "description": "A project's streams and their picture (STREAM-SPEC.md section 3): <project>/stream.json, with its images in <project>/stream/. Stream keys never go here: they live in the per-user secrets folder (%USERPROFILE%\\.autoamb).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "visuals": {
+      "type": "object",
+      "additionalProperties": false,
+      "x-group": "Visuals",
+      "description": "The picture, shared by the project's streams: layers drawn bottom to top, and the bottom bar. Everything is periodic, so it is pre-encoded once as a seamless loop and stream-copied.",
+      "properties": {
+        "loop": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 600,
+          "multipleOf": 15,
+          "x-unit": "s",
+          "description": "Loop length in seconds (default 120). A multiple of 15 (the logo's period); every motion's period must divide it."
+        },
+        "layers": {
+          "type": "array",
+          "description": "Images drawn bottom to top, each with optional motions.",
+          "items": { "$ref": "#/definitions/layer" }
+        },
+        "bar": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The bottom bar: the shared AutoAmb logo and title on the left, and a text area on the right.",
+          "properties": {
+            "text": { "$ref": "#/definitions/barText" }
+          }
+        }
+      }
+    },
+    "render": {
+      "type": "object",
+      "additionalProperties": false,
+      "x-group": "Render",
+      "properties": {
+        "bufferChunks": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Chunks rendered ahead: startup wait vs headroom (default 4)."
+        },
+        "workers": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Chunks rendered at once (default 2)."
+        }
+      }
+    },
+    "streams": {
+      "type": "object",
+      "description": "One entry per stream; its id is <project>/<name>, e.g. deadspace/main.",
+      "propertyNames": { "pattern": "^[a-z0-9_-]+$" },
+      "additionalProperties": { "$ref": "#/definitions/stream" }
+    }
+  },
+  "definitions": {
+    "period": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "x-unit": "s",
+      "description": "Seconds per cycle; must divide the loop length."
+    },
+    "layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file"],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An image (jpg or png, transparency kept), relative to <project>/stream/."
+        },
+        "pan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["period"],
+          "description": "The view drifts over the image and back on a slow ellipse; the image is scaled up to have room.",
+          "properties": {
+            "x": { "type": "number", "minimum": 0, "x-unit": "px", "description": "Horizontal reach at 1080p (scaled with the frame)." },
+            "y": { "type": "number", "minimum": 0, "x-unit": "px", "description": "Vertical reach at 1080p." },
+            "period": { "$ref": "#/definitions/period" }
+          }
+        },
+        "zoom": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["amount", "period"],
+          "description": "Slow in-and-out between 1 and amount.",
+          "properties": {
+            "amount": { "type": "number", "minimum": 1, "maximum": 2 },
+            "period": { "$ref": "#/definitions/period" }
+          }
+        },
+        "drift": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["period"],
+          "description": "The layer slides across and wraps (for tileable fog or particles).",
+          "properties": {
+            "x": { "type": "integer", "description": "Frame widths per period (whole numbers, so it wraps seamlessly); negative is to the left." },
+            "y": { "type": "integer", "description": "Frame heights per period; negative is up." },
+            "period": { "$ref": "#/definitions/period" }
+          }
+        },
+        "breathe": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["opacity", "period"],
+          "description": "Opacity moves between two values.",
+          "properties": {
+            "opacity": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "type": "number", "minimum": 0, "maximum": 1 }
+            },
+            "period": { "$ref": "#/definitions/period" }
+          }
+        },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "description": "Fixed opacity (default 1) when the layer doesn't breathe." }
+      }
+    },
+    "barText": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "lines"],
+      "description": "Text on the right of the bar. {project} is the project's name.",
+      "properties": {
+        "mode": {
+          "enum": ["static", "ticker", "rotate"],
+          "description": "static: one line. ticker: lines joined, scrolling right to left. rotate: one line at a time."
+        },
+        "lines": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "hold": { "type": "number", "exclusiveMinimum": 0, "x-unit": "s", "description": "rotate: seconds per line (default 20); lines x hold must divide the loop." },
+        "speed": { "enum": ["slow", "medium", "fast"], "description": "ticker: the speed aimed for (default medium); the builder picks the nearest one whose pass divides the loop." },
+        "separator": { "type": "string", "description": "ticker: between lines (default ' · ')." }
+      }
+    },
+    "youtube": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Set by hand in YouTube Studio for now (STREAM-SPEC 6.1); kept here to copy from.",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "privacy": { "enum": ["public", "unlisted", "private"] },
+        "category": { "type": "string" }
+      }
+    },
+    "stream": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["normal", "debug"], "description": "debug streams add the director panel (not built yet)." },
+        "mode": { "enum": ["loop", "segments"], "description": "loop: the cached, stream-copied loop (cheap; default). segments: stepped layers rendered ahead (not built yet)." },
+        "size": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 160 },
+          "description": "[width, height] (default [1920, 1080])."
+        },
+        "fps": { "type": "integer", "minimum": 1, "maximum": 60 },
+        "videoBitrate": { "type": "string", "pattern": "^[0-9]+k$" },
+        "audioBitrate": { "type": "string", "pattern": "^[0-9]+k$" },
+        "encoder": { "enum": ["x264", "qsv", "nvenc"], "description": "For segments (default x264)." },
+        "step": { "type": "number", "minimum": 5, "maximum": 20, "x-unit": "s", "description": "Segments: seconds per stepped picture (default 10)." },
+        "background": { "enum": ["animated", "still"], "description": "still: the layers without motion." },
+        "youtube": { "$ref": "#/definitions/youtube" }
+      }
+    }
+  }
+}

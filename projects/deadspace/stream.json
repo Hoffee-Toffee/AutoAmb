@@ -1,0 +1,44 @@
+{
+  "visuals": {
+    "loop": 120,
+    "layers": [
+      { "file": "deadspace-background.jpg", "pan": { "x": 40, "y": 12, "period": 120 }, "zoom": { "amount": 1.04, "period": 60 } },
+      { "file": "fog.png", "drift": { "x": -1, "period": 120 }, "breathe": { "opacity": [0.25, 0.6], "period": 40 } }
+    ],
+    "bar": {
+      "text": {
+        "mode": "rotate",
+        "hold": 20,
+        "lines": ["{project}: a soundscape that never repeats", "Generated live from the game's own sounds", "Sound design by an algorithm, around the clock"]
+      }
+    }
+  },
+  "render": { "bufferChunks": 4, "workers": 2 },
+  "streams": {
+    "main": {
+      "kind": "normal",
+      "mode": "loop",
+      "size": [1920, 1080],
+      "fps": 30,
+      "videoBitrate": "4500k",
+      "audioBitrate": "192k",
+      "youtube": {
+        "title": "Dead Space ambience | 24/7 generated soundscape",
+        "description": "This stream is generated live by an algorithm that mixes ambient sounds, music and sound effects from the Dead Space games, modelled on the games' own sound design. Different mixes of layers cycle through, so it keeps evolving and never repeats.",
+        "privacy": "unlisted",
+        "category": "Music"
+      }
+    },
+    "debug": {
+      "kind": "debug",
+      "mode": "segments",
+      "step": 10,
+      "background": "still",
+      "size": [1280, 720],
+      "fps": 15,
+      "videoBitrate": "2000k",
+      "encoder": "x264",
+      "youtube": { "title": "Dead Space ambience (debug)", "privacy": "private", "category": "Music" }
+    }
+  }
+}
