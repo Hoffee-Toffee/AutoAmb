@@ -710,6 +710,21 @@
       "x-level": "core",
       "x-section": "When it plays"
     },
+    "stay": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 1
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "How long each stay lasts, [min, max] seconds, drawn per stay (instead of the director's piece lengths): e.g. [600, 900] for music that plays a whole piece, [60, 120] for drips that come and go. Up to the director's maxExtended.",
+      "x-label": "Stays for",
+      "x-help": "Seconds each time it comes in, from … to (drawn each time); up to the director's longest stay.",
+      "x-unit": "s",
+      "x-level": "more",
+      "x-section": "When it plays"
+    },
     "intensityRange": {
       "type": "array",
       "items": {

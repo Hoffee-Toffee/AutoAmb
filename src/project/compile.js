@@ -94,6 +94,7 @@ const LAYER_FIELDS = [
   ['trigger', 'trigger', same, same],
   ['pickWeight', 'pickWeight', same, same],
   ['pickRange', 'pickRange', (r) => [...r], (r) => [...r]],
+  ['stay', 'stay', (r) => [...r], (r) => [...r]],
   ['duck', 'duck', (d) => structuredClone(d), (d) => structuredClone(d)],
   ['burst', 'burst', (b) => ({ count: [...b.count], gap: [...b.gap] }), (b) => ({ count: [...b.count], gap: [...b.gap] })],
 ]
@@ -430,6 +431,9 @@ export function compileProject({ project, tags = {}, layers, fileIds }, { audioD
     }
   }
   if (tagPairs.length) director.tagPairs = tagPairs
+  // Tags that rise or fall with intensity (tags.json `intensity`).
+  const tagIntensity = Object.fromEntries(Object.entries(tags).filter(([, t]) => t.intensity).map(([tag, t]) => [tag, { follows: t.intensity, strength: t.strength ?? 1 }]))
+  if (Object.keys(tagIntensity).length) director.tagIntensity = tagIntensity
   director.tagLimits = tagLimits
   director.tagExclusions = tagExclusions
   const out = { config, director, layers: {} }

@@ -86,3 +86,31 @@ describe('density curve', () => {
     expect(choices.some((c) => c.lane === a.lane && c.chosen === a.layer)).toBe(true)
   })
 })
+
+describe('fewer layers at calm', () => {
+  const g = createGlobalIntensity(undefined, SEED)
+  const mean = (a) => {
+    const n = Math.max(1, Math.round((a.retirement - a.activationTime) / 10))
+    let s = 0
+    for (let i = 0; i < n; i++) s += g.at(a.activationTime + ((i + 0.5) * (a.retirement - a.activationTime)) / n)
+    return s / n
+  }
+  test('a lane opened at 0.6 only plays calm-free pieces; the calm lanes play as before', () => {
+    const d = createDirector(layers, { ...base, density: [{ at: 0, layers: 2 }, { at: 0.6, layers: 3 }] }, SEED)
+    const acts = d.activationsInRange(T, T + 24 * H)
+    expect(d.lanes).toBe(3)
+    const third = acts.filter((a) => a.lane === 2)
+    const plain = createDirector(layers, base, SEED).activationsInRange(T, T + 24 * H)
+    // The same picks; a handover edge can move (over / under alternate across all lanes).
+    const same = new Set(ids(plain).map((x) => x.split('|').slice(0, 2).join('|')))
+    const low = ids(acts.filter((a) => a.lane < 2)).map((x) => x.split('|').slice(0, 2).join('|'))
+    expect(low.filter((x) => same.has(x)).length).toBeGreaterThan(low.length * 0.98)
+    expect(third.length).toBeGreaterThan(10)
+    // Each stay is made of pieces whose own mean reached 0.6; handovers move edges a little.
+    for (const a of third) expect(mean(a)).toBeGreaterThan(0.5)
+    // It rests at times: fewer stays than a lane that is always open.
+    const open = createDirector(layers, { ...base, maxLayers: 3 }, SEED).activationsInRange(T, T + 24 * H).filter((a) => a.lane === 2)
+    const time = (list) => list.reduce((s, a) => s + a.duration, 0)
+    expect(time(third)).toBeLessThan(time(open) * 0.9)
+  })
+})

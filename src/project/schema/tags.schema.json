@@ -47,6 +47,20 @@
           }
         }
       },
+      "intensity": {
+        "type": "string",
+        "enum": [
+          "rises",
+          "falls"
+        ],
+        "description": "Layers with this tag follow the overall intensity: 'rises' (picked more as it rises, rarely at calm), 'falls' (picked more at calm, rarely at highs)."
+      },
+      "strength": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "description": "How strongly they follow it (default 1): at 1 a rising tag is almost never picked for a calm stretch (mean 0.4) and always for one with a high in it (mean 1.2); at 0.5 half that."
+      },
       "color": {
         "type": "string",
         "pattern": "^#[0-9a-fA-F]{6}$",

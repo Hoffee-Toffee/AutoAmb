@@ -177,12 +177,12 @@ function Stat({ label: l, value }: { label: string; value: string | number }) {
 function Tags({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
   const draft = useDraft((s) => s.draft)
   const edit = useDraft((s) => s.edit)
-  const tags = (draft['tags.json'] ?? {}) as Record<string, { limit?: number; excludes?: string[]; notes?: string; with?: Record<string, PairRule> }>
+  const tags = (draft['tags.json'] ?? {}) as Record<string, { limit?: number; excludes?: string[]; notes?: string; with?: Record<string, PairRule>; intensity?: string; strength?: number }>
   const f = useForecast(24)
   const [newTag, setNewTag] = useState('')
   const members = (tag: string) =>
     Object.entries(draft).filter(([p, j]) => p.startsWith('layers/') && j && ((j as Json).tags as string[] | undefined)?.includes(tag)).map(([p]) => p.slice(7, -5)).sort()
-  const setTag = (tag: string, patch: Partial<{ limit: number | undefined; excludes: string[] | undefined; notes: string | undefined }>, what: string) =>
+  const setTag = (tag: string, patch: Partial<{ limit: number | undefined; excludes: string[] | undefined; notes: string | undefined; intensity: string | undefined; strength: number | undefined }>, what: string) =>
     edit(`tag ${tag}: ${what}`, (d) => {
       const t = ((d['tags.json'] as Json)[tag] ??= {}) as Json
       for (const [k, v] of Object.entries(patch)) {
@@ -221,6 +221,14 @@ function Tags({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
                 <Group gap="xs" align="flex-end" mb={6}>
                   <NumberInput size="xs" w={110} label="At most at once" min={0} placeholder="no limit" value={r.limit ?? ''} onChange={(v) => setTag(tag, { limit: v === '' ? undefined : Number(v) }, 'limit')} />
                   <MultiSelect size="xs" style={{ flex: 1 }} label="Never with" data={Object.keys(tags).filter((t) => t !== tag)} value={r.excludes ?? []} onChange={(v) => setTag(tag, { excludes: v }, 'exclusions')} searchable />
+                </Group>
+                <Group gap="xs" align="flex-end" mb={6}>
+                  <Select size="xs" w={150} label="With intensity" clearable placeholder="no effect" value={r.intensity ?? null}
+                    data={[{ value: 'rises', label: 'Rises with it' }, { value: 'falls', label: 'Falls with it' }]}
+                    onChange={(v) => setTag(tag, { intensity: v ?? undefined, ...(v ? {} : { strength: undefined }) }, 'follows intensity')} />
+                  {r.intensity && <NumberInput size="xs" w={100} label="Strength" min={0} max={1} step={0.1} decimalScale={2} placeholder="1"
+                    value={r.strength ?? ''} onChange={(v) => setTag(tag, { strength: v === '' ? undefined : Number(v) }, 'strength')} />}
+                  {r.intensity && <Text size="xs" c="dimmed" style={{ flex: 1 }}>{r.intensity === 'rises' ? 'Picked more as the soundscape gets intense, rarely when calm.' : 'Picked more when calm, rarely at highs.'}</Text>}
                 </Group>
                 <TextInput size="xs" placeholder="notes" value={r.notes ?? ''} onChange={(e) => setTag(tag, { notes: e.currentTarget.value }, 'notes')} mb={6} />
                 <Pairs tag={tag} tags={tags} edit={edit} />

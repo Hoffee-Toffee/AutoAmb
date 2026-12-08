@@ -44,7 +44,7 @@ describe('kinds (spec section 3)', () => {
     expect(playOrderOf(layers.annc)).toBe('in-turn')
     expect(playOrderOf(layers.necro_hunter)).toBe('together')
     expect(playOrderOf(layers.space)).toBeNull()
-    expect(describeLayer(layers.necro_hunter)).toBe('One-shots · sets together · picked by the director · tag necro')
+    expect(describeLayer(layers.necro_hunter)).toBe('One-shots · sets together · picked by the director · tags necro, hunter')
   })
 })
 

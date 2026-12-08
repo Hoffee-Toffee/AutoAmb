@@ -46,7 +46,7 @@ import { createGlobalIntensity } from './globalIntensity.js'
  * settings). The Studio's plan cache relies on this list: a field the
  * director starts reading must be added here (tests/unit/planCache.test.js).
  */
-export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'pickRange', 'tags', 'onCut', 'restIntensity', 'follow', 'buildIn', 'transition', 'wholeFiles']
+export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'pickRange', 'stay', 'tags', 'onCut', 'restIntensity', 'follow', 'buildIn', 'transition', 'wholeFiles']
 
 /**
  * onCut 'stop' (music): the layer fades out over the CUT_LEAD seconds before
@@ -92,12 +92,19 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   const density = v2Mode && Array.isArray(directorConfig.density)
     ? [...directorConfig.density].sort((a, b) => a.at - b.at)
     : []
+  // Points within the base level's range (global `base.range`, up to 0.9 by
+  // default) gate lanes by the piece's mean level: fewer layers at calm.
+  // Points above it open high lanes during the highs that reach them.
+  const baseTop = (directorConfig.global?.base?.range ?? [0.2, 0.9])[1]
   const calm = density.filter((p) => p.at <= 0).at(-1)?.layers
-  const lanes = Math.max(0, Math.min(calm ?? directorConfig.maxLayers ?? 4, dynamic.length))
+  const steady = density.filter((p) => p.at > 0 && p.at <= baseTop)
+  const lanes = Math.max(0, Math.min(Math.max(calm ?? directorConfig.maxLayers ?? 4, ...steady.map((p) => p.layers)), dynamic.length))
+  /** A base lane's level (0 = always open): the lowest point with more layers than the lanes below it. */
+  const laneLevel = Array.from({ length: lanes }, (_, j) => (calm === undefined || j < calm ? 0 : (steady.find((p) => p.layers > j)?.at ?? 0)))
   /** Each high lane's level: the lowest point with more layers than the lanes below it. */
   const highLanes = []
   for (let j = lanes; j < dynamic.length; j++) {
-    const p = density.find((q) => q.at > 0 && q.layers > j)
+    const p = density.find((q) => q.at > baseTop && q.layers > j)
     if (!p) break
     highLanes.push(p.at)
   }
@@ -156,11 +163,42 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     return null
   }
 
+  // stay (a layer's [min, max] seconds, E15): each stay draws its length
+  // from its id. A shorter stay carries on into the lane's next piece (as a
+  // repeat pick would) while the layer is free; a longer one ends early.
+  const stayed = dynamic.some((n) => Array.isArray(layers[n].stay))
+  const stayLength = (name, blockId) => {
+    const [lo, hi] = layers[name].stay
+    return lo + hashFloat(seed, 'stay', name, blockId) * (hi - lo)
+  }
+
   // pickRange (V2, a layer's [min, max] global intensity): a lane only takes
   // the layer for a stay whose mean global intensity (sampled every 10 s) is
   // inside the range, e.g. [1.2, 2] for a layer meant for highs, which then
   // mostly plays in the density curve's high lanes.
-  const ranged = v2Mode && dynamic.some((n) => Array.isArray(layers[n].pickRange))
+  // Tags that rise or fall with intensity (director `tagIntensity`: tag →
+  // { follows: 'rises' | 'falls', strength 0-1 }): a layer with such a tag is
+  // taken for a piece with a chance from the piece's mean level, rolled per
+  // piece: rises goes from 1 − s at a mean of FOLLOW_LOW (a calm piece) up to
+  // 1 at FOLLOW_HIGH (a piece with a high in it); falls the other way. Piece
+  // means mostly sit between these (a piece is minutes long).
+  const FOLLOW_LOW = 0.4
+  const FOLLOW_HIGH = 1.2
+  const tagIntensity = v2Mode ? (directorConfig.tagIntensity ?? {}) : {}
+  const intensityTagged = dynamic.some((n) => (layers[n].tags ?? []).some((t) => tagIntensity[t]))
+  const followChance = (name, mean) => {
+    let p = 1
+    for (const t of tagsOf(name)) {
+      const r = tagIntensity[t]
+      if (!r) continue
+      const x = Math.max(0, Math.min(1, (mean - FOLLOW_LOW) / (FOLLOW_HIGH - FOLLOW_LOW)))
+      const s = Math.max(0, Math.min(1, r.strength ?? 1))
+      p *= r.follows === 'falls' ? 1 - s * x : 1 - s * (1 - x)
+    }
+    return p
+  }
+  const follows = (name, mean, id) => mean === null || !intensityTagged || hashFloat(seed, 'tag-intensity', name, id) < followChance(name, mean)
+  const ranged = v2Mode && (intensityTagged || dynamic.some((n) => Array.isArray(layers[n].pickRange)))
   function meanGlobal(start, end) {
     const n = Math.max(1, Math.round((end - start) / 10))
     let sum = 0
@@ -296,7 +334,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         continue
       }
       if (seen.some((x) => x.layer === name && x.why.reason !== 'chance')) continue
-      if (!busy.has(name) && fits(name) && inRange(name, mean) && pairBlock(name, `d${lane}.${g.first}`, below) === null) {
+      if (!busy.has(name) && fits(name) && inRange(name, mean) && follows(name, mean, `d${lane}.${g.first}`) && pairBlock(name, `d${lane}.${g.first}`, below) === null) {
         layer = name
         break
       }
@@ -423,6 +461,11 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
           below.push(a)
         }
       }
+      // A lane that opens with the level (density curve) rests at calmer pieces.
+      if (laneLevel[lane] > 0 && meanGlobal(start, end) < laneLevel[lane]) {
+        if (trace) trace.push({ lane, start, end, chosen: null, passed: [], yielded: 'density' })
+        return
+      }
       // A companion from the lane below takes this lane around it.
       if (pairRules.length && lane > 0 && companionsIn(lane, start - BUSY_MARGIN, end + BUSY_MARGIN).length) {
         if (trace) trace.push({ lane, start, end, chosen: null, passed: [], yielded: 'companion' })
@@ -432,7 +475,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       // same layer, touches, and no anchor slot starts here (as blockOf).
       const prev = pieces.length
         ? pieces.at(-1)
-        : pairRules.length && ((index % K) + K) % K !== 0
+        : (pairRules.length || stayed) && ((index % K) + K) % K !== 0
           ? laneSlot(lane, index - 1).at(-1)
           : null
       const touching = prev && Math.abs(prev.retirement - start) < 1e-3
@@ -456,12 +499,17 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       const mean = ranged ? meanGlobal(start, end) : null
       let layer
       const seen = trace ? [] : null
+      // A stay shorter than its drawn length carries on here, if it still can.
+      if (touching && Array.isArray(layers[prev.layer]?.stay) && start - prev.blockStart < stayLength(prev.layer, prev.blockId) - 1e-6) {
+        const name = prev.layer
+        if (!busy.has(name) && fits(name) && pairBlock(name, prev.blockId, below) === null) layer = name
+      }
       for (let k = 0; k < order.length && !layer; k++) {
         const i = (offset + k) % order.length
         const name = order[i]
-        const apart = !order.absent.has(i) && !busy.has(name) && fits(name) && inRange(name, mean) ? pairBlock(name, stayOf(name), below) : undefined
+        const apart = !order.absent.has(i) && !busy.has(name) && fits(name) && inRange(name, mean) && follows(name, mean, `${lane}.${index}.${n}`) ? pairBlock(name, stayOf(name), below) : undefined
         if (apart === null) layer = name
-        else if (seen) seen.push({ layer: name, why: apart ? { reason: 'pair', tag: apart.tag, by: apart.layer } : whyNot(name, order.absent.has(i), busy, tagCount, mean) })
+        else if (seen) seen.push({ layer: name, why: apart ? { reason: 'pair', tag: apart.tag, by: apart.layer } : whyNot(name, order.absent.has(i), busy, tagCount, mean, `${lane}.${index}.${n}`) })
       }
       if (trace) {
         const reached = new Set([...seen.map((x) => x.layer), layer])
@@ -469,16 +517,18 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         trace.push({ lane, start, end, chosen: layer ?? null, passed: [...seen, ...rest] })
       }
       if (!layer) return
-      pieces.push({ id: `${lane}.${index}.${n}`, blockId: stayOf(layer), layer, lane, activationTime: start, retirement: end })
+      const blockId = stayOf(layer)
+      pieces.push({ id: `${lane}.${index}.${n}`, blockId, blockStart: blockId === prev?.blockId ? prev.blockStart : start, layer, lane, activationTime: start, retirement: end })
     })
     return pieces
   }
 
   /** Why a layer couldn't take a piece: the first rule that stopped it. */
-  function whyNot(name, absent, busy, tagCount, mean = null) {
+  function whyNot(name, absent, busy, tagCount, mean = null, id = null) {
     if (absent) return { reason: 'chance', pickWeight: layers[name].pickWeight }
     if (busy.has(name)) return { reason: 'busy' }
     if (!inRange(name, mean)) return { reason: 'intensity', mean: Math.round(mean * 100) / 100, pickRange: layers[name].pickRange }
+    if (id !== null && !follows(name, mean, id)) return { reason: 'intensity', mean: Math.round(mean * 100) / 100, follows: tagsOf(name).filter((t) => tagIntensity[t]) }
     for (const tag of tagsOf(name)) {
       if ((tagCount[tag] ?? 0) >= (tagLimits[tag] ?? Infinity)) return { reason: 'tag-limit', tag, limit: tagLimits[tag] }
       const by = [...(excluded[tag] ?? [])].find((other) => (tagCount[other] ?? 0) > 0)
@@ -843,6 +893,8 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     }
     const after = touchingNext(lane, block.last)
     if (after) end = handover({ lane, t: end, from: last, to: rawAt(lane, after) }).end
+    // A stay longer than its drawn length ends early.
+    if (Array.isArray(layers[first.layer]?.stay)) end = Math.min(end, start + stayLength(first.layer, first.blockId ?? first.id))
     const duration = end - start
     const a = {
       id: first.id,

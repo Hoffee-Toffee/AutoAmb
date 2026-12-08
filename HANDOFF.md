@@ -4,7 +4,7 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
 
 ## State
 
-- All tests pass (429) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
+- All tests pass (436) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
   2026-12-08 to do sections 1–5 of the work list, commit included). Otherwise commit only when asked.
 - The user's Studio server must be restarted after schema changes: it reads the schema once at startup.
 
@@ -210,6 +210,21 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
 - Tests: `tests/integration/pairRules.test.js` (6).
 - Not done from TAGS-SPEC: set tags (§3), the forecast line "4 % → 22 %", same-start alignment beyond sharing
   the span (held loops start at the activation start, so they align when the spans match).
+
+## Done since (more director work, section 4 of the work list)
+
+- **Fewer layers at calm:** density points inside the base level's range (global `base.range` top, 0.9 by
+  default) gate the lanes above the calm count by the piece's mean level (`laneLevel`); points above it open
+  high lanes as before. E.g. `[{at:0,layers:2},{at:0.6,layers:3},{at:1.5,layers:4}]`. A gated lane's handovers
+  can move other lanes' edges a little (over/under alternate across lanes).
+- **Stay length (E15):** layer `stay: [min, max]` s ("Stays for"), drawn per stay from its id. Shorter stays
+  carry on into the lane's next piece while the layer is free (raw pieces carry `blockStart`); longer ones end
+  early. Anchor slots still cap a stay at maxExtended.
+- **Tags following intensity:** tags.json `intensity: "rises" | "falls"`, `strength` 0–1 (director
+  `tagIntensity`). Taken for a piece with a chance from its mean level: rises from 1 − s at a mean of 0.4 to 1
+  at 1.2 (falls the other way), rolled per piece; Why reason "intensity" with `follows`. Studio: "With
+  intensity" in each Rules → Tags card. Not set on deadspace.
+- Tests: density (+1), `stayLength.test.js` (4), `tagIntensity.test.js` (2).
 
 ## Next (the user approved all of these, 2026-12-07)
 
