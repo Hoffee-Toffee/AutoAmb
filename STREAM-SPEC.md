@@ -1,7 +1,21 @@
 # Streaming and visuals (draft 1, 2026-12-09)
 
 A design for the stream's picture, for running several projects, and for going live from the Studio. It builds on
-`audits/2026-12-09-streaming-audit.md` (what exists, the gaps, the constraints). Nothing here is built yet.
+`audits/2026-12-09-streaming-audit.md` (what exists, the gaps, the constraints).
+
+**Built (2026-12-09), with nothing streamed:**
+- **Step 1:** `npm run stream-bench`; the dev box's numbers are in 1.3.
+- **Step 2:** `stream.json` and its schema, the migration (`npm run migrate-stream`; deadspace moved), the loop
+  cache, the start phase (by a rotated remux: `-ss` and `-stream_loop` don't work together with stream copy, see
+  1.4), and the dry run (null output, or a file with `--minutes`). Not run: the 3-hour soak; a 60 s drift check
+  is in the tests.
+- **Step 3:** background layers with pan, zoom, drift and breathe; the three bar text modes with a bundled font
+  (DejaVu Sans Bold, `assets/fonts/`); the checks (3); tests for seamless joins and periods; a 2-minute render of
+  deadspace (two layers, rotating text).
+- **Scaffolding, marked as not built in the code and the UI:** the Streams place (cards, a working Preview 30 s,
+  copyable YouTube fields, the visuals read-only; Start / Stop disabled and 501 on the server), the project menu
+  (switching not built; New project works), `GET /api/streams` and `/api/projects`, the secrets path helper
+  (reads no key), and the debug panel's signature (step 7). HANDOFF.md lists the details.
 
 **The user's goals:** keep it relatively simple; a layered, animated background; a bottom bar with text, perhaps
 scrolling; several projects in the Studio, with creating them and going live; YouTube settings such as the title,
@@ -66,14 +80,37 @@ pieces are rendered in the same render-ahead loop as the audio, from the same T.
 
 ### 1.3 Cost tiers
 
-The figures are estimates; step 1 measures them on the dev box and, later, on the streaming machine.
+The figures were estimates; step 1 measured the dev box (below). The streaming machine is still to measure.
 
 | What | Weak box (i5-7200U class: 2 cores, iGPU) | Stronger box (4+ modern cores, or a working QSV / NVENC) |
 |---|---|---|
-| Normal stream, loop mode, 1080p30 animated background + periodic bar text | **yes:** ~0 live CPU; loop build ~3–6 min, cached | yes |
-| Debug stream, segment mode, 720p15, still background + debug panel stepping every 10 s | **yes:** near-still frames encode at many times real time | yes, with an animated background too |
-| Normal stream, segment mode, 1080p30 animated background + stepped text ("now playing", clock) | **no** with x264 (~1.5–2 cores needed, on top of the audio). Maybe at 720p, or with QSV if it works | yes: x264 veryfast ahead, or a hardware encoder |
+| Normal stream, loop mode, 1080p30 animated background + periodic bar text | **yes:** ~0 live CPU; loop build ~6 min (measured), cached | yes |
+| Debug stream, segment mode, 720p15, still background + debug panel stepping every 10 s | **yes:** measured 1.5–1.6x with the audio running | yes, with an animated background too |
+| Normal stream, segment mode, 1080p30 animated background + stepped text ("now playing", clock) | **no:** measured 0.26x with the audio (0.41x alone); 720p 0.76x; QSV only ~10 % faster | yes: x264 veryfast ahead, or a hardware encoder, with a cheaper picture graph |
 | Live overlay of truly live stats | no | optional |
+
+**Measured on the dev box (i5-7200U, 2 cores / 4 threads, HD 620; `npm run stream-bench`, 2026-12-09).** Speed is
+seconds of output per second of wall time; above 1x keeps up. Video cases are 15 s segments drawn with the loop
+builder's own graph (layers, bar, text, gear) and encoded; "with audio" runs 2 audio workers at the same time.
+
+| Measured | x264 veryfast | h264_qsv |
+|---|---|---|
+| Audio chunks (deadspace), 1 worker / 2 workers | 2.1x / 2.9x | |
+| 720p15, still background + panel: alone / with audio | 2.0x / 1.6x | 2.1x / 1.5x |
+| 720p15, animated (deadspace's two layers): alone / with audio | 1.2x / 0.76x | 1.4x / 0.87x |
+| 1080p30, animated: alone / with audio | 0.41x / 0.26x | 0.44x / 0.28x |
+| Loop build, 120 s at 1080p30 (x264 medium, cached after) | ~6 min (363 s), 40 MB | |
+
+What this says:
+- **Loop mode** (the default) is fine on this box: the audio renders at 2.9x with 2 workers and the video is a
+  copy. A 2-minute file render of deadspace ran with no underruns.
+- **The picture, not the encoder, is the cost.** QSV works here but gains only ~10 %: drawing the frames (per-frame
+  rescale for zoom, crops, overlays, alpha) dominates. A faster segment mode needs a cheaper picture (fewer
+  per-frame filters, or decoding the cached loop and overlaying only the stepped PNG), not just a hardware encoder.
+- **Segment mode with an animated background** doesn't keep up here, even at 720p15 with the audio running
+  (0.76–0.87x). The debug stream's **still background + panel** does (1.5–1.6x), and a truly still frame would
+  encode faster than this measure, which still draws the bar's animated gear every frame.
+- The tier table above holds: row 2 yes (with ~50 % headroom), row 3 no on this box at either size.
 
 The **cheap mode** is loop mode, and it's the default for normal streams. A stream's `mode` setting chooses loop
 or segment mode, and the Studio warns when the measured encode speed can't sustain segment mode ("segments
@@ -84,6 +121,10 @@ render at 0.8× real time; use loop mode, 720p or a hardware encoder").
 - **Start phase:** the loop is entered at `T mod L`, so a restarted stream is where a running one would be. In
   loop mode that's `-ss` on the looped input, snapped back to a keyframe (one every 2 s). Step 2 checks that `-ss`
   and `-stream_loop` work together; phase 0 is the acceptable fallback. In segment mode it's exact.
+  - *Measured (step 2):* they don't. With stream copy, every pass restarted at the seek point and the muxer
+    rewrote non-monotonic timestamps. Built instead: at start, a remux (stream copy, about a second) of the
+    loop from the keyframe at or before `T mod L` to the end, then the start up to it; that file is still a
+    seamless loop and is repeated as before.
 - **Loop cache:** the loop is cached by a hash of its inputs (asset files, the visuals config, bar text, the
   builder's version) in `out/stream/<project>/loop-<hash>.mp4`. A restart with nothing changed starts at once.
   Today the loop is rebuilt on every start.
@@ -92,6 +133,10 @@ render at 0.8× real time; use loop mode, 720p or a hardware encoder").
   upload can't carry that.
 - **Long-run risk:** `-stream_loop` with stream copy is tested only for 13 s. Step 2 runs it for 3 hours; if it
   drifts, loop mode switches to the segment feeder.
+  - *Done so far:* a 60 s check in the tests (four passes of a rotated 15 s loop: video timestamps step evenly
+    and end with the audio). The 3-hour soak is still to run: `npm run stream -- --minutes 180` with no key
+    (a real-time dry run to `out/stream/<project>/main/dry-run.mkv`, about 4 GB for deadspace's loop), then
+    check its timestamps as the test does.
 
 ## 2. What's on screen
 

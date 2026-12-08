@@ -4,7 +4,7 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
 
 ## State
 
-- All tests pass (475) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
+- All tests pass (511, 2026-12-09) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
   2026-12-08 to do sections 1–5 of the work list, commit included). Otherwise commit only when asked.
 - The user's Studio server must be restarted after schema changes: it reads the schema once at startup.
 
@@ -314,6 +314,55 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
   only matched names differing by a number). Test: `stemsByPosition.test.js`.
 - The "48 problems" badge the user saw was their Studio server running the old schema (disk: 0 problems).
 
+## Done since (2026-12-09: STREAM-SPEC steps 1–3, and scaffolding for 4–7; nothing streamed)
+
+- **Step 1, measure:** `npm run stream-bench` (chunk render speed with 1 and 2 workers; 15 s segments at 720p15
+  still + panel, 720p15 and 1080p30 animated, x264 veryfast and h264_qsv, alone and alongside the audio). The
+  dev box's numbers are in STREAM-SPEC §1.3.
+- **Step 2:**
+  - `<project>/stream.json` (`src/project/schema/stream.schema.json`, loaded by `load.js` like the others;
+    `src/stream/config.js` reads it, fills defaults and runs the checks, each with a fix).
+  - Migration: `npm run migrate-stream` (`src/stream/migrate.js`). deadspace moved: `stream.json`, and
+    `stream/deadspace-background.jpg` (copied; `assets/` keeps its copy). project.json's `stream` block is gone;
+    the schema still accepts it (deprecated), and the loader reads it with a warning when there's no stream.json.
+  - Loop cache: `out/stream/<project>/loop-<hash>.mp4`, the hash of the visuals, size/fps/bitrate, project name,
+    image and font files and `BUILDER_VERSION`. A second start doesn't rebuild.
+  - Start phase T mod L: `-ss` with `-stream_loop` broke stream-copy timestamps (each pass restarted at the seek
+    point), so a start remuxes a rotated copy of the loop from the keyframe at or before the phase
+    (`loop-phase.mp4`, about a second).
+  - Dry run: no key → real time to FFmpeg's null output (forever) or `out/stream/<project>/<stream>/dry-run.mkv`
+    with `--minutes`; `--record` writes `test.mkv`, `--preview 30` writes `preview.mp4`. `scripts/stream.js`
+    takes `--project` / `--stream`, writes `status.json` every 5 s and stops on a `stop` file there.
+  - Not done: the 3-hour soak. A 60 s drift check (stream-copied rotated loop vs audio, four passes) is in the
+    tests.
+- **Step 3:**
+  - Layers with `pan`, `zoom`, `drift`, `breathe` (`src/stream/loop.js`): each image is scaled once, then
+    moved per frame by FFmpeg expressions of the frame number modulo its period. Breathing is one colour mixer
+    per opacity level (1/200 steps) enabled on its frames (sendcmd landed early: frames queue between it and
+    its target). Pan and drift move in whole pixels; zoom is smooth.
+  - Bar text: `static`, `ticker` (one pass per period, the divisor of the loop nearest the speed asked for),
+    `rotate` (lines × hold divides the loop, 0.6 s fades), `{project}`. Font: DejaVu Sans Bold in
+    `assets/fonts/` with its licence.
+  - deadspace: the background (pan 40×12 px / 120 s, zoom 1.04 / 60 s) and a generated tileable fog
+    (`scripts/make-fog.js`; drift −1 / 120 s, breathe 0.25–0.6 / 40 s), rotating text, 1080p30 at 4500k, and
+    a `debug` stream (segments, not built). A 2-minute render: `out/stream/deadspace-2min.mp4` (gitignored).
+    The 120 s loop took about 6 min to build here (x264 medium) and is 40 MB.
+- **Scaffolding (marked "not built yet" in code and UI):**
+  - Studio **Streams** place: a card per stream (kind, mode, size, bitrates, status "not running (streaming not
+    built yet)"), Start / Stop disabled, a working **Preview 30 s** (a job running `stream.js --preview 30`,
+    played in the card), YouTube title / description with Copy, the visuals read-only (no editor yet).
+  - Header **project menu**: the current project and the others under `projects/`; switching is not built (it
+    says to restart with `--project`). **New project…** works: `projects/<slug>/` from a template
+    (`src/project/create.js`: project.json, tags.json, empty layers/, stream.json with a main stream; a library
+    from autoamb.local.json or its own audio/). "Copy rules from" and "Add a library" are not built.
+  - Server: `GET /api/streams`, `POST /api/streams/preview`, `POST /api/streams/start|stop` (501),
+    `GET /api/projects`, `POST /api/projects/new`, `/stream-files/<project>/<stream>/preview.mp4`.
+  - `src/stream/secrets.js`: the secrets folder's paths and a key mask; nothing reads a key.
+  - `src/stream/debugPanel.js`: the panel's signature, a placeholder SVG and the TODO (step 7). No rasteriser.
+- Tests: `tests/unit/streamConfig.test.js`, `tests/render/streamLoop.test.js` (seamless joins, period checks,
+  cache, phase, drift, dry run), `tests/integration/newProject.test.js`, `tests/integration/studioStreams.test.js`.
+- The engine, director and scheduler are unchanged.
+
 ## Next (the user approved all of these, 2026-12-07)
 
 1. **Rest of the design-gap audit**, from the user's notes in Human Review.md (summarised at the top of the audit):
@@ -328,8 +377,9 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
    the picture as layers rendered ahead (still / periodic / stepped). Normal streams use one cached, seamless,
    pre-encoded loop that is stream-copied. Debug streams use segments rendered ahead, stepping every 10 s. A
    `stream.json` per project, several projects in the Studio, a Streams place, YouTube settings by hand first.
-   The user answered questions 1, 2, 5 and 8; the rest use the recommended defaults. Build order in §8. Not
-   started. The dev PC isn't the streaming machine. The old Datacord bot's logs may hold the stream key (don't
+   The user answered questions 1, 2, 5 and 8; the rest use the recommended defaults. Build order in §8. Steps
+   1–3 built 2026-12-09 (above); next is step 4, the unlisted YouTube test (needs the user's key in
+   `%USERPROFILE%\.autoamb\keys.json`), then 5–7 over the scaffolding. The dev PC isn't the streaming machine. The old Datacord bot's logs may hold the stream key (don't
    open them).
 
 ## How the user likes to work

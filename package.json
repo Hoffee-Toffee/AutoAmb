@@ -26,7 +26,9 @@
     "studio:dev": "vite --config studio/vite.config.ts",
     "studio:build": "vite build --config studio/vite.config.ts",
     "studio:typecheck": "tsc -p studio/tsconfig.json",
-    "migrate-files": "node scripts/migrate-files.js"
+    "migrate-files": "node scripts/migrate-files.js",
+    "migrate-stream": "node scripts/migrate-stream.js",
+    "stream-bench": "node scripts/stream-bench.js"
   },
   "author": "",
   "license": "ISC",

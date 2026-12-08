@@ -8,8 +8,10 @@ seed and the time, so a restarted stream picks up exactly where it would be.
 
 | Command | What it does |
 |---|---|
-| `npm run stream` | Stream to YouTube until stopped (Ctrl+C). Needs `AUTOAMB_STREAM_URL`. |
-| `npm run stream -- --out out/stream/test.mp4 --minutes 10` | Record the stream to a file instead. Add `--realtime` to pace it like a live stream. |
+| `npm run stream` | Stream the project's `main` stream until stopped (Ctrl+C). With `AUTOAMB_STREAM_URL` it goes to YouTube; without, it's a dry run (real time, discarded). `--project`, `--stream` pick another. |
+| `npm run stream -- --out out/stream/test.mp4 --minutes 10` | Record the stream to a file instead. Add `--realtime` to pace it like a live stream. `--preview 30`: 30 s at full speed into `out/stream/<project>/<stream>/preview.mp4`. |
+| `npm run stream-bench` | Measure this machine for streaming: chunk render speed, and 15 s video segments (720p15, 1080p30; x264 and QSV) alone and alongside the audio. |
+| `npm run migrate-stream` | Move an old `project.json` `stream` block into `stream.json` (done for deadspace). |
 | `npm run review` | Render the listening cases into `out/review/`. `npm run review -- 40` renders one. |
 | `npm run stream-test` | Measure render speed against real time and the buffer's startup time. |
 | `npm run studio` | The Studio (desktop browser): layers, sets and files, timeline, library. http://localhost:5177 |
@@ -24,7 +26,8 @@ A soundscape is a **project folder** of JSON files, e.g. `projects/deadspace/`:
 
 | File | What |
 |---|---|
-| `project.json` | name, audio library, seed, render settings, stream, director |
+| `project.json` | name, audio library, seed, render settings, director |
+| `stream.json` | the streams and their picture (layers, bar text, YouTube fields); images in `stream/` |
 | `tags.json` | tag rules: limits (`"music": { "limit": 1 }`), exclusions |
 | `layers/<name>.json` | one layer per file |
 | `cache/` | file durations and loudness, made on first load |
@@ -57,16 +60,22 @@ in config:
 AUTOAMB_STREAM_URL=rtmp://a.rtmp.youtube.com/live2/<stream key> npm run stream
 ```
 
-How it works (`src/stream/streamer.js`):
+Stream keys never go in the repo or a project: they belong in
+`%USERPROFILE%\.autoamb\` (reading them from there isn't built yet; see
+STREAM-SPEC.md).
+
+How it works (`src/stream/streamer.js`, `src/stream/loop.js`, STREAM-SPEC.md):
 
 - Chunks (`config.chunkDuration`, 15 s) are rendered ahead by
-  `stream.workers` workers, up to `stream.bufferChunks` ahead. The stream
-  starts once that buffer is full: a bigger buffer means a longer wait at
-  startup, but more headroom later.
+  `render.workers` workers (stream.json), up to `render.bufferChunks` ahead.
+  The stream starts once that buffer is full: a bigger buffer means a longer
+  wait at startup, but more headroom later.
 - One FFmpeg process receives the audio, applies the master limiter, and
-  encodes AAC. The picture is a short H.264 loop, encoded once from
-  `stream.background` plus the AutoAmb bar, then repeated with stream copy,
-  so there's no ongoing video encoding.
+  encodes AAC. The picture is a seamless H.264 loop (`visuals.loop`, 120 s by
+  default) built once from the stream.json layers (pan, zoom, drift, breathe),
+  the AutoAmb bar and its text, cached under `out/stream/<project>/`, entered
+  at phase T mod L and repeated with stream copy, so there's no ongoing video
+  encoding.
 - In real time, audio goes to the encoder in half-second slices, about a
   second ahead of the clock. A chunk that isn't ready when it's due counts
   as an underrun, and the stream would stall. The status line reports these.

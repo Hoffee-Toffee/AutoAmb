@@ -154,7 +154,7 @@ export function barGeometry([width, height]) {
 export function tickerPeriod(text, { loop, size, speed = 'medium', fps = 30 }) {
   const g = barGeometry(size)
   const fs = g.text.fontSize
-  const pass = estimateTextWidth(text, fs) + Math.round(fs * 0.35)
+  const pass = estimateTextWidth(text, fs) + Math.round(fs * 1.2) // the gap between passes (loop.js)
   const v = TICKER_SPEED[speed] * (size[1] / 1080)
   const ideal = pass / v
   const options = divisors(loop).filter((d) => dividesLoop(d, loop, fps))
