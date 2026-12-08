@@ -136,18 +136,18 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
   const chains = shared?.chains ?? new Map()
   const planKey = shared ? planKeys(mainConfig, layers, filesData, seed, options) : null
   const memoKey = (layerName, key) => (planKey ? `${planKey[layerName]}|${key}` : key)
-  function chainFor(key, layerName, start, end, isEpoch) {
+  function chainFor(key, layerName, start, end, isEpoch, heldSet) {
     const k = memoKey(layerName, key)
     let chain = chains.get(k)
     if (!chain) {
-      chain = createChain(layerName, start, end, key, isEpoch)
+      chain = createChain(layerName, start, end, key, isEpoch, heldSet)
       chains.set(k, chain)
       if (chains.size > memoLimit) chains.delete(chains.keys().next().value)
     }
     return chain
   }
 
-  function createChain(layerName, start, end, key, isEpoch) {
+  function createChain(layerName, start, end, key, isEpoch, heldSet) {
     const files = ownFiles(layerName)
     const rng = makeRng(seed, 'chain', layerName, key)
     // holdSet: this activation plays one set (picked from the chain's seed).
@@ -157,7 +157,9 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     if (layerData.holdSet) {
       const names = Object.keys(layerData.sets).filter((s) => files.validFiles[s]?.length)
       if (names.length > 1) {
-        const held = names[Math.floor(rng() * names.length)]
+        // The director picks the set when the layer has set tags (TAGS-SPEC §3).
+        let held = names[Math.floor(rng() * names.length)]
+        if (heldSet !== undefined && layerData.sets[heldSet]) held = heldSet
         layerData = { ...layerData, sets: { [held]: layerData.sets[held] } }
       }
     }
@@ -191,7 +193,19 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
       distanceU: usesDistance(layerData) ? makeRng(seed, 'distance', layerName, key)() : undefined,
     }
     // Starts are bounded by the loop below, not by a run length.
-    const cfg = { ...config, duration: Infinity, joinAt }
+    let cfg = { ...config, duration: Infinity, joinAt }
+    // playlist (files in turn): the files are one loop on the absolute clock
+    // (their lengths plus the spacing between them), so each appearance
+    // starts with the file playing at that moment, joined part-way, and the
+    // order runs on across appearances instead of restarting at file 1.
+    if (layerData.playlist && layerData.cycleMode === 'files') {
+      const at = playlistAt(layerName, layerData, files, start)
+      if (at) {
+        chain.setIndex = at.index
+        layerData = { ...layerData, startAt: 'anywhere' }
+        cfg = { ...cfg, joinAt: (name, length) => (name === at.name && length - at.offset >= Math.min(JOIN_MIN_LEFT, length / 2) ? Math.round(at.offset * SAMPLE_RATE) / SAMPLE_RATE : 0) }
+      }
+    }
 
     const tail = isEpoch ? epochTail(layerName) : 0
     chain.ensure = (until) => {
@@ -291,6 +305,24 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     const p = (((t - anchor) % period) + period) % period
     const minLeft = Math.min(JOIN_MIN_LEFT, length / 2)
     return length - p < minLeft ? 0 : Math.round(p * SAMPLE_RATE) / SAMPLE_RATE
+  }
+
+  /** Where a playlist layer is at time t: { index, name, offset } in its files (all sets, in order). */
+  function playlistAt(layerName, layerData, files, t) {
+    const names = Object.values(files.validFiles).flat()
+    const lengths = Object.values(files.durations).flat()
+    if (!names.length || lengths.length !== names.length) return null
+    const freq = valueAt(layerData, null, 'frequency', intensityAt(layerName, t)) ?? 0
+    const gap = freq > 0 ? 1 / freq : 0
+    const total = lengths.reduce((a, b) => a + b + gap, 0)
+    if (!(total > 0)) return null
+    let p = ((t % total) + total) % total
+    for (let i = 0; i < names.length; i++) {
+      if (p < lengths[i]) return { index: i, name: names[i], offset: p }
+      p -= lengths[i] + gap
+      if (p < 0) return { index: (i + 1) % names.length, name: names[(i + 1) % names.length], offset: 0 }
+    }
+    return { index: 0, name: names[0], offset: 0 }
   }
 
   function cutTimes(t0, t1) {
@@ -454,7 +486,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     } else {
       for (const a of director.activationsInRange(from, t1)) {
         if (a.layer !== layerName) continue
-        out.push(chainFor(`${layerName}:a${a.id}`, layerName, a.activationTime, a.retirement, false))
+        out.push(chainFor(`${layerName}:a${a.id}`, layerName, a.activationTime, a.retirement, false, a.set))
       }
     }
     return out

@@ -4,7 +4,7 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
 
 ## State
 
-- All tests pass (458) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
+- All tests pass (464) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
   2026-12-08 to do sections 1–5 of the work list, commit included). Otherwise commit only when asked.
 - The user's Studio server must be restarted after schema changes: it reads the schema once at startup.
 
@@ -254,11 +254,27 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
 - Tests: `tests/unit/quiet.test.js` (11), `tests/integration/autoCrossfade.test.js` (8), `tests/render/seam.test.js`,
   and the routes in `tests/integration/library.test.js`.
 
+## Done since (playlists and set tags; the user also had `Amb Cats/mus` flattened)
+
+- **Playlist on the clock:** layer `playlist: true` with files in turn. The files (all sets, in order) are one
+  loop on the absolute clock (their lengths plus the spacing at that moment); each appearance or epoch starts
+  with the file playing then, joined part-way (`playlistAt` in soundscape.js), and runs on in order.
+- **Set tags** (TAGS-SPEC §3): `sets.<name>.tags`; compile gives the layer `setTags` (every set) when any set
+  has tags. With `hold: set` the director picks the set per stay (`heldSet`, seeded by the stay id, steered to
+  a set a pair rule ties to something in a lower lane, fitting tag limits and pair rules), activations carry
+  `set`, and the soundscape plays it. Tag counting, pair rules, handovers and companions now work on items
+  (layer + set: `itemTags`); a companion can be a layer whose held set has the wanted tag. In layers whose sets
+  switch with intensity, set tags only matter to pair rules (not limits). Studio: "This set's own tags".
+  `DIRECTOR_FIELDS` gained `holdSet` and `setTags`.
+- **Library:** the user asked to collapse `Amb Cats/mus`'s 27 "Dead_Space_2_Ingame_OST…" subfolders into `mus`:
+  done (417 files, no name clashes, nothing in the project referred to them).
+- Tests: `playlist.test.js` (2), `setTags.test.js` (4).
+
 ## Next (the user approved all of these, 2026-12-07)
 
 1. **Rest of the design-gap audit**, from the user's notes in Human Review.md (summarised at the top of the audit):
    - **Later or out of scope:** scenes and cross-layer triggers (#8, #9), and day/night keyframes (37).
-2. **TAGS-SPEC.md** (draft 3): pair rules and companions built (above). Still to build: set tags (§3).
+2. **TAGS-SPEC.md** (draft 3): built (pair rules, companions, set tags). Not built: the forecast line "x % → y %".
 3. **FILES-SPEC.md:** quiet regions, `enter` / `leave: "quiet"`, threshold fades, loop help. Per-file settings
    are built (question 2 answered: per set). Questions 1 and 3 answered 2026-12-08 (leave before or a little
    after; auto loop crossfade first); 4 defaults to per layer + per set. Not built.

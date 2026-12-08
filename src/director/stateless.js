@@ -46,7 +46,7 @@ import { createGlobalIntensity } from './globalIntensity.js'
  * settings). The Studio's plan cache relies on this list: a field the
  * director starts reading must be added here (tests/unit/planCache.test.js).
  */
-export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'pickRange', 'stay', 'tags', 'onCut', 'restIntensity', 'follow', 'buildIn', 'transition', 'wholeFiles']
+export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'pickRange', 'stay', 'holdSet', 'setTags', 'tags', 'onCut', 'restIntensity', 'follow', 'buildIn', 'transition', 'wholeFiles']
 
 /**
  * onCut 'stop' (music): the layer fades out over the CUT_LEAD seconds before
@@ -141,7 +141,13 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   // partner (that lane gives up its pieces around it), so the number of
   // layers never grows; with no lane above, it is dropped.
   const pairRules = (directorConfig.tagPairs ?? []).filter((r) => r && r.a && r.b)
-  const hasTag = (name, tag) => tagsOf(name).includes(tag)
+  // Tags of a layer, or of an item ({ layer, set }): a held set adds its own (set tags).
+  const itemTags = (x) => {
+    if (typeof x === 'string') return tagsOf(x)
+    const own = x.set ? layers[x.layer]?.setTags?.[x.set] : null
+    return own?.length ? [...tagsOf(x.layer), ...own] : tagsOf(x.layer)
+  }
+  const hasTag = (x, tag) => itemTags(x).includes(tag)
   const rulesBetween = (x, y) => pairRules.filter((r) => (hasTag(x, r.a) && hasTag(y, r.b)) || (hasTag(x, r.b) && hasTag(y, r.a)))
   const otherTag = (r, x) => (hasTag(x, r.a) ? r.b : r.a)
   const rolled = (r, id) => hashFloat(seed, 'pair', r.a, r.b, id) < (r.together ?? 1)
@@ -155,7 +161,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     if (!pairRules.length) return null
     for (const y of others) {
       if (partner && y.blockId === partner) continue
-      for (const r of rulesBetween(name, y.layer)) {
+      for (const r of rulesBetween(name, y)) {
         if (!y.companion && !rolled(r, y.blockId)) return { layer: y.layer, tag: otherTag(r, name) }
         if (!isCompanion && !rolled(r, id)) return { layer: y.layer, tag: otherTag(r, name) }
       }
@@ -170,6 +176,26 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   const stayLength = (name, blockId) => {
     const [lo, hi] = layers[name].stay
     return lo + hashFloat(seed, 'stay', name, blockId) * (hi - lo)
+  }
+
+  // Set tags with hold: set (TAGS-SPEC §3): the director picks the set each
+  // stay plays (seeded by its id), steered to a set that a pair rule (with a
+  // successful roll) ties to something playing, and fitting tag limits and
+  // pair rules; the appearance carries it and the soundscape plays it.
+  /** The held set for a stay: undefined if the layer has no set tags or no hold; null if none fits. */
+  function heldSet(name, id, below, fitsItem, keep) {
+    const own = layers[name]?.setTags
+    if (!own || !layers[name].holdSet) return undefined
+    if (keep !== undefined) return keep
+    const sets = Object.keys(own)
+    const rng = makeRng(seed, 'held-set', name, id)
+    for (let i = sets.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1))
+      ;[sets[i], sets[j]] = [sets[j], sets[i]]
+    }
+    const paired = (set) => below.some((y) => rulesBetween({ layer: name, set }, y).some((r) => own[set].includes(r.a) || own[set].includes(r.b)) && rulesBetween({ layer: name, set }, y).some((r) => rolled(r, id)))
+    const steered = [...sets.filter(paired), ...sets.filter((x) => !paired(x))]
+    return steered.find((set) => fitsItem({ layer: name, set }) && pairBlock({ layer: name, set }, id, below) === null) ?? null
   }
 
   // pickRange (V2, a layer's [min, max] global intensity): a lane only takes
@@ -304,14 +330,14 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       for (const lg of highLaneGroups(lower, g.start - BUSY_MARGIN, g.end + BUSY_MARGIN)) {
         const l = highPick(lower, lg)
         if (l) {
-          busy.add(l)
-          below.push({ layer: l, blockId: `d${lanes + lower}.${lg.first}` })
+          busy.add(l.layer)
+          below.push({ ...l, blockId: `d${lanes + lower}.${lg.first}` })
         }
       }
     }
     const tagCount = {}
-    for (const name of [...busy, ...constants]) for (const tag of tagsOf(name)) tagCount[tag] = (tagCount[tag] ?? 0) + 1
-    const fits = (name) => tagsOf(name).every((tag) => (tagCount[tag] ?? 0) < (tagLimits[tag] ?? Infinity) && ![...(excluded[tag] ?? [])].some((o) => (tagCount[o] ?? 0) > 0))
+    for (const x of [...below, ...constants]) for (const tag of itemTags(x)) tagCount[tag] = (tagCount[tag] ?? 0) + 1
+    const fits = (x) => itemTags(x).every((tag) => (tagCount[tag] ?? 0) < (tagLimits[tag] ?? Infinity) && ![...(excluded[tag] ?? [])].some((o) => (tagCount[o] ?? 0) > 0))
     const rng = makeRng(seed, 'density', lane, g.first)
     const order = [...pool]
     for (let i = order.length - 1; i > 0; i--) {
@@ -334,13 +360,16 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         continue
       }
       if (seen.some((x) => x.layer === name && x.why.reason !== 'chance')) continue
-      if (!busy.has(name) && fits(name) && inRange(name, mean) && follows(name, mean, `d${lane}.${g.first}`) && pairBlock(name, `d${lane}.${g.first}`, below) === null) {
-        layer = name
+      const gid = `d${lane}.${g.first}`
+      const held = !busy.has(name) && inRange(name, mean) && follows(name, mean, gid) ? heldSet(name, gid, below, fits) : null
+      const item = held === null ? null : held === undefined ? { layer: name } : { layer: name, set: held }
+      if (item && fits(item) && pairBlock(item, gid, below) === null) {
+        layer = item
         break
       }
       seen.push({ layer: name, why: whyNot(name, false, busy, tagCount, mean) })
     }
-    if (trace) trace.push({ lane, start: g.start, end: g.end, chosen: layer, passed: seen })
+    if (trace) trace.push({ lane, start: g.start, end: g.end, chosen: layer?.layer ?? null, passed: seen })
     highPickMemo.set(key, layer)
     if (highPickMemo.size > 4096) highPickMemo.delete(highPickMemo.keys().next().value)
     return layer
@@ -349,12 +378,13 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   function highLaneActivations(m, t0, t1) {
     const out = []
     for (const g of highLaneGroups(m, t0, t1)) {
-      const layer = highPick(m, g)
-      if (!layer) continue
+      const item = highPick(m, g)
+      if (!item) continue
       const duration = g.end - g.start
       out.push({
         id: `d${lanes + m}.${g.first}`,
-        layer,
+        layer: item.layer,
+        ...(item.set !== undefined ? { set: item.set } : {}),
         lane: lanes + m,
         activationTime: g.start,
         retirement: g.end,
@@ -483,11 +513,11 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       // Tag limits: count each tag among the busy and constant layers, and
       // skip any layer that would take a tag past its limit.
       const tagCount = {}
-      for (const name of [...busy, ...constants]) {
-        for (const tag of tagsOf(name)) tagCount[tag] = (tagCount[tag] ?? 0) + 1
+      for (const x of [...below, ...constants]) {
+        for (const tag of itemTags(x)) tagCount[tag] = (tagCount[tag] ?? 0) + 1
       }
-      const fits = (name) =>
-        tagsOf(name).every(
+      const fits = (x) =>
+        itemTags(x).every(
           (tag) =>
             (tagCount[tag] ?? 0) < (tagLimits[tag] ?? Infinity) &&
             ![...(excluded[tag] ?? [])].some((other) => (tagCount[other] ?? 0) > 0),
@@ -498,17 +528,26 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       const order = laneOrder(lane, round)
       const mean = ranged ? meanGlobal(start, end) : null
       let layer
+      let set
       const seen = trace ? [] : null
+      // The item a pick would be: the layer, with its held set (kept through a stay).
+      const itemOf = (name) => {
+        const id = stayOf(name)
+        const s = heldSet(name, id, below, fits, touching && prev.layer === name ? prev.set : undefined)
+        return s === undefined ? { layer: name } : { layer: name, set: s }
+      }
       // A stay shorter than its drawn length carries on here, if it still can.
       if (touching && Array.isArray(layers[prev.layer]?.stay) && start - prev.blockStart < stayLength(prev.layer, prev.blockId) - 1e-6) {
-        const name = prev.layer
-        if (!busy.has(name) && fits(name) && pairBlock(name, prev.blockId, below) === null) layer = name
+        const item = itemOf(prev.layer)
+        if (!busy.has(item.layer) && item.set !== null && fits(item) && pairBlock(item, prev.blockId, below) === null) ({ layer, set } = item)
       }
       for (let k = 0; k < order.length && !layer; k++) {
         const i = (offset + k) % order.length
         const name = order[i]
-        const apart = !order.absent.has(i) && !busy.has(name) && fits(name) && inRange(name, mean) && follows(name, mean, `${lane}.${index}.${n}`) ? pairBlock(name, stayOf(name), below) : undefined
-        if (apart === null) layer = name
+        const free = !order.absent.has(i) && !busy.has(name) && inRange(name, mean) && follows(name, mean, `${lane}.${index}.${n}`)
+        const item = free ? itemOf(name) : null
+        const apart = item && item.set !== null && fits(item) ? pairBlock(item, stayOf(name), below) : undefined
+        if (apart === null) ({ layer, set } = item)
         else if (seen) seen.push({ layer: name, why: apart ? { reason: 'pair', tag: apart.tag, by: apart.layer } : whyNot(name, order.absent.has(i), busy, tagCount, mean, `${lane}.${index}.${n}`) })
       }
       if (trace) {
@@ -518,7 +557,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       }
       if (!layer) return
       const blockId = stayOf(layer)
-      pieces.push({ id: `${lane}.${index}.${n}`, blockId, blockStart: blockId === prev?.blockId ? prev.blockStart : start, layer, lane, activationTime: start, retirement: end })
+      pieces.push({ id: `${lane}.${index}.${n}`, blockId, blockStart: blockId === prev?.blockId ? prev.blockStart : start, layer, ...(set !== undefined ? { set } : {}), lane, activationTime: start, retirement: end })
     })
     return pieces
   }
@@ -597,14 +636,14 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     const up = lane + 1
     if (up < lanes) {
       for (const r of pairRules) {
-        if (!(r.together > 0) || !(hasTag(first.layer, r.a) || hasTag(first.layer, r.b)) || !rolled(r, id)) continue
-        const want = otherTag(r, first.layer)
+        if (!(r.together > 0) || !(hasTag(first, r.a) || hasTag(first, r.b)) || !rolled(r, id)) continue
+        const want = otherTag(r, first)
         const rawStart = first.activationTime
         const rawEnd = last.retirement
         // Already there in a lower lane: nothing to add.
         const lower = []
         for (let l = 0; l < lane; l++) lower.push(...rawLaneActivations(l, rawStart, rawEnd))
-        if (lower.some((x) => hasTag(x.layer, want))) continue
+        if (lower.some((x) => hasTag(x, want))) continue
         // Its span: the partner's length, sharing `overlap` of their combined
         // time, before or after it.
         const o = Math.max(0, Math.min(1, r.overlap ?? 1))
@@ -624,17 +663,37 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         const busy = new Set(around.map((x) => x.layer))
         busy.add(first.layer)
         const tagCount = {}
-        for (const name of [...busy, ...constants]) for (const tag of tagsOf(name)) tagCount[tag] = (tagCount[tag] ?? 0) + 1
-        const fits = (name) => tagsOf(name).every((tag) => (tagCount[tag] ?? 0) < (tagLimits[tag] ?? Infinity))
+        for (const x of [...around, first, ...constants]) for (const tag of itemTags(x)) tagCount[tag] = (tagCount[tag] ?? 0) + 1
+        const fits = (x) => itemTags(x).every((tag) => (tagCount[tag] ?? 0) < (tagLimits[tag] ?? Infinity))
         const rng = makeRng(seed, 'companion', id, r.a, r.b)
-        const order = [...new Set(pool.filter((n) => hasTag(n, want) && n !== first.layer))]
+        // Layers with the tag, or a held set with it (that set then plays).
+        const withWant = (n) => tagsOf(n).includes(want) || (layers[n].holdSet && Object.values(layers[n].setTags ?? {}).some((t) => t.includes(want)))
+        const order = [...new Set(pool.filter((n) => withWant(n) && n !== first.layer))]
         for (let k = order.length - 1; k > 0; k--) {
           const m = Math.floor(rng() * (k + 1))
           ;[order[k], order[m]] = [order[m], order[k]]
         }
-        const layer = order.find((n) => !busy.has(n) && fits(n) && pairBlock(n, null, around, true, id) === null)
+        const itemFor = (n) => {
+          if (tagsOf(n).includes(want)) {
+            const held = heldSet(n, `p${id}`, around, fits)
+            return held === null ? null : held === undefined ? { layer: n } : { layer: n, set: held }
+          }
+          const sets = Object.entries(layers[n].setTags).filter(([, t]) => t.includes(want)).map(([x]) => x)
+          const set = sets.find((x) => fits({ layer: n, set: x }) && pairBlock({ layer: n, set: x }, null, around, true, id) === null)
+          return set === undefined ? null : { layer: n, set }
+        }
+        let item = null
+        for (const n of order) {
+          if (busy.has(n)) continue
+          const it = itemFor(n)
+          if (it && fits(it) && pairBlock(it, null, around, true, id) === null) {
+            item = it
+            break
+          }
+        }
+        const layer = item?.layer
         out = layer
-          ? { id: `p${id}`, blockId: `p${id}`, layer, lane: up, activationTime: start, retirement: end, companion: true, partnerLane: lane, partnerPos: block.first, overlap: o, shiftOf }
+          ? { id: `p${id}`, blockId: `p${id}`, layer, ...(item.set !== undefined ? { set: item.set } : {}), lane: up, activationTime: start, retirement: end, companion: true, partnerLane: lane, partnerPos: block.first, overlap: o, shiftOf }
           : { dropped: true, partner: id, tag: want }
         break
       }
@@ -663,7 +722,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         if (seen.has(first.id) || first.activationTime >= rawStart - 1e-6) continue
         seen.add(first.id)
         for (const r of pairRules) {
-          if (!(r.together > 0) || !(hasTag(first.layer, r.a) || hasTag(first.layer, r.b)) || !rolled(r, first.id)) continue
+          if (!(r.together > 0) || !(hasTag(first, r.a) || hasTag(first, r.b)) || !rolled(r, first.id)) continue
           const [s0, s1] = companionSpan(lane, block, r)
           if (s0 < end - 1e-3 && s1 > start + 1e-3) return true
           break
@@ -709,6 +768,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     const a = {
       id: c.id,
       layer: c.layer,
+      ...(c.set !== undefined ? { set: c.set } : {}),
       lane: c.lane,
       activationTime: start,
       retirement: end,
@@ -838,7 +898,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       }
     }
     // Layers a pair rule keeps apart (a failed roll on either side) never overlap, even in a handover.
-    const apart = rulesBetween(b.from.layer, b.to.layer).some((r) => !rolled(r, b.from.blockId ?? b.from.id) || !rolled(r, b.to.blockId ?? b.to.id))
+    const apart = rulesBetween(b.from, b.to).some((r) => !rolled(r, b.from.blockId ?? b.from.id) || !rolled(r, b.to.blockId ?? b.to.id))
     const clash = apart || tagsOf(b.from.layer).some((tag) => limited(tag) && tagsOf(b.to.layer).includes(tag))
     const preferOver = !clash && order % 2 === 0
     const taken = []
@@ -899,6 +959,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     const a = {
       id: first.id,
       layer: first.layer,
+      ...(first.set !== undefined ? { set: first.set } : {}),
       lane,
       activationTime: start,
       retirement: end,

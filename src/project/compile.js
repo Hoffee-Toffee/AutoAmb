@@ -95,6 +95,7 @@ const LAYER_FIELDS = [
   ['pickWeight', 'pickWeight', same, same],
   ['pickRange', 'pickRange', (r) => [...r], (r) => [...r]],
   ['stay', 'stay', (r) => [...r], (r) => [...r]],
+  ['playlist', 'playlist', same, same],
   ['duck', 'duck', (d) => structuredClone(d), (d) => structuredClone(d)],
   ['burst', 'burst', (b) => ({ count: [...b.count], gap: [...b.gap] }), (b) => ({ count: [...b.count], gap: [...b.gap] })],
 ]
@@ -360,6 +361,8 @@ export function compileLayer(json) {
         layer.sets[name] = patterns.length === 1 ? patterns[0] : patterns
       }
       for (const [f, e, to] of SET_FIELDS) if (set[f] !== undefined) layer[`${name}_${e}`] = to(set[f])
+      // Set tags (TAGS-SPEC §3): every set's list, so the director knows them all.
+      if (Object.values(json.sets).some((x) => x?.tags?.length)) (layer.setTags ??= {})[name] = [...(set.tags ?? [])]
       // One file's own settings (volume, weight, trims, fades), by path. Only
       // for listed files: with a folder, a set's files are patterns.
       const own = Object.entries(set.fileSettings ?? {}).filter(([, v]) => v && Object.keys(v).length)
@@ -465,7 +468,7 @@ const setsOf = (sets) => {
 /** Engine layer → friendly JSON (no preset). Throws on anything it can't express. */
 export function decompileLayer(layer) {
   const json = {}
-  const known = new Set(['sets', 'intensity', 'holdFile', 'holdSet', 'follow', 'restIntensity', 'fileList', 'fileSettings', 'disabledSets'])
+  const known = new Set(['sets', 'intensity', 'holdFile', 'holdSet', 'follow', 'restIntensity', 'fileList', 'fileSettings', 'disabledSets', 'setTags'])
   for (const [f, e, , back] of LAYER_FIELDS) {
     known.add(e)
     if (layer[e] !== undefined) json[f] = back(layer[e])
@@ -483,6 +486,7 @@ export function decompileLayer(layer) {
       if (layer[key] !== undefined) set[f] = back(layer[key])
     }
     if (layer.fileSettings?.[name]) set.fileSettings = structuredClone(layer.fileSettings[name])
+    if (layer.setTags?.[name]?.length) set.tags = [...layer.setTags[name]]
     json.sets[name] = set
   }
   for (const [name, set] of Object.entries(layer.disabledSets ?? {})) json.sets[name] = structuredClone(set)

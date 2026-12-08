@@ -534,6 +534,14 @@
         "weighted": "Random, favouring files played less."
       }
     },
+    "playlist": {
+      "type": "boolean",
+      "description": "With files in turn: the files are one loop on the clock, so each time the layer comes in it starts with the file playing at that moment, part-way through, and the order runs on (a radio playing all day) instead of restarting at the first file.",
+      "x-label": "Playlist on the clock",
+      "x-help": "Files in turn keep their place on the clock: it comes in mid-playlist instead of at the first file.",
+      "x-level": "more",
+      "x-section": "Timing"
+    },
     "position": {
       "$ref": "#/definitions/position",
       "description": "Where sounds sit left to right: 'centre'; 'per-appearance' (one random spot each time the layer comes in, e.g. a creature in one place); 'per-sound' (a new spot for every sound); 'near-centre' (a new spot per sound, close to the middle); 'alternate' (sounds swap sides each time, e.g. footsteps passing between ears); or a number for a fixed spot (-1 hard left, 0 centre, 1 hard right, e.g. a radio on the left).",
@@ -778,6 +786,14 @@
             "uniqueItems": true,
             "description": "The files this set plays, in order: paths from the library root. Files from any folders.",
             "x-ui": "file-list"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true,
+            "description": "This set's own tags, on top of the layer's while it plays. With hold: set, they count towards tag limits and the director picks the set to fit them (steered by pair rules); pair rules and companions follow them in any layer."
           },
           "spacing": {
             "$ref": "#/definitions/seconds",

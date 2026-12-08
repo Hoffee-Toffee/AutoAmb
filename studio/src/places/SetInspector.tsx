@@ -3,7 +3,8 @@
 // playable; adding files from the library by search; files that moved (found
 // again by fingerprint) or are missing; and set actions.
 import { useMemo, useRef, useState } from 'react'
-import { ActionIcon, Badge, Button, Checkbox, Collapse, Group, Menu, Modal, NumberInput, Paper, Popover, SegmentedControl, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, Checkbox, Collapse, Group, Menu, Modal, NumberInput, Paper, Popover, SegmentedControl, Select, Stack, Table, TagsInput, Text, TextInput, Tooltip } from '@mantine/core'
+import { useDraft } from '../state/draft'
 import { deleteSet, membersOf, mergeSet, moveFiles, removeFiles, addFiles, renameSet, reorderSet, setDisabled, splitSet, rekeySettings, setFileSetting, type FileSettings, type SetsLayer } from '../model/sets'
 import { PositionPicker, positionLabel, type Position } from './PositionPicker'
 import { DistanceInput, distanceLabel, type Distance } from './DistanceInput'
@@ -350,7 +351,8 @@ function SetSettings({ set, def, layer, onChange }: {
   onChange: (key: string, value: unknown, what: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const keys = ['spacing', 'jitter', 'volume', 'fadeIn', 'fadeOut', 'pitch', 'position', 'distance', 'distanceVaries', 'spacingFrom', 'crossfade', 'startAt']
+  const keys = ['tags', 'spacing', 'jitter', 'volume', 'fadeIn', 'fadeOut', 'pitch', 'position', 'distance', 'distanceVaries', 'spacingFrom', 'crossfade', 'startAt']
+  const knownTags = Object.keys((useDraft((s) => s.draft['tags.json']) ?? {}) as Record<string, unknown>).sort()
   const own = keys.filter((k) => def[k] !== undefined)
   const together = (layer.play ?? 'together') === 'together' && !layer.trigger
   const num = (v: string | number) => (v === '' || v === '-' ? undefined : Number(v))
@@ -407,6 +409,9 @@ function SetSettings({ set, def, layer, onChange }: {
               placeholder={`layer: ${layer.startAt === 'anywhere' ? 'anywhere' : 'beginning'}`}
               value={(def.startAt as string) ?? null} onChange={(v) => put('startAt', v ?? undefined)} />
           </Group>
+          <TagsInput size="xs" label="This set's own tags" data={knownTags} placeholder="none (the layer's only)"
+            description={layer.hold === 'set' || (Array.isArray(layer.hold) && layer.hold.includes('set')) ? 'Count towards tag limits while it plays; pair rules steer which set the director picks.' : 'Pair rules and companions follow them (limits only count them with hold: set).'}
+            value={(def.tags as string[]) ?? []} onChange={(v) => put('tags', v.length ? v : undefined)} />
           <Group gap="xs" align="flex-end">
             <DistanceInput placeholder={`layer: ${distanceLabel(layer.distance as Distance | undefined)}`}
               value={def.distance as Distance | undefined} onChange={(v) => put('distance', v)} />
