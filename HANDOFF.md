@@ -4,7 +4,7 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
 
 ## State
 
-- All tests pass (470) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
+- All tests pass (474) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
   2026-12-08 to do sections 1–5 of the work list, commit included). Otherwise commit only when asked.
 - The user's Studio server must be restarted after schema changes: it reads the schema once at startup.
 
@@ -286,6 +286,17 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
   `onCut` eases don't snap yet.
 - Trims (per-file `trimStart`) aren't taken into account by enter's region pick (rare together).
 - Tests: `quietPoints.test.js` (5), quiet.test.js (+1).
+
+## Done since (second mini-audit fixes)
+
+- Companions: one rule choice (`companionRule`) for placing and for the "earlier companion covers this time"
+  check (two rules could put two companions in one lane); no companion in a lane resting at calm.
+- Held sets (set tags) are kept through a stay across slots even without pair rules or `stay` (`heldTagged`).
+- Density: without a point at 0, `maxLayers` is the calm lane count (steady points used to add ungated lanes).
+- Quiet regions are read in trimmed time (a file's `trimStart`); leave holds only the activation's own fade-out
+  (`presenceAt(layer, t, noFadeOut)`), so a music cut still stops it; the soundscape always plays the
+  director's held set; plan keys include quiet regions.
+- Tests: regressions in pairRules, setTags, density, quietPoints.
 
 ## Next (the user approved all of these, 2026-12-07)
 

@@ -58,3 +58,15 @@ describe('set tags', () => {
     }
   })
 })
+
+describe('set tags: audit regressions', () => {
+  test('a held set stays the same through a stay across slots (limits hold without other features)', () => {
+    const layers = { m: { holdSet: true, setTags: { calm: [], hunt: ['hunter'] } }, beast: { tags: ['hunter'] }, ...Object.fromEntries('cdefgh'.split('').map((n) => [n, {}])) }
+    let bad = 0
+    for (let i = 0; i < 8; i++) {
+      const acts = createDirector(layers, { ...base, tagLimits: { hunter: 1 } }, `s${i}`).activationsInRange(T, T + 48 * H)
+      for (const a of acts.filter((x) => x.layer === 'm' && x.set === 'hunt')) for (const b of acts.filter((x) => x.layer === 'beast')) if (overlapOf(a, b) > 45) bad++
+    }
+    expect(bad).toBe(0)
+  })
+})

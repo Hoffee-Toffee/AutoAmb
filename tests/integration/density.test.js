@@ -114,3 +114,11 @@ describe('fewer layers at calm', () => {
     expect(time(third)).toBeLessThan(time(open) * 0.9)
   })
 })
+
+describe('density: audit regressions', () => {
+  test('without a point at 0, maxLayers is the calm count', () => {
+    const d = createDirector(layers, { ...base, density: [{ at: 0.6, layers: 3 }] }, SEED)
+    const same = createDirector(layers, { ...base, density: [{ at: 0, layers: 2 }, { at: 0.6, layers: 3 }] }, SEED)
+    expect(ids(d.activationsInRange(T, T + 12 * H))).toEqual(ids(same.activationsInRange(T, T + 12 * H)))
+  })
+})

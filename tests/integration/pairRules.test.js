@@ -66,7 +66,7 @@ describe('pair rules', () => {
       const same = acts.filter((x) => x !== c && x.lane === c.lane && overlapOf(x, c) > 0)
       for (const x of same) {
         expect(x.companion).toBe(true)
-        expect(overlapOf(x, c)).toBeLessThanOrEqual(40)
+        expect(overlapOf(x, c)).toBeLessThanOrEqual(60) // a handover between companions (edges move with their partners)
       }
     }
   })
@@ -97,6 +97,19 @@ describe('pair rules', () => {
     for (const list of Object.values(byLayer)) {
       list.sort((p, q) => p.activationTime - q.activationTime)
       for (let i = 1; i < list.length; i++) expect(list[i].activationTime).toBeGreaterThanOrEqual(list[i - 1].retirement - 1e-6)
+    }
+  })
+})
+
+describe('pair rules: audit regressions', () => {
+  test('two rules: never two companions in one lane at once (beyond a handover)', () => {
+    const ls = { a: { tags: ['x'] }, b1: { tags: ['y'] }, z1: { tags: ['z'] }, ...Object.fromEntries('cdefgh'.split('').map((n) => [n, {}])) }
+    for (const seed of ['p6', 'p7', 'p8']) {
+      const acts = createDirector(ls, { ...base, maxLayers: 4, tagPairs: [{ a: 'x', b: 'y', together: 1, overlap: 1 }, { a: 'x', b: 'z', together: 1, overlap: 0.2 }] }, seed).activationsInRange(T, T + 48 * H)
+      const comps = acts.filter((a) => a.companion)
+      for (const c of comps) {
+        for (const x of acts.filter((y) => y !== c && y.lane === c.lane && overlapOf(y, c) > 0)) expect(overlapOf(x, c)).toBeLessThanOrEqual(60)
+      }
     }
   })
 })

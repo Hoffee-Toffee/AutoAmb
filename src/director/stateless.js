@@ -98,9 +98,10 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   const baseTop = (directorConfig.global?.base?.range ?? [0.2, 0.9])[1]
   const calm = density.filter((p) => p.at <= 0).at(-1)?.layers
   const steady = density.filter((p) => p.at > 0 && p.at <= baseTop)
-  const lanes = Math.max(0, Math.min(Math.max(calm ?? directorConfig.maxLayers ?? 4, ...steady.map((p) => p.layers)), dynamic.length))
+  const calmLanes = calm ?? directorConfig.maxLayers ?? 4
+  const lanes = Math.max(0, Math.min(Math.max(calmLanes, ...steady.map((p) => p.layers)), dynamic.length))
   /** A base lane's level (0 = always open): the lowest point with more layers than the lanes below it. */
-  const laneLevel = Array.from({ length: lanes }, (_, j) => (calm === undefined || j < calm ? 0 : (steady.find((p) => p.layers > j)?.at ?? 0)))
+  const laneLevel = Array.from({ length: lanes }, (_, j) => (j < calmLanes ? 0 : (steady.find((p) => p.layers > j)?.at ?? 0)))
   /** Each high lane's level: the lowest point with more layers than the lanes below it. */
   const highLanes = []
   for (let j = lanes; j < dynamic.length; j++) {
@@ -173,6 +174,8 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   // from its id. A shorter stay carries on into the lane's next piece (as a
   // repeat pick would) while the layer is free; a longer one ends early.
   const stayed = dynamic.some((n) => Array.isArray(layers[n].stay))
+  // Held sets picked by the director (set tags) are kept through a stay, across slots too.
+  const heldTagged = dynamic.some((n) => layers[n].holdSet && layers[n].setTags)
   const stayLength = (name, blockId) => {
     const [lo, hi] = layers[name].stay
     return lo + hashFloat(seed, 'stay', name, blockId) * (hi - lo)
@@ -505,7 +508,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       // same layer, touches, and no anchor slot starts here (as blockOf).
       const prev = pieces.length
         ? pieces.at(-1)
-        : (pairRules.length || stayed) && ((index % K) + K) % K !== 0
+        : (pairRules.length || stayed || heldTagged) && ((index % K) + K) % K !== 0
           ? laneSlot(lane, index - 1).at(-1)
           : null
       const touching = prev && Math.abs(prev.retirement - start) < 1e-3
@@ -635,15 +638,10 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     let out = null
     const up = lane + 1
     if (up < lanes) {
-      for (const r of pairRules) {
-        if (!(r.together > 0) || !(hasTag(first, r.a) || hasTag(first, r.b)) || !rolled(r, id)) continue
+      for (const r of [companionRule(lane, block)].filter(Boolean)) {
         const want = otherTag(r, first)
         const rawStart = first.activationTime
         const rawEnd = last.retirement
-        // Already there in a lower lane: nothing to add.
-        const lower = []
-        for (let l = 0; l < lane; l++) lower.push(...rawLaneActivations(l, rawStart, rawEnd))
-        if (lower.some((x) => hasTag(x, want))) continue
         // Its span: the partner's length, sharing `overlap` of their combined
         // time, before or after it.
         const o = Math.max(0, Math.min(1, r.overlap ?? 1))
@@ -651,6 +649,11 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         const shiftOf = (len) => (sign * (len * (1 - o))) / (1 + o)
         const start = rawStart + shiftOf(rawEnd - rawStart)
         const end = rawEnd + shiftOf(rawEnd - rawStart)
+        // A lane resting at calm (density curve) takes no companion either.
+        if (laneLevel[up] > 0 && meanGlobal(start, end) < laneLevel[up]) {
+          out = { dropped: true, partner: id, tag: want, why: 'density' }
+          break
+        }
         // One lane, one companion at a time: an earlier stay whose companion
         // would cover this time keeps the lane (touching is fine).
         if (earlierCompanionOverlaps(lane, rawStart, start, end)) {
@@ -702,6 +705,24 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     if (companionMemo.size > 4096) companionMemo.delete(companionMemo.keys().next().value)
     return out
   }
+  /**
+   * The rule a stay brings a companion under: the first with a successful
+   * roll whose other tag isn't already there in a lower lane (null if none).
+   */
+  function companionRule(lane, block) {
+    const first = rawAt(lane, block.first)
+    const last = rawAt(lane, block.last)
+    for (const r of pairRules) {
+      if (!(r.together > 0) || !(hasTag(first, r.a) || hasTag(first, r.b)) || !rolled(r, first.id)) continue
+      const want = otherTag(r, first)
+      const lower = []
+      for (let l = 0; l < lane; l++) lower.push(...rawLaneActivations(l, first.activationTime, last.retirement))
+      if (lower.some((x) => hasTag(x, want))) continue
+      return r
+    }
+    return null
+  }
+
   /** The raw span a stay's companion would have under a rule (no layer choice). */
   function companionSpan(lane, block, r) {
     const first = rawAt(lane, block.first)
@@ -721,12 +742,11 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         const first = rawAt(lane, block.first)
         if (seen.has(first.id) || first.activationTime >= rawStart - 1e-6) continue
         seen.add(first.id)
-        for (const r of pairRules) {
-          if (!(r.together > 0) || !(hasTag(first, r.a) || hasTag(first, r.b)) || !rolled(r, first.id)) continue
-          const [s0, s1] = companionSpan(lane, block, r)
-          if (s0 < end - 1e-3 && s1 > start + 1e-3) return true
-          break
-        }
+        // The same rule its own placement uses (companionRule).
+        const r = companionRule(lane, block)
+        if (!r) continue
+        const [s0, s1] = companionSpan(lane, block, r)
+        if (s0 < end - 1e-3 && s1 > start + 1e-3) return true
       }
     }
     return false
@@ -1120,14 +1140,14 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
    * going out (V2). Constant layers, and every layer in V1, are always 1
    * (V1 fades through intensity instead).
    */
-  function presenceAt(layer, t) {
+  function presenceAt(layer, t, noFadeOut = false) {
     if (!v2 || layers[layer]?.isConstant) return 1
     const a = activationAt(layer, t)
     if (!a) return 0
     // Trigger layers and wholeFiles: no fades (the soundscape only starts
     // whole files that fit).
     if (layers[layer]?.trigger || layers[layer]?.wholeFiles) return 1
-    let p = presenceBeforeCut(a, t)
+    let p = presenceBeforeCut(a, t, noFadeOut)
     // onCut 'stop': fades out over the CUT_LEAD seconds before a cut in the
     // activation, silent from the cut for the rest of it.
     if (onCut(layer) === 'stop' && p > 0) {
@@ -1141,11 +1161,11 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   }
 
   /** Presence from the activation's own fades (ignoring cuts). */
-  function presenceBeforeCut(a, t) {
+  function presenceBeforeCut(a, t, noFadeOut = false) {
     const { fadeIn, fadeOut } = fadesOf(a)
     const ease = (x) => Math.sin((Math.PI / 2) * Math.max(0, Math.min(1, x)))
     const inP = fadeIn > 0 ? ease((t - a.activationTime) / fadeIn) : 1
-    const outP = fadeOut > 0 ? ease((a.retirement - t) / fadeOut) : 1
+    const outP = fadeOut > 0 && !noFadeOut ? ease((a.retirement - t) / fadeOut) : 1
     return Math.min(inP, outP)
   }
 

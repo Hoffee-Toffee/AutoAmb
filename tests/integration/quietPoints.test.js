@@ -54,3 +54,15 @@ describe('fades that follow the file', () => {
     expect(last.fadeOut).toBeCloseTo(4, 6)
   })
 })
+
+describe('quiet points: audit regressions', () => {
+  test('a trimmed file: regions move with the trim', () => {
+    // trimStart 20: sounds are 280 s ([T+100, T+380], [T+380, T+660]); region 280-288 in the file is 260-268
+    // in the sound, so T+640-648 (in raw file time it would be T+660, past the sound).
+    const fd = { ...files([[280, 288]]), options: { main: { 'a.ogg': { trimStart: 20 } } } }
+    const ev = createSoundscape({ config, director: {}, layers: { m: layer({ leave: 'quiet' }) } }, { m: fd }, { director }).eventsInWindow(T, T + 900, { includeEarlier: false }).filter((e) => e.layer === 'm')
+    const last = ev.at(-1)
+    expect(last.start + last.duration).toBeCloseTo(T + 648, 3)
+    expect(last.fadeOut).toBeCloseTo(8, 6)
+  })
+})

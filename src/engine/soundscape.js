@@ -69,7 +69,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
   const automationStep = config.volumeAutomationStep ?? 1
   const intensityAt = (layer, t) => director.intensityAt(layer, t)
   // Director V2: a volume factor while a layer comes in or goes out.
-  const presenceAt = director.presenceAt ? (layer, t) => director.presenceAt(layer, t) : null
+  const presenceAt = director.presenceAt ? (layer, t, noFadeOut) => director.presenceAt(layer, t, noFadeOut) : null
 
   const longestFile = {}
   for (const name of Object.keys(layers)) {
@@ -158,7 +158,11 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     let layerData = files.weights ? { ...layers[layerName], fileWeights: files.weights } : layers[layerName]
     // crossfade "auto": each file's built-in fades (its measured head and tail).
     if (files.fades && usesAutoCrossfade(layerData)) layerData = { ...layerData, fileFades: files.fades }
-    if (layerData.holdSet) {
+    if (layerData.holdSet && heldSet !== undefined && layerData.sets[heldSet]) {
+      // The director picked it (set tags): play exactly that set.
+      if (Object.keys(layerData.sets).length > 1) rng()
+      layerData = { ...layerData, sets: { [heldSet]: layerData.sets[heldSet] } }
+    } else if (layerData.holdSet) {
       const names = Object.keys(layerData.sets).filter((s) => files.validFiles[s]?.length)
       if (names.length > 1) {
         // The director picks the set when the layer has set tags (TAGS-SPEC §3).
@@ -330,7 +334,11 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
   function quietOf(layerName, set, name) {
     const fd = filesData[layerName]
     const i = fd?.validFiles?.[set]?.indexOf(name) ?? -1
-    return i >= 0 ? (fd.quiet?.[set]?.[i] ?? []) : []
+    if (i < 0) return []
+    // Measured on the whole file; a file's own trim moves where its sound starts.
+    const trim = fd.options?.[set]?.[name]?.trimStart ?? 0
+    const rs = fd.quiet?.[set]?.[i] ?? []
+    return trim > 0 ? rs.filter(([, e]) => e > trim).map(([a, b, f]) => [Math.max(0, a - trim), b - trim, f === undefined ? undefined : Math.max(0, f - trim)]) : rs
   }
   function quietByName(layerName, name) {
     for (const set of Object.keys(filesData[layerName]?.validFiles ?? {})) {
@@ -395,12 +403,12 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
           event.duration = Math.min(event.duration, a + leaveFade - event.start)
         }
         chain.leaveAt = a
-        const fadeOutLen = chain.activation && director.fadesOf ? director.fadesOf(chain.activation).fadeOut : 0
-        holdPresence = T - fadeOutLen - 1e-3
+        holdPresence = T - 1e-3
       }
     }
     const ducks = duckersOf[layerName] ? duckSpans(layerName, event.start, event.start + event.duration) : []
-    const presence = presenceAt && ((t) => presenceAt(layerName, at(Math.min(t, holdPresence))))
+    // Leaving at a quiet point: the activation's own fade-out is left out (cuts still stop it).
+    const presence = presenceAt && (holdPresence < Infinity ? (t) => presenceAt(layerName, at(Math.min(t, holdPresence)), true) : (t) => presenceAt(layerName, at(t)))
     event.volumeEnvelope = buildVolumeEnvelope(
       layerData,
       event.set,
@@ -433,7 +441,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     if (leaveFade > 0) event.fadeOut = Math.min(leaveFade, event.duration)
     // enter: "quiet": the appearance's first sound fades in across the quiet region it joined in.
     if (layerData.enter === 'quiet' && chain && !chain.isEpoch && chain.events.length === 0 && event.fileOffset > 0) {
-      const off = event.fileOffset - (own.trimStart ?? 0)
+      const off = event.fileOffset - (own.trimStart ?? 0) // the regions are in trimmed time
       const r = quietOf(layerName, event.set, event.filename).find(([a, b]) => a <= off + 1e-6 && off < b)
       if (r) event.fadeIn = Math.min(Math.max(event.fadeIn ?? 0, Math.min(r[1] - off, QUIET_FADE_MAX)), event.duration)
     }
@@ -636,7 +644,7 @@ function planKeys(mainConfig, layers, filesData, seed, options) {
   const own = {}
   for (const [n, l] of Object.entries(layers)) {
     const f = filesData[n]
-    own[n] = hash53(JSON.stringify([l, f?.validFiles, f?.durations, ...(usesAutoCrossfade(l) ? [f?.fades] : [])]))
+    own[n] = hash53(JSON.stringify([l, f?.validFiles, f?.durations, ...(usesAutoCrossfade(l) ? [f?.fades] : []), ...(f?.quiet ? [f.quiet] : [])]))
   }
   // A ducked layer's sounds depend on its duckers' plans too (layer `duck`).
   const duckers = Object.keys(layers).filter((n) => layers[n].duck)
