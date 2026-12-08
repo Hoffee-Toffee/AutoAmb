@@ -298,6 +298,14 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
   director's held set; plan keys include quiet regions.
 - Tests: regressions in pairRules, setTags, density, quietPoints.
 
+## The DS2 in-game OST in `Amb Cats/mus` (analysed 2026-12-08, nothing set up yet)
+
+- `audits/2026-12-08-ds2-ost-stems.md`: 34 areas with stems; per area Ambient Core 1 / Core 2 (A, B) plus "Ambient"
+  = A + B already mixed, and Chase Buildup / Layer (C, D) plus "Chase Peak" = C + D. Every mix fitted its stems
+  (loudness envelopes, 10–35 dB residual). ~10 s longer stems carry a decay tail past the loop point. 93 files are
+  standalone cues. Suggested (the user's call): one four-stem layer per area, mixes left out, tails trimmed.
+- The "48 problems" badge the user saw was their Studio server running the old schema (disk: 0 problems).
+
 ## Next (the user approved all of these, 2026-12-07)
 
 1. **Rest of the design-gap audit**, from the user's notes in Human Review.md (summarised at the top of the audit):
