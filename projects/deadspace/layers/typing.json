@@ -1,5 +1,6 @@
 {
   "notes": "Someone at a keyboard: runs of single keypresses (0.1 s files), then a pause. Spacing is start to start between runs.",
+  "status": "published",
   "tags": ["machine"],
   "volume": 1,
   "jitter": 3,

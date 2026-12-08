@@ -1,0 +1,32 @@
+{
+  "status": "published",
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/ui_alien_language_letter_13_00.ogg",
+        "To Sort/ui_alien_language_letter_14_00.ogg",
+        "To Sort/ui_alien_language_letter_15_00.ogg",
+        "To Sort/ui_alien_language_letter_16_00.ogg",
+        "To Sort/ui_alien_language_letter_17_00.ogg",
+        "To Sort/ui_alien_language_letter_18_00.ogg"
+      ],
+      "burst": { "count": [2, 6], "gap": [0.8, 1.2] }
+    },
+    "phrases": {
+      "files": [
+        "To Sort/alien_provider_power_source.exa.ogg",
+        "To Sort/alien_open.exa.ogg",
+        "To Sort/alien_strengthens_power_source.exa.ogg",
+        "To Sort/alien_terminal_step.exa.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }],
+  "play": "in-turn",
+  "spacingFrom": "end",
+  "position": "per-appearance",
+  "transition": "any",
+  "onCut": "ease",
+  "crossfade": 0.05,
+  "pitch": [0.8, 1.1]
+}

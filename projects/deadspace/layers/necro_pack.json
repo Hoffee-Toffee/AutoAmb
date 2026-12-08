@@ -1,0 +1,23 @@
+{
+  "sets": {
+    "screech": {
+      "files": [
+        "To Sort/pack_base_audio_ref_14.ogg",
+        "To Sort/pack_base_audio_ref_45.ogg",
+        "To Sort/pack_base_audio_ref_44.ogg",
+        "To Sort/pack_base_audio_ref_43.ogg",
+        "To Sort/pack_base_audio_ref_41.ogg",
+        "To Sort/pack_base_audio_ref_40.ogg",
+        "To Sort/pack_base_audio_ref_24.ogg",
+        "To Sort/pack_base_audio_ref_16.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 1, "spacing": 15, "jitter": 5 },
+    { "at": 2, "spacing": 5, "jitter": 2 }
+  ],
+  "spacingFrom": "end",
+  "position": "per-sound",
+  "status": "published"
+}

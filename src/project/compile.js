@@ -10,8 +10,9 @@
  * Friendly format, in short:
  *   folder (category), always (isConstant), play (cycleMode),
  *   spacingFrom 'end' (bufferBetweenSounds), spacing in seconds (1 / frequency;
- *   0 stays 0), jitter (variance), pitch (pitchSpeedRange); per-set values
- *   nested under sets.<name>; intensity as a list of points { at, ... } with
+ *   0 stays 0), jitter (variance), pitch (pitchSpeedRange), position
+ *   (directionality); per-set values (also pitch, position, spacingFrom,
+ *   crossfade) nested under sets.<name>; intensity as a list of points { at, ... } with
  *   per-set values under sets.<name> and `on` listing the sets that play.
  */
 
@@ -57,6 +58,7 @@ function rangeBack(layer) {
 // Simple one-to-one fields: [friendly, engine, toEngine, toFriendly]
 const same = (x) => x
 const LAYER_FIELDS = [
+  // status (draft | published) is read by compileProject, not the engine.
   ['folder', 'category', same, same],
   ['tags', 'tags', (t) => [...t], (t) => [...t]],
   ['always', 'isConstant', same, same],
@@ -78,28 +80,45 @@ const LAYER_FIELDS = [
   ['transition', 'transition', same, same],
   ['buildIn', 'buildIn', same, same],
   ['wholeFiles', 'wholeFiles', same, same],
+  ['startAt', 'startAt', same, same],
   ['onCut', 'onCut', same, same],
   ['trigger', 'trigger', same, same],
   ['pickWeight', 'pickWeight', same, same],
   ['burst', 'burst', (b) => ({ count: [...b.count], gap: [...b.gap] }), (b) => ({ count: [...b.count], gap: [...b.gap] })],
 ]
-// Per-set values: [friendly, engine suffix, toEngine, toFriendly]
+const PITCH = ['pitch', 'pitchSpeedRange', (p) => [...p], (p) => [...p]]
+const POSITION_FIELD = ['position', 'directionality', (p) => POSITION[p], (d) => POSITION_BACK[d]]
+// Per-set values: [friendly, engine suffix, toEngine, toFriendly]. A set's
+// value wins over the layer's; spacingFrom and crossfade per set only apply
+// to sets that play together (each on its own clock).
 const SET_FIELDS = [
   ['spacing', 'frequency', toRate, toSeconds],
   ['volume', 'volume', same, same],
+  ['jitter', 'variance', same, same],
   ['fadeIn', 'fadeIn', same, same],
   ['fadeOut', 'fadeOut', same, same],
+  PITCH,
+  POSITION_FIELD,
+  ['spacingFrom', 'bufferBetweenSounds', (s) => s === 'end', (b) => (b ? 'end' : 'start')],
+  ['crossfade', 'crossfade', same, same],
+  ['startAt', 'startAt', same, same],
   ['burst', 'burst', (b) => ({ count: [...b.count], gap: [...b.gap] }), (b) => ({ count: [...b.count], gap: [...b.gap] })],
 ]
-// Intensity point values (whole layer): [friendly, engine]
+// Intensity point values (whole layer): [friendly, engine]. Pitch ranges
+// blend between points; position switches at a point.
 const POINT_FIELDS = [
   ['volume', 'volume', same, same],
   ['spacing', 'frequency', toRate, toSeconds],
   ['jitter', 'variance', same, same],
+  PITCH,
+  POSITION_FIELD,
 ]
 const POINT_SET_FIELDS = [
   ['volume', 'volume', same, same],
   ['spacing', 'frequency', toRate, toSeconds],
+  ['jitter', 'variance', same, same],
+  PITCH,
+  POSITION_FIELD,
 ]
 
 /** A file name as a pattern that matches exactly that name. */
@@ -162,7 +181,7 @@ export const PRESETS = {
     params: ['stemFiles', 'stemLevels'],
     base: (json) => ({
       ...(json.stemFiles ? { sets: Object.fromEntries([0, 1, 2, 3].map((i) => [i, json.stemFiles.replace('{n}', String(i + 1))])) } : {}),
-      intensity: json.stemLevels ? stemLevelPoints(json.stemLevels) : structuredClone(STEM_BUILD),
+      intensity: json.stemLevels ? stemLevelPoints(json.stemLevels, stemNames(json)) : structuredClone(STEM_BUILD),
       variance: 0,
       frequency: 0,
       bufferBetweenSounds: true,
@@ -192,10 +211,13 @@ export const PRESETS = {
   },
 }
 
-/** `stemLevels` ([{ at, levels: [stem 1..4] }]) → engine points with `<n>_volume`. */
-function stemLevelPoints(stemLevels) {
+/** A stems layer's stem set names, in order ('0'-'3' from a stemFiles pattern). */
+const stemNames = (json) => (json.stemFiles || !json.sets ? ['0', '1', '2', '3'] : Object.keys(json.sets))
+
+/** `stemLevels` ([{ at, levels: [one per stem] }]) → engine points with `<set>_volume`. */
+function stemLevelPoints(stemLevels, names) {
   return Object.fromEntries(
-    stemLevels.map(({ at, levels }) => [at, Object.fromEntries(levels.map((v, i) => [`${i}_volume`, v]))]),
+    stemLevels.map(({ at, levels }) => [at, Object.fromEntries(levels.map((v, i) => [`${names[i] ?? i}_volume`, v]))]),
   )
 }
 
@@ -234,7 +256,8 @@ export function expandPreset(json) {
     const sets = stemFiles
       ? Object.fromEntries([0, 1, 2, 3].map((i) => [String(i), { files: [stemFiles.replace('{n}', String(i + 1))] }]))
       : rest.sets
-    const points = stemLevels.map(({ at, levels }) => ({ at, sets: Object.fromEntries(levels.map((v, i) => [String(i), { volume: v }])) }))
+    const names = stemNames(own)
+    const points = stemLevels.map(({ at, levels }) => ({ at, sets: Object.fromEntries(levels.map((v, i) => [names[i] ?? String(i), { volume: v }])) }))
     const out = { sets, jitter: 0, spacing: 0, spacingFrom: 'end', play: 'stems', crossfade: 0.05, hold: 'file', ...rest }
     out.intensity = mergePoints(points, rest.intensity)
     return out
@@ -295,6 +318,10 @@ export function compileLayer(json) {
         layer.sets[name] = patterns.length === 1 ? patterns[0] : patterns
       }
       for (const [f, e, to] of SET_FIELDS) if (set[f] !== undefined) layer[`${name}_${e}`] = to(set[f])
+      // One file's own settings (volume, weight, trims, fades), by path. Only
+      // for listed files: with a folder, a set's files are patterns.
+      const own = Object.entries(set.fileSettings ?? {}).filter(([, v]) => v && Object.keys(v).length)
+      if (fileList && own.length) (layer.fileSettings ??= {})[name] = Object.fromEntries(own.map(([p, v]) => [p, { ...v }]))
     }
   }
 
@@ -353,9 +380,15 @@ export function compileProject({ project, tags = {}, layers, fileIds }, { audioD
   director.tagExclusions = tagExclusions
   const out = { config, director, layers: {} }
   if (project.stream) out.stream = structuredClone(project.stream)
+  // Unpublished layers (status other than 'published'; the default) are compiled
+  // apart: nothing that plays the soundscape sees them (packs, streams,
+  // renders, the mix), but the Studio can still edit and solo them.
+  out.unpublished = {}
   for (const [name, json] of Object.entries(layers)) {
     try {
-      out.layers[name] = compileLayer(json)
+      const compiled = compileLayer(json)
+      if (json.status === 'published') out.layers[name] = compiled
+      else out.unpublished[name] = compiled
     } catch (err) {
       throw new Error(`layer '${name}': ${err.message}`)
     }
@@ -374,7 +407,7 @@ const setsOf = (sets) => {
 /** Engine layer → friendly JSON (no preset). Throws on anything it can't express. */
 export function decompileLayer(layer) {
   const json = {}
-  const known = new Set(['sets', 'intensity', 'holdFile', 'holdSet', 'follow', 'restIntensity', 'fileList'])
+  const known = new Set(['sets', 'intensity', 'holdFile', 'holdSet', 'follow', 'restIntensity', 'fileList', 'fileSettings'])
   for (const [f, e, , back] of LAYER_FIELDS) {
     known.add(e)
     if (layer[e] !== undefined) json[f] = back(layer[e])
@@ -391,6 +424,7 @@ export function decompileLayer(layer) {
       known.add(key)
       if (layer[key] !== undefined) set[f] = back(layer[key])
     }
+    if (layer.fileSettings?.[name]) set.fileSettings = structuredClone(layer.fileSettings[name])
     json.sets[name] = set
   }
   const unknown = Object.keys(layer).filter((k) => !known.has(k))

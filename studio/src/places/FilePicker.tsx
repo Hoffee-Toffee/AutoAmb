@@ -5,7 +5,9 @@ import { useEffect, useState } from 'react'
 import { ActionIcon, Button, Checkbox, Group, Modal, ScrollArea, Select, Stack, Table, Text, TextInput } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
-import { audioUrl, folderOf, nameOf, type FileInfo } from '../model/library'
+import { audioUrl, folderOf, nameOf, useFileInfo, usersOf, type FileInfo } from '../model/library'
+import { useDraft } from '../state/draft'
+import { useSelection } from '../model/selection'
 import { PreviewButton } from '../transport/PreviewControls'
 
 export interface LibFolder { path: string; files: number; hidden: boolean }
@@ -48,7 +50,12 @@ export function FilePicker({ opened, onClose, title, single, initial = '', onPic
   const [bin, setBin] = useState(false)
   const [hideAdded, setHideAdded] = useState(true)
   const [hideCopies, setHideCopies] = useState(true)
-  const [picked, setPicked] = useState<string[]>([])
+  const [unused, setUnused] = useState(true)
+  const draft = useDraft((s) => s.draft)
+  const users = usersOf(Object.fromEntries(Object.entries(draft).filter(([p]) => p.startsWith('layers/')).map(([p, j]) => [p.slice(7, -5), j as { sets?: Record<string, unknown> }])))
+  // The copy groups of the files already in the set: their copies are hidden too.
+  const mine = useFileInfo(opened ? exclude : [])
+  const ownGroups = new Set(Object.values(mine.data ?? {}).map((f) => f.group).filter((g) => g !== null))
   useEffect(() => {
     if (opened) {
       setQ(initial)
@@ -57,14 +64,17 @@ export function FilePicker({ opened, onClose, title, single, initial = '', onPic
   }, [opened, initial])
   const folders = useLibFolders(opened)
   const found = useLibSearch(q, under, bin, opened)
-  // Copies: the same sound as a file already in the set, or a later copy (by path) of one shown.
+  // Copies: every copy but the one kept, and copies of files already in the set.
   const rows = (found.data?.files ?? []).filter((r) => {
     if (hideAdded && exclude.includes(r.path)) return false
-    if (hideCopies && r.copies.some((c) => exclude.includes(c) || c < r.path)) return false
+    if (unused && !exclude.includes(r.path) && users.get(r.path)?.length) return false
+    if (hideCopies && !exclude.includes(r.path) && (r.copyOf || (r.group !== null && ownGroups.has(r.group)))) return false
     return true
   })
   const hidden = (found.data?.files.length ?? 0) - rows.length
-  const toggle = (p: string) => setPicked((l) => (single ? [p] : l.includes(p) ? l.filter((x) => x !== p) : [...l, p]))
+  const { picked, setPicked, check } = useSelection(rows.map((r) => r.path).filter((p) => !exclude.includes(p)))
+  // Click ticks a file; Shift+click ticks the range from the last one clicked.
+  const toggle = (p: string, e?: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => (single ? setPicked([p]) : check(p, e ?? { shiftKey: false, ctrlKey: false, metaKey: false }))
   return (
     <Modal opened={opened} onClose={onClose} title={title} size="xl">
       <Stack gap="xs">
@@ -77,18 +87,19 @@ export function FilePicker({ opened, onClose, title, single, initial = '', onPic
             <Checkbox size="xs" label="Include bin" checked={bin} onChange={(e) => setBin(e.currentTarget.checked)} />
             <Group gap="sm">
               {exclude.length > 0 && <Checkbox size="xs" label="Hide files already added" checked={hideAdded} onChange={(e) => setHideAdded(e.currentTarget.checked)} />}
+              <Checkbox size="xs" label="Unused only" checked={unused} onChange={(e) => setUnused(e.currentTarget.checked)} />
               <Checkbox size="xs" label="Hide copies" checked={hideCopies} onChange={(e) => setHideCopies(e.currentTarget.checked)} />
             </Group>
           </Stack>
         </Group>
-        <Text size="xs" c="dimmed">{found.isFetching ? 'Searching…' : `${found.data?.total ?? 0} files${(found.data?.total ?? 0) > (found.data?.files.length ?? 0) ? ` (first ${found.data?.files.length}; add words to narrow it)` : ''}${hidden ? ` · ${hidden} hidden (already added or copies)` : ''}${target ? ' · previews play at the level they would have in the set' : ''}`}</Text>
-        <ScrollArea h={380}>
+        <Text size="xs" c="dimmed">{found.isFetching ? 'Searching…' : `${found.data?.total ?? 0} files${(found.data?.total ?? 0) > (found.data?.files.length ?? 0) ? ` (first ${found.data?.files.length}; add words to narrow it)` : ''}${hidden ? ` · ${hidden} hidden (already added, used elsewhere or copies)` : ''}${target ? ' · previews play at the level they would have in the set' : ''}`}</Text>
+        <ScrollArea offsetScrollbars h={380}>
           <Table fz="xs" highlightOnHover stickyHeader>
             <Table.Tbody>
               {rows.map((r) => {
                 const already = exclude.includes(r.path)
                 return (
-                  <Table.Tr key={r.path} style={{ cursor: already ? 'default' : 'pointer', opacity: already ? 0.5 : 1 }} onClick={() => !already && toggle(r.path)}>
+                  <Table.Tr key={r.path} style={{ cursor: already ? 'default' : 'pointer', opacity: already ? 0.5 : 1 }} onClick={(e) => !already && toggle(r.path, e)}>
                     <Table.Td w={24}><Checkbox size="xs" readOnly checked={already || picked.includes(r.path)} disabled={already} aria-label={`Pick ${r.path}`} /></Table.Td>
                     <Table.Td w={24} onClick={(e) => e.stopPropagation()}><PreviewButton url={audioUrl(r.path)} k={`pick:${r.path}`} label={nameOf(r.path)} level={target ? { ...target, file: r.path, candidate: !exclude.includes(r.path) } : null} /></Table.Td>
                     <Table.Td ff="monospace" style={{ wordBreak: 'break-all' }}>{nameOf(r.path)}</Table.Td>

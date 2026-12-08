@@ -1,0 +1,33 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/pregnant_58.ogg",
+        "To Sort/pregnant_60.ogg",
+        "To Sort/pregnant_72.ogg",
+        "To Sort/pregnant_73.ogg",
+        "To Sort/pregnant_74.ogg",
+        "To Sort/pregnant_85.ogg",
+        "To Sort/pregnant_merge_00 (2).ogg",
+        "To Sort/pregnant_merge_01 (2).ogg",
+        "To Sort/pregnant_merge_02 (2).ogg",
+        "To Sort/pregnant_merge_03 (2).ogg",
+        "To Sort/pregnant_merge_04 (2).ogg",
+        "To Sort/pregnant_merge_05 (2).ogg",
+        "To Sort/pregnant_merge_06 (2).ogg",
+        "To Sort/pregnant_merge_07 (2).ogg",
+        "To Sort/pregnant_merge_08 (2).ogg",
+        "To Sort/pregnant_merge_10 (2).ogg",
+        "To Sort/pregnant_merge_11 (2).ogg",
+        "To Sort/pregnant_merge_12 (2).ogg",
+        "To Sort/pregnant_merge_13 (2).ogg",
+        "To Sort/pregnant_merge_14 (2).ogg",
+        "To Sort/pregnant_merge_15 (2).ogg",
+        "To Sort/pregnant_merge_16 (2).ogg",
+        "To Sort/pregnant_merge_17 (2).ogg",
+        "To Sort/pregnant_merge_17.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }]
+}

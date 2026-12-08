@@ -1,5 +1,6 @@
 {
   "notes": "Calm 45 BPM to 140 BPM highly stressed, 40:60 systole:diastole. Volume rises so it becomes prominent, peaking at 0.5 (2026-12-02: the old resting 0.5 is the right level for the peak).",
+  "status": "published",
   "preset": "heartbeat",
   "tags": ["clarke"],
   "always": true,

@@ -1,0 +1,14 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/leviathan_roar_01_00.ogg",
+        "To Sort/ds_leviathan_tentacle_conceal_short_01_00.ogg",
+        "To Sort/ds_leviathan_tentacle_conceal_long_01_00.ogg",
+        "To Sort/ds_leviathan_goo_squirt_01.ogg",
+        "To Sort/ds_leviathan_goo_squirt_00.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }]
+}

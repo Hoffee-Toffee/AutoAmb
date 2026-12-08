@@ -1,0 +1,52 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/mdsa_attack_foley_01_00.ogg",
+        "To Sort/mdsa_attack_foley_01_01.ogg",
+        "To Sort/mdsa_attack_foley_01_02.ogg",
+        "To Sort/mdsa_breath_foley_01_00.ogg",
+        "To Sort/mdsa_breath_foley_01_01.ogg",
+        "To Sort/mdsa_breath_foley_01_02.ogg",
+        "To Sort/mdsa_breath_foley_01_03.ogg",
+        "To Sort/mdsa_breath_foley_01_04.ogg",
+        "To Sort/mdsa_breath_foley_01_05.ogg",
+        "To Sort/mdsa_breath_foley_01_06.ogg",
+        "To Sort/mdsa_death_foley_merged_00.ogg",
+        "To Sort/mdsa_death_foley_merged_01.ogg",
+        "To Sort/mdsa_death_foley_merged_02.ogg",
+        "To Sort/mdsa_death_foley_merged_03.ogg",
+        "To Sort/mdsa_death_foley_merged_04.ogg",
+        "To Sort/mdsa_death_foley_merged_05.ogg",
+        "To Sort/mdsa_dismember_foley_merged_00.ogg",
+        "To Sort/mdsa_dismember_foley_merged_01.ogg",
+        "To Sort/mdsa_dismember_foley_merged_02.ogg",
+        "To Sort/mdsa_dismember_foley_merged_03.ogg",
+        "To Sort/mdsa_dismember_foley_merged_04.ogg",
+        "To Sort/mdsa_dismember_foley_merged_05.ogg",
+        "To Sort/mdsa_dismember_foley_merged_06.ogg",
+        "To Sort/mdsa_vo_attack_01_foreshadow_00.ogg",
+        "To Sort/mdsa_vo_attack_01_foreshadow_01.ogg",
+        "To Sort/mdsa_vo_attack_01_foreshadow_02.ogg",
+        "To Sort/mdsa_vo_dismember_01_00.ogg",
+        "To Sort/mdsa_vo_dismember_01_01.ogg",
+        "To Sort/mdsa_vo_dismember_01_02.ogg",
+        "To Sort/mdsa_vo_dismember_02_00.ogg",
+        "To Sort/mdsa_vo_dismember_02_01.ogg",
+        "To Sort/mdsa_vo_dismember_02_02.ogg",
+        "To Sort/mdsa_vo_dismember_02_03.ogg",
+        "To Sort/mdsa_vo_dismember_02_04.ogg",
+        "To Sort/mdsa_vo_exhale_01_00.ogg",
+        "To Sort/mdsa_vo_exhale_01_01.ogg",
+        "To Sort/mdsa_vo_inhale_01_00.ogg",
+        "To Sort/mdsa_vo_inhale_01_01.ogg",
+        "To Sort/mdsa_vo_inhale_01_02.ogg",
+        "nec/mdsa_vo_dodge_01_00.ogg",
+        "nec/mdsa_vo_dodge_01_01.ogg",
+        "nec/mdsa_vo_dodge_01_02.ogg",
+        "nec/mdsa_vo_dodge_01_03.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }]
+}

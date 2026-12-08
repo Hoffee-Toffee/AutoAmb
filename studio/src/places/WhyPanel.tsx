@@ -68,7 +68,7 @@ export function WhyPanel({ name, onListen }: { name: string; onListen: () => voi
   const topHolders = [...holders.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6)
 
   return (
-    <ScrollArea.Autosize mah="calc(100vh - 200px)">
+    <div>
       <Stack gap="sm">
         <Group gap={6}>
           <Text size="xs" c="dimmed">{label}, next 24 h, seed {seed || 'project'}</Text>
@@ -96,7 +96,7 @@ export function WhyPanel({ name, onListen }: { name: string; onListen: () => voi
 
         {w.lostCounts && (
           <Stack gap={4}>
-            <Text size="sm" fw={600}>Turns it didn't get</Text>
+            <Text size="sm" fw={600}>Turns it lost</Text>
             {Object.entries(w.lostCounts).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([r, n]) => (
               <Group key={r} gap={6} wrap="nowrap">
                 <Badge size="xs" variant="light" color={r === 'order' ? 'gray' : 'yellow'} style={{ flexShrink: 0 }}>{n}</Badge>
@@ -164,7 +164,7 @@ export function WhyPanel({ name, onListen }: { name: string; onListen: () => voi
           </Stack>
         )}
       </Stack>
-    </ScrollArea.Autosize>
+    </div>
   )
 }
 

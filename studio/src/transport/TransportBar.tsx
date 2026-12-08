@@ -1,6 +1,5 @@
 // The transport bar (STUDIO-SPEC.md section 7): play a layer alone along a
-// test shape, or the mix from a moment; Saved / Draft / variants, held-step
-// A/B and loudness matching (under More); a random seed; render time and
+// test shape, or the mix from a moment; saved or with unsaved edits; a random seed; render time and
 // measured loudness; and what the preview player is playing.
 import { useEffect, useState } from 'react'
 import { ActionIcon, Badge, Button, Checkbox, Group, Loader, Menu, NumberInput, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core'
@@ -135,12 +134,12 @@ function useRandomness(layer: string | null, label: string) {
 export function TransportBar({ layer: onScreen }: { layer: string | null }) {
   const t = useTransport()
   const dirty = useDraft((s) => s.dirty().length)
-  const [variantName, setVariantName] = useState('')
   // Off a layer's page, a layer playing alone stays shown (and stoppable).
   const layer = onScreen ?? (t.status.playing && t.playing?.layer ? t.playing.layer : null)
   const alone = t.hearing === 'alone' && Boolean(layer)
   const shape = shapeOf(t.shape, t.holdAt)
-  const labels = ['Saved', 'Draft', ...t.variants.map((v) => v.name)]
+  // Saved (the files on disk) or the working copy with unsaved edits. (Variants and held-step A/B were retired.)
+  const labels = ['Saved', 'Draft']
   const st = t.status
   const playingLayer = t.playing?.layer
   const events = useScheduled(alone ? layer : null, shape.keys, shape.length, playingLayer === layer && st.playing ? (t.playing?.sets ?? null) : null)
@@ -149,7 +148,12 @@ export function TransportBar({ layer: onScreen }: { layer: string | null }) {
   const toggle = () => (st.playing ? t.stop() : void t.play(layer))
   const random = useRandomness(alone ? layer : null, t.version)
   const fixed = alone && random !== null && random.length === 0
-  const partial = t.playing?.sets?.length ? ` (stem${t.playing.sets.length > 1 ? 's' : ''} ${t.playing.sets.map((s) => Number(s) + 1).join(', ')} alone)` : ''
+  const stemsPlaying = Boolean(t.playing?.sets?.length && t.playing.sets.every((x) => /^[0-3]$/.test(x)))
+  const partial = t.playing?.sets?.length
+    ? stemsPlaying
+      ? ` (stem${t.playing.sets.length > 1 ? 's' : ''} ${t.playing.sets.map((x) => Number(x) + 1).join(', ')} alone)`
+      : ` (set${t.playing.sets.length > 1 ? 's' : ''} ${t.playing.sets.join(', ')} alone)`
+    : ''
 
   // The layer on screen, for editors that play it (stems).
   useEffect(() => {
@@ -196,9 +200,8 @@ export function TransportBar({ layer: onScreen }: { layer: string | null }) {
 
       <SegmentedControl
         size="xs"
-        data={labels.map((l) => ({ value: l, label: l === 'Draft' && !dirty ? 'Draft (= Saved)' : l }))}
-        value={t.held.on ? (st.label ?? t.version) : t.version}
-        disabled={t.held.on}
+        data={labels.map((l) => ({ value: l, label: l === 'Draft' ? (dirty ? 'Unsaved edits' : 'Unsaved (= Saved)') : 'Saved' }))}
+        value={labels.includes(t.version) ? t.version : 'Draft'}
         onChange={(v) => t.set({ version: v })}
       />
 
@@ -216,40 +219,6 @@ export function TransportBar({ layer: onScreen }: { layer: string | null }) {
         </Tooltip>
       )}
 
-      <Menu position="top" closeOnItemClick={false}>
-        <Menu.Target><Button size="compact-xs" variant="subtle" rightSection={(t.variants.length || t.held.on || t.matched) ? <Badge size="xs" circle>•</Badge> : undefined}>More ▾</Button></Menu.Target>
-        <Menu.Dropdown>
-          <Menu.Label>Compare: variants (the draft as it is now)</Menu.Label>
-          <Group gap={4} px="xs" pb={4}>
-            <TextInput size="xs" w={140} placeholder="Name, e.g. louder" value={variantName} onChange={(e) => setVariantName(e.currentTarget.value)} />
-            <Button size="xs" disabled={!variantName.trim() || labels.includes(variantName.trim()) || t.variants.length >= 4} onClick={() => { t.addVariant(variantName.trim()); setVariantName('') }}>Keep</Button>
-          </Group>
-          {t.variants.map((v) => (
-            <Menu.Item key={v.name} rightSection={<Text size="xs" c="red" onClick={() => t.removeVariant(v.name)}>remove</Text>}>{v.name} · {Object.keys(v.files).length} file(s)</Menu.Item>
-          ))}
-          <Menu.Divider />
-          <Menu.Label>Held step: each version in turn</Menu.Label>
-          <Stack gap={4} px="xs" pb="xs">
-            <Checkbox size="xs" label="Take turns" checked={t.held.on} onChange={(e) => t.set({ held: { ...t.held, on: e.currentTarget.checked } })} />
-            <Group gap={4}>
-              <Text size="xs">every</Text>
-              <SegmentedControl size="xs" data={['3', '6', '9', '12']} value={String(t.held.every)} onChange={(v) => t.set({ held: { ...t.held, every: Number(v) } })} />
-              <Text size="xs">s</Text>
-            </Group>
-            {labels.map((l) => (
-              <Checkbox key={l} size="xs" label={l} checked={t.held.labels.includes(l)} onChange={(e) => t.set({ held: { ...t.held, labels: e.currentTarget.checked ? labels.filter((x) => x === l || t.held.labels.includes(x)) : t.held.labels.filter((x) => x !== l) } })} />
-            ))}
-            <Text size="xs" c="dimmed">Tip: hold at one intensity ("hold at…") so only the version changes.</Text>
-          </Stack>
-          <Menu.Divider />
-          <Stack gap={4} px="xs" pb="xs">
-            <Checkbox size="xs" label="Match loudness" checked={t.matched} onChange={(e) => t.set({ matched: e.currentTarget.checked })} />
-            <Text size="xs" c="dimmed">Each version is brought to the first one's measured level once it has played a few seconds, so level doesn't decide.</Text>
-          </Stack>
-          <Menu.Divider />
-          <Text size="xs" c="dimmed" px="xs" pb={6}>Seed: {t.seed || "the project's own"}</Text>
-        </Menu.Dropdown>
-      </Menu>
 
       <div style={{ flex: 1 }} />
       <PreviewStrip />

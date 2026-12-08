@@ -1,5 +1,6 @@
 {
   "notes": "Single whispers from around the listener.",
+  "status": "published",
   "tags": ["whisper"],
   "volume": 1,
   "jitter": 4,
@@ -43,7 +44,13 @@
         "sfx/whisper_ishimura_34.exa.ogg",
         "sfx/whisper_ishimura_35.exa.ogg",
         "sfx/whisper_ishimura_36.exa.ogg",
-        "sfx/whisper_ishimura_37.exa.ogg"
+        "sfx/whisper_ishimura_37.exa.ogg",
+        "To Sort/prop_marker_whisper_01_00.ogg",
+        "To Sort/prop_marker_whisper_01_01.ogg",
+        "To Sort/prop_marker_whisper_01_02.ogg",
+        "To Sort/prop_marker_whisper_01_03.ogg",
+        "To Sort/prop_marker_whisper_01_04.ogg",
+        "To Sort/prop_marker_whisper_01_05.ogg"
       ]
     },
     "close": {

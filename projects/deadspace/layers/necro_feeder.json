@@ -1,0 +1,36 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/audio_0078_feeders_01_frnt_00.ogg",
+        "To Sort/audio_0078_feeders_01_rear_00.ogg",
+        "To Sort/audio_0078_feeders_02_frnt_00.ogg",
+        "To Sort/audio_0078_feeders_02_rear_00.ogg",
+        "To Sort/audio_0078_feeders_03_frnt_00.ogg",
+        "To Sort/audio_0078_feeders_03_rear_00.ogg",
+        "To Sort/audio_0078_feeders_04_frnt_00.ogg",
+        "To Sort/audio_0078_feeders_04_rear_00.ogg",
+        "To Sort/audio_0078_feeders_05_frnt_00.ogg",
+        "To Sort/audio_0078_feeders_05_rear_00.ogg",
+        "To Sort/feeder_foley_00.ogg",
+        "To Sort/feeder_foley_02_00.ogg",
+        "To Sort/feeder_merged_30.ogg",
+        "To Sort/feeder_merged_31.ogg",
+        "To Sort/feeder_merged_33.ogg",
+        "To Sort/feeder_merged_34.ogg",
+        "To Sort/feeder_merged_35.ogg",
+        "To Sort/feeder_occ_01_00.ogg",
+        "To Sort/feeder_occ_01_01.ogg",
+        "To Sort/feeder_occ_01_03.ogg",
+        "To Sort/feeder_occ_scream_01_00.ogg",
+        "To Sort/feeder_vox_00.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 1, "spacing": 15, "jitter": 5 },
+    { "at": 2, "volume": 1, "spacing": 5, "jitter": 2 }
+  ],
+  "spacingFrom": "end",
+  "status": "published"
+}

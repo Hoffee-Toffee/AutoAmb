@@ -22,6 +22,7 @@ const ENUM_LABELS: Record<string, Record<string, string>> = {
   transition: { any: 'Any', fast: 'Fast', slow: 'Slow' },
   onCut: { ease: 'Ease down', instant: 'Drop at once', stop: 'Stop' },
   fileOrder: { shuffle: 'Shuffle', weighted: 'Weighted' },
+  startAt: { beginning: 'From the beginning', anywhere: 'Anywhere (joins part-way)' },
 }
 
 /**

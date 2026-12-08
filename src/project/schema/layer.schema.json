@@ -29,6 +29,18 @@
         "spacing": {
           "$ref": "#/definitions/seconds",
           "description": "This set's spacing at this point."
+        },
+        "jitter": {
+          "$ref": "#/definitions/seconds",
+          "description": "This set's jitter at this point."
+        },
+        "pitch": {
+          "$ref": "#/definitions/pitchRange",
+          "description": "This set's pitch range at this point. Blends between the points that set it."
+        },
+        "position": {
+          "$ref": "#/definitions/position",
+          "description": "This set's position from this point up (switches at the point, like 'on')."
         }
       }
     },
@@ -72,9 +84,79 @@
       "pattern": "^(?!/)(?!.*/$).+$",
       "description": "A file in the library: its path from the library root, with forward slashes (e.g. 'nec/roar 01.ogg').",
       "x-ui": "library-file"
+    },
+    "fileSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "One file's own settings within its set.",
+      "properties": {
+        "volume": {
+          "type": "number",
+          "minimum": 0,
+          "description": "This file's level: multiplies the set's (1 = as the set; 0.63 = 4 dB down)."
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "description": "How often this file is picked against the set's others (1 = as often; 0.05 = about 1 in 20 as often). Ignored when files play in order."
+        },
+        "trimStart": {
+          "$ref": "#/definitions/seconds",
+          "description": "Seconds cut from the file's start (e.g. a silent or noisy head)."
+        },
+        "trimEnd": {
+          "$ref": "#/definitions/seconds",
+          "description": "Seconds cut from the file's end (e.g. a sharp tail)."
+        },
+        "fadeIn": {
+          "$ref": "#/definitions/seconds",
+          "description": "This file's fade-in (overrides the set's and layer's)."
+        },
+        "fadeOut": {
+          "$ref": "#/definitions/seconds",
+          "description": "This file's fade-out (overrides the set's and layer's)."
+        }
+      }
+    },
+    "pitchRange": {
+      "type": "array",
+      "items": {
+        "type": "number",
+        "exclusiveMinimum": 0
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "x-ui": "range",
+      "description": "Random pitch change per sound, as a factor range [min, max] (e.g. [0.95, 1.05]); the length stays the same. Stems never change pitch."
+    },
+    "position": {
+      "type": "string",
+      "enum": [
+        "centre",
+        "per-appearance",
+        "per-sound"
+      ],
+      "description": "Where sounds sit left to right: 'centre', 'per-appearance' (one spot each time the layer comes in) or 'per-sound'."
     }
   },
   "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "unpublished",
+        "published"
+      ],
+      "default": "unpublished",
+      "description": "Unpublished layers (the default) are left out of everything that plays the soundscape (packs, streams, renders, the Studio's mix); they can still be edited and played alone. Published layers play.",
+      "x-label": "Status",
+      "x-options": {
+        "unpublished": "Left out of packs, streams and the mix; edit and play it alone.",
+        "published": "Plays in packs, streams and the mix."
+      },
+      "x-level": "core",
+      "x-section": "Basics"
+    },
     "notes": {
       "type": "string",
       "description": "Free text: why the layer is set up this way.",
@@ -475,6 +557,23 @@
         ]
       }
     },
+    "startAt": {
+      "type": "string",
+      "enum": [
+        "beginning",
+        "anywhere"
+      ],
+      "default": "beginning",
+      "description": "Where in its file a sound starts. 'beginning' (always from the start) or 'anywhere': the first sound of each appearance (and of each always-on stretch) joins its file part-way, where that file has got to on the shared clock, so long files are heard in full over time and an always-on bed carries on seamlessly when the same file is picked again. Later sounds in the appearance start from the beginning, so loops still loop. Stems all join at the same point.",
+      "x-label": "Start in the file",
+      "x-help": "Anywhere: each appearance joins its files part-way, so long files are heard in full and beds carry on.",
+      "x-level": "more",
+      "x-section": "Timing",
+      "x-options": {
+        "beginning": "Every sound plays its file from the start.",
+        "anywhere": "Each appearance joins its file part-way, where it has got to; later sounds start from the beginning."
+      }
+    },
     "buildIn": {
       "$ref": "#/definitions/seconds",
       "description": "Climb from intensity 0 to 2 over this long after starting (e.g. stems entering one by one).",
@@ -494,8 +593,8 @@
       "minimum": 0,
       "default": 1,
       "description": "How many turns the layer gets, relative to others (1 = one turn). Whole numbers are turns; a fraction is a chance at one more turn each round: 2 = two turns, 1.4 = one turn plus one in 40 % of rounds, 0.25 = one turn in a quarter of rounds (e.g. four variants of one thing sharing a turn).",
-      "x-label": "Turns",
-      "x-help": "How often the director picks it: whole numbers are turns, a fraction is a chance at one more.",
+      "x-label": "Pick weight",
+      "x-help": "Weight for how often the director picks it: whole numbers are places in each running order, a fraction is a chance at one more.",
       "x-level": "core",
       "x-section": "When it plays",
       "x-when": {
@@ -545,6 +644,10 @@
             "$ref": "#/definitions/seconds",
             "description": "This set's spacing (e.g. the pause after an inhale)."
           },
+          "jitter": {
+            "$ref": "#/definitions/seconds",
+            "description": "This set's jitter: random extra seconds (0 to this) added to each of its gaps."
+          },
           "volume": {
             "type": "number",
             "minimum": 0,
@@ -556,9 +659,47 @@
           "fadeOut": {
             "$ref": "#/definitions/seconds"
           },
+          "pitch": {
+            "$ref": "#/definitions/pitchRange",
+            "description": "This set's pitch range (overrides the layer's)."
+          },
+          "position": {
+            "$ref": "#/definitions/position",
+            "description": "Where this set's sounds sit (overrides the layer's), e.g. thunder per sound in a centred rain bed."
+          },
+          "spacingFrom": {
+            "type": "string",
+            "enum": [
+              "start",
+              "end"
+            ],
+            "description": "What this set's spacing measures (overrides the layer's). Only for sets that play together: in turn, the sets share one clock."
+          },
+          "crossfade": {
+            "$ref": "#/definitions/seconds",
+            "description": "This set's loop crossfade (overrides the layer's; 0 = none). Only for sets that play together, measured from the end."
+          },
+          "startAt": {
+            "type": "string",
+            "enum": [
+              "beginning",
+              "anywhere"
+            ],
+            "description": "Where this set's first sound starts in its file (overrides the layer's): see the layer's startAt."
+          },
           "burst": {
             "$ref": "#/definitions/burst",
             "description": "This set plays in runs (overrides the layer's burst)."
+          },
+          "fileSettings": {
+            "type": "object",
+            "description": "Settings for single files in this set, by path. Kept with the set: a file moved to another set leaves its settings behind.",
+            "propertyNames": {
+              "$ref": "#/definitions/libraryPath"
+            },
+            "additionalProperties": {
+              "$ref": "#/definitions/fileSettings"
+            }
           },
           "notes": {
             "type": "string"
@@ -597,6 +738,14 @@
           },
           "jitter": {
             "$ref": "#/definitions/seconds"
+          },
+          "pitch": {
+            "$ref": "#/definitions/pitchRange",
+            "description": "Pitch range at this point. Blends between the points that set it (e.g. a hum that rises with intensity)."
+          },
+          "position": {
+            "$ref": "#/definitions/position",
+            "description": "Position from this point up (switches at the point)."
           },
           "on": {
             "type": "array",
@@ -687,12 +836,12 @@
               "type": "number",
               "minimum": 0
             },
-            "minItems": 4,
-            "maxItems": 4
+            "minItems": 1,
+            "maxItems": 16
           }
         }
       },
-      "description": "Stems preset: each stem's level (stems 1-4) at points along intensity; levels blend between points. Without it, the shared build: stems enter at 0, 0.6, 1.2 and 1.8.",
+      "description": "Stems preset: each stem's level (one per stem set, in order) at points along intensity; levels blend between points. Without it, the shared build: four stems enter at 0, 0.6, 1.2 and 1.8.",
       "x-ui": "stem-levels",
       "x-label": "Stem levels",
       "x-help": "Each stem's level at points along intensity; stems with 0 are not in yet.",

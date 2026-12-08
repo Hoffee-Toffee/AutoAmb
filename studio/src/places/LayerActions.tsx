@@ -21,7 +21,13 @@ export function nameProblem(name: string, taken: string[]): string | null {
 /** A new layer: one set (main) with these files, a sound every 20 s, picked by the director. */
 export const blankLayer = (files: string[] = []) => ({ sets: { main: { files: [...files] } }, intensity: [{ at: 0, volume: 1, spacing: 20 }] })
 
-export function NewLayerDialog({ opened, onClose, onCreated, copyOf }: { opened: boolean; onClose: () => void; onCreated: (name: string) => void; copyOf?: string | null }) {
+/**
+ * New layer: blank or a copy of another. With `withFiles` (e.g. the Library's
+ * selected files) there's no file picker: a blank layer gets them as its one
+ * set; a copy keeps the source's sets and settings, its sets emptied, with the
+ * files in the set you choose.
+ */
+export function NewLayerDialog({ opened, onClose, onCreated, copyOf, withFiles }: { opened: boolean; onClose: () => void; onCreated: (name: string) => void; copyOf?: string | null; withFiles?: string[] }) {
   const draft = useDraft((s) => s.draft)
   const edit = useDraft((s) => s.edit)
   const names = layerNames(draft)
@@ -30,14 +36,24 @@ export function NewLayerDialog({ opened, onClose, onCreated, copyOf }: { opened:
   const [source, setSource] = useState<string | null>(copyOf ?? null)
   const [files, setFiles] = useState<string[]>([])
   const [picking, setPicking] = useState(false)
+  const [into, setInto] = useState<string | null>(null)
   const problem = nameProblem(name, names)
   const mode = copyOf ? 'copy' : from
   // A duplicate always copies the layer it was asked from (the dialog outlives layer switches).
   const src = copyOf ?? source
+  const srcSets = Object.keys(((src && draft[`layers/${src}.json`]) as { sets?: Record<string, unknown> } | undefined)?.sets ?? {})
+  const target = into && srcSets.includes(into) ? into : srcSets[0] ?? null
   const ready = !problem && (mode === 'copy' ? Boolean(src) : true)
   const create = () => {
-    const json = mode === 'copy' ? structuredClone(draft[`layers/${src}.json`]) : blankLayer(files)
-    edit(mode === 'copy' ? `duplicate ${src} as ${name}` : `new layer ${name}`, (d) => {
+    const json: Record<string, unknown> = mode === 'copy' ? structuredClone(draft[`layers/${src}.json`]) as Record<string, unknown> : blankLayer(withFiles ?? files)
+    // A new layer (a copy too) starts as a draft.
+    if (mode === 'copy') delete json.status
+    // A copy made from chosen files: its sets start empty, the files go in one.
+    if (mode === 'copy' && withFiles) {
+      const sets = (json.sets ?? {}) as Record<string, { files?: string[] }>
+      for (const [n, d] of Object.entries(sets)) d.files = n === target ? [...withFiles] : []
+    }
+    edit(mode === 'copy' ? `${withFiles ? 'new layer' : 'duplicate'} ${name}${withFiles ? ` like ${src}` : ` from ${src}`}` : `new layer ${name}`, (d) => {
       d[`layers/${name}.json`] = json
     })
     onCreated(name)
@@ -46,18 +62,26 @@ export function NewLayerDialog({ opened, onClose, onCreated, copyOf }: { opened:
     onClose()
   }
   return (
-    <Modal opened={opened} onClose={onClose} title={copyOf ? `Duplicate ${copyOf}` : 'New layer'} size="sm">
+    <Modal opened={opened} onClose={onClose} title={copyOf ? `Duplicate ${copyOf}` : withFiles ? `New layer from ${withFiles.length} file${withFiles.length === 1 ? '' : 's'}` : 'New layer'} size="sm">
       <Stack>
         <TextInput label="Name" placeholder="e.g. twinkle" value={name} data-autofocus onChange={(e) => setName(e.currentTarget.value.trim())} error={name ? problem : undefined} />
         {!copyOf && <SegmentedControl data={[{ value: 'blank', label: 'Blank' }, { value: 'copy', label: 'Copy of a layer' }]} value={from} onChange={(v) => setFrom(v as 'blank' | 'copy')} />}
         {mode === 'blank' ? (
           <>
-            <Group gap="xs"><Button size="xs" variant="light" onClick={() => setPicking(true)}>{files.length ? `${files.length} files: change…` : 'Pick files…'}</Button>{!files.length && <Text size="xs" c="dimmed">or add them later</Text>}</Group>
-            <Text size="xs" c="dimmed">One set (main) with these files, from any folders, a sound every 20 s, picked by the director. Shape it from there; the Library can make one from a shortlist too.</Text>
-            <FilePicker opened={picking} onClose={() => setPicking(false)} title="Files for the new layer" onPick={setFiles} />
+            {!withFiles && <Group gap="xs"><Button size="xs" variant="light" onClick={() => setPicking(true)}>{files.length ? `${files.length} files: change…` : 'Pick files…'}</Button>{!files.length && <Text size="xs" c="dimmed">or add them later</Text>}</Group>}
+            <Text size="xs" c="dimmed">One set (main) with {withFiles ? 'the selected files' : 'these files'}, from any folders, a sound every 20 s, picked by the director. Shape it from there; the Library can make one from selected files too.</Text>
+            {!withFiles && <FilePicker opened={picking} onClose={() => setPicking(false)} title="Files for the new layer" onPick={setFiles} />}
           </>
         ) : !copyOf ? (
-          <Select label="Copy of" searchable maxDropdownHeight={160} data={names} value={source} onChange={setSource} />
+          <>
+            <Select label="Copy of" searchable maxDropdownHeight={160} data={names} value={source} onChange={setSource} comboboxProps={{ withinPortal: true }} />
+            {withFiles && src && (
+              <>
+                <Select label="The selected files go into" data={srcSets} value={target} onChange={setInto} allowDeselect={false} comboboxProps={{ withinPortal: true }} />
+                <Text size="xs" c="dimmed">The new layer copies {src}'s settings and sets; its other sets start empty.</Text>
+              </>
+            )}
+          </>
         ) : null}
         <Text size="xs" c="dimmed">It goes in the draft: save to write it.</Text>
         <Group justify="flex-end">

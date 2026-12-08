@@ -1,5 +1,5 @@
 import { generatePosition, selectFile } from '../utils/audio.js'
-import { getInterpolatedLayerData, weightAt } from '../utils/intensity.js'
+import { getInterpolatedLayerData, setSetting, weightAt } from '../utils/intensity.js'
 import { random } from '../utils/rng.js'
 import path from 'path'
 
@@ -14,6 +14,7 @@ function createAudioEvent(
   setName,
   position,
   pitchSpeedRange,
+  fileOffset = 0,
 ) {
   const event = {
     file: filePath,
@@ -26,6 +27,9 @@ function createAudioEvent(
     layer: layerName,
     ...position,
   }
+  // Seconds into the file where this sound starts (startAt 'anywhere');
+  // duration is what plays from there.
+  if (fileOffset > 0) event.fileOffset = fileOffset
   if (pitchSpeedRange) {
     event.pitchSpeedFactor =
       random() * (pitchSpeedRange[1] - pitchSpeedRange[0]) + pitchSpeedRange[0]
@@ -44,6 +48,7 @@ function selectAndPrepareFile(
   categoryName,
   hold = false,
   order = 'weighted',
+  fileWeights = null,
 ) {
   // holdFile: keep the file chosen first for the rest of this activation
   // (a room tone, an alarm), instead of picking a new one every time.
@@ -57,6 +62,7 @@ function selectAndPrepareFile(
           isFileCyclingMode,
           isFileCyclingMode ? currentFileCycleIndex : 0,
           order,
+          fileWeights,
         )
 
   if (!selectedFileName) return null
@@ -259,17 +265,26 @@ export function generateTimelineEvents(
         directionality,
       } = getInterpolatedLayerData(layerData, intensity, currentSet)
 
-      const selectedFileDetails = selectAndPrepareFile(
-        validFiles[currentSet],
-        playCounts[currentSet],
-        lastPlayedFiles[currentSet],
-        false,
-        0,
-        durations[currentSet],
-        config.audioDir,
-        layerData.category,
-        layerData.holdFile,
-        layerData.fileOrder ?? config.fileOrder,
+      const selectedFileDetails = joinPart(
+        selectAndPrepareFile(
+          validFiles[currentSet],
+          playCounts[currentSet],
+          lastPlayedFiles[currentSet],
+          false,
+          0,
+          durations[currentSet],
+          config.audioDir,
+          layerData.category,
+          layerData.holdFile,
+          layerData.fileOrder ?? config.fileOrder,
+          layerData.fileWeights?.[currentSet],
+        ),
+        layerData,
+        currentSet,
+        nextEventTime,
+        config,
+        lastEventEndTimes[layerName],
+        'joined',
       )
 
       if (
@@ -289,10 +304,7 @@ export function generateTimelineEvents(
         intensityAt,
       )
 
-      const position =
-        directionality === 'unique'
-          ? generatePosition()
-          : (sharedPosition ?? {})
+      const position = positionFor(directionality, sharedPosition)
 
       const event = createAudioEvent(
         selectedFileDetails.path,
@@ -305,6 +317,7 @@ export function generateTimelineEvents(
         currentSet,
         position,
         pitchSpeedRange,
+        selectedFileDetails.fileOffset,
       )
       events.push(event)
       lastPlayedFiles[currentSet] = selectedFileDetails.name
@@ -316,6 +329,40 @@ export function generateTimelineEvents(
         chunkIndex < chunkCounts[layerName].length
       ) {
         chunkCounts[layerName][chunkIndex]++
+      }
+
+      // burst: the rest of the run (spacing to the next set still counts
+      // from the run's start, as spacing from a sound's start does).
+      const burst = layerData[`${currentSet}_burst`] ?? layerData.burst
+      if (burst) {
+        const [c0, c1] = burst.count
+        const [g0, g1] = burst.gap
+        const n = Math.round(c0) + Math.floor(random() * (Math.round(c1) - Math.round(c0) + 1))
+        let t = nextEventTime
+        for (let k = 1; k < n; k++) {
+          t += g0 + random() * (g1 - g0)
+          const next = selectAndPrepareFile(
+            validFiles[currentSet],
+            playCounts[currentSet],
+            lastPlayedFiles[currentSet],
+            false,
+            0,
+            durations[currentSet],
+            config.audioDir,
+            layerData.category,
+            layerData.holdFile,
+            layerData.fileOrder ?? config.fileOrder,
+            layerData.fileWeights?.[currentSet],
+          )
+          if (!next || t + next.duration > config.duration) break
+          const vols = calculateDynamicVolumes(t, next.duration, layerName, currentSet, layerData, config, intensityAt)
+          events.push(
+            createAudioEvent(next.path, next.name, t, next.duration, vols.startVolume, vols.endVolume, layerName, currentSet, position, pitchSpeedRange),
+          )
+          lastPlayedFiles[currentSet] = next.name
+          const ci = Math.floor(t / config.chunkDuration)
+          if (chunkCounts?.[layerName] && ci < chunkCounts[layerName].length) chunkCounts[layerName][ci]++
+        }
       }
 
       layerLastScheduledEventStartTimes[layerName][currentSet] = nextEventTime
@@ -361,10 +408,7 @@ export function generateTimelineEvents(
         directionality,
       } = getInterpolatedLayerData(layerData, intensity, setName)
 
-      const position =
-        directionality === 'unique'
-          ? generatePosition()
-          : (sharedPosition ?? {})
+      const position = positionFor(directionality, sharedPosition)
       let currentFileCycleGlobalIndex = 0
       if (layerData.cycleMode === 'files') {
         currentFileCycleGlobalIndex = setIndex
@@ -387,6 +431,7 @@ export function generateTimelineEvents(
           layerData.category,
           layerData.holdFile,
           layerData.fileOrder ?? config.fileOrder,
+          layerData.fileWeights?.[setName],
         )
 
       const emit = (startTime, details) => {
@@ -411,6 +456,7 @@ export function generateTimelineEvents(
             setName,
             position,
             pitchSpeedRange,
+            details.fileOffset,
           ),
         )
         lastPlayedFiles[setName] = details.name
@@ -424,7 +470,9 @@ export function generateTimelineEvents(
       }
 
       // burst: one trigger plays a quick run of sounds (count and
-      // start-to-start gap rolled per run). Returns when the run's last sound ends.
+      // start-to-start gap rolled per run). Returns when the run's last sound
+      // ends, so spacing from the end (buffered) counts the silence after the
+      // whole run; spacing from the start counts from the run's first sound.
       const burst = layerData[`${setName}_burst`] ?? layerData.burst
       const play = (startTime, first) => {
         emit(startTime, first)
@@ -444,7 +492,7 @@ export function generateTimelineEvents(
         return end
       }
 
-      if (layerData.bufferBetweenSounds) {
+      if (setSetting(layerData, setName, 'bufferBetweenSounds')) {
         // Buffered: `frequency` sets the silence after the previous sound
         // ends (1 / frequency seconds, 0 = gapless), plus 0..variance jitter.
         // Together (the default): every set runs on its own clock at the same
@@ -475,14 +523,14 @@ export function generateTimelineEvents(
           // a previous sound still in this run of the layer).
           const overlap = stale
             ? 0
-            : crossfadeFor(layerData, state[`${bufferTrackerKey}:lastDuration`])
+            : crossfadeFor(layerData, state[`${bufferTrackerKey}:lastDuration`], setName)
           state[pendingKey] =
             lastEnd - overlap + Math.max(0, gap + random() * setVariance)
         }
 
         const startTime = state[pendingKey]
         if (startTime < subBlockEnd && startTime < config.duration) {
-          const details = selectFor()
+          const details = joinPart(selectFor(), layerData, setName, startTime, config, state, `${bufferTrackerKey}:joined`)
           if (details) {
             state[bufferTrackerKey] = play(startTime, details)
             state[`${bufferTrackerKey}:lastDuration`] = details.duration
@@ -510,7 +558,7 @@ export function generateTimelineEvents(
 
         // Loop so rates above one event per sub-block are not dropped.
         while (next < subBlockEnd && next < config.duration) {
-          const details = selectFor()
+          const details = joinPart(selectFor(), layerData, setName, next, config, state, `${setName}:joined`)
           if (details && next + details.duration <= config.duration) {
             play(next, details)
           }
@@ -606,22 +654,37 @@ function scheduleStems(
       false,
       0,
       layerData.fileOrder ?? config.fileOrder,
+      layerData.fileWeights?.[lead],
     )
     pieceIndex = Math.max(0, validFiles[lead].indexOf(leadFile))
     state.pieceIndex = pieceIndex
   }
   const piece = pieceKey(validFiles[lead][pieceIndex % validFiles[lead].length])
 
+  // One spot for the whole piece; a stem set with its own position (set
+  // value or point keys) gets its own spot. No pitch: it would break alignment.
   const { directionality } = getInterpolatedLayerData(layerData, intensity)
-  const position =
-    directionality === 'unique' ? generatePosition() : (sharedPosition ?? {})
+  const piecePosition = positionFor(directionality, sharedPosition)
+  const ownPosition = (s) =>
+    layerData[`${s}_directionality`] !== undefined ||
+    Object.values(layerData.intensity ?? {}).some((lv) => lv?.[`${s}_directionality`] !== undefined)
+
+  // startAt 'anywhere': the piece's first play joins part-way, every stem at
+  // the same point (measured on the longest stem), so they stay aligned.
+  const stemsOf = setNames
+    .map((s) => [s, validFiles[s].findIndex((f) => pieceKey(f) === piece)])
+    .filter(([, i]) => i >= 0)
+  const pieceLength = Math.max(...stemsOf.map(([s, i]) => durations[s][i]))
+  const skip = joinPart({ name: piece, duration: pieceLength }, layerData, undefined, startTime, config, state, 'stemsJoined').fileOffset ?? 0
 
   let longest = 0
-  for (const setName of setNames) {
-    const i = validFiles[setName].findIndex((f) => pieceKey(f) === piece)
-    if (i < 0) continue
+  for (const [setName, i] of stemsOf) {
+    if (durations[setName][i] - skip <= 0) continue
+    const position = ownPosition(setName)
+      ? positionFor(getInterpolatedLayerData(layerData, intensity, setName).directionality, sharedPosition)
+      : piecePosition
     const fileName = validFiles[setName][i]
-    const duration = durations[setName][i]
+    const duration = durations[setName][i] - skip
     playCounts[setName][i] = (playCounts[setName][i] || 0) + 1
     lastPlayedFiles[setName] = fileName
     longest = Math.max(longest, duration)
@@ -638,6 +701,7 @@ function scheduleStems(
         setName,
         position,
         undefined, // no per-stem pitch shift: it would break alignment
+        skip,
       ),
     )
   }
@@ -654,12 +718,41 @@ function scheduleStems(
 }
 
 /**
+ * startAt 'anywhere': the first sound on a clock (each appearance, each
+ * always-on epoch) joins its file part-way, at the point the file has reached
+ * on the shared clock (config.joinAt); later sounds on that clock play from
+ * the start, so loops still loop. `store[key]` marks the clock as joined.
+ */
+function joinPart(details, layerData, setName, startTime, config, store, key) {
+  if (!details || store[key]) return details
+  store[key] = true
+  if (!config.joinAt || setSetting(layerData, setName, 'startAt') !== 'anywhere') return details
+  // A looped file comes round every length − crossfade (back-to-back plays
+  // overlap by the crossfade), so join on that period: an epoch that picks
+  // the same file lands exactly where the last one's loop has got to.
+  const looped = setSetting(layerData, setName, 'bufferBetweenSounds')
+  const overlap = looped ? Math.min(setSetting(layerData, setName, 'crossfade') ?? 0, details.duration / 2) : 0
+  const skip = config.joinAt(details.name, details.duration, startTime, details.duration - overlap)
+  return skip > 0 ? { ...details, duration: details.duration - skip, fileOffset: skip } : details
+}
+
+/**
+ * Where a sound sits: a new spot ('unique', per sound), the appearance's spot
+ * ('shared'), or the centre ('none'). A set or point can differ from its layer.
+ */
+function positionFor(directionality, sharedPosition) {
+  if (directionality === 'unique') return generatePosition()
+  if (directionality === 'shared') return sharedPosition ?? {}
+  return {}
+}
+
+/**
  * Seconds the next sound overlaps the previous one (`crossfade` layer
  * option), capped at half the previous sound so overlaps never stack.
  * buildTimeline gives crossfading layers matching fade-in/out by default.
  */
-function crossfadeFor(layerData, previousDuration) {
-  const crossfade = layerData.crossfade ?? 0
+function crossfadeFor(layerData, previousDuration, setName) {
+  const crossfade = setSetting(layerData, setName, 'crossfade') ?? 0
   if (!(crossfade > 0) || !(previousDuration > 0)) return 0
   return Math.min(crossfade, previousDuration / 2)
 }

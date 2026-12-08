@@ -1,0 +1,41 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/exploder_merge_00 (2).ogg",
+        "To Sort/exploder_merge_01 (2).ogg",
+        "To Sort/exploder_merge_02 (2).ogg",
+        "To Sort/exploder_merge_04 (2).ogg",
+        "To Sort/exploder_merge_05 (2).ogg",
+        "To Sort/exploder_merge_06 (2).ogg",
+        "To Sort/exploder_merge_07 (2).ogg",
+        "To Sort/exploder_merge_08 (2).ogg",
+        "To Sort/exploder_merge_09 (2).ogg",
+        "To Sort/exploder_merge_10 (2).ogg",
+        "To Sort/exploder_merge_11 (2).ogg",
+        "To Sort/exploder_merge_12 (2).ogg",
+        "To Sort/exploder_merge_13 (2).ogg",
+        "To Sort/exploder_merge_14 (2).ogg",
+        "To Sort/exploder_merge_15 (2).ogg",
+        "To Sort/exploder_merge_15.ogg",
+        "To Sort/exploder_merge_16 (2).ogg",
+        "To Sort/exploder_merge_17 (2).ogg",
+        "To Sort/exploder_merge_18 (2).ogg",
+        "To Sort/exploder_merge_18.ogg",
+        "To Sort/exploder_merge_19 (2).ogg",
+        "To Sort/exploder_merge_19.ogg",
+        "To Sort/exploder_merge_20.ogg",
+        "To Sort/exploder_04.ogg",
+        "To Sort/exploder_06.ogg",
+        "To Sort/exploder_09.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 1, "spacing": 15, "jitter": 5 },
+    { "at": 2, "volume": 1, "spacing": 5, "jitter": 2 }
+  ],
+  "position": "per-appearance",
+  "status": "published",
+  "spacingFrom": "end"
+}

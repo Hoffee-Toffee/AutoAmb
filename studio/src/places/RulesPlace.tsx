@@ -144,7 +144,7 @@ function Director({ onListen }: { onListen: () => void }) {
   const next = (k: 'cut' | 'high') => (k === 'cut' ? f?.cuts[0]?.time : f?.highs.find((h) => h.start > f.from)?.start)
   return (
     <Group align="flex-start" gap="md" wrap="nowrap">
-      <ScrollArea h="calc(100vh - 190px)" style={{ flex: '0 0 440px' }}>
+      <ScrollArea offsetScrollbars h="calc(100vh - 190px)" style={{ flex: '0 0 440px' }}>
         {schema?.properties?.director && <Fields path={['director']} prop={schema.properties.director} root={project} set={set} mode={mode} />}
       </ScrollArea>
       <Stack style={{ flex: 1, minWidth: 0 }} gap="sm">
@@ -200,7 +200,7 @@ function Tags({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
         <Button size="xs" variant="light" disabled={!/^[a-z0-9_-]+$/i.test(newTag) || Boolean(tags[newTag])}
           onClick={() => { edit(`add tag ${newTag}`, (d) => { (d['tags.json'] as Json)[newTag] = {} }); setNewTag('') }}>+ Tag</Button>
       </Group>
-      <ScrollArea h="calc(100vh - 230px)">
+      <ScrollArea offsetScrollbars h="calc(100vh - 230px)">
         <SimpleGrid cols={{ base: 1, md: 2, xl: 3 }}>
           {Object.entries(tags).sort(([a], [b]) => a.localeCompare(b)).map(([tag, r]) => {
             const ms = members(tag)

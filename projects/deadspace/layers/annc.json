@@ -1,17 +1,24 @@
 {
   "notes": "PA announcements. Each set is one area or topic; an activation keeps to one (holdSet).",
+  "status": "published",
   "tags": ["speech"],
-  "wholeFiles": true,
   "volume": 1,
   "normalize": -8,
-  "hold": "set",
   "play": "in-turn",
   "spacingFrom": "end",
   "jitter": 0,
   "position": "per-appearance",
   "sets": {
     "evac_in_progress": { "files": ["sfx/audio_pa_01_01.exa.ogg"] },
-    "docking": { "files": ["sfx/docking_announce_01.exa.ogg"] },
+    "docking": {
+      "files": [
+        "sfx/docking_announce_01.exa.ogg",
+        "npc/video_monitor_03_01.exa.ogg",
+        "npc/video_monitor_08_02a.exa.ogg",
+        "sfx/video_monitor_08_02b.exa.ogg",
+        "sfx/video_monitor_08_02c.exa.ogg"
+      ]
+    },
     "soldier": {
       "files": [
         "sfx/soldier_pa_01_00.ogg",
@@ -28,10 +35,13 @@
         "sfx/amb_city_near_pa_03.ogg"
       ]
     },
-    "transport_hub": { "files": ["sfx/audio_pa_02_04.exa.ogg"] }
+    "transport_hub": { "files": ["sfx/audio_pa_02_04.exa.ogg"] },
+    "terminate_key_subjects": { "files": ["sfx/audio_chatter_01_01b.exa.ogg"] }
   },
   "intensity": [
-    { "at": 0, "volume": 0.145, "spacing": 8.5 },
-    { "at": 2, "volume": 0.15, "spacing": 9.09 }
-  ]
+    { "at": 0, "volume": 0.145, "spacing": 25 },
+    { "at": 2, "volume": 0.15, "spacing": 25 }
+  ],
+  "wholeFiles": true,
+  "hold": "set"
 }

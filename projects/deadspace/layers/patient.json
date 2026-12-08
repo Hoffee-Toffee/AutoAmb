@@ -1,5 +1,6 @@
 {
   "notes": "Patient stranded during surgery.",
+  "status": "published",
   "tags": ["vocal"],
   "volume": 1,
   "normalize": -28,

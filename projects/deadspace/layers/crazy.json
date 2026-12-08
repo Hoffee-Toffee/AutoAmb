@@ -1,4 +1,5 @@
 {
+  "status": "published",
   "tags": ["vocal"],
   "volume": 1,
   "spacingFrom": "end",
@@ -13,5 +14,7 @@
       ]
     }
   },
-  "intensity": [{ "at": 0, "volume": 0.25, "spacing": 1 }]
+  "intensity": [{ "at": 0, "volume": 0.25, "spacing": 1 }],
+  "fileOrder": "weighted",
+  "play": "together"
 }

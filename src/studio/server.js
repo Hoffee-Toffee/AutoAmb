@@ -39,6 +39,9 @@ const schemas = Object.fromEntries(
   ['project', 'tags', 'layer'].map((n) => [n, JSON.parse(readFileSync(path.join(HERE, '../project/schema', `${n}.schema.json`), 'utf8'))]),
 )
 
+/** A compiled layer, published or not (unpublished ones can be edited and played alone, never in the mix). */
+const layerIn = (compiled, name) => compiled?.layers[name] ?? compiled?.unpublished?.[name]
+
 function httpError(status, message) {
   return Object.assign(new Error(message), { status })
 }
@@ -79,7 +82,7 @@ const quietly = async (fn) => {
 }
 async function filesOf(s, name) {
   if (!s.files.has(name)) {
-    const layer = s.compiled.layers[name]
+    const layer = layerIn(s.compiled, name)
     s.files.set(name, quietly(() => loadAudioFiles(name, { ...layer, sets: normalizeSets(layer.sets) }, s.compiled.config)))
   }
   return s.files.get(name)
@@ -429,6 +432,7 @@ function forecast(v, seed, from, hours) {
 async function whyWhen(v, seed, name, from, hours, part) {
   const c = v.compiled
   const layer = c.layers[name]
+  if (!layer && c.unpublished?.[name]) throw httpError(409, `${name} is unpublished: unpublished layers are left out of the mix, so the director never picks it. Publish it to see when it would play.`)
   if (!layer) throw httpError(404, `no layer ${name}`)
   const d = directorOfVersion(v, seed)
   const to = from + hours * 3600
@@ -562,7 +566,7 @@ function makeVersion(files) {
 // Loaded files depend only on a layer's folder and sets, so versions share them.
 const loaded = new Map()
 function filesFor(compiled, name) {
-  const layer = compiled.layers[name]
+  const layer = layerIn(compiled, name)
   const sets = normalizeSets(layer.sets)
   const k = JSON.stringify([layer.category, sets])
   if (!loaded.has(k)) {
@@ -580,7 +584,7 @@ function filesFor(compiled, name) {
  */
 const SHAPE_T = 1_764_000_000 // on the chunk and epoch grids
 function soloSetup(compiled, name, keys, seed) {
-  const base = compiled.layers[name]
+  const base = layerIn(compiled, name)
   if (!base) throw httpError(400, `no layer '${name}'`)
   const level = (t) => {
     const x = t - SHAPE_T
@@ -666,20 +670,33 @@ function libPath(s, p) {
   return { rel, abs }
 }
 /** 'path' → the other files with the same audio (npm run duplicates). */
+/**
+ * Copies by path: { group, size, keep, keeper }. One file per group is kept
+ * (shown when copies are hidden): one a layer uses, else the first by path.
+ * Read once per duplicates.json and project state (the file is several MB).
+ */
+let dupeCache = { key: null, map: new Map() }
 function duplicatesOf(s) {
   const file = s.compiled && path.join(s.compiled.config.cacheDir, 'duplicates.json')
+  if (!file || !existsSync(file)) return new Map()
+  const key = `${statSync(file).mtimeMs}|${s.key}`
+  if (dupeCache.key === key) return dupeCache.map
+  const used = new Set(listedIn(s.read.layers))
   const map = new Map()
-  if (!file || !existsSync(file)) return map
-  for (const g of JSON.parse(readFileSync(file, 'utf8')).groups) {
-    const all = g.files.map((f) => f.file)
-    for (const f of all) map.set(f, all.filter((x) => x !== f))
-  }
+  JSON.parse(readFileSync(file, 'utf8')).groups.forEach((g, i) => {
+    const all = g.files.map((f) => f.file).sort()
+    const keeper = all.find((f) => used.has(f)) ?? all[0]
+    for (const f of all) map.set(f, { group: i, size: all.length, keep: f === keeper, keeper })
+  })
+  dupeCache = { key, map }
   return map
 }
 /** What the page shows for a file: length, loudness, copies (and, if not where it was, where it is now). */
 function fileRow(p, f, store, dupes) {
   const m = store.data.files[p]
-  return { path: p, size: f?.size ?? null, duration: m?.valid ? m.duration : null, loudness: m?.loudness ?? null, copies: dupes.get(p) ?? [] }
+  const d = dupes.get(p)
+  // copies: how many other files have the same sound; copyOf: the one kept when copies are hidden.
+  return { path: p, size: f?.size ?? null, duration: m?.valid ? m.duration : null, loudness: m?.loudness ?? null, copies: d ? d.size - 1 : 0, group: d?.group ?? null, copyOf: d && !d.keep ? d.keeper : null }
 }
 /** Every library path the layers list (draft layers win over the saved ones). */
 const listedIn = (layers) => [...new Set(Object.values(layers).flatMap((j) => Object.values(j?.sets ?? {}).flatMap((st) => st.files ?? [])))]
@@ -769,7 +786,7 @@ const api = {
   },
   'GET /api/layer-files': async (q) => {
     const s = current()
-    const layer = s.compiled?.layers[q.name]
+    const layer = layerIn(s.compiled, q.name)
     if (!layer) throw httpError(404, `no layer ${q.name}`)
     const f = await filesOf(s, q.name)
     const sets = {}
@@ -828,7 +845,12 @@ const api = {
     }
     await Promise.all([worker(), worker(), worker(), worker()])
     await store.save()
-    return { measured: todo.length }
+    const out = {}
+    for (const p of body?.paths ?? []) {
+      const m = store.data.files[p]
+      if (m) out[p] = { duration: m.valid ? m.duration : null, loudness: m.loudness ?? null }
+    }
+    return { measured: todo.length, files: out }
   },
   /** Look at the library on disk again (after changes made outside the Studio). */
   'POST /api/lib/rescan': async () => {
@@ -1191,7 +1213,7 @@ const api = {
     const s = current()
     if (!s.compiled) throw httpError(400, s.error ?? 'project has problems')
     const name = String(body.layer ?? '')
-    const base = s.compiled.layers[name]
+    const base = layerIn(s.compiled, name)
     if (!base) throw httpError(400, `no layer '${name}'`)
     const seconds = Math.min(300, Math.max(10, Number(body.seconds ?? 120)))
     const keys = (body.keys ?? [[0, 0], [seconds / 2, 2], [seconds, 0]])
@@ -1265,8 +1287,8 @@ api['POST /api/preview-levels'] = async (q, body) => {
   const v = versionOf(body?.version)
   if (!v.compiled) throw httpError(400, v.error ?? 'project has problems')
   const name = String(body?.layer ?? '')
-  if (!v.compiled.layers[name]) throw httpError(404, `no layer '${name}'`)
-  const layer = normalizeLayers({ [name]: v.compiled.layers[name] })[name]
+  if (!layerIn(v.compiled, name)) throw httpError(404, `no layer '${name}'`)
+  const layer = normalizeLayers({ [name]: layerIn(v.compiled, name) })[name]
   let files = await filesFor(v.compiled, name)
   // Candidates (files being picked for a set): levels as if they were in it.
   const set0 = String(body?.set ?? '')
@@ -1295,7 +1317,9 @@ api['POST /api/preview-levels'] = async (q, body) => {
       if (weightAt(layer, set, x) > 0) on = Math.max(on, vol)
     }
     const r4 = (x) => Math.round(x * 1e4) / 1e4
-    sets[set] = { volume: r4(on || any), files: Object.fromEntries(list.map((f) => [f, r4(gainOf(set, f))])) }
+    // A file's own level (its set's fileSettings) is part of its preview level.
+    const own = (f) => files.options?.[set]?.[f]?.volume ?? 1
+    sets[set] = { volume: r4(on || any), files: Object.fromEntries(list.map((f) => [f, r4(gainOf(set, f) * own(f))])) }
   }
   return { master: v.compiled.config.volume ?? 1, sets }
 }
@@ -1317,7 +1341,9 @@ function sendFile(req, res, file) {
     res.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 })
     createReadStream(file, { start, end }).pipe(res)
   } else {
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': size, 'Accept-Ranges': 'bytes' })
+    // The page itself is always checked again, so a new Studio build shows on reload (its scripts have hashed names).
+    const cache = type.startsWith('text/html') ? { 'Cache-Control': 'no-cache' } : {}
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': size, 'Accept-Ranges': 'bytes', ...cache })
     createReadStream(file).pipe(res)
   }
 }
@@ -1376,3 +1402,8 @@ server.listen(PORT, '127.0.0.1', () => {
   setTimeout(() => warm().catch(() => {}), 100)
   console.log(`AutoAmb Studio: http://localhost:${PORT}  (project ${path.relative(REPO, DIR)})`)
 })
+// Also on the IPv6 loopback: "localhost" tries ::1 first on Windows, and a
+// refused ::1 costs ~0.2 s before falling back to 127.0.0.1. Loopback only.
+const server6 = http.createServer((req, res) => server.emit('request', req, res))
+server6.on('error', () => {}) // no IPv6 loopback here: 127.0.0.1 is enough
+server6.listen(PORT, '::1')

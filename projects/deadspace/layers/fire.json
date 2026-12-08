@@ -1,5 +1,6 @@
 {
   "notes": "A fire somewhere: a crackling bed that grows.",
+  "status": "published",
   "preset": "bed",
   "tags": ["fire"],
   "normalize": -24,

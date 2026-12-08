@@ -1,5 +1,6 @@
 {
   "notes": "Single drone tracks: moody, then tense, then horror.",
+  "status": "published",
   "preset": "bed",
   "tags": ["music"],
   "onCut": "stop",

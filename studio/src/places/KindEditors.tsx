@@ -2,21 +2,22 @@
 // (STUDIO-SPEC.md section 4): stem levels (stems) and bed tiers (beds), plus
 // the add-pair dialog for breath-style sequences (stage 1 sketch 3).
 import { useState } from 'react'
-import { ActionIcon, Button, Group, Modal, NumberInput, Paper, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Group, Modal, NumberInput, Paper, SegmentedControl, Slider, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core'
 import { DEFAULT_STEM_LEVELS } from '@engine/project/compile.js'
 import { addPair, membersOf, type SetsLayer } from '../model/sets'
 import { folderOf } from '../model/library'
 import { FilePicker } from './FilePicker'
 import { useTransport } from '../transport/transport'
 import { SHAPE_LABEL } from '../transport/shapes'
-
-interface StemLevel { at: number; levels: number[] }
+import { STEM_SHAPES, mostAtOnce, stemPreset, type StemLevel, type StemShape } from '../model/stems'
 interface Tier { at: number; set: string; volume: number }
 
-const STEM_COLORS = ['#4c6ef5', '#be4bdb', '#12b886', '#fab005']
+// The same order as the set colours elsewhere (set chips, response graph), so stem n matches its set.
+const STEM_COLORS = ['#4c6ef5', '#be4bdb', '#fa5252', '#12b886', '#fab005', '#15aabf', '#e64980', '#82c91e']
+const colorOf = (j: number) => STEM_COLORS[j % STEM_COLORS.length]
 
 /** Each stem's level along intensity 0–2 (straight lines between points, held past the ends). */
-function StemGraph({ rows }: { rows: StemLevel[] }) {
+function StemGraph({ rows, n }: { rows: StemLevel[]; n: number }) {
   const W = 200, H = 96, P = 6
   const top = Math.max(1, ...rows.flatMap((r) => r.levels))
   const x = (at: number) => P + (at / 2) * (W - 2 * P)
@@ -30,14 +31,14 @@ function StemGraph({ rows }: { rows: StemLevel[] }) {
           <text x={x(a)} y={H - 3} fontSize={9} fill="#909296" textAnchor="middle">{a}</text>
         </g>
       ))}
-      {[0, 1, 2, 3].map((j) => {
+      {Array.from({ length: n }, (_, j) => j).map((j) => {
         const pts = rows.map((r) => [r.at, r.levels[j] ?? 0] as const)
         if (!pts.length) return null
         const all = [[0, pts[0][1]], ...pts, [2, pts.at(-1)![1]]]
         return (
           <g key={j}>
-            <polyline fill="none" stroke={STEM_COLORS[j]} strokeWidth={1.5} points={all.map(([a, v]) => `${x(a)},${y(v)}`).join(' ')}><title>{`stem ${j + 1}`}</title></polyline>
-            {pts.map(([a, v], i) => <circle key={i} cx={x(a)} cy={y(v)} r={2.2} fill={STEM_COLORS[j]}><title>{`stem ${j + 1} at ${a}: ${v}`}</title></circle>)}
+            <polyline fill="none" stroke={colorOf(j)} strokeWidth={1.5} points={all.map(([a, v]) => `${x(a)},${y(v)}`).join(' ')}><title>{`stem ${j + 1}`}</title></polyline>
+            {pts.map(([a, v], i) => <circle key={i} cx={x(a)} cy={y(v)} r={2.2} fill={colorOf(j)}><title>{`stem ${j + 1} at ${a}: ${v}`}</title></circle>)}
           </g>
         )
       })}
@@ -45,12 +46,23 @@ function StemGraph({ rows }: { rows: StemLevel[] }) {
   )
 }
 
-export function StemLevelsEditor({ layer, onChange, name }: { layer: { stemLevels?: StemLevel[] }; onChange: (v: StemLevel[] | undefined, what: string) => void; name?: string }) {
+/** The stems heard at each step, e.g. "1 → 1+2 → 2+3 → 3+4". */
+const sequence = (n: number, active: number) =>
+  Array.from({ length: n }, (_, k) => Array.from({ length: n }, (_, j) => j).filter((j) => j <= k && j > k - active).map((j) => j + 1).join('+')).join(' → ')
+
+export function StemLevelsEditor({ layer, onChange, name }: { layer: { stemLevels?: StemLevel[]; sets?: Record<string, unknown>; stemFiles?: string }; onChange: (v: StemLevel[] | undefined, what: string) => void; name?: string }) {
   const own = layer.stemLevels
-  const rows: StemLevel[] = own ?? (DEFAULT_STEM_LEVELS as StemLevel[])
+  // How many stems: the layer's sets (four with a stemFiles pattern).
+  const n = Math.max(1, layer.stemFiles ? 4 : Object.keys(layer.sets ?? {}).length || 4)
+  const rows: StemLevel[] = (own ?? (DEFAULT_STEM_LEVELS as StemLevel[])).map((r) => ({
+    at: r.at,
+    levels: Array.from({ length: n }, (_, j) => r.levels[j] ?? 0),
+  }))
+  const [active, setActive] = useState(() => Math.max(1, Math.min(n, mostAtOnce(rows) || n)))
+  const [shape, setShape] = useState<StemShape>('build')
   // ▶ per stem: that stem alone, along the transport's shape (the layer on screen unless named).
   const onScreen = useTransport((s) => s.onScreen)
-  const shape = useTransport((s) => s.shape)
+  const transportShape = useTransport((s) => s.shape)
   const playing = useTransport((s) => (s.status.playing && s.playing?.sets?.length === 1 ? `${s.playing.layer}|${s.playing.sets[0]}` : null))
   const layerName = name ?? onScreen
   const playStem = (j: number) => {
@@ -77,15 +89,33 @@ export function StemLevelsEditor({ layer, onChange, name }: { layer: { stemLevel
             </Tooltip>
           )}
         </Group>
-        <Button size="compact-xs" variant="subtle" onClick={() => onChange([...rows, { at: Math.min(2, (rows.at(-1)?.at ?? 0) + 0.2), levels: [...(rows.at(-1)?.levels ?? [0.5, 0, 0, 0])] }], 'add stem level point')}>+ Point</Button>
+        <Button size="compact-xs" variant="subtle" onClick={() => onChange([...rows, { at: Math.min(2, (rows.at(-1)?.at ?? 0) + 0.2), levels: [...(rows.at(-1)?.levels ?? Array.from({ length: n }, (_, j) => (j ? 0 : 0.5)))] }], 'add stem level point')}>+ Point</Button>
       </Group>
-      <Text size="xs" c="dimmed" mb={4}>Each stem's level at points along intensity (× the layer volume); levels blend between points, so a stem at 0 fades in toward its next point. ▶ plays a stem alone along the transport's shape ({SHAPE_LABEL[shape]}).</Text>
+      <Text size="xs" c="dimmed" mb={4}>Each stem's level at points along intensity (× the layer volume); levels blend between points, so a stem at 0 fades in toward its next point. ▶ plays a stem alone along the transport's shape ({SHAPE_LABEL[transportShape]}).</Text>
+      <Paper withBorder p={6} mb={6}>
+        <Group gap="sm" align="flex-end" wrap="wrap">
+          <Stack gap={2} style={{ flex: 1, minWidth: 200 }}>
+            <Text size="xs" fw={600}>Start from: stems playing at a time</Text>
+            {n > 1 ? (
+              <Slider size="sm" min={1} max={n} step={1} value={active} onChange={setActive}
+                marks={Array.from({ length: n }, (_, j) => ({ value: j + 1, label: j + 1 === n ? `all (${n})` : String(j + 1) }))} label={(v) => `${v} stem${v > 1 ? 's' : ''}`} mb={14} />
+            ) : <Text size="xs" c="dimmed">One stem.</Text>}
+          </Stack>
+          <Tooltip label={STEM_SHAPES.find((x) => x.value === shape)?.help} multiline w={260}>
+            <SegmentedControl size="xs" value={shape} onChange={(v) => setShape(v as StemShape)} data={STEM_SHAPES.map(({ value, label }) => ({ value, label }))} />
+          </Tooltip>
+          <Button size="compact-sm" variant="light" onClick={() => onChange(stemPreset(n, active, shape), `stem levels: ${active} of ${n} at a time, ${shape}`)}>Apply</Button>
+        </Group>
+        <Text size="xs" c="dimmed" mt={4}>
+          {sequence(n, active)} as intensity rises. Replaces the points below; edit them after.
+        </Text>
+      </Paper>
       <Group align="flex-start" gap="sm" wrap="nowrap">
       <Table fz="xs" style={{ flex: 1 }}>
-        <Table.Thead><Table.Tr><Table.Th>at</Table.Th>{[1, 2, 3, 4].map((n) => (
+        <Table.Thead><Table.Tr><Table.Th>at</Table.Th>{Array.from({ length: n }, (_, j) => j + 1).map((n) => (
           <Table.Th key={n}>
             <Group gap={4} wrap="nowrap">
-              <span style={{ color: STEM_COLORS[n - 1] }}>stem {n}</span>
+              <span style={{ color: colorOf(n - 1) }}>stem {n}</span>
               <Tooltip label={playing === `${layerName}|${n - 1}` ? 'Stop' : layerName ? `Play stem ${n} alone along the shape` : 'Open the layer to play its stems'}>
                 <ActionIcon size="xs" variant="subtle" disabled={!layerName} color={playing === `${layerName}|${n - 1}` ? 'red' : undefined} aria-label={`Play stem ${n} alone`} onClick={() => playStem(n - 1)}>{playing === `${layerName}|${n - 1}` ? '■' : '▶'}</ActionIcon>
               </Tooltip>
@@ -102,7 +132,7 @@ export function StemLevelsEditor({ layer, onChange, name }: { layer: { stemLevel
           ))}
         </Table.Tbody>
       </Table>
-      <StemGraph rows={rows} />
+      <StemGraph rows={rows} n={n} />
       </Group>
     </Paper>
   )

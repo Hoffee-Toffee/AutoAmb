@@ -1,5 +1,6 @@
 {
   "notes": "The comm array decays as intensity rises.",
+  "status": "published",
   "preset": "bed",
   "tags": ["room"],
   "sets": {

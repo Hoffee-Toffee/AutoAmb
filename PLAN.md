@@ -1,19 +1,37 @@
 # AutoAmb plan
 
+## Roadmap: the big gaps (2026-12-07)
+
+The user's view: the big gaps left are the **director** (tag settings, livestreaming, visuals) and **UI and layer
+features**. The design-gap audit (`audits/2026-12-07-design-gaps.md`: 44 design intents; 10 work now, 17 partly,
+17 not at all) points the same way.
+
+- **Director:** tag pair rules (`together` / `overlap`, companions; set tags): **TAGS-SPEC.md** draft 2, two open
+  questions (E, F).
+  - From the audit: the director ignores intensity when picking; the number of layers playing can't follow
+    intensity; there's no per-layer activation length; one-off events or scenes (e.g. "lights fail, alarm,
+    silence"); ducking.
+- **Layer and file features:** quiet points for entry and exit, threshold fades, loop help, per-file settings:
+  **FILES-SPEC.md**, four open questions.
+  - From the audit: long files restart every 5-minute epoch (four `amb` files are longer than 300 s); play order
+    and shuffle bags reset each activation; pan is random only (`dist` is never applied); pitch and position per set
+    exist in the engine but aren't in the schema.
+- **Livestreaming and visuals:** the streamer exists (`npm run stream`, static background). Still to do: the
+  unlisted YouTube test, animated or reactive visuals (large: the video is a pre-encoded loop), more than one
+  soundscape per stream.
+
 ## Phone marks, 2026-12-05 (pack v9)
 
 Two marks. Each was checked against what pack v9 planned, and the breath one also against a render.
 
 | Time (NZDT) | Note (short) | Finding | Outcome |
 |---|---|---|---|
-| 11:51:10 | room tones need longer fades | Only `bg` (always on) played. At the 11:50:00 join it switched from `amb_sml_elevator_01` to `amb_mainframe_server_room_01` with a **4 s** crossfade (`epochCrossfade: 4`). A longer `epochCrossfade` alone wouldn't help: the outgoing tone isn't kept looping past the join, it just ends when its file does. Also, `room` has no `transition`, so it can come in or leave in 4–15 s; the bed presets are slow (25–60 s). | **proposal** (below) |
-| 13:40:56 | a breath cut off ~30 s before | The plan is regular (in/out every ~6.3 s, no join in the window, no sound shortened). The files fade to silence, but they play ~15 dB up (gain ~5.5), so a quick fall at the end is exposed: `hlmt01_05` drops from about −60 to −92 dB in its last 100 ms, and 06–09 fall ~25 dB over their last 0.4 s. The user agrees it's likely the recording. | **file**: no engine change. A short fade-out on the breath sets (e.g. 0.15 s) would soften it, if wanted |
+| 11:51:10 | room tones need longer fades | Only `bg` (always on) played. At the 11:50:00 join it switched from `amb_sml_elevator_01` to `amb_mainframe_server_room_01` with a **4 s** crossfade (`epochCrossfade: 4`). A longer `epochCrossfade` alone wouldn't help: the outgoing tone isn't kept looping past the join, it just ends when its file does. Also, `room` has no `transition`, so it can come in or leave in 4–15 s; the bed presets are slow (25–60 s). | **done** (user approved): engine keeps the outgoing loop through the join's crossfade (looped always-on layers with their own `epochCrossfade`); `bg` `epochCrossfade` 4 → 20 s; `room` `transition: "slow"` |
+| 13:40:56 | a breath cut off ~30 s before | The plan is regular (in/out every ~6.3 s, no join in the window, no sound shortened). The files fade to silence, but they play ~15 dB up (gain ~5.5), so a quick fall at the end is exposed: `hlmt01_05` drops from about −60 to −92 dB in its last 100 ms, and 06–09 fall ~25 dB over their last 0.4 s. The user agrees it's likely the recording. | **done**: `breath` `fadeOut: 0.15` (per sound). Later: per-file settings (a fade or trim for one file, like `hlmt01_05`) |
 
-**Proposal for room tones (needs the user's OK):**
-- **Engine:** at a join, keep the outgoing loop playing until the crossfade ends, so `epochCrossfade` can be long. This only affects always-on looped layers (`bg`).
-- **Config:** `bg` `epochCrossfade` 4 → 20 s; `room` `transition: "slow"`, like the beds.
+**Later (user, 2026-12-05):** per-file settings (e.g. a fade-out or trim for one file) may be wanted, for files whose recording ends too sharply. Not built; whole-layer `fadeOut` covers breath for now.
 
-**Side finding:** rendering the same minute in 15 s chunks (as the phone does) and as one 60 s chunk differs by about −34 dB from 13:40:28 on. The plans are identical, so it's in rendering. The likely cause is volume automation steps being anchored to each chunk's start. It's minor and not audible as a cut, but it means a PC replay isn't bit-exact with the phone. Worth a look.
+**Side finding:** rendering the same minute in 15 s chunks (as the phone does) and as one 60 s chunk differs by about −34 dB from 13:40:28 on. The plans are identical, so it's in rendering. The likely cause is volume automation steps being anchored to each chunk's start. It's minor and not audible as a cut, but it means a PC replay isn't bit-exact with the phone. The user is fine with it for now.
 
 ## Phone marks, 2026-12-03 (pack v5) → packs v6, v7
 

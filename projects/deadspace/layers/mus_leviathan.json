@@ -1,5 +1,6 @@
 {
   "notes": "Unsorted: the three Leviathan Stage tracks. They differ in length, so they are separate tracks rather than stems; played as a bed, stage 1 to 3 with intensity.",
+  "status": "published",
   "preset": "bed",
   "tags": ["music"],
   "onCut": "stop",

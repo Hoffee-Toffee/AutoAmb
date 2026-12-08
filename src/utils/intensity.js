@@ -116,7 +116,7 @@ function computeKeys(points, names) {
   return out
 }
 
-/** A track's value at an intensity: numbers blend between keys, others step. */
+/** A track's value at an intensity: numbers (and number pairs) blend between keys, others step. */
 function trackValue(keys, intensity) {
   if (!keys.length) return undefined
   if (intensity <= keys[0][0]) return keys[0][1]
@@ -125,8 +125,28 @@ function trackValue(keys, intensity) {
   const i = keys.findIndex(([k]) => k > intensity)
   const [k0, v0] = keys[i - 1]
   const [k1, v1] = keys[i]
-  if (typeof v0 === 'number' && typeof v1 === 'number') return v0 + ((v1 - v0) * (intensity - k0)) / (k1 - k0)
+  const f = (intensity - k0) / (k1 - k0)
+  if (typeof v0 === 'number' && typeof v1 === 'number') return v0 + (v1 - v0) * f
+  // Number ranges (pitch [min, max]) blend end by end.
+  if (isNumberPair(v0) && isNumberPair(v1)) return [0, 1].map((j) => v0[j] + (v1[j] - v0[j]) * f)
   return v0
+}
+const isNumberPair = (v) => Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'number')
+
+/**
+ * A layer setting a set may override (`<set>_<name>` over `<name>`), for
+ * settings that don't change with intensity (spacingFrom, crossfade).
+ */
+export const setSetting = (layerData, setName, name) =>
+  (setName ? layerData[`${setName}_${name}`] : undefined) ?? layerData[name]
+
+/**
+ * Whether any set or intensity point puts sounds at one spot per appearance
+ * (so the chain needs a shared spot drawn), not only the layer itself.
+ */
+export function usesSharedPosition(layerData) {
+  const isShared = (obj) => Object.entries(obj ?? {}).some(([k, v]) => k.endsWith('directionality') && v === 'shared')
+  return isShared(layerData) || Object.values(layerData.intensity ?? {}).some(isShared)
 }
 
 /**

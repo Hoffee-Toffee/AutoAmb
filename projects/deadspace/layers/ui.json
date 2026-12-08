@@ -1,0 +1,30 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/door_ui_merged_00.ogg",
+        "To Sort/door_ui_merged_01.ogg",
+        "To Sort/door_ui_merged_02.ogg",
+        "To Sort/door_ui_merged_03.ogg",
+        "To Sort/door_ui_merged_04.ogg",
+        "To Sort/door_ui_merged_05.ogg",
+        "To Sort/hud_ui_inv_obj_hilight_00.ogg",
+        "To Sort/ui_camera_trans_01_00.ogg",
+        "To Sort/ui_camera_trans_01_01.ogg",
+        "To Sort/ui_camera_trans_01_02.ogg",
+        "To Sort/ui_camera_trans_01_03.ogg",
+        "To Sort/ui_camera_trans_main_00.ogg",
+        "To Sort/ui_console_ch02_disable_01_00.ogg",
+        "To Sort/ui_console_ch02_fan_activate_00.ogg",
+        "To Sort/ui_frontend_fem_campain_01_lp_00.ogg",
+        "To Sort/ui_frontend_fem_extras_01_lp_00.ogg",
+        "To Sort/ui_frontend_fem_main_amb_lp_00.ogg",
+        "To Sort/ui_frontend_fem_modes_amb_lp_00.ogg",
+        "To Sort/ui_frontend_fem_settings_01_lp_00.ogg",
+        "To Sort/ui_magpie_cooper_startup_00.ogg",
+        "To Sort/pause_menu_select_00.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }]
+}

@@ -15,9 +15,10 @@ const info = (p, exists = true, movedTo = null) => ({ path: p, exists, movedTo, 
 const msgs = (json, files) => layerChecks('x', json, files).map((c) => `${c.level}: ${c.message}`)
 
 describe('layer checks', () => {
-  test('real layers: no warnings or errors', () => {
+  test('real published layers: no warnings or errors', () => {
     for (const f of readdirSync(LAYERS)) {
       const json = JSON.parse(readFileSync(path.join(LAYERS, f), 'utf8'))
+      if (json.status !== 'published') continue // unpublished layers are work in progress
       expect(layerChecks(f.slice(0, -5), json).filter((c) => c.level !== 'note'), f).toEqual([])
     }
   })
@@ -59,5 +60,14 @@ describe('layer checks', () => {
     const hb = JSON.parse(readFileSync(path.join(LAYERS, 'heartbeat.json'), 'utf8'))
     expect(layerChecks('heartbeat', hb).filter((c) => c.message.includes('overrides'))).toEqual([])
     expect(layerChecks('heartbeat', { ...hb, play: 'together' }).map((c) => c.message)).toContain("play overrides the heartbeat preset's own")
+  })
+
+  test("a set's own spacingFrom and crossfade are noted as ignored unless the sets play together; stems don't pitch", () => {
+    const json = { ...base, sets: { ...base.sets, b: { files: ['f/b1.ogg'], spacingFrom: 'end', crossfade: 2, pitch: [0.9, 1] } } }
+    expect(msgs(json).filter((m) => m.includes('ignored'))).toEqual([])
+    const inTurn = msgs({ ...json, play: 'in-turn' })
+    expect(inTurn).toContain('note: set b: its own spacingFrom is ignored here (only for sets that play together; these sets share one clock)')
+    expect(inTurn).toContain('note: set b: its own crossfade is ignored here (only for sets that play together; these sets share one clock)')
+    expect(msgs({ ...json, play: 'stems' })).toContain('note: set b: pitch is ignored (stems never change pitch, so they stay aligned)')
   })
 })

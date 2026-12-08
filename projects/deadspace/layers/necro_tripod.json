@@ -1,0 +1,51 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/tripod_01.ogg",
+        "To Sort/tripod_05.ogg",
+        "To Sort/tripod_06.ogg",
+        "To Sort/tripod_07.ogg",
+        "To Sort/tripod_08.ogg",
+        "To Sort/tripod_09.ogg",
+        "To Sort/tripod_10.ogg",
+        "To Sort/tripod_11.ogg",
+        "To Sort/tripod_12.ogg",
+        "To Sort/tripod_13.ogg",
+        "To Sort/tripod_14.ogg",
+        "To Sort/tripod_15.ogg",
+        "To Sort/tripod_16.ogg",
+        "To Sort/tripod_17.ogg",
+        "To Sort/tripod_18.ogg",
+        "To Sort/tripod_19.ogg",
+        "To Sort/tripod_20.ogg",
+        "To Sort/tripod_23.ogg",
+        "To Sort/tripod_24.ogg",
+        "To Sort/tripod_25.ogg",
+        "To Sort/tripod_26.ogg",
+        "To Sort/tripod_27.ogg",
+        "To Sort/tripod_28.ogg",
+        "To Sort/tripod_29.ogg",
+        "To Sort/tripod_30.ogg",
+        "To Sort/tripod_32.ogg",
+        "To Sort/tripod_33.ogg",
+        "To Sort/tripod_34.ogg",
+        "To Sort/tripod_boss_63.ogg",
+        "To Sort/tripod_boss_64.ogg",
+        "To Sort/tripod_boss_65.ogg",
+        "To Sort/tripod_boss_66.ogg",
+        "To Sort/tripod_boss_67.ogg",
+        "To Sort/tripod_boss_68.ogg",
+        "To Sort/tripod_boss_72.ogg",
+        "To Sort/tripod_boss_73.ogg",
+        "To Sort/tripod_fs_back_00.ogg",
+        "To Sort/tripod_fs_back_01.ogg",
+        "To Sort/tripod_fs_back_02.ogg",
+        "To Sort/tripod_fs_back_03.ogg",
+        "To Sort/tripod_fs_back_04.ogg",
+        "To Sort/tripod_fs_back_05.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }]
+}

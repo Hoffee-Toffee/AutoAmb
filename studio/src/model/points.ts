@@ -9,7 +9,7 @@ export interface Point {
   spacing?: number
   jitter?: number
   on?: string[]
-  sets?: Record<string, { volume?: number; spacing?: number }>
+  sets?: Record<string, { volume?: number; spacing?: number; jitter?: number; pitch?: number[]; position?: string }>
   bpm?: number
   [key: string]: unknown
 }
@@ -52,6 +52,13 @@ export function setKey(points: Point[], at: number, t: Track, v: number | undefi
   }
   setOn(p, t, v)
   return sorted(out)
+}
+
+/** A value the graph doesn't draw (pitch ranges, positions): set or clear it at a key. */
+export type PointSetting = 'jitter' | 'pitch' | 'position'
+export function setPointValue(points: Point[], at: number, set: string | null, field: PointSetting, v: number | number[] | string | undefined): Point[] {
+  const t = (set ? { set, field } : { field }) as unknown as Track
+  return setKey(points, at, t, v as number | undefined)
 }
 
 /** Move a track's key from one intensity to another, leaving the point's other values where they are. */
@@ -100,6 +107,25 @@ export function clearOn(points: Point[], at: number): Point[] {
   const p = out.find((q) => near(q.at, at))
   if (p) delete p.on
   return sorted(out)
+}
+
+/**
+ * The stretches of a sampled range where `test` holds, as [first, last] sample
+ * values (a stretch of one sample has first === last). Used to draw a set only
+ * where it's on.
+ */
+export function runsWhere(xs: number[], test: (x: number) => boolean): [number, number][] {
+  const out: [number, number][] = []
+  let start: number | null = null
+  xs.forEach((v, n) => {
+    const ok = test(v)
+    if (ok && start === null) start = v
+    if (start !== null && (!ok || n === xs.length - 1)) {
+      out.push([start, ok ? v : xs[n - 1]])
+      start = null
+    }
+  })
+  return out
 }
 
 /**

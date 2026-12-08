@@ -75,10 +75,12 @@ async function probeChannels(filePath) {
   }
 }
 
-export function weightedRandomFile(files, playCounts, lastPlayed) {
+export function weightedRandomFile(files, playCounts, lastPlayed, fileWeights) {
   const weights = files.map((file, index) => {
     if (file === lastPlayed) return 0
-    return 1 / (1 + (playCounts[index] || 0))
+    // Favour files played less than their share (a weight w aims for w shares).
+    const w = fileWeights?.[index] ?? 1
+    return w > 0 ? w / (1 + (playCounts[index] || 0) / w) : 0
   })
 
   const totalWeight = weights.reduce((sum, w) => sum + w, 0)
@@ -101,12 +103,15 @@ export function weightedRandomFile(files, playCounts, lastPlayed) {
  * comes from the chain's seeded random (seed, layer, activation), so it is
  * deterministic. A bag lives as long as its per-set state object (one per
  * activation / epoch chain).
+ *
+ * Per-file weights make a weighted bag: a whole number is that many places in
+ * each round, a fraction the chance of one more (0.25: in about 1 round in 4).
  */
 const bags = new WeakMap()
-export function shuffleBagFile(files, state, lastPlayed) {
+export function shuffleBagFile(files, state, lastPlayed, fileWeights) {
   let bag = bags.get(state)
   if (!bag || bag.files !== files || bag.queue.length === 0) {
-    const queue = [...files]
+    const queue = fileWeights ? weightedRound(files, fileWeights) : [...files]
     for (let i = queue.length - 1; i > 0; i--) {
       const j = Math.floor(random() * (i + 1))
       ;[queue[i], queue[j]] = [queue[j], queue[i]]
@@ -121,6 +126,19 @@ export function shuffleBagFile(files, state, lastPlayed) {
   return bag.queue.shift()
 }
 
+/** One round of a weighted bag (never empty: the heaviest file if no file made it). */
+function weightedRound(files, weights) {
+  const out = []
+  files.forEach((f, i) => {
+    const w = Math.max(0, weights[i] ?? 1)
+    let n = Math.floor(w)
+    if (w > n && random() < w - n) n++
+    for (let k = 0; k < n; k++) out.push(f)
+  })
+  if (!out.length) out.push(files[weights.indexOf(Math.max(...weights))] ?? files[0])
+  return out
+}
+
 /**
  * Pick a set's next file. order: 'weighted' (default: random, favouring
  * files played less, never the last one) or 'shuffle' (a shuffle bag).
@@ -132,6 +150,7 @@ export function selectFile(
   cycleFiles,
   setIndex,
   order = 'weighted',
+  fileWeights = null,
 ) {
   if (!files || files.length === 0) {
     console.warn('No valid files provided to selectFile')
@@ -141,8 +160,8 @@ export function selectFile(
   if (cycleFiles) {
     return files[setIndex % files.length]
   }
-  if (order === 'shuffle' && playCounts) return shuffleBagFile(files, playCounts, lastPlayed)
-  return weightedRandomFile(files, playCounts, lastPlayed)
+  if (order === 'shuffle' && playCounts) return shuffleBagFile(files, playCounts, lastPlayed, fileWeights)
+  return weightedRandomFile(files, playCounts, lastPlayed, fileWeights)
 }
 
 export async function validateAudioFile(filePath) {
@@ -239,6 +258,21 @@ async function fileStamps(dir, sets) {
 }
 
 /**
+ * Each set's per-file settings (compiled `fileSettings`), keyed by the name
+ * the file was found under (a moved file keeps its settings): { set: { name: {...} } }.
+ */
+function fileOptions(layerData, found) {
+  const out = {}
+  for (const [set, byPath] of Object.entries(layerData.fileSettings ?? {})) {
+    for (const [p, v] of Object.entries(byPath)) {
+      const now = found.get(p)
+      if (now) (out[set] ??= {})[now] = v
+    }
+  }
+  return out
+}
+
+/**
  * A layer whose sets list library paths (LIBRARY-SPEC.md; compiled with
  * `fileList: true`): each set plays its files in the listed order. A listed
  * file that isn't on disk is looked up by its fingerprint (`config.fileIds`,
@@ -261,7 +295,7 @@ async function loadListedFiles(layerName, layerData, config) {
     try {
       const c = JSON.parse(await fs.readFile(cacheFile, 'utf8'))
       if (c.version === CACHE_VERSION && c.fileList && JSON.stringify(c.sets) === JSON.stringify(layerData.sets) && JSON.stringify(c.stamps) === JSON.stringify(stamps)) {
-        return { ...c, playCounts: Object.fromEntries(sets.map((s) => [s, {}])), moved, missing }
+        return { ...c, playCounts: Object.fromEntries(sets.map((s) => [s, {}])), moved, missing, options: fileOptions(layerData, found) }
       }
     } catch {}
   }
@@ -300,7 +334,7 @@ async function loadListedFiles(layerName, layerData, config) {
   } catch (error) {
     console.warn(`Failed to save cache for ${layerName}: ${error.message}`)
   }
-  return { ...out, playCounts, moved, missing }
+  return { ...out, playCounts, moved, missing, options: fileOptions(layerData, found) }
 }
 
 export async function loadAudioFiles(layerName, layerData, config) {

@@ -14,5 +14,6 @@
   "speech": { "limit": 1, "notes": "announcements and computer voices never overlap" },
   "vocal": { "limit": 2, "notes": "screams, panic, moans, babble may overlap" },
   "water": {},
-  "whisper": { "limit": 1 }
+  "whisper": { "limit": 1 },
+  "corruption": {}
 }

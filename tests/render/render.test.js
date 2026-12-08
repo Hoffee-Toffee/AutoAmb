@@ -416,3 +416,30 @@ describe.skipIf(!hasFfmpeg)('render — clicks', () => {
     expect(softDb).toBeLessThan(hardDb - 30)
   })
 })
+
+describe.skipIf(!hasFfmpeg)('render — joining a file part-way (startAt anywhere)', () => {
+  let tone
+  beforeAll(() => {
+    outDir = makeTempDir()
+    // 441 Hz: a period of exactly 100 samples, so 50 samples in is the tone inverted.
+    tone = makeTone(outDir, { freq: 441, seconds: 10 })
+  })
+  afterAll(() => rmSync(outDir, { recursive: true, force: true }))
+
+  const sound = (o = {}) => event({ file: tone, filename: path.basename(tone), start: 1.3, duration: 8, ...o })
+
+  test('a sound with fileOffset starts that far into its file, sample-exact, across chunks', { timeout: 60_000 }, async () => {
+    const half = 50 / 44100
+    const joined = sound({ fileOffset: 1 + half, duration: 8 }) // the tone, half a period on: inverted
+    const { file } = await renderTimeline([sound(), joined], 12, 4)
+    const alone = levelDb((await renderTimeline([sound()], 12, 4)).file)
+    expect(alone).toBeGreaterThan(-40)
+    expect(levelDb(file)).toBeLessThan(-80)
+  })
+
+  test('it plays for its duration from there, then stops', async () => {
+    const { file } = await renderTimeline([sound({ start: 0, fileOffset: 7, duration: 3 })], 6, 2)
+    expect(levelDb(file, { start: 0.1, duration: 2.8 })).toBeGreaterThan(-40)
+    expect(levelDb(file, { start: 3.05, duration: 2.9 })).toBeLessThan(-80)
+  })
+})

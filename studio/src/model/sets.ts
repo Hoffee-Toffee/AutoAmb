@@ -4,7 +4,9 @@
 // library paths (LIBRARY-SPEC.md), so every change is exact.
 import type { Point } from './points'
 
-export interface SetDef { files?: string[]; spacing?: number; volume?: number; [k: string]: unknown }
+/** One file's own settings in a set (`fileSettings` in layer.schema.json). */
+export interface FileSettings { volume?: number; weight?: number; trimStart?: number; trimEnd?: number; fadeIn?: number; fadeOut?: number }
+export interface SetDef { files?: string[]; spacing?: number; volume?: number; fileSettings?: Record<string, FileSettings>; [k: string]: unknown }
 export interface SetsLayer { sets?: Record<string, SetDef>; intensity?: Point[]; phases?: string[]; [k: string]: unknown }
 
 const clone = <T>(x: T): T => structuredClone(x)
@@ -21,11 +23,42 @@ export function addFiles(layer: SetsLayer, set: string, files: string[]): SetsLa
   return l
 }
 
-/** Remove files from a set. */
+/** Remove files from a set (their own settings go with them). */
 export function removeFiles(layer: SetsLayer, set: string, files: string[]): SetsLayer {
   const l = clone(layer)
   const d = l.sets![set]
   d.files = (d.files ?? []).filter((f) => !files.includes(f))
+  dropSettings(d, files)
+  return l
+}
+
+/** Drop files' own settings from a set (in place); the map goes when empty. */
+export function dropSettings(d: SetDef, files: string[]) {
+  if (!d.fileSettings) return
+  for (const f of files) delete d.fileSettings[f]
+  if (!Object.keys(d.fileSettings).length) delete d.fileSettings
+}
+
+/** Rename files' own settings in a set (in place): { old: new }. */
+export function rekeySettings(d: SetDef, map: Record<string, string>) {
+  if (!d.fileSettings) return
+  d.fileSettings = Object.fromEntries(Object.entries(d.fileSettings).map(([p, v]) => [map[p] ?? p, v]))
+}
+
+/** Copy files' own settings into a set (in place). */
+function carrySettings(d: SetDef, from: Record<string, FileSettings> | undefined, files: string[]) {
+  for (const f of files) if (from?.[f]) (d.fileSettings ??= {})[f] = clone(from[f])
+}
+
+/** Set (or clear, with undefined) one value of a file's own settings. */
+export function setFileSetting(layer: SetsLayer, set: string, file: string, field: keyof FileSettings, v: number | undefined): SetsLayer {
+  const l = clone(layer)
+  const d = l.sets![set]
+  const own = { ...(d.fileSettings?.[file] ?? {}) }
+  if (v === undefined) delete own[field]
+  else own[field] = v
+  if (Object.keys(own).length) (d.fileSettings ??= {})[file] = own
+  else dropSettings(d, [file])
   return l
 }
 
@@ -65,7 +98,9 @@ export function deleteSet(layer: SetsLayer, name: string): SetsLayer {
 
 /** Move files from one set to another (they join the end of it). */
 export function moveFiles(layer: SetsLayer, from: string, to: string, files: string[]): SetsLayer {
-  return addFiles(removeFiles(layer, from, files), to, files)
+  const l = addFiles(removeFiles(layer, from, files), to, files)
+  carrySettings(l.sets![to], layer.sets?.[from]?.fileSettings, files)
+  return l
 }
 
 /** Split named files out of a set into a new set, right after it, with the same on-ranges. */
@@ -82,6 +117,7 @@ export function mergeSet(layer: SetsLayer, from: string, into: string): SetsLaye
   const l = clone(layer)
   const a = l.sets![from], b = l.sets![into]
   b.files = uniq([...(b.files ?? []), ...(a.files ?? [])])
+  carrySettings(b, a.fileSettings, a.files ?? [])
   return deleteSet(l, from)
 }
 
@@ -144,5 +180,7 @@ export function addPair(
 /** Move files from a set of one layer to a set of another (two files change). */
 export function moveToLayer(from: SetsLayer, fromSet: string, to: SetsLayer, toSet: string, files: string[]): [SetsLayer, SetsLayer] {
   if (!from.sets?.[fromSet] || !to.sets?.[toSet]) throw new Error('no such set')
-  return [removeFiles(from, fromSet, files), addFiles(to, toSet, files)]
+  const into = addFiles(to, toSet, files)
+  carrySettings(into.sets![toSet], from.sets?.[fromSet]?.fileSettings, files)
+  return [removeFiles(from, fromSet, files), into]
 }

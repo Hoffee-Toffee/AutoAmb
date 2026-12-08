@@ -1,5 +1,6 @@
 {
   "notes": "Breathing runs from calm (quiet, long) to exertion (short, ~20 dB louder), then asphyxiation gasps. Spacing is the pause before the next sound: short after an inhale, longer before the next breath, shrinking per tier, but never racing (even at the top a breath takes about 2.5 s). Louder tiers are louder files (calm in ~-43 dB, heavy ~-25 dB, asphyxiation ~-15 dB), so the volume eases off as intensity rises; at the top a gasp replaces the inhale (asphyx_in, paired with the heavy exhales as asphyx_out), turned down to sit at the heavy breaths' level. Phases in/out: every inhale is followed by its own tier's exhale, even across a tier change.",
+  "status": "published",
   "tags": ["clarke"],
   "always": true,
   "rhythm": true,
@@ -122,5 +123,6 @@
       "on": ["asphyx_in", "asphyx_out"],
       "sets": { "asphyx_in": { "volume": 0.417 } }
     }
-  ]
+  ],
+  "fadeOut": 0.15
 }

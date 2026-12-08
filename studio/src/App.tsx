@@ -7,6 +7,7 @@ import { useDraft } from './state/draft'
 import { keepDraft, readKept } from './state/keepDraft'
 import { KIND_LABEL, kindOf, type Kind } from './model/kinds'
 import { LayerPlace } from './places/LayerPlace'
+import { Light } from './places/StatusLight'
 import { NewLayerDialog } from './places/LayerActions'
 import { ListenPlace } from './places/ListenPlace'
 import { RulesPlace } from './places/RulesPlace'
@@ -21,13 +22,26 @@ import { saveDraft, whyNotSave } from './state/save'
 
 type Place = 'layer' | 'listen' | 'rules'
 const KIND_ORDER: Kind[] = ['oneshots', 'sequence', 'playlist', 'bed', 'stems', 'pulse']
+// The open layer and place survive a reload (per Studio address, like the draft).
+const OPEN_KEY = `autoamb.open:${location.host}`
+function readOpen(): { layer?: unknown; place?: unknown } {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}')
+    return v && typeof v === 'object' ? v : {}
+  } catch {
+    return {}
+  }
+}
 
 export function App() {
   const project = useProject()
   const load = useDraft((s) => s.load)
   const draft = useDraft((s) => s.draft)
   const dirty = useDraft((s) => s.dirty)()
-  const [place, setPlace] = useState<Place>('layer')
+  const [place, setPlace] = useState<Place>(() => {
+    const p = readOpen().place
+    return p === 'listen' || p === 'rules' ? p : 'layer'
+  })
   const [layer, setLayer] = useState<string | null>(null)
   const [find, setFind] = useState('')
   const [drawer, setDrawer] = useState<'library' | 'changes' | 'marks' | null>(null)
@@ -99,8 +113,22 @@ export function App() {
       keepDraft()
       loaded.current = true
     } else syncDisk(files)
-    setLayer((l) => l ?? Object.keys(d.layers).sort()[0] ?? null)
+    setLayer((l) => {
+      if (l) return l
+      // The layer that was open before a reload, if it's still in the draft.
+      const was = readOpen().layer
+      if (typeof was === 'string' && useDraft.getState().draft[`layers/${was}.json`]) return was
+      return Object.keys(d.layers).sort()[0] ?? null
+    })
   }, [project.data, load, syncDisk])
+  useEffect(() => {
+    if (!loaded.current || !layer) return
+    try {
+      localStorage.setItem(OPEN_KEY, JSON.stringify({ layer, place }))
+    } catch {
+      /* storage blocked or full: a reload opens the first layer */
+    }
+  }, [layer, place])
   // The open layer went away (deleted, an undone "new layer"): open another.
   useEffect(() => {
     if (!loaded.current || !layer || draft[`layers/${layer}.json`]) return
@@ -176,7 +204,7 @@ export function App() {
             <TextInput size="xs" style={{ flex: 1 }} placeholder="Find a layer" value={find} onChange={(e) => setFind(e.currentTarget.value)} />
             <Button size="xs" variant="light" px={8} onClick={() => setCreating(true)} title="New layer">+ New</Button>
           </Group>
-          <ScrollArea>
+          <ScrollArea offsetScrollbars>
             {groups.map((g) => (
               <div key={g.kind}>
                 <Text size="xs" c="dimmed" tt="uppercase" mt="sm" mb={4}>{KIND_LABEL[g.kind]}</Text>
@@ -184,9 +212,9 @@ export function App() {
                   <NavLink
                     key={n}
                     label={n}
+                    leftSection={<Light json={draft[`layers/${n}.json`] as { status?: unknown } | undefined} dirty={dirty.includes(`layers/${n}.json`)} />}
                     active={n === layer}
                     onClick={() => setLayer(n)}
-                    rightSection={dirty.includes(`layers/${n}.json`) ? <Badge size="xs" circle color="yellow"> </Badge> : null}
                     py={2}
                   />
                 ))}
@@ -197,7 +225,7 @@ export function App() {
       )}
 
       <AppShell.Main>
-        {place === 'layer' && layer && <LayerPlace name={layer} onSelect={setLayer} onListen={() => setPlace('listen')} />}
+        {place === 'layer' && layer && <LayerPlace name={layer} onSelect={setLayer} onListen={() => setPlace('listen')} onSaved={() => project.refetch()} />}
         {place === 'listen' && <ListenPlace onOpenLayer={(n) => { setLayer(n); setPlace('layer') }} />}
         {place === 'rules' && <RulesPlace onListen={() => setPlace('listen')} onOpenLayer={(n) => { setLayer(n); setPlace('layer') }} />}
       </AppShell.Main>
@@ -209,7 +237,7 @@ export function App() {
       <NewLayerDialog opened={creating} onClose={() => setCreating(false)} onCreated={(n) => { setLayer(n); setPlace('layer') }} />
       <ChecksRunner open={place === 'layer' ? layer : null} />
       <MarksDrawer opened={drawer === 'marks'} onClose={() => setDrawer(null)} onOpenListen={() => setPlace('listen')} />
-      <LibraryDrawer opened={drawer === 'library'} onClose={() => setDrawer(null)} />
+      <LibraryDrawer opened={drawer === 'library'} onClose={() => setDrawer(null)} onOpenLayer={(n) => { setLayer(n); setPlace('layer'); setDrawer(null) }} />
       <ChangesDrawer opened={drawer === 'changes'} onClose={() => setDrawer(null)} onSaved={() => project.refetch()} />
     </AppShell>
   )

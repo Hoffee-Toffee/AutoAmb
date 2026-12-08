@@ -8,7 +8,7 @@ import { weightAt } from '@engine/utils/intensity.js'
 import { useDraft } from '../state/draft'
 import { describeLayer, kindOf, KIND_HELP, type LayerJson } from '../model/kinds'
 import { playsWith, type TagRule } from '../model/rules'
-import { membersOf, moveToLayer, type SetsLayer } from '../model/sets'
+import { membersOf, moveToLayer, reorderSet, type SetsLayer } from '../model/sets'
 import { ResponseView } from './ResponseView'
 import { Inspector } from './Inspector'
 import { SetInspector } from './SetInspector'
@@ -16,12 +16,17 @@ import { AddPairDialog, BedTiersEditor, StemLevelsEditor } from './KindEditors'
 import { useProject } from '../api'
 import { LayerMenu } from './LayerActions'
 import { WhyPanel } from './WhyPanel'
+import { Light, PublishButton } from './StatusLight'
 import { checksFor, useChecks } from '../state/checks'
 import { useShallow } from 'zustand/react/shallow'
 
+/** A check message in a word or two, for a set chip. */
+const shortCheck = (m: string) =>
+  m.includes('never plays') ? 'never plays' : m.includes('never on') ? 'never on' : m.includes('moved') ? 'files moved' : m.includes('not found') ? 'files missing' : 'check'
+
 const COLORS = ['#4c6ef5', '#be4bdb', '#fa5252', '#12b886', '#fab005', '#15aabf', '#e64980', '#82c91e']
 
-export function LayerPlace({ name, onSelect, onListen }: { name: string; onSelect: (name: string | null) => void; onListen: () => void }) {
+export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string; onSelect: (name: string | null) => void; onListen: () => void; onSaved?: () => void }) {
   const path = `layers/${name}.json`
   const layer = useDraft((s) => s.draft[path]) as LayerJson | undefined
   const draft = useDraft((s) => s.draft)
@@ -43,6 +48,9 @@ export function LayerPlace({ name, onSelect, onListen }: { name: string; onSelec
   const [selected, setSelected] = useState<string | null>(null)
   const [tab, setTab] = useState<string | null>('inspector')
   const [pairOpen, setPairOpen] = useState(false)
+  // Dragging a set chip onto another moves it to that place (in-turn layers start with the first set).
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [dropAt, setDropAt] = useState<number | null>(null)
   useEffect(() => setSelected(null), [name])
 
   if (!layer) return <Text c="dimmed">No such layer.</Text>
@@ -78,7 +86,7 @@ export function LayerPlace({ name, onSelect, onListen }: { name: string; onSelec
         <Group gap="sm" align="baseline">
           <Title order={3}>{name}</Title>
           <Text size="sm" c="dimmed" title={KIND_HELP[kind]}>{describeLayer(layer)}</Text>
-          {isDirty && <Badge size="xs" color="yellow" variant="light">unsaved</Badge>}
+          <Light json={layer as { status?: unknown }} dirty={isDirty} size={11} />
           <div style={{ flex: 1 }} />
           <Tooltip label={lastStep ? `Undo: ${lastStep.label}` : 'Nothing to undo'}>
             <Button size="xs" variant="default" disabled={!lastStep} onClick={() => go(lastStep, undo)}>Undo</Button>
@@ -86,6 +94,7 @@ export function LayerPlace({ name, onSelect, onListen }: { name: string; onSelec
           <Tooltip label={nextStep ? `Redo: ${nextStep.label}` : 'Nothing to redo'}>
             <Button size="xs" variant="default" disabled={!nextStep} onClick={() => go(nextStep, redo)}>Redo</Button>
           </Tooltip>
+          <PublishButton name={name} onSaved={onSaved} />
           <LayerMenu name={name} onSelect={onSelect} />
         </Group>
 
@@ -93,16 +102,34 @@ export function LayerPlace({ name, onSelect, onListen }: { name: string; onSelec
           {sets.length ? (
             sets.map((s, k) => {
               const count = membersOf(layer.sets![s] as never).length
+              const from = dragging ? sets.indexOf(dragging) : -1
+              const mark = dragging && dropAt === k && from !== k ? (k < from ? 'left' : 'right') : null
               return (
-                <UnstyledButton key={s} onClick={() => { setSelected(s); setTab('inspector') }}>
+                <UnstyledButton
+                  key={s}
+                  onClick={() => { setSelected(s); setTab('inspector') }}
+                  draggable={sets.length > 1}
+                  title={sets.length > 1 ? 'Drag to change the order (in-turn layers start with the first set)' : undefined}
+                  onDragStart={(e) => { setDragging(s); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s) }}
+                  onDragOver={(e) => { if (!dragging) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (dropAt !== k) setDropAt(k) }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    if (dragging && dragging !== s) replace(reorderSet(layer as SetsLayer, dragging, k), `move ${dragging} to place ${k + 1}`)
+                    setDragging(null)
+                    setDropAt(null)
+                  }}
+                  onDragEnd={() => { setDragging(null); setDropAt(null) }}
+                  style={{ cursor: sets.length > 1 ? 'grab' : undefined, opacity: dragging === s ? 0.4 : 1, boxShadow: mark === 'left' ? '-3px 0 0 #fab005' : mark === 'right' ? '3px 0 0 #fab005' : undefined, borderRadius: 4 }}
+                >
                   <Paper withBorder px="sm" py={4} style={{ borderColor: selected === s ? '#fab005' : undefined }}>
                     <Group gap={6}>
                       <span style={{ width: 9, height: 9, borderRadius: 9, background: COLORS[k % COLORS.length] }} />
                       <Text size="sm" fw={600}>{s}</Text>
                       {count === 0 ? <Badge size="xs" color="red">0 files</Badge> : <Text size="xs" c="dimmed">{count} files</Text>}
-                      {layerChecks.some((c) => c.set === s && c.level === 'warning' && !c.message.includes('has no files')) && (
-                        <Badge size="xs" color="yellow" variant="light" title={layerChecks.filter((c) => c.set === s).map((c) => c.message).join(' · ')}>check</Badge>
-                      )}
+                      {/* What's wrong, in a word (the whole message on hover and under the editor). */}
+                      {layerChecks.filter((c) => c.set === s && c.level === 'warning' && !c.message.includes('has no files')).map((c, i) => (
+                        <Badge key={i} size="xs" color="yellow" variant="light" title={c.message}>{shortCheck(c.message)}</Badge>
+                      ))}
                     </Group>
                   </Paper>
                 </UnstyledButton>
@@ -149,15 +176,16 @@ export function LayerPlace({ name, onSelect, onListen }: { name: string; onSelec
         {kind === 'bed' && layer.preset === 'bed' && <BedTiersEditor layer={layer as never} onChange={(v, what) => setField('tiers', v, what)} />}
       </Stack>
 
-      <Paper withBorder w={380} p={0} style={{ flexShrink: 0 }}>
-        <Tabs value={tab} onChange={setTab}>
+      {/* The side panel stays in view (sticky, the window's height) and scrolls inside. */}
+      <Paper withBorder w={380} p={0} style={{ flexShrink: 0, position: 'sticky', top: 'calc(var(--app-shell-header-height, 48px) + 12px)', height: 'calc(100vh - var(--app-shell-header-height, 48px) - var(--app-shell-footer-height, 56px) - 28px)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <Tabs value={tab} onChange={setTab} style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <Tabs.List grow>
             <Tabs.Tab value="inspector">{selected ? `Set: ${selected}` : 'Inspector'}</Tabs.Tab>
             <Tabs.Tab value="plays">Plays with</Tabs.Tab>
             <Tabs.Tab value="why">Why / when</Tabs.Tab>
           </Tabs.List>
-          <Tabs.Panel value="inspector" p="sm">
-            <ScrollArea.Autosize mah="calc(100vh - 200px)">
+          <Tabs.Panel value="inspector" style={{ flex: 1, minHeight: 0 }}>
+            <ScrollArea h="100%" p="sm" offsetScrollbars scrollbarSize={8}>
               {selected && layer.sets?.[selected] ? (
                 <SetInspector
                   layer={layer as never} set={selected} onChange={replace} onSelect={setSelected}
@@ -175,9 +203,9 @@ export function LayerPlace({ name, onSelect, onListen }: { name: string; onSelec
               ) : (
                 <Text size="sm" c="dimmed">Loading the schema…</Text>
               )}
-            </ScrollArea.Autosize>
+            </ScrollArea>
           </Tabs.Panel>
-          <Tabs.Panel value="plays" p="sm">
+          <Tabs.Panel value="plays" p="sm" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             <Stack gap="sm">
               {rel.tags.map((t) => (
                 <div key={t.tag}>
@@ -194,7 +222,7 @@ export function LayerPlace({ name, onSelect, onListen }: { name: string; onSelec
               {!rel.tags.length && <Text size="sm" c="dimmed">No tags: nothing limits when this layer plays.</Text>}
             </Stack>
           </Tabs.Panel>
-          <Tabs.Panel value="why" p="sm">
+          <Tabs.Panel value="why" p="sm" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             {tab === 'why' && <WhyPanel name={name} onListen={onListen} />}
           </Tabs.Panel>
         </Tabs>

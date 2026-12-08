@@ -1,5 +1,6 @@
 {
   "notes": "Fans and drones, then heavy machinery.",
+  "status": "published",
   "preset": "bed",
   "tags": ["room"],
   "sets": {
@@ -25,5 +26,6 @@
     { "at": 0, "set": "low", "volume": 0.18 },
     { "at": 0.6, "set": "low", "volume": 0.18 },
     { "at": 1.6, "set": "high", "volume": 0.15 }
-  ]
+  ],
+  "startAt": "anywhere"
 }

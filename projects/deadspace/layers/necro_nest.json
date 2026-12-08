@@ -1,0 +1,22 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/nest_breathing_merged_00 (2).ogg",
+        "To Sort/nest_breathing_merged_01 (2).ogg",
+        "To Sort/nest_reveal_goo_01_01.ogg",
+        "To Sort/nest_reveal_goo_01_00.ogg",
+        "To Sort/nest_reveal_blowhole_01_01.ogg",
+        "To Sort/nest_reveal_blowhole_01_00.ogg",
+        "To Sort/nest_reveal_01_00.ogg",
+        "To Sort/nest_projectile_whine_00.ogg",
+        "To Sort/nest_projectile_fly_00.ogg",
+        "To Sort/nest_conceal_01_00.ogg",
+        "To Sort/nest_closeup_01_00.ogg",
+        "To Sort/nest_breathing_merged_03 (2).ogg",
+        "To Sort/nest_breathing_merged_02 (2).ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }]
+}

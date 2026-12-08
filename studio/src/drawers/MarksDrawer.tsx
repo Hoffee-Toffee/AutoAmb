@@ -89,7 +89,7 @@ export function MarksDrawer({ opened, onClose, onOpenListen }: { opened: boolean
             </Group>
             <JobLine job={pull} />
             {pull?.done && !pull.error && <Text size="xs">{String((pull.result as { added?: number } | null)?.added ?? 0)} new mark(s).</Text>}
-            <ScrollArea h="calc(100vh - 220px)">
+            <ScrollArea offsetScrollbars h="calc(100vh - 220px)">
               <Stack gap="xs">
                 {shown.length === 0 && <Text size="sm" c="dimmed">No marks here.</Text>}
                 {shown.map((m) => (

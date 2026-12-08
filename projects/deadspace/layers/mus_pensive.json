@@ -1,0 +1,11 @@
+{
+  "sets": { "main": { "files": ["mus/134. Seattle Pensive.mp3"] } },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 0 }],
+  "onCut": "ease",
+  "transition": "any",
+  "position": "centre",
+  "tags": ["music"],
+  "play": "together",
+  "spacingFrom": "end",
+  "status": "published"
+}

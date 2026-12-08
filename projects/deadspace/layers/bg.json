@@ -1,5 +1,6 @@
 {
   "notes": "Room tones, each evened out to -26 LUFS; one tone per 5-min epoch, looped, crossfading into the next.",
+  "status": "published",
   "tags": ["room"],
   "always": true,
   "volume": 1,
@@ -7,7 +8,7 @@
   "spacingFrom": "end",
   "crossfade": 3,
   "hold": "file",
-  "epochCrossfade": 4,
+  "epochCrossfade": 20,
   "sets": {
     "main": {
       "files": [
@@ -44,5 +45,6 @@
       ]
     }
   },
-  "intensity": [{ "at": 0, "volume": 1, "spacing": 0 }]
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 0 }],
+  "startAt": "anywhere"
 }

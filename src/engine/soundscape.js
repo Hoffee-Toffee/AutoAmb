@@ -1,5 +1,5 @@
 import { normalizeSets, generatePosition } from '../utils/audio.js'
-import { buildVolumeEnvelope } from '../utils/intensity.js'
+import { buildVolumeEnvelope, usesSharedPosition } from '../utils/intensity.js'
 import { generateTimelineEvents } from '../scheduler/scheduler.js'
 import { createDirector, DIRECTOR_FIELDS } from '../director/stateless.js'
 import { makeRng } from '../utils/hash.js'
@@ -7,6 +7,8 @@ import { withRng } from '../utils/rng.js'
 import { normalizeGains } from './normalize.js'
 
 const SAMPLE_RATE = 44100
+// startAt 'anywhere' never joins a file this close to its end (s).
+const JOIN_MIN_LEFT = 10
 
 /**
  * A soundscape whose content at any time is a pure function of
@@ -51,6 +53,14 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
   const constantEpoch = config.constantEpoch ?? 300
   const slotCrossfade = mainConfig.director?.slotCrossfade ?? 1
   const epochCrossfade = (layerName) => layers[layerName]?.epochCrossfade ?? slotCrossfade
+  // A looped always-on layer (hold: file, e.g. room tones) keeps its outgoing
+  // loop playing through the join's crossfade, so a long crossfade really
+  // overlaps the two tones. Rhythm layers splice instead (no tail).
+  // Only when the layer sets its own epochCrossfade (the short default keeps a clean cut).
+  const epochTail = (layerName) => {
+    const l = layers[layerName]
+    return l?.holdFile && !l.rhythm && l.epochCrossfade !== undefined ? Math.max(0, l.epochCrossfade) : 0
+  }
   const automationStep = config.volumeAutomationStep ?? 1
   const intensityAt = (layer, t) => director.intensityAt(layer, t)
   // Director V2: a volume factor while a layer comes in or goes out.
@@ -83,10 +93,10 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
   }
 
   function createChain(layerName, start, end, key, isEpoch) {
-    const files = filesData[layerName]
+    const files = ownFiles(layerName)
     const rng = makeRng(seed, 'chain', layerName, key)
     // holdSet: this activation plays one set (picked from the chain's seed).
-    let layerData = layers[layerName]
+    let layerData = files.weights ? { ...layers[layerName], fileWeights: files.weights } : layers[layerName]
     if (layerData.holdSet) {
       const names = Object.keys(layerData.sets).filter((s) => files.validFiles[s]?.length)
       if (names.length > 1) {
@@ -116,15 +126,16 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
       lastEnd: { [layerName]: {} },
       lastStart: { [layerName]: {} },
       sharedPosition:
-        layerData.directionality === 'shared'
+        usesSharedPosition(layerData)
           ? withRng(rng, () => generatePosition())
           : undefined,
     }
     // Starts are bounded by the loop below, not by a run length.
-    const cfg = { ...config, duration: Infinity }
+    const cfg = { ...config, duration: Infinity, joinAt }
 
+    const tail = isEpoch ? epochTail(layerName) : 0
     chain.ensure = (until) => {
-      const limit = Math.min(until, chain.end)
+      const limit = Math.min(until, chain.end + tail)
       if (chain.next >= limit) return
       withRng(rng, () => {
         while (chain.next < limit) {
@@ -148,7 +159,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
           )
           for (const e of events) {
             // wholeFiles: a file that would run past the activation's end is not started.
-            let fits = layerData.wholeFiles && !isEpoch ? e.start + e.duration <= chain.end : e.start < chain.end
+            let fits = layerData.wholeFiles && !isEpoch ? e.start + e.duration <= chain.end : e.start < chain.end + tail
             // A trigger layer (e.g. a stinger) plays one sound per trigger.
             if (layerData.trigger && chain.events.length > 0) fits = false
             if (fits) chain.events.push(finishEvent(e, layerData, layerName, layerData.wholeFiles && !isEpoch ? chain.end : Infinity))
@@ -165,7 +176,51 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     return chain
   }
 
+  /**
+   * A layer's files with its per-file settings applied (`files.options`, from
+   * the set's `fileSettings`): lengths shortened by trims, and pick weights
+   * per set (only when some file has one), lined up with `validFiles`.
+   */
+  const ownFilesMemo = new Map()
+  function ownFiles(layerName) {
+    const files = filesData[layerName]
+    if (!files?.options || !Object.keys(files.options).length) return files
+    let out = ownFilesMemo.get(layerName)
+    if (out?.of === files) return out.files
+    const opt = (s, n) => files.options[s]?.[n] ?? {}
+    const durations = Object.fromEntries(Object.entries(files.durations).map(([s, ds]) => [s, ds.map((d, i) => {
+      const o = opt(s, files.validFiles[s]?.[i])
+      const left = d - (o.trimStart ?? 0) - (o.trimEnd ?? 0)
+      return o.trimStart || o.trimEnd ? Math.max(Math.min(d, 0.05), left) : d
+    })]))
+    const weights = {}
+    for (const [s, names] of Object.entries(files.validFiles)) {
+      const ws = names.map((n) => opt(s, n).weight ?? 1)
+      if (ws.some((w) => w !== 1)) weights[s] = ws
+    }
+    const own = { ...files, durations, weights: Object.keys(weights).length ? weights : undefined }
+    ownFilesMemo.set(layerName, { of: files, files: own })
+    return own
+  }
+
   /** Envelope points a cut needs to be exact: the cut and the moment it has stopped a layer. */
+  /**
+   * startAt 'anywhere': how far into a file (or stem piece) a sound joining
+   * at time t starts. Each file runs on the shared clock from its own seeded
+   * point, so the next epoch or appearance that picks the same file carries
+   * on where it is now: consecutive always-on epochs join it seamlessly, and
+   * a long file is heard in full over time. Never in the last few seconds.
+   * `period`: how often the file comes round (a looped file: its length less
+   * the loop crossfade).
+   */
+  function joinAt(name, length, t, period = length) {
+    if (!(length > 0) || !(period > 0)) return 0
+    const anchor = makeRng(seed, 'join', name)() * period
+    const p = (((t - anchor) % period) + period) % period
+    const minLeft = Math.min(JOIN_MIN_LEFT, length / 2)
+    return length - p < minLeft ? 0 : Math.round(p * SAMPLE_RATE) / SAMPLE_RATE
+  }
+
   function cutTimes(t0, t1) {
     if (!director.cutsInRange) return []
     return director.cutsInRange(t0 - 1, t1).flatMap((c) => [c.time - 1e-3, c.time, c.time + 0.3])
@@ -189,16 +244,19 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
       cutTimes(event.start, event.start + event.duration),
     )
     // normalize: even out files recorded at different levels (see normalize.js).
-    const gain = gainOf(layerName)(event.set, event.filename)
+    // A file's own settings (its set's `fileSettings`): level, trims, fades.
+    const own = filesData[layerName]?.options?.[event.set]?.[event.filename] ?? {}
+    if (own.trimStart > 0) event.fileOffset = (event.fileOffset ?? 0) + own.trimStart
+    const gain = gainOf(layerName)(event.set, event.filename) * (own.volume ?? 1)
     if (gain !== 1) event.volumeEnvelope = event.volumeEnvelope.map((p) => ({ ...p, volume: p.volume * gain }))
     event.startVolume = event.volumeEnvelope[0].volume
     event.endVolume = event.volumeEnvelope.at(-1).volume
     // Per-file fades in seconds: `<set>_fadeIn` overrides `fadeIn`, and a
-    // `crossfade` layer fades both ends by that length unless set.
-    const fadeIn =
-      layerData[`${event.set}_fadeIn`] ?? layerData.fadeIn ?? layerData.crossfade
-    const fadeOut =
-      layerData[`${event.set}_fadeOut`] ?? layerData.fadeOut ?? layerData.crossfade
+    // crossfade (the set's, else the layer's) fades both ends by that length
+    // unless a fade is set.
+    const xfade = layerData[`${event.set}_crossfade`] ?? layerData.crossfade
+    const fadeIn = own.fadeIn ?? layerData[`${event.set}_fadeIn`] ?? layerData.fadeIn ?? xfade
+    const fadeOut = own.fadeOut ?? layerData[`${event.set}_fadeOut`] ?? layerData.fadeOut ?? xfade
     if (fadeIn > 0) event.fadeIn = Math.min(fadeIn, event.duration)
     if (fadeOut > 0) event.fadeOut = Math.min(fadeOut, event.duration)
     return event
@@ -291,7 +349,8 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     if (layers[layerName].isConstant && layers[layerName].rhythm) {
       for (let k = Math.floor(from / constantEpoch); k * constantEpoch < t1; k++) out.push(rhythmEpoch(layerName, k))
     } else if (layers[layerName].isConstant) {
-      for (let k = Math.floor(from / constantEpoch); k * constantEpoch < t1; k++) {
+      // An epoch's loop can run on past its end by the join's crossfade (epochTail).
+      for (let k = Math.floor((from - epochTail(layerName)) / constantEpoch); k * constantEpoch < t1; k++) {
         const start = k * constantEpoch
         const chain = chainFor(`${layerName}:c${k}`, layerName, start, start + constantEpoch, true)
         chain.epochIndex = k

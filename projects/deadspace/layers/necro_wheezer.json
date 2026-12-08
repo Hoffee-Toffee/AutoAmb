@@ -1,0 +1,31 @@
+{
+  "sets": {
+    "breathe_out": {
+      "files": [
+        "To Sort/poison_pod_19.ogg",
+        "To Sort/poison_pod_20.ogg",
+        "To Sort/poison_pod_21.ogg",
+        "To Sort/poison_pod_22.ogg"
+      ]
+    },
+    "breathe_in": {
+      "files": [
+        "To Sort/poison_pod_31.ogg",
+        "To Sort/poison_pod_30.ogg",
+        "To Sort/poison_pod_29.ogg",
+        "To Sort/poison_pod_28.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 1,
+      "spacing": 20,
+      "sets": { "breathe_in": { "spacing": 5 }, "breathe_out": { "spacing": 0.5, "jitter": 1 } }
+    }
+  ],
+  "play": "in-turn",
+  "spacingFrom": "end",
+  "status": "published"
+}

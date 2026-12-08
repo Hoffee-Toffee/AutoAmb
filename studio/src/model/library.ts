@@ -3,6 +3,7 @@
 // knows about each listed file (length, loudness, whether it moved).
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
+import { dropSettings, rekeySettings } from './sets'
 
 export interface FileInfo {
   path: string
@@ -12,7 +13,12 @@ export interface FileInfo {
   movedTo: string | null
   duration: number | null
   loudness: number | null
-  copies: string[]
+  /** How many other files in the library are the same sound (npm run duplicates). */
+  copies: number
+  /** Its copy group, if any. */
+  group: number | null
+  /** The copy kept when copies are hidden (null: this is the one kept, or it has no copies). */
+  copyOf: string | null
 }
 
 export const nameOf = (p: string) => p.slice(p.lastIndexOf('/') + 1)
@@ -50,6 +56,7 @@ export function applyMoves(draft: Record<string, unknown>, moved: Record<string,
     for (const def of Object.values((j as { sets?: Record<string, { files?: string[] }> }).sets ?? {})) {
       if (!def.files?.some((f) => moved[f])) continue
       def.files = [...new Set(def.files.map((f) => moved[f] ?? f))]
+      rekeySettings(def, moved)
       n++
     }
   }
@@ -64,6 +71,7 @@ export function removeEverywhere(draft: Record<string, unknown>, paths: string[]
     for (const def of Object.values((j as { sets?: Record<string, { files?: string[] }> }).sets ?? {})) {
       if (!def.files?.some((f) => paths.includes(f))) continue
       def.files = def.files.filter((f) => !paths.includes(f))
+      dropSettings(def, paths)
       n++
     }
   }

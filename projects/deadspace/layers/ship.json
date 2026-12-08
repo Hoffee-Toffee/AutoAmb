@@ -1,5 +1,6 @@
 {
   "notes": "(normalized to -30 LUFS, so files recorded at different levels match)",
+  "status": "published",
   "preset": "bed",
   "tags": ["room"],
   "normalize": -28,

@@ -1,5 +1,6 @@
 {
   "notes": "Slashers: growls, then snarls, then roars and frenzied attacks.",
+  "status": "published",
   "tags": ["necro"],
   "volume": 1,
   "jitter": 3,
@@ -32,7 +33,17 @@
         "nec/cfs_sup_slasher_roar_04.exa.ogg",
         "nec/cfs_sup_slasher_roar_05.exa.ogg",
         "nec/cfs_sup_slasher_roar_06.exa.ogg",
-        "nec/cfs_sup_slasher_roar_07.exa.ogg"
+        "nec/cfs_sup_slasher_roar_07.exa.ogg",
+        "To Sort/cfs_slasher_roar_02.exa.ogg",
+        "To Sort/cfs_slasher_roar_03.exa.ogg",
+        "To Sort/cfs_slasher_roar_04.exa.ogg",
+        "To Sort/cfs_slasher_roar_05.exa.ogg",
+        "To Sort/cfs_slasher_snarl_04.exa.ogg",
+        "To Sort/cfs_slasher_snarl_05.exa.ogg",
+        "To Sort/cfs_slasher_snarl_06.exa.ogg",
+        "To Sort/slasher_083_super.ogg",
+        "To Sort/slasher_084_super.ogg",
+        "To Sort/slasher_085_super.ogg"
       ]
     },
     "attack": {

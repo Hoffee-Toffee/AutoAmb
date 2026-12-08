@@ -140,8 +140,9 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
             )}
             {result?.saved && <Alert color="green">Saved. The files it replaced are kept under Earlier saves.</Alert>}
 
+            {/* The note and Save stay pinned to the bottom while the changes above scroll. */}
             {dirty.length > 0 && (
-              <Group align="flex-end">
+              <Group align="flex-end" style={{ position: 'sticky', bottom: 0, zIndex: 2, background: 'var(--mantine-color-body)', paddingTop: 8, paddingBottom: 8, borderTop: '1px solid var(--mantine-color-dark-4)' }}>
                 <TextInput style={{ flex: 1 }} size="sm" label="Note" placeholder="What this change is for (optional)" value={note} onChange={(e) => setNote(e.currentTarget.value)} />
                 <Button disabled={!dirty.length || errors.length > 0 || d.outside.some((p) => dirty.includes(p)) || checks.checking} loading={saving} onClick={save}>
                   Save {dirty.length} file{dirty.length > 1 ? 's' : ''}
@@ -153,7 +154,7 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
         </Tabs.Panel>
 
         <Tabs.Panel value="edits">
-          <ScrollArea.Autosize mah="75vh">
+          <ScrollArea.Autosize offsetScrollbars mah="75vh">
             {d.past.length === 0 && <Text size="sm" c="dimmed">No edits yet.</Text>}
             {d.past.slice().reverse().map((s, i) => (
               <Text key={s.at + s.label + i} size="xs" c={i === 0 ? undefined : 'dimmed'}>{new Date(s.at).toLocaleTimeString()} · {s.label}</Text>
@@ -163,7 +164,7 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
         </Tabs.Panel>
 
         <Tabs.Panel value="saves">
-          <ScrollArea.Autosize mah="75vh">
+          <ScrollArea.Autosize offsetScrollbars mah="75vh">
             <Text size="xs" c="dimmed" mb="sm">Each save keeps the files as they were before it. Restoring puts that version in the draft; save to keep it.</Text>
             {history.data?.length === 0 && <Text size="sm" c="dimmed">No saves from the Studio yet.</Text>}
             <Stack gap="xs">

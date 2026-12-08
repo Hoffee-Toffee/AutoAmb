@@ -1,0 +1,18 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/upgrade_bench_close_01_00.ogg",
+        "To Sort/upgrade_bench_crafting_01_00.ogg",
+        "To Sort/upgrade_bench_open_01_00.ogg",
+        "To Sort/upgrade_bench_shift_01_00.ogg",
+        "To Sort/upgrade_bench_tread_01_00.ogg",
+        "To Sort/upgrade_bench_weapon_scan_beam_01_00.ogg",
+        "To Sort/upgrade_bench_weapon_scan_processing_01_00.ogg"
+      ],
+      "burst": { "count": [1, 4], "gap": [0.5, 1.2] }
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }],
+  "status": "published"
+}

@@ -1,0 +1,45 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/amb_distant_stalkers_01_00.ogg",
+        "To Sort/amb_distant_stalkers_01_01.ogg",
+        "To Sort/amb_distant_stalkers_01_02.ogg",
+        "To Sort/amb_distant_stalkers_01_03.ogg",
+        "To Sort/amb_distant_stalkers_01_04.ogg",
+        "To Sort/amb_distant_stalkers_01_05.ogg",
+        "To Sort/stalker_045.ogg",
+        "To Sort/stalker_049.ogg",
+        "To Sort/stalker_050.ogg",
+        "To Sort/stalker_051.ogg",
+        "To Sort/stalker_052.ogg",
+        "To Sort/stalker_054.ogg",
+        "To Sort/stalker_055.ogg",
+        "To Sort/stalker_056.ogg",
+        "To Sort/stalker_064.ogg",
+        "To Sort/stalker_room_z01_109.ogg",
+        "To Sort/stalker_room_z01_110.ogg",
+        "To Sort/stalker_room_z01_111.ogg",
+        "To Sort/stalker_shared_attack_melee_00 (2).ogg",
+        "To Sort/stalker_shared_attack_melee_03 (2).ogg",
+        "To Sort/stalker_shared_attack_melee_03.ogg",
+        "To Sort/stalker_shared_attack_melee_04 (2).ogg",
+        "To Sort/stalker_shared_footsteps_heel_01.ogg",
+        "To Sort/stalker_shared_footsteps_heel_02.ogg",
+        "To Sort/stalker_shared_footsteps_heel_03.ogg",
+        "To Sort/stalker_shared_footsteps_heel_04.ogg",
+        "To Sort/stalker_shared_footsteps_heel_05.ogg",
+        "To Sort/stalker_shared_peek_07 (2).ogg",
+        "To Sort/stalker_shared_taunt_00 (2).ogg",
+        "To Sort/stalker_shared_taunt_00 (4).ogg",
+        "To Sort/stalker_shared_taunt_01 (2).ogg",
+        "To Sort/stalker_shared_taunt_01 (4).ogg",
+        "To Sort/stalker_shared_taunt_02 (2).ogg",
+        "To Sort/stalker_shared_taunt_02 (4).ogg",
+        "nec/courtyard_stalker_intro_01.exa.ogg",
+        "nec/courtyard_stalker_intro_02.exa.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }]
+}

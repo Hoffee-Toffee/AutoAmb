@@ -1,0 +1,53 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/necroplayer_puker_04.ogg",
+        "To Sort/necroplayer_puker_05.ogg",
+        "To Sort/necroplayer_puker_06.ogg",
+        "To Sort/necroplayer_puker_07.ogg",
+        "To Sort/necroplayer_puker_08.ogg",
+        "To Sort/necroplayer_puker_09.ogg",
+        "To Sort/necroplayer_puker_10.ogg",
+        "To Sort/necroplayer_puker_11.ogg",
+        "To Sort/necroplayer_puker_12.ogg",
+        "To Sort/necroplayer_puker_13.ogg",
+        "To Sort/necroplayer_puker_14.ogg",
+        "To Sort/necroplayer_puker_15.ogg",
+        "To Sort/necroplayer_puker_16.ogg",
+        "To Sort/necroplayer_puker_17.ogg",
+        "To Sort/necroplayer_puker_20.ogg",
+        "To Sort/necroplayer_puker_21.ogg",
+        "To Sort/necroplayer_puker_39.ogg",
+        "To Sort/necroplayer_puker_40.ogg",
+        "To Sort/necroplayer_puker_41.ogg",
+        "To Sort/necroplayer_puker_44.ogg",
+        "To Sort/necroplayer_puker_49.ogg",
+        "To Sort/necroplayer_puker_50.ogg",
+        "To Sort/necroplayer_puker_51.ogg",
+        "To Sort/necroplayer_puker_52.ogg",
+        "To Sort/necroplayer_puker_53.ogg",
+        "To Sort/puker_39.ogg",
+        "To Sort/puker_57.ogg",
+        "To Sort/puker_58.ogg",
+        "To Sort/puker_59.ogg",
+        "To Sort/puker_60.ogg",
+        "To Sort/puker_61.ogg",
+        "To Sort/puker_62.ogg",
+        "To Sort/puker_63.ogg",
+        "To Sort/puker_64.ogg",
+        "To Sort/puker_65.ogg",
+        "To Sort/puker_71.ogg",
+        "To Sort/puker_72.ogg",
+        "To Sort/puker_73.ogg",
+        "To Sort/puker_doc_death.exa08.ogg",
+        "To Sort/puker_door_open.exa08.ogg",
+        "To Sort/puker_merged_07.ogg",
+        "To Sort/puker_merged_11.ogg",
+        "To Sort/puker_merged_12.ogg",
+        "To Sort/puker_merged_13.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }]
+}

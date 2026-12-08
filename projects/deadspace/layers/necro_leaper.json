@@ -1,5 +1,6 @@
 {
   "notes": "Leapers: short shrieks, sometimes a few in a row.",
+  "status": "published",
   "tags": ["necro"],
   "volume": 1,
   "jitter": 3,
@@ -20,7 +21,11 @@
         "nec/leaper_merge_08.ogg",
         "nec/leaper_merge_09.ogg",
         "nec/leaper_merge_10.ogg",
-        "nec/leaper_merge_11.ogg"
+        "nec/leaper_merge_11.ogg",
+        "To Sort/fs_leaper_new_merged_01.ogg",
+        "To Sort/fs_leaper_new_merged_02.ogg",
+        "To Sort/fs_leaper_new_merged_06.ogg",
+        "To Sort/fs_leaper_new_merged_07.ogg"
       ]
     }
   },

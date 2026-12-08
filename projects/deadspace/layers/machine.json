@@ -1,5 +1,6 @@
 {
   "notes": "Computers nearby: beeps and a sickbay console. One spot.",
+  "status": "published",
   "tags": ["machine"],
   "volume": 1,
   "normalize": -30,

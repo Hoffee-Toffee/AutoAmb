@@ -56,7 +56,8 @@ describe('plays with', () => {
     expect(r.tags).toEqual([{ tag: 'speech', limit: 1, sharedWith: speech }])
     const music = r.excluded.find((x) => x.tag === 'music')
     expect(music.layers).toContain('mus_hunter')
-    expect(music.layers.length).toBe(8)
+    // Every other music layer (the project grows in the Studio, so no fixed count).
+    expect(music.layers.length).toBe(Object.keys(layers).filter((n) => (layers[n].tags ?? []).includes('music')).length)
   })
 
   test('a music layer is excluded from speech and vocal layers', () => {

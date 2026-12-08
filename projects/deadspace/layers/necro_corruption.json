@@ -1,0 +1,31 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/corruption_body_00.ogg",
+        "To Sort/corruption_body_01.ogg",
+        "To Sort/corruption_body_02.ogg",
+        "To Sort/corruption_body_03.ogg",
+        "To Sort/corruption_body_04.ogg",
+        "To Sort/corruption_body_05.ogg",
+        "To Sort/corruption_body_06.ogg",
+        "To Sort/corruption_body_07.ogg",
+        "To Sort/corruption_body_08.ogg",
+        "To Sort/corruption_body_10.ogg",
+        "To Sort/corruption_body_11.ogg",
+        "To Sort/corruption_body_12.ogg",
+        "To Sort/corruption_body_13.ogg",
+        "To Sort/corruption_body_15.ogg",
+        "To Sort/corruption_body_16.ogg",
+        "To Sort/corruption_body_17.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 1, "spacing": 15, "jitter": 5 },
+    { "at": 2, "volume": 1, "spacing": 5, "jitter": 2 }
+  ],
+  "position": "per-appearance",
+  "tags": ["corruption", "necro"],
+  "status": "published"
+}

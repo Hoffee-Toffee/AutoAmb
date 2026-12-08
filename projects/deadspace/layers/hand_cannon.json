@@ -1,0 +1,19 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/finger_gun_fire_00.ogg",
+        "To Sort/finger_gun_fire_01.ogg",
+        "To Sort/finger_gun_fire_02.ogg",
+        "To Sort/finger_gun_fire_03.ogg",
+        "To Sort/finger_gun_fire_05.ogg",
+        "To Sort/finger_gun_fire_04.ogg",
+        "To Sort/finger_gun_fire_06.ogg",
+        "To Sort/finger_gun_fire_alt_03.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }],
+  "burst": { "count": [1, 6], "gap": [0.5, 1.5] },
+  "spacingFrom": "end"
+}

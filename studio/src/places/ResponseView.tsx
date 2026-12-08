@@ -10,12 +10,12 @@
 //   click a set's row: switch that set on (or off) from there up
 // Every edit goes into the draft (one undo step per drag).
 import { useMemo, useRef, useState } from 'react'
-import { ActionIcon, Button, Checkbox, Group, NumberInput, Paper, Stack, Table, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, Group, NumberInput, Paper, Select, Stack, Table, Text, Tooltip } from '@mantine/core'
 import { compileLayer } from '@engine/project/compile.js'
 import { valueAt, volumeAt, weightAt } from '@engine/utils/intensity.js'
 import { kindOf, type LayerJson } from '../model/kinds'
 import { useTransport, intensityNow } from '../transport/transport'
-import { clearOn, getValue, moveKey, movePoint, removePoint, setKey, setOnFrom, snapAt, spacingAxis, type Point, type Track } from '../model/points'
+import { clearOn, getValue, moveKey, movePoint, removePoint, runsWhere, setKey, setOnFrom, setPointValue, snapAt, spacingAxis, type Point, type PointSetting, type Track } from '../model/points'
 
 const W = 900, LEFT = 120, RIGHT = 16
 const COLORS = ['#4c6ef5', '#be4bdb', '#fa5252', '#12b886', '#fab005', '#15aabf', '#e64980', '#82c91e']
@@ -25,6 +25,7 @@ const db = (v: number) => (v > 0 ? 20 * Math.log10(v) : -Infinity)
 const fromDb = (d: number) => Number((10 ** (d / 20)).toPrecision(4))
 const STEPS = 200
 const grid = Array.from({ length: STEPS + 1 }, (_, i) => (2 * i) / STEPS)
+const STEP = 2 / STEPS
 const VOL_H = 110, ROW = 16, SP_H = 110, MIN_DB = -40, MAX_DB = 6
 // A drag only moves a key sideways once the pointer has gone this far sideways (px on screen).
 const SIDEWAYS = 8
@@ -82,7 +83,12 @@ export function ResponseView({ layer, name, onPoints, activeSet }: { layer: Laye
   // Spacing 0 (back to back) sits at the bottom of the scale.
   const ySp = (s: number) => spTop + 4 + (1 - Math.log(Math.max(spMin, Math.min(spMax, s || spMin)) / spMin) / span) * (SP_H - 8)
   const yToSp = (py: number) => spMin * Math.exp((1 - (Math.max(spTop + 4, Math.min(spTop + SP_H - 4, py)) - spTop - 4) / (SP_H - 8)) * span)
-  const line = (f: (i: number) => number, y: (v: number) => number) => grid.map((i) => `${x(i).toFixed(1)},${y(f(i)).toFixed(1)}`).join(' ')
+  // A line over the grid from intensity a to b (the whole range by default).
+  const line = (f: (i: number) => number, y: (v: number) => number, a = 0, b = 2) =>
+    grid.filter((i) => i >= a - 1e-9 && i <= b + 1e-9).map((i) => `${x(i).toFixed(1)},${y(f(i)).toFixed(1)}`).join(' ')
+  // Where each set is on, as stretches of intensity: a set's lines are drawn only there.
+  const onRuns = Object.fromEntries(sets.map((s) => [s, runsWhere(grid, (i) => on(s, i))]))
+  const offRuns = Object.fromEntries(sets.map((s) => [s, runsWhere(grid, (i) => !on(s, i))]))
 
   const toSvg = (e: { clientX: number; clientY: number }) => {
     const svg = svgRef.current!
@@ -166,24 +172,20 @@ export function ResponseView({ layer, name, onPoints, activeSet }: { layer: Laye
             <text x={LEFT - 8} y={yVol(10 ** (d / 20)) + 4} fill="#5c5f66" fontSize={10} textAnchor="end">{d}</text>
           </g>
         ))}
-        {sets.map((s, k) => (
-          <polyline key={s} points={line((i) => (on(s, i) ? vol(s, i) : 0), yVol)} fill="none" stroke={COLORS[k % COLORS.length]} strokeWidth={1.8} opacity={0.9} pointerEvents="none" clipPath="url(#volclip)" />
+        {/* Each set's volume where it's on; where it's off the line breaks. */}
+        {sets.map((s, k) => onRuns[s].map(([a, b]) =>
+          a === b ? (
+            <circle key={`${s}@${a}`} cx={x(a)} cy={yVol(vol(s, a))} r={1.8} fill={COLORS[k % COLORS.length]} pointerEvents="none" clipPath="url(#volclip)" />
+          ) : (
+            <polyline key={`${s}@${a}`} points={line((i) => vol(s, i), yVol, a, b)} fill="none" stroke={COLORS[k % COLORS.length]} strokeWidth={1.8} opacity={0.9} pointerEvents="none" clipPath="url(#volclip)" />
+          ),
         ))}
         <clipPath id="volclip"><rect x={LEFT} y={0} width={W - LEFT} height={VOL_H + 4} /></clipPath>
 
         <text x={8} y={onTop + 10} fill="#a6a7ab" fontSize={12}>Sets on</text>
         {sets.map((s, k) => {
           const y = onTop + k * ROW
-          const runs: [number, number][] = []
-          let start: number | null = null
-          grid.forEach((i, n) => {
-            const isOn = on(s, i)
-            if (isOn && start === null) start = i
-            if ((!isOn || n === grid.length - 1) && start !== null) {
-              runs.push([start, isOn ? i : grid[n - 1]])
-              start = null
-            }
-          })
+          const runs = onRuns[s]
           return (
             <g key={s}>
               <text x={LEFT - 6} y={y + 11} fill={activeSet === s ? '#fab005' : '#909296'} fontSize={10} textAnchor="end">{s}</text>
@@ -220,17 +222,33 @@ export function ResponseView({ layer, name, onPoints, activeSet }: { layer: Laye
         <text x={8} y={spTop + 26} fill="#909296" fontSize={10}>seconds (log)</text>
         <text x={8} y={spTop + 39} fill="#909296" fontSize={10}>white: whole layer</text>
         <text x={8} y={spTop + 52} fill="#909296" fontSize={10}>colour: one set</text>
+        <text x={8} y={spTop + 65} fill="#909296" fontSize={10}>dashed: set off</text>
         {axis.ticks.filter((t) => t >= spMin && t <= spMax).map((t) => (
           <g key={t}>
             <line x1={LEFT} x2={W - RIGHT} y1={ySp(t)} y2={ySp(t)} stroke="#25262b" />
             <text x={LEFT - 8} y={ySp(t) + 4} fill="#5c5f66" fontSize={10} textAnchor="end">{t >= 1 ? t : t.toFixed(t < 0.1 ? 2 : 1)}</text>
           </g>
         ))}
-        {sets.map((s, k) =>
-          grid.some((i) => spacing(s, i) > 0) ? (
-            <polyline key={s} points={line((i) => spacing(s, i) || spMax, ySp)} fill="none" stroke={COLORS[k % COLORS.length]} strokeWidth={activeSet === s ? 2.5 : 1.5} pointerEvents="none" />
-          ) : null,
-        )}
+        {/* Each set's spacing: solid where it's on, faint and dashed where it's off. */}
+        {sets.map((s, k) => {
+          if (!grid.some((i) => spacing(s, i) > 0)) return null
+          const f = (i: number) => spacing(s, i) || spMax
+          const color = COLORS[k % COLORS.length]
+          return (
+            <g key={s} pointerEvents="none">
+              {offRuns[s].map(([a, b]) => (
+                <polyline key={`off${a}`} points={line(f, ySp, a - STEP, b + STEP)} fill="none" stroke={color} strokeWidth={1} strokeDasharray="3 4" opacity={0.3} />
+              ))}
+              {onRuns[s].map(([a, b]) =>
+                a === b ? (
+                  <circle key={`on${a}`} cx={x(a)} cy={ySp(f(a))} r={activeSet === s ? 2.5 : 1.8} fill={color} />
+                ) : (
+                  <polyline key={`on${a}`} points={line(f, ySp, a, b)} fill="none" stroke={color} strokeWidth={activeSet === s ? 2.5 : 1.5} />
+                ),
+              )}
+            </g>
+          )
+        })}
 
         {points.map((p) => <line key={`k${p.at}`} x1={x(p.at)} x2={x(p.at)} y1={4} y2={H - 20} stroke={sel && Math.abs(sel.at - p.at) < 1e-9 ? '#fab005' : '#373a40'} strokeDasharray="3 3" pointerEvents="none" />)}
         {keys.map((k) => (
@@ -273,21 +291,28 @@ export function ResponseView({ layer, name, onPoints, activeSet }: { layer: Laye
         {probe !== null && <line x1={x(probe)} x2={x(probe)} y1={4} y2={H - 20} stroke="#4dabf7" strokeWidth={1.5} pointerEvents="none" />}
       </svg>
 
-      <Group gap="lg" mt={6} wrap="wrap" mih={20}>
-        {probe === null ? (
-          <Text size="xs" c="dimmed">
-            {editable
-              ? `Click a key to type its values below · drag to shape · double-click a track to add a key (spacing: ${activeSet ? `for ${activeSet}, the selected set` : 'for the whole layer; select a set above to key just that set'}) · Alt+click removes · click a set row to switch it on or off from there up (▾ marks those keys; each holds until the next, and the first also holds back to 0; with none, every set is on).`
-              : 'Hover to read values.'}
-          </Text>
-        ) : (
-          sets.map((s, k) => (
-            <Text key={s} size="xs" c={on(s, probe) ? undefined : 'dimmed'}>
-              <span style={{ color: COLORS[k % COLORS.length] }}>●</span> {s} at {probe.toFixed(2)}: {on(s, probe) ? `${db(vol(s, probe)).toFixed(1)} dB, every ${spacing(s, probe) ? spacing(s, probe).toFixed(1) + ' s' : 'back to back'}` : 'off'}
-            </Text>
-          ))
-        )}
-      </Group>
+      {/* The help and the hover readout share one grid cell, both always laid
+          out (one hidden), so the area keeps the height of the taller and
+          nothing below jumps while you hover. */}
+      <div style={{ display: 'grid', marginTop: 6 }}>
+        <Text size="xs" c="dimmed" style={{ gridArea: '1 / 1', visibility: probe === null ? 'visible' : 'hidden' }}>
+          {editable
+            ? `Click a key to type its values below · drag to shape · double-click a track to add a key (spacing: ${activeSet ? `for ${activeSet}, the selected set` : 'for the whole layer; select a set above to key just that set'}) · Alt+click removes · click a set row to switch it on or off from there up (▾ marks those keys; each holds until the next, and the first also holds back to 0; with none, every set is on).`
+            : 'Hover to read values.'}
+        </Text>
+        <Group gap="lg" wrap="wrap" style={{ gridArea: '1 / 1', alignContent: 'flex-start', visibility: probe === null ? 'hidden' : 'visible' }}>
+          {sets.map((s, k) => {
+            // While not hovering, laid out at the widest text it can show, to reserve its height.
+            const at = probe ?? 0
+            const isOn = probe === null || on(s, at)
+            return (
+              <Text key={s} size="xs" c={isOn ? undefined : 'dimmed'}>
+                <span style={{ color: COLORS[k % COLORS.length] }}>●</span> {s} at {at.toFixed(2)}: {probe === null ? '-00.0 dB, every 000.0 s' : isOn ? `${db(vol(s, at)).toFixed(1)} dB, every ${spacing(s, at) ? spacing(s, at).toFixed(1) + ' s' : 'back to back'}` : 'off'}
+              </Text>
+            )
+          })}
+        </Group>
+      </div>
 
       {editable && selPoint && (
         <KeyPanel
@@ -345,6 +370,8 @@ function KeyPanel({ point, points, sets, track, onNow, commit, onMoved, onClose 
     const next = movePoint(points, at, to)
     if (!next) return setAtError(`there's already a key at ${to}`)
     setAtError(null)
+    // Already there (e.g. the blur after Enter): no history step.
+    if (next === points) return
     commit(next, `move key ${at} → ${to}`)
     onMoved(Number(to.toFixed(2)))
   }
@@ -363,30 +390,37 @@ function KeyPanel({ point, points, sets, track, onNow, commit, onMoved, onClose 
             <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Close" onClick={onClose}>✕</ActionIcon>
           </Group>
         </Group>
-        <Group gap="xs" align="flex-end">
-          <NumberInput size="xs" w={110} label="At intensity" min={0} max={2} step={0.05} decimalScale={2} value={atText} error={atError}
-            onChange={setAtText} onBlur={moveTo} onKeyDown={(e) => e.key === 'Enter' && moveTo()} />
-          <div style={hl({ field: 'volume' })}>
-            <Group gap={4} align="flex-end" wrap="nowrap">
-              <NumberInput size="xs" w={100} label="Volume" suffix=" dB" step={0.5} max={12} decimalScale={1} placeholder="not keyed"
-                value={point.volume !== undefined ? Number(db(point.volume).toFixed(1)) : ''}
-                onChange={(v) => num(v) !== undefined && put({ field: 'volume' }, fromDb(num(v)!), 'key volume')} />
-              <NumberInput size="xs" w={80} label="as gain" step={0.05} min={0} decimalScale={3} placeholder="–"
-                value={point.volume ?? ''}
-                onChange={(v) => num(v) !== undefined && put({ field: 'volume' }, num(v)!, 'key volume')} />
-              {point.volume !== undefined && clear({ field: 'volume' }, 'volume')}
-            </Group>
-          </div>
-          <div style={hl({ field: 'spacing' })}>
-            <Group gap={4} align="flex-end" wrap="nowrap">
-              <NumberInput size="xs" w={110} label="Spacing (layer)" suffix=" s" min={0} step={0.5} decimalScale={2} placeholder="not keyed"
-                value={point.spacing ?? ''}
-                onChange={(v) => num(v) !== undefined && put({ field: 'spacing' }, num(v)!, 'key spacing')} />
-              {point.spacing !== undefined && clear({ field: 'spacing' }, 'spacing')}
-            </Group>
-          </div>
-        </Group>
+        <NumberInput size="xs" w={110} label="At intensity" min={0} max={2} step={0.05} decimalScale={2} value={atText} error={atError}
+          onChange={setAtText} onBlur={moveTo} onKeyDown={(e) => e.key === 'Enter' && moveTo()} />
 
+        {/* The whole layer's values, kept apart from the per-set rows below. */}
+        <Paper withBorder p={6} bg="dark.7">
+          <Text size="xs" fw={700} tt="uppercase" c="dimmed" mb={2}>Whole layer</Text>
+          <Group gap="xs" align="flex-end">
+            <div style={hl({ field: 'volume' })}>
+              <Group gap={4} align="flex-end" wrap="nowrap">
+                <NumberInput size="xs" w={130} label="Volume" suffix=" dB" step={0.5} max={12} decimalScale={1} placeholder="layer: not keyed"
+                  value={point.volume !== undefined ? Number(db(point.volume).toFixed(1)) : ''}
+                  onChange={(v) => num(v) !== undefined && put({ field: 'volume' }, fromDb(num(v)!), 'key volume')} />
+                <NumberInput size="xs" w={80} label="as gain" step={0.05} min={0} decimalScale={3} placeholder="–"
+                  value={point.volume ?? ''}
+                  onChange={(v) => num(v) !== undefined && put({ field: 'volume' }, num(v)!, 'key volume')} />
+                {point.volume !== undefined && clear({ field: 'volume' }, 'volume')}
+              </Group>
+            </div>
+            <div style={hl({ field: 'spacing' })}>
+              <Group gap={4} align="flex-end" wrap="nowrap">
+                <NumberInput size="xs" w={130} label="Spacing (layer)" suffix=" s" min={0} step={0.5} decimalScale={2} placeholder="layer: not keyed"
+                  value={point.spacing ?? ''}
+                  onChange={(v) => num(v) !== undefined && put({ field: 'spacing' }, num(v)!, 'key spacing')} />
+                {point.spacing !== undefined && clear({ field: 'spacing' }, 'spacing')}
+              </Group>
+            </div>
+          </Group>
+          <PointExtras values={point} onPut={(f, v, what) => commit(setPointValue(points, at, null, f, v), what)} />
+        </Paper>
+
+        <Text size="xs" fw={700} tt="uppercase" c="dimmed" mt={4}>Per set</Text>
         <Group gap="xs" align="center">
           <Text size="xs" fw={600} w={90}>Sets on</Text>
           {point.on ? (
@@ -410,19 +444,55 @@ function KeyPanel({ point, points, sets, track, onNow, commit, onMoved, onClose 
           return (
             <Group key={s} gap="xs" align="flex-end" style={hl({ set: s, field: 'spacing' })}>
               <Text size="xs" w={90} pb={6}>{s}</Text>
-              <NumberInput size="xs" w={110} label="Spacing" suffix=" s" min={0} step={0.5} decimalScale={2} placeholder={point.spacing !== undefined ? `layer: ${point.spacing}` : 'not keyed'}
+              <NumberInput size="xs" w={130} label="Set spacing" suffix=" s" min={0} step={0.5} decimalScale={2} placeholder={point.spacing !== undefined ? `from layer: ${point.spacing} s` : 'set: not keyed'}
                 value={own.spacing ?? ''}
                 onChange={(v) => num(v) !== undefined && put({ set: s, field: 'spacing' }, num(v)!, `key ${s} spacing`)} />
               {own.spacing !== undefined && clear({ set: s, field: 'spacing' }, `${s} spacing`)}
-              <NumberInput size="xs" w={90} label="Volume (gain)" min={0} step={0.05} decimalScale={3} placeholder="1"
+              <NumberInput size="xs" w={90} label="Set gain" min={0} step={0.05} decimalScale={3} placeholder="set: 1"
                 value={own.volume ?? ''}
                 onChange={(v) => num(v) !== undefined && put({ set: s, field: 'volume' }, num(v)!, `key ${s} volume`)} />
               {own.volume !== undefined && clear({ set: s, field: 'volume' }, `${s} volume`)}
+              <PointExtras values={own} set={s} onPut={(f, v, what) => commit(setPointValue(points, at, s, f, v), what)} />
             </Group>
           )
         })}
-        <Text size="xs" c="dimmed">A set's own spacing wins over the layer's at this key. Empty means not keyed here: the value is drawn between the keys around it.</Text>
+        <Text size="xs" c="dimmed">A set's own values win over the layer's at this key. Empty means not keyed here: numbers and pitch ranges blend between the keys around it; position holds from the key before.</Text>
       </Stack>
     </Paper>
+  )
+}
+
+const POSITIONS = [{ value: 'centre', label: 'Centre' }, { value: 'per-appearance', label: 'Per appearance' }, { value: 'per-sound', label: 'Per sound' }]
+
+/** A key's jitter, pitch range and position (not drawn on the graph). */
+function PointExtras({ values, set, onPut }: {
+  values: { jitter?: number; pitch?: number[]; position?: string }
+  set?: string
+  onPut: (field: PointSetting, v: number | number[] | string | undefined, what: string) => void
+}) {
+  const of = set ? `${set} ` : ''
+  const num = (v: string | number) => (v === '' || v === '-' ? undefined : Number(v))
+  const pitch = values.pitch
+  const putPitch = (i: number, v: number | undefined) => {
+    if (v === undefined || !(v > 0)) return
+    const next = [0, 1].map((j) => (j === i ? v : (pitch?.[j] ?? v)))
+    onPut('pitch', next, `key ${of}pitch`)
+  }
+  const x = (f: PointSetting) => (
+    <Tooltip label={`Remove this key's ${of}${f}`}><ActionIcon size="sm" variant="subtle" color="gray" onClick={() => onPut(f, undefined, `remove ${of}${f}`)}>×</ActionIcon></Tooltip>
+  )
+  return (
+    <Group gap="xs" align="flex-end" wrap="nowrap" mt={4}>
+      <NumberInput size="xs" w={90} label="Jitter" suffix=" s" min={0} step={0.5} decimalScale={2} placeholder="not keyed"
+        value={values.jitter ?? ''} onChange={(v) => num(v) !== undefined && onPut('jitter', num(v)!, `key ${of}jitter`)} />
+      {values.jitter !== undefined && x('jitter')}
+      <NumberInput size="xs" w={70} label="Pitch from" min={0.1} step={0.05} decimalScale={3} placeholder="–"
+        value={pitch?.[0] ?? ''} onChange={(v) => putPitch(0, num(v))} />
+      <NumberInput size="xs" w={70} label="to" min={0.1} step={0.05} decimalScale={3} placeholder="–"
+        value={pitch?.[1] ?? ''} onChange={(v) => putPitch(1, num(v))} />
+      {pitch !== undefined && x('pitch')}
+      <Select size="xs" w={140} label="Position" data={POSITIONS} placeholder="not keyed" clearable
+        value={values.position ?? null} onChange={(v) => onPut('position', v ?? undefined, v ? `key ${of}position` : `remove ${of}position`)} />
+    </Group>
   )
 }

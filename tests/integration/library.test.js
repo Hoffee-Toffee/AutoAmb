@@ -28,7 +28,7 @@ function makeProject() {
     cpSync(path.join(FIX, from), path.join(lib, to))
   }
   mkdirSync(path.join(dir, 'layers'))
-  const layer = { tags: [], sets: { main: { files: ['drips/drip a.wav', 'rooms/hum.wav'] } }, intensity: [{ at: 0, volume: 1, spacing: 5 }] }
+  const layer = { status: 'published', tags: [], sets: { main: { files: ['drips/drip a.wav', 'rooms/hum.wav'] } }, intensity: [{ at: 0, volume: 1, spacing: 5 }] }
   writeFileSync(path.join(dir, 'layers/test.json'), JSON.stringify(layer))
   return { dir, lib }
 }

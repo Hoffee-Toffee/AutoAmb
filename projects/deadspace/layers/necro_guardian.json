@@ -1,0 +1,57 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/ds_guardian_death_goo_00.ogg",
+        "To Sort/ds_guardian_death_goo_01.ogg",
+        "To Sort/ds_guardian_harpoon_slice_lrg_00.ogg",
+        "To Sort/ds_guardian_harpoon_slice_lrg_03.ogg",
+        "To Sort/ds_guardian_harpoon_stab_lrg_00.ogg",
+        "To Sort/ds_guardian_harpoon_stab_lrg_01.ogg",
+        "To Sort/ds_guardian_harpoon_stab_lrg_02.ogg",
+        "To Sort/ds_guardian_harpoon_stab_lrg_04.ogg",
+        "To Sort/guardian_008.ogg",
+        "To Sort/guardian_009.ogg",
+        "To Sort/guardian_011.ogg",
+        "To Sort/guardian_012.ogg",
+        "To Sort/guardian_053.ogg",
+        "To Sort/guardian_054.ogg",
+        "To Sort/guardian_055.ogg",
+        "To Sort/guardian_065.ogg",
+        "To Sort/guardian_074.ogg",
+        "To Sort/guardian_077.ogg",
+        "To Sort/guardian_078.ogg",
+        "To Sort/guardian_088.ogg"
+      ]
+    },
+    "groans": {
+      "files": [
+        "To Sort/guardian_095.ogg",
+        "To Sort/guardian_096.ogg",
+        "To Sort/guardian_097.ogg",
+        "To Sort/guardian_098.ogg",
+        "To Sort/guardian_099.ogg",
+        "To Sort/guardian_100.ogg",
+        "To Sort/guardian_101.ogg",
+        "To Sort/guardian_102.ogg",
+        "To Sort/guardian_103.ogg",
+        "To Sort/guardian_merge_00 (2).ogg",
+        "To Sort/guardian_merge_01 (2).ogg",
+        "To Sort/guardian_merge_02 (2).ogg",
+        "To Sort/guardian_merge_03 (2).ogg",
+        "To Sort/guardian_merge_04 (2).ogg",
+        "To Sort/guardian_merge_05 (2).ogg",
+        "To Sort/guardian_merge_06 (2).ogg",
+        "To Sort/guardian_merge_07 (2).ogg",
+        "To Sort/guardian_merge_08 (2).ogg"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 1, "spacing": 15, "jitter": 0 },
+    { "at": 2, "volume": 1, "spacing": 5, "jitter": 0 }
+  ],
+  "play": "together",
+  "startAt": "beginning",
+  "status": "published"
+}

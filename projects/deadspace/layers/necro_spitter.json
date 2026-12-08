@@ -1,0 +1,23 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/necroplayer_spitter_060.ogg",
+        "To Sort/necroplayer_spitter_061.ogg",
+        "To Sort/necroplayer_spitter_062.ogg",
+        "To Sort/necroplayer_spitter_063.ogg",
+        "To Sort/necroplayer_spitter_064.ogg",
+        "To Sort/necroplayer_spitter_065.ogg",
+        "To Sort/necroplayer_spitter_066.ogg",
+        "To Sort/necroplayer_spitter_070.ogg",
+        "To Sort/necroplayer_spitter_071.ogg",
+        "To Sort/necroplayer_spitter_072.ogg",
+        "To Sort/necroplayer_spitter_073.ogg",
+        "To Sort/necroplayer_spitter_082.ogg",
+        "To Sort/necroplayer_spitter_083.ogg",
+        "To Sort/necroplayer_spitter_084.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }]
+}

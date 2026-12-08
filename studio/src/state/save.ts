@@ -18,10 +18,11 @@ export function whyNotSave(): string | null {
   return null
 }
 
-/** Save every changed file (with an optional note). The caller refetches the project on success or conflicts. */
-export async function saveDraft(qc: QueryClient, note = ''): Promise<SaveResult> {
+/** Save every changed file, or only `only` (with an optional note). The caller refetches the project on success or conflicts. */
+export async function saveDraft(qc: QueryClient, note = '', only?: string[]): Promise<SaveResult> {
   const d = useDraft.getState()
-  const dirty = d.dirty()
+  const dirty = d.dirty().filter((p) => !only || only.includes(p))
+  if (!dirty.length) return { saved: true, unchanged: true }
   const files = Object.fromEntries(dirty.map((p) => [p, d.draft[p] ?? null]))
   const base = Object.fromEntries(dirty.map((p) => [p, d.saved[p] ?? null]))
   try {
@@ -35,4 +36,20 @@ export async function saveDraft(qc: QueryClient, note = ''): Promise<SaveResult>
   } catch (err) {
     return { saved: false, error: String(err) }
   }
+}
+
+/**
+ * A layer's status light (as in Statamic): 'published' (green: published and
+ * saved), 'changed' (orange: unsaved changes), 'unpublished' (no light).
+ */
+export type Light = 'published' | 'changed' | 'unpublished'
+export function lightOf(json: { status?: unknown } | undefined, dirty: boolean): Light {
+  if (dirty) return 'changed'
+  return json?.status === 'published' ? 'published' : 'unpublished'
+}
+export const LIGHT_COLOR: Record<Light, string | null> = { published: 'var(--mantine-color-green-6)', changed: 'var(--mantine-color-orange-6)', unpublished: null }
+export const LIGHT_TEXT: Record<Light, string> = {
+  published: 'Published and saved: plays in packs, streams and the mix.',
+  changed: 'Unsaved changes.',
+  unpublished: 'Unpublished: left out of packs, streams and the mix (you can still play it alone).',
 }

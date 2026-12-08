@@ -1,5 +1,6 @@
 {
   "notes": "Stingers: one hit at each cut that halts the music (a high ending in a sudden drop). Bigger highs get bigger stingers: brass stabs from 1.5, medium hits from 1.7, the long large ones from 1.85.",
+  "status": "published",
   "tags": ["stinger"],
   "trigger": "cut",
   "volume": 1,
@@ -64,7 +65,17 @@
         "sfx/stng_med_jg_28.exa.ogg",
         "sfx/stng_med_jg_29.exa.ogg",
         "sfx/stng_med_jg_30.exa.ogg",
-        "sfx/stng_med_jg_31.exa.ogg"
+        "sfx/stng_med_jg_31.exa.ogg",
+        "To Sort/enemy_spotted_01.exa.ogg",
+        "To Sort/enemy_spotted_02.exa.ogg",
+        "To Sort/enemy_spotted_03.exa.ogg",
+        "To Sort/enemy_spotted_04.exa.ogg",
+        "To Sort/enemy_spotted_05.exa.ogg",
+        "To Sort/enemy_spotted_06.exa.ogg",
+        "To Sort/enemy_spotted_07.exa.ogg",
+        "To Sort/enemy_spotted_08.exa.ogg",
+        "To Sort/enemy_spotted_09.exa.ogg",
+        "To Sort/enemy_spotted_10.exa.ogg"
       ]
     },
     "large": {

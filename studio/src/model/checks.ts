@@ -115,5 +115,22 @@ export function layerChecks(name: string, json: LayerJson, files?: Record<string
     const spaced = ((json.intensity ?? []) as unknown[]).some((p) => (p as { spacing?: unknown }).spacing !== undefined || Object.values((p as { sets?: Record<string, { spacing?: unknown }> }).sets ?? {}).some((v) => v.spacing !== undefined))
     if (spaced || 'spacing' in own) out.push({ file, level: 'note', field: 'spacing', message: 'spacing is ignored here: a triggered layer plays one sound per trigger' })
   }
+  // Per-set clock settings only apply to sets that play together, each on its
+  // own clock; stems never change pitch.
+  const together = c.cycleMode === undefined && !c.trigger
+  for (const [s, def] of Object.entries((json.sets ?? {}) as Record<string, Record<string, unknown>>)) {
+    if (!together) for (const k of ['spacingFrom', 'crossfade']) {
+      if (k in def) out.push({ file, level: 'note', set: s, message: `set ${s}: its own ${k} is ignored here (only for sets that play together; ${c.trigger ? 'a triggered layer' : 'these sets share one clock'})` })
+    }
+    if (c.cycleMode === 'stems' && 'pitch' in def) out.push({ file, level: 'note', set: s, message: `set ${s}: pitch is ignored (stems never change pitch, so they stay aligned)` })
+    // A file's own settings: left behind by a hand edit, or trims that would pull stems apart.
+    const own = (def.fileSettings ?? {}) as Record<string, Record<string, number>>
+    const listed = new Set((def.files ?? []) as string[])
+    const stale = Object.keys(own).filter((p) => !listed.has(p))
+    if (stale.length) out.push({ file, level: 'note', set: s, message: `set ${s}: settings for ${stale.length} file${stale.length > 1 ? 's' : ''} not in the set (${stale[0].split('/').pop()}${stale.length > 1 ? ', …' : ''}) do nothing` })
+    if (c.cycleMode === 'stems' && Object.values(own).some((o) => o.trimStart || o.trimEnd)) {
+      out.push({ file, level: 'warning', set: s, message: `set ${s}: a stem with a trim no longer lines up with the other stems` })
+    }
+  }
   return out
 }

@@ -1,0 +1,20 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/rig01_air_counter_01_00.ogg",
+        "To Sort/rig01_air_counter_start_01_00.ogg",
+        "To Sort/rig01_co2_release_01_00.ogg",
+        "To Sort/rig01_o2_refill_01_00.ogg",
+        "To Sort/rig01_shoulder_flaps_move_01_00.ogg",
+        "To Sort/rig01_shoulder_flaps_move_01_01.ogg",
+        "To Sort/rig01_zerog_land_merged_00.ogg",
+        "To Sort/rig01_zerog_launch_merged_00.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }],
+  "burst": { "count": [2, 4], "gap": [0.3, 1] },
+  "spacingFrom": "end",
+  "status": "unpublished"
+}

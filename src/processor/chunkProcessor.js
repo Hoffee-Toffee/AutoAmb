@@ -179,9 +179,12 @@ export async function generateFilterComplex(
 
       // A known rate first (sources may be 48 kHz; asetrate assumes 44.1k).
       // Then shape: end at the event's duration (sounds can be cut short,
-      // e.g. at a constant layer's epoch handover), then fades.
+      // e.g. at a constant layer's epoch handover), then fades. A sound that
+      // joins its file part-way (startAt 'anywhere') starts fileOffset
+      // seconds in, and is shaped from there like any sound of its duration.
       const shape = [
         'aresample=44100',
+        event.fileOffset > 0 ? `atrim=start_sample=${samples(event.fileOffset)},asetpts=PTS-STARTPTS` : '',
         `atrim=end_sample=${samples(duration)}`,
         fadeFilters(event, duration),
       ]

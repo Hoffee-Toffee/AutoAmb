@@ -1,5 +1,6 @@
 {
   "notes": "A soft ship alarm, then klaxons and sirens.",
+  "status": "published",
   "preset": "bed",
   "tags": ["alarm"],
   "crossfade": 1,

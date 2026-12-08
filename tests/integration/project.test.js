@@ -25,7 +25,7 @@ afterEach(() => {
   while (temps.length) rmSync(temps.pop(), { recursive: true, force: true })
 })
 const writeLayer = (dir, name, json) => fs.writeFile(path.join(dir, 'layers', `${name}.json`), JSON.stringify(json))
-const minimal = { tags: ['metal'], sets: { main: { files: ['sfx/a_1.ogg', 'sfx/a_2.ogg'] } }, intensity: [{ at: 0, volume: 1, spacing: 5 }] }
+const minimal = { status: 'published', tags: ['metal'], sets: { main: { files: ['sfx/a_1.ogg', 'sfx/a_2.ogg'] } }, intensity: [{ at: 0, volume: 1, spacing: 5 }] }
 
 describe('the Dead Space project', () => {
   test('every file passes the schema and cross-checks', () => {
@@ -34,7 +34,9 @@ describe('the Dead Space project', () => {
 
   test('loads into an engine config with every layer', () => {
     const cfg = loadProject(DS)
-    expect(Object.keys(cfg.layers).length).toBe(readdirSync(path.join(DS, 'layers')).length)
+    // Published layers play; unpublished ones are left out of the engine config (but listed).
+    expect(Object.keys(cfg.layers).length + cfg.unpublishedLayers.length).toBe(readdirSync(path.join(DS, 'layers')).length)
+    for (const n of cfg.unpublishedLayers) expect(cfg.layers[n]).toBeUndefined()
     expect(cfg.config.cacheDir).toBe(path.join(DS, 'cache'))
     expect(cfg.director.tagLimits.music).toBe(1)
   })
@@ -185,5 +187,19 @@ describe('the old folder + pattern form (still compiled, for old packs and the m
     expect(files).not.toContain('layers/list.json')
     expect(files).toContain('layers/old.json') // include / exclude are gone
     expect(files).toContain('layers/rooted.json') // paths are relative to the library root
+  })
+})
+
+describe('layer status', () => {
+  test('an unpublished layer (the default) is left out of the engine config; a published layer plays', async () => {
+    const dir = tempProject()
+    await writeLayer(dir, 'pub', minimal)
+    const { status, ...draft } = minimal
+    await writeLayer(dir, 'wip', draft)
+    await writeLayer(dir, 'wip2', { ...minimal, status: 'unpublished' })
+    const cfg = loadProject(dir)
+    expect(Object.keys(cfg.layers)).toEqual(['pub'])
+    expect(cfg.unpublishedLayers.sort()).toEqual(['wip', 'wip2'])
+    expect(cfg.unpublished).toBeUndefined()
   })
 })

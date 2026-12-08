@@ -1,5 +1,6 @@
 {
   "notes": "Tension pieces 01-06, each with its own stems.",
+  "status": "published",
   "preset": "stems",
   "tags": ["music"],
   "sets": {
@@ -48,5 +49,6 @@
   "volume": 0.4,
   "transition": "slow",
   "buildIn": 90,
-  "pickWeight": 2
+  "pickWeight": 2,
+  "startAt": "anywhere"
 }

@@ -135,5 +135,8 @@ export function loadProject(dir = defaultProjectDir()) {
     cacheDir: path.join(dir, 'cache'),
   })
   config.project = { dir, name: read.project.name, library: read.project.library }
+  // Unpublished layers never reach the engine (packs, streams, renders): only published layers play.
+  config.unpublishedLayers = Object.keys(config.unpublished)
+  delete config.unpublished
   return config
 }

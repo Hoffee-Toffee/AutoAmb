@@ -1,5 +1,6 @@
 {
   "notes": "Patients on the psych ward.",
+  "status": "published",
   "tags": ["vocal"],
   "volume": 1,
   "normalize": -28,

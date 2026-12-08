@@ -1,47 +1,72 @@
 {
   "notes": "A brute: a rumble and distant roars, then close roars and charges. One brute, one place.",
+  "status": "published",
   "tags": ["necro"],
   "volume": 1,
   "jitter": 3,
   "position": "per-appearance",
   "pickWeight": 0.2,
   "sets": {
-    "rumble": {
-      "files": ["nec/brute_72.ogg"],
+    "idle": {
+      "files": [
+        "To Sort/brut_vx_idle_01_nr_00.ogg",
+        "To Sort/brut_vx_idle_01_nr_01.ogg",
+        "To Sort/brut_vx_idle_01_nr_02.ogg",
+        "To Sort/brut_vx_idle_01_nr_03.ogg",
+        "To Sort/brut_vx_idle_01_nr_04.ogg",
+        "To Sort/brut_vx_idle_01_nr_05.ogg",
+        "To Sort/brut_vx_idle_01_nr_06.ogg",
+        "To Sort/brut_vx_idle_01_nr_07.ogg",
+        "To Sort/brut_vx_idle_01_nr_08.ogg"
+      ],
       "notes": "brute_72_super and tramtunnel_z02_95 are copies."
     },
-    "distant": { "files": ["nec/distant_pos_brute_roar_01.exa.ogg"] },
-    "roar": { "files": ["nec/cfs_brute_roar_04.exa.ogg", "nec/cfs_brute_roar_ext_01.exa.ogg"] },
-    "charge": { "files": ["nec/brute_charge_attack_01.exa.ogg"] }
+    "distant": {
+      "files": [
+        "nec/distant_pos_brute_roar_01.exa.ogg",
+        "nec/cfs_brute_roar_04.exa.ogg",
+        "nec/cfs_brute_roar_ext_01.exa.ogg",
+        "To Sort/cfs_brute_roar_01.exa.ogg",
+        "To Sort/cfs_brute_roar_02.exa.ogg",
+        "To Sort/cfs_brute_roar_03.exa.ogg",
+        "To Sort/cfs_brute_roar_05.exa.ogg",
+        "To Sort/cfs_brute_snarl_01.exa.ogg",
+        "To Sort/cfs_brute_snarl_02.exa.ogg",
+        "To Sort/cfs_brute_snarl_03.exa.ogg",
+        "To Sort/cfs_brute_snarl_04.exa.ogg",
+        "To Sort/cfs_brute_snarl_05.exa.ogg"
+      ]
+    },
+    "roar": {
+      "files": [
+        "To Sort/brute_merged_14 (2).ogg",
+        "To Sort/brute_merged_15 (2).ogg",
+        "To Sort/brute_merged_16 (2).ogg",
+        "nec/brute_72.ogg",
+        "nec/brute_charge_attack_01.exa.ogg"
+      ]
+    }
   },
   "intensity": [
     {
       "at": 0,
       "volume": 0.2,
-      "on": ["rumble", "distant"],
-      "sets": { "rumble": { "spacing": 40 }, "distant": { "spacing": 30 } }
+      "on": ["distant"],
+      "sets": { "distant": { "spacing": 15 }, "idle": { "spacing": 20 } }
     },
     {
       "at": 0.8,
       "volume": 0.3,
-      "on": ["rumble", "distant", "roar"],
-      "sets": {
-        "rumble": { "spacing": 35 },
-        "distant": { "spacing": 25 },
-        "roar": { "spacing": 25 }
-      }
+      "on": ["idle"],
+      "sets": { "distant": { "spacing": 20 }, "roar": { "spacing": 15 }, "idle": { "spacing": 30 } }
     },
     {
       "at": 1.4,
       "volume": 0.4,
-      "on": ["roar", "charge"],
-      "sets": { "roar": { "spacing": 14 }, "charge": { "spacing": 18 } }
+      "on": ["idle", "roar"],
+      "sets": { "roar": { "spacing": 10 }, "idle": { "spacing": 15 } }
     },
-    {
-      "at": 2,
-      "volume": 0.45,
-      "on": ["roar", "charge"],
-      "sets": { "roar": { "spacing": 10 }, "charge": { "spacing": 12 } }
-    }
-  ]
+    { "at": 2, "volume": 0.45, "on": ["roar"], "sets": { "roar": { "spacing": 10 } } }
+  ],
+  "spacingFrom": "end"
 }

@@ -1,0 +1,13 @@
+{
+  "sets": {
+    "main": {
+      "files": [
+        "To Sort/guardian_pod_05.ogg",
+        "To Sort/guardian_pod_08.ogg",
+        "To Sort/guardian_pod_10.ogg",
+        "To Sort/guardian_pod_33.ogg"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 20 }]
+}

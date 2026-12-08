@@ -1,10 +1,14 @@
 // The Library drawer (STUDIO-SPEC.md section 10; LIBRARY-SPEC.md 2.1, 2.5, 4):
 // the whole library as one folder tree, a text search under a folder or
-// everywhere (bin only when asked), listening through files by keyboard, a
-// waveform with how each file's ends sound, a shortlist to add to any set or
-// make a new layer from, and the library itself: new folders, move, rename,
-// reject (to bin, never deleted) and import (with a check for copies).
-// A move or rename updates every layer listing the files in one undoable step.
+// everywhere (bin only when asked), listening through files by keyboard (the
+// playing row scrolls into view), a slim scrub bar showing how each file's
+// ends sound, a selection to add to any set (or a new set, or a new layer),
+// and the library itself: new folders, move, rename, reject (to bin, never
+// deleted) and import (with a check for copies). A move or rename updates
+// every layer listing the files in one undoable step.
+//
+// Layout: the search bar and the selection bar stay put; only the file list
+// scrolls. Unused-only and hide-copies are on by default.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActionIcon, Badge, Button, Checkbox, Drawer, Group, Kbd, Menu, Modal, RangeSlider, ScrollArea, Select, Stack, Table, Tabs, Text, TextInput, Tooltip, UnstyledButton,
@@ -16,35 +20,43 @@ import { kindOf, type LayerJson } from '../model/kinds'
 import { applyMoves, audioUrl, folderOf, nameOf, removeEverywhere, usersOf } from '../model/library'
 import { playPreview, seekPreview, stopPreview, togglePreview, usePreview } from '../transport/preview'
 import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
-import { useLibFolders, useLibSearch } from '../places/FilePicker'
+import { useLibFolders } from '../places/FilePicker'
+import { NewLayerDialog } from '../places/LayerActions'
+import { useSelection } from '../model/selection'
 
 interface Wave { duration: number; peaks: [number, number][]; head: number; tail: number; silentHead: number; silentTail: number }
 interface CopyGroup { files: { file: string; duration: number; usedBy: string[] }[] }
-interface Row { path: string; duration: number | null; loudness: number | null; copies: string[] }
+interface Row { path: string; duration: number | null; loudness: number | null; copies: number; group: number | null; copyOf: string | null }
 interface Arrival { file: File; folder: string; exact: string[]; similar: string[]; url: string }
+type Measured = Record<string, { duration: number | null; loudness: number | null }>
 
 const DIP = 0.5 // seconds of quieter ends that make a looping file's join audible
+const PAGE = 500
 const mmss = (s: number | null) => (s == null ? '–' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`)
 const depth = (p: string) => (p ? p.split('/').length : 0)
+const SET_NAME = /^[a-z0-9_]+$/i
 
-function Waveform({ wave, pos, onSeek }: { wave: Wave; pos: number | null; onSeek: (t: number) => void }) {
-  const W = 900, H = 90
-  const x = (t: number) => (t / wave.duration) * W
-  const n = wave.peaks.length
+/** A slim scrub bar: where the file is, its quieter ends shaded; click to play from there. */
+function ScrubBar({ wave, duration, pos, onSeek }: { wave?: Wave; duration: number | null; pos: number | null; onSeek: (t: number) => void }) {
+  const W = 900, H = 22
+  const len = wave?.duration ?? duration ?? 0
+  const x = (t: number) => (len ? (t / len) * W : 0)
+  const n = wave?.peaks.length ?? 0
   return (
-    <svg width="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ display: 'block', cursor: 'pointer', background: 'var(--mantine-color-dark-6)', borderRadius: 4 }}
+    <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ display: 'block', cursor: 'pointer', background: 'var(--mantine-color-dark-6)', borderRadius: 4 }}
       onClick={(e) => {
+        if (!len) return
         const r = e.currentTarget.getBoundingClientRect()
-        onSeek(((e.clientX - r.left) / r.width) * wave.duration)
-      }}
-    >
+        onSeek(((e.clientX - r.left) / r.width) * len)
+      }}>
       <title>Click to play from there</title>
-      {wave.head > 0 && <rect x={0} width={x(wave.head)} height={H} fill="#fab005" opacity={0.15} />}
-      {wave.tail > 0 && <rect x={W - x(wave.tail)} width={x(wave.tail)} height={H} fill="#fab005" opacity={0.15} />}
-      {wave.peaks.map(([mn, mx], i) => (
-        <line key={i} x1={(i / n) * W} x2={(i / n) * W} y1={H / 2 - mx * (H / 2)} y2={H / 2 - mn * (H / 2) + 0.5} stroke="#74c0fc" strokeWidth={W / n} />
+      {wave && wave.head > 0 && <rect x={0} width={x(wave.head)} height={H} fill="#fab005" opacity={0.18} />}
+      {wave && wave.tail > 0 && <rect x={W - x(wave.tail)} width={x(wave.tail)} height={H} fill="#fab005" opacity={0.18} />}
+      {wave?.peaks.map(([mn, mx], i) => (
+        <line key={i} x1={(i / n) * W} x2={(i / n) * W} y1={H / 2 - mx * (H / 2)} y2={H / 2 - mn * (H / 2) + 0.5} stroke="#4dabf7" strokeOpacity={0.55} strokeWidth={W / n} />
       ))}
-      {pos !== null && <line x1={x(pos)} x2={x(pos)} y1={0} y2={H} stroke="#fff" strokeWidth={1.5} />}
+      {pos !== null && len > 0 && <rect x={0} width={x(pos)} height={H} fill="#4dabf7" opacity={0.15} />}
+      {pos !== null && <line x1={x(pos)} x2={x(pos)} y1={0} y2={H} stroke="#fff" strokeWidth={2} />}
     </svg>
   )
 }
@@ -57,7 +69,22 @@ const toBase64 = (f: File) =>
     r.readAsDataURL(f)
   })
 
-export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+/** The search, debounced; `limit` grows when the whole result set is wanted (select all). */
+function useSearch(q: string, under: string, hidden: boolean, limit: number, enabled: boolean) {
+  const [text, setText] = useState(q)
+  useEffect(() => {
+    const t = setTimeout(() => setText(q), 250)
+    return () => clearTimeout(t)
+  }, [q])
+  return useQuery({
+    queryKey: ['lib-search', text, under, hidden, limit],
+    enabled,
+    queryFn: () => api<{ total: number; files: Row[] }>(`/api/lib/search?q=${encodeURIComponent(text)}&under=${encodeURIComponent(under)}&hidden=${hidden ? 1 : 0}&limit=${limit}`),
+    placeholderData: (prev) => prev,
+  })
+}
+
+export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolean; onClose: () => void; onOpenLayer?: (name: string) => void }) {
   const qc = useQueryClient()
   const draft = useDraft((s) => s.draft)
   const edit = useDraft((s) => s.edit)
@@ -65,57 +92,75 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
   const [folder, setFolder] = useState('') // '' = the whole library
   const [find, setFind] = useState('')
   const [bin, setBin] = useState(false)
-  const [unused, setUnused] = useState(false)
-  const [hideCopies, setHideCopies] = useState(false)
+  const [unused, setUnused] = useState(true)
+  const [hideCopies, setHideCopies] = useState(true)
   const [len, setLen] = useState<[number, number]>([0, 600])
   const [loud, setLoud] = useState<[number, number]>([-60, 0])
+  const [limit, setLimit] = useState(PAGE)
   const [selected, setSelected] = useState<string | null>(null)
-  const [shortlist, setShortlist] = useState<string[]>([])
   const [through, setThrough] = useState(false) // listen-through: the next file plays when one ends
-  const [adding, setAdding] = useState<null | 'set' | 'layer'>(null)
+  const [adding, setAdding] = useState<null | { mode: 'set' | 'layer'; files: string[] }>(null)
   const [ask, setAsk] = useState<null | { title: string; label: string; initial: string; folders?: boolean; run: (v: string) => Promise<void> | void }>(null)
   const [askValue, setAskValue] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
   const [arrivals, setArrivals] = useState<Arrival[]>([])
   const [dragging, setDragging] = useState(false)
+  const [gone, setGone] = useState<Set<string>>(new Set()) // rejected or moved away: hidden at once
+  const [measured, setMeasured] = useState<Measured>({})
   // Files play in the shared preview player (keys "lib:<path>"), at their layer's level.
   const preview = usePreview()
   const loaded = preview.key?.startsWith('lib:') ? preview.key.slice(4) : null
-  const pos = loaded && loaded === selected ? preview.pos : null
 
   // A search needs words or a folder (the whole library is 20k+ files).
   const searching = opened && (find.trim().length > 0 || folder !== '')
-  const found = useLibSearch(find, folder, bin, searching)
+  useEffect(() => setLimit(PAGE), [find, folder, bin])
+  const found = useSearch(find, folder, bin, limit, searching)
   const users = useMemo(() => usersOf(Object.fromEntries(Object.entries(draft).filter(([p]) => p.startsWith('layers/')).map(([p, j]) => [p.slice(7, -5), j as LayerJson]))), [draft])
-
-  // Measure files never measured (new files) among those shown.
-  const unmeasured = (found.data?.files ?? []).filter((f) => f.duration === null).map((f) => f.path)
-  const measure = useQuery({
-    queryKey: ['measure', unmeasured],
-    enabled: opened && unmeasured.length > 0,
-    queryFn: async () => {
-      const r = await api<{ measured: number }>('/api/measure', { method: 'POST', body: { paths: unmeasured.slice(0, 500) } })
-      qc.invalidateQueries({ queryKey: ['lib-search'] })
-      return r
-    },
-    staleTime: Infinity,
-  })
-  const copies = useQuery({ queryKey: ['copies'], queryFn: () => api<{ groups: CopyGroup[]; scanned: number | null; scan: { done: boolean; error: string | null } | null }>('/api/copies'), enabled: opened, refetchInterval: (q) => (q.state.data?.scan && !q.state.data.scan.done ? 3000 : false) })
 
   const rows: Row[] = useMemo(() => {
     let r = searching ? (found.data?.files ?? []) : []
+    r = r.map((x) => (measured[x.path] ? { ...x, ...measured[x.path] } : x)).filter((x) => !gone.has(x.path))
     if (unused) r = r.filter((x) => !users.get(x.path)?.length)
-    if (hideCopies) r = r.filter((x) => !x.copies.length || users.get(x.path)?.length)
+    if (hideCopies) r = r.filter((x) => !x.copyOf)
     r = r.filter((x) => x.duration === null || (x.duration >= len[0] && (len[1] >= 600 || x.duration <= len[1])))
     r = r.filter((x) => x.loudness === null || x.loudness <= -70 || (x.loudness >= loud[0] && x.loudness <= loud[1]) || (loud[0] <= -60 && x.loudness < -60))
     return r
-  }, [found.data, searching, unused, hideCopies, len, loud, users])
+  }, [found.data, searching, measured, gone, unused, hideCopies, len, loud, users])
 
+  // Measure files never measured, in small batches, the rows on screen first;
+  // results merge in place (the search isn't fetched again).
+  const asked = useRef(new Set<string>())
+  useEffect(() => {
+    if (!opened) return
+    let stop = false
+    const run = async () => {
+      for (;;) {
+        const todo = rows.filter((r) => r.duration === null && !asked.current.has(r.path)).slice(0, 25).map((r) => r.path)
+        if (!todo.length || stop) return
+        todo.forEach((p) => asked.current.add(p))
+        try {
+          const r = await api<{ files: Measured }>('/api/measure', { method: 'POST', body: { paths: todo } })
+          if (stop) return
+          setMeasured((m) => ({ ...m, ...r.files }))
+          return // the new rows re-run this effect for the next batch
+        } catch {
+          return
+        }
+      }
+    }
+    void run()
+    return () => { stop = true }
+  }, [rows, opened])
+  const measuring = rows.some((r) => r.duration === null && !asked.current.has(r.path))
+
+  const copies = useQuery({ queryKey: ['copies'], queryFn: () => api<{ groups: CopyGroup[]; scanned: number | null; scan: { done: boolean; error: string | null } | null }>('/api/copies'), enabled: opened, refetchInterval: (q) => (q.state.data?.scan && !q.state.data.scan.done ? 3000 : false) })
+
+  const { picked, setPicked, check, row: rowClick, all: pickAll, none: pickNone } = useSelection(rows.map((r) => r.path))
   const current = rows.find((r) => r.path === selected) ?? null
   const wave = useQuery({
-    queryKey: ['wave', selected],
+    queryKey: ['wave', selected, 300],
     enabled: Boolean(selected),
-    queryFn: () => api<Wave>(`/api/waveform?path=${encodeURIComponent(selected!)}`),
+    queryFn: () => api<Wave>(`/api/waveform?path=${encodeURIComponent(selected!)}&buckets=300`),
     staleTime: Infinity,
   })
   // Layers that loop this file: beds, stems, and layers that hold a file.
@@ -144,6 +189,12 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
     })
     setSelected(p)
   }
+  // The playing (or selected) row scrolls into view, e.g. when listen-through moves on.
+  const rowRefs = useRef(new Map<string, HTMLTableRowElement>())
+  useEffect(() => {
+    const p = loaded ?? selected
+    if (p) rowRefs.current.get(p)?.scrollIntoView({ block: 'nearest' })
+  }, [loaded, selected])
   // Stops only the Library's own preview.
   const stop = () => {
     if (usePreview.getState().key?.startsWith('lib:')) stopPreview()
@@ -158,13 +209,22 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
       setSelected(next.path)
     }
   }
-  const flag = (p: string) => setShortlist((l) => (l.includes(p) ? l.filter((x) => x !== p) : [...l, p]))
+  const toggle = (p: string) => setPicked((l) => (l.includes(p) ? l.filter((x) => x !== p) : [...l, p]))
+  const allPicked = rows.length > 0 && rows.every((r) => picked.includes(r.path))
 
   // Listen-through keys (not while typing in a field).
   useEffect(() => {
     if (!opened) return
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return
+      // Ctrl+A: select every file shown; Ctrl+D: select none.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'a' || e.key === 'd')) {
+        e.preventDefault()
+        if (e.key === 'a') pickAll()
+        else pickNone()
+        return
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === 'ArrowDown' || e.key === 'j') step(1), e.preventDefault()
       else if (e.key === 'ArrowUp' || e.key === 'k') step(-1), e.preventDefault()
       else if (e.key === ' ' && selected) {
@@ -173,7 +233,8 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
         else play(selected)
       } else if (e.key === 'ArrowRight' && loaded) seekPreview((preview.pos ?? 0) + 10)
       else if (e.key === 'ArrowLeft' && loaded) seekPreview(Math.max(0, (preview.pos ?? 0) - 10))
-      else if (e.key === 'f' && selected) flag(selected)
+      else if ((e.key === 'x' || e.key === 'f') && selected) toggle(selected)
+      else if (e.key === 'Delete' && selected) reject([selected])
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -184,23 +245,29 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
 
   // ── changing the library ──
   const refresh = () => {
-    for (const k of ['lib-folders', 'lib-search', 'lib-info', 'layer-files', 'wave']) qc.invalidateQueries({ queryKey: [k] })
+    for (const k of ['lib-folders', 'lib-search', 'lib-info', 'layer-files']) qc.invalidateQueries({ queryKey: [k] })
   }
   /** Run a library change; moved paths update every layer that lists them (one undoable step). */
   const change = async (what: string, run: () => Promise<{ moved?: Record<string, string> }>, removeFromSets = false) => {
     setProblem(null)
-    stop()
     try {
       const { moved = {} } = await run()
       const old = Object.keys(moved)
+      if (old.includes(loaded ?? '')) stop()
       if (old.some((p) => users.has(p))) {
         edit(what, (d) => {
           if (removeFromSets) removeEverywhere(d, old)
           else applyMoves(d, moved)
         })
       }
-      setShortlist((l) => (removeFromSets ? l.filter((p) => !moved[p]) : l.map((p) => moved[p] ?? p)))
-      setSelected((s) => (s && moved[s] && !removeFromSets ? moved[s] : s && moved[s] ? null : s))
+      // Rejected files (and files moved out of view) disappear at once.
+      setGone((g) => new Set([...g, ...old]))
+      setPicked((l) => (removeFromSets ? l.filter((p) => !moved[p]) : l.map((p) => moved[p] ?? p)))
+      if (selected && moved[selected]) {
+        // Selection moves on to the next file when the selected one is rejected.
+        const i = rows.findIndex((r) => r.path === selected)
+        setSelected(removeFromSets ? (rows.slice(i + 1).find((r) => !moved[r.path])?.path ?? null) : moved[selected])
+      }
       refresh()
     } catch (err) {
       setProblem(err instanceof Error ? err.message : String(err))
@@ -214,14 +281,14 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
     })
   const reject = (paths: string[]) => {
     const inUse = paths.filter((p) => users.get(p)?.length)
-    const note = inUse.length ? ` ${inUse.length} of them ${inUse.length > 1 ? 'are' : 'is'} in layers and will be taken out of their sets (undoable).` : ''
-    if (!window.confirm(`Move ${paths.length} file${paths.length > 1 ? 's' : ''} to bin? Nothing is deleted.${note}`)) return
+    if (inUse.length && !window.confirm(`${inUse.length} of these ${inUse.length > 1 ? 'are' : 'is'} in layers and will be taken out of their sets (undoable). Move ${paths.length} file${paths.length > 1 ? 's' : ''} to bin?`)) return
     void change(`reject ${paths.length} file${paths.length > 1 ? 's' : ''} (to bin)`, () => api('/api/lib/reject', { method: 'POST', body: { paths } }), true)
   }
   const prompt = (title: string, label: string, initial: string, run: (v: string) => Promise<void> | void, pickFolder = false) => {
     setAskValue(initial)
     setAsk({ title, label, initial, run, folders: pickFolder })
   }
+  const rename = (p: string) => prompt('Rename file', 'New name', nameOf(p), (v) => change(`rename ${nameOf(p)} → ${v}`, () => api('/api/lib/move', { method: 'POST', body: { from: p, to: folderOf(p) ? `${folderOf(p)}/${v}` : v } })))
   // Import: dropped files go into the open folder; copies are shown before they're written.
   const importFiles = async (files: File[]) => {
     setProblem(null)
@@ -256,23 +323,35 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
     .filter(([p, j]) => p.startsWith('layers/') && j && (j as LayerJson).sets)
     .map(([p, j]) => ({ name: p.slice(7, -5), sets: Object.keys((j as LayerJson).sets ?? {}) }))
     .sort((a, b) => a.name.localeCompare(b.name))
+  const fileActions = (paths: string[]) => (
+    <>
+      <Menu.Item onClick={() => setAdding({ mode: 'set', files: paths })}>Add to a layer…</Menu.Item>
+      <Menu.Item onClick={() => setAdding({ mode: 'layer', files: paths })}>New layer from {paths.length > 1 ? 'these' : 'this'}…</Menu.Item>
+      <Menu.Divider />
+      {paths.length === 1 && <Menu.Item onClick={() => rename(paths[0])}>Rename…</Menu.Item>}
+      <Menu.Item onClick={() => prompt(`Move ${paths.length > 1 ? `${paths.length} files` : 'file'} to a folder`, 'Folder', folderOf(paths[0]), (v) => moveTo(paths, v), true)}>Move to folder…</Menu.Item>
+      <Menu.Item color="red" onClick={() => reject(paths)}>Reject (to bin)</Menu.Item>
+    </>
+  )
 
   return (
-    <Drawer opened={opened} onClose={onClose} position="right" size="85%" title="Library">
-      <Tabs defaultValue="files">
+    <Drawer opened={opened} onClose={onClose} position="right" size="85%" title="Library"
+      styles={{ content: { display: 'flex', flexDirection: 'column' }, body: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: 8 } }}>
+      <Tabs defaultValue="files" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <Tabs.List mb="sm">
           <Tabs.Tab value="files">Files</Tabs.Tab>
           <Tabs.Tab value="copies">Copies {copies.data ? `(${copies.data.groups.length})` : ''}</Tabs.Tab>
         </Tabs.List>
 
-        <Tabs.Panel value="files">
-          <Group align="flex-start" gap="md" wrap="nowrap"
+        <Tabs.Panel value="files" style={{ flex: 1, minHeight: 0 }}>
+          <Group align="stretch" gap="md" wrap="nowrap" h="100%"
             onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => { e.preventDefault(); setDragging(false); void importFiles([...e.dataTransfer.files]) }}
             style={{ outline: dragging ? '2px dashed var(--mantine-color-blue-5)' : undefined, borderRadius: 4 }}>
-            <Stack w={230} gap={0} style={{ flexShrink: 0 }}>
-              <Group gap={4} mb={4}>
+            {/* Folder tree: fixed buttons on top, the tree scrolls (scrollbar kept clear of the ⋯ menus). */}
+            <Stack w={240} gap={4} style={{ flexShrink: 0, minHeight: 0 }}>
+              <Group gap={4}>
                 <Button size="compact-xs" variant="subtle" onClick={() => prompt('New folder', `Name (inside ${folder || 'the library root'}; use / for deeper folders)`, '', async (v) => {
                   try {
                     await api('/api/lib/mkdir', { method: 'POST', body: { path: folder ? `${folder}/${v}` : v } })
@@ -285,13 +364,13 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
                   <Button size="compact-xs" variant="subtle" onClick={async () => { await api('/api/lib/rescan', { method: 'POST' }); refresh() }}>Rescan</Button>
                 </Tooltip>
               </Group>
-              <ScrollArea h="calc(100vh - 170px)">
+              <ScrollArea style={{ flex: 1 }} offsetScrollbars scrollbarSize={8}>
                 <UnstyledButton onClick={() => setFolder('')} py={3} px={6} style={{ display: 'block', width: '100%', borderRadius: 4, background: folder === '' ? 'var(--mantine-color-dark-5)' : undefined }}>
                   <Text size="sm">All folders</Text>
                   <Text size="xs" c="dimmed">{folders.data ? `${folders.data.files} files${bin ? '' : ', bin left out'}` : '…'}</Text>
                 </UnstyledButton>
                 {(folders.data?.folders ?? []).filter((f) => f.path).map((f) => (
-                  <Group key={f.path} gap={0} wrap="nowrap" style={{ borderRadius: 4, background: folder === f.path ? 'var(--mantine-color-dark-5)' : undefined }}>
+                  <Group key={f.path} gap={0} wrap="nowrap" pr={4} style={{ borderRadius: 4, background: folder === f.path ? 'var(--mantine-color-dark-5)' : undefined }}>
                     <UnstyledButton onClick={() => { setFolder(f.path); if (f.hidden) setBin(true) }} py={2} pr={4} pl={6 + 12 * (depth(f.path) - 1)} style={{ flex: 1, minWidth: 0 }}>
                       <Text size="sm" c={f.hidden ? 'dimmed' : undefined} truncate>{nameOf(f.path)}{f.hidden ? ' (rejects)' : ''}</Text>
                       <Text size="xs" c="dimmed">{f.files} files</Text>
@@ -317,17 +396,18 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
               </ScrollArea>
             </Stack>
 
-            <Stack style={{ flex: 1, minWidth: 0 }} gap="xs">
+            <Stack style={{ flex: 1, minWidth: 0, minHeight: 0 }} gap="xs">
+              {/* Fixed on top: search and filters, then the file being played. */}
               <Group gap="sm" align="flex-end">
                 <TextInput size="xs" w={240} placeholder={`Search ${folder || 'the whole library'}`} value={find} onChange={(e) => setFind(e.currentTarget.value)} data-autofocus />
-                <Checkbox size="xs" label="Include bin" checked={bin} onChange={(e) => setBin(e.currentTarget.checked)} />
                 <Checkbox size="xs" label="Unused only" checked={unused} onChange={(e) => setUnused(e.currentTarget.checked)} />
-                <Checkbox size="xs" label="Hide unused copies" checked={hideCopies} onChange={(e) => setHideCopies(e.currentTarget.checked)} />
-                <Stack gap={0} w={150}>
+                <Checkbox size="xs" label="Hide copies" checked={hideCopies} onChange={(e) => setHideCopies(e.currentTarget.checked)} />
+                <Checkbox size="xs" label="Include bin" checked={bin} onChange={(e) => setBin(e.currentTarget.checked)} />
+                <Stack gap={0} w={140}>
                   <Text size="xs" c="dimmed">Length {len[0]}–{len[1] >= 600 ? '∞' : len[1]} s</Text>
                   <RangeSlider size="xs" min={0} max={600} step={5} value={len} onChange={setLen} label={null} />
                 </Stack>
-                <Stack gap={0} w={150}>
+                <Stack gap={0} w={140}>
                   <Text size="xs" c="dimmed">Loudness {loud[0]} to {loud[1]} LUFS</Text>
                   <RangeSlider size="xs" min={-60} max={0} step={1} value={loud} onChange={setLoud} label={null} />
                 </Stack>
@@ -338,80 +418,92 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
               <Text size="xs" c="dimmed">
                 {!searching
                   ? 'Type words to search the whole library, or pick a folder. Drop audio files here to import them into the open folder.'
-                  : `${rows.length} shown of ${found.data?.total ?? '…'}${(found.data?.total ?? 0) > (found.data?.files.length ?? 0) ? ` (first ${found.data?.files.length}; add words to narrow it)` : ''}${measure.isFetching ? ` · measuring ${unmeasured.length} new files…` : ''}`}
-                {' · '}<Kbd>↑</Kbd> <Kbd>↓</Kbd> move · <Kbd>Space</Kbd> play / pause · <Kbd>Esc</Kbd> stop · <Kbd>←</Kbd> <Kbd>→</Kbd> 10 s · <Kbd>F</Kbd> shortlist
+                  : `${rows.length} shown of ${found.data?.total ?? '…'}${unused || hideCopies ? ' (used files and copies hidden)' : ''}${(found.data?.total ?? 0) > (found.data?.files.length ?? 0) ? ` · first ${found.data?.files.length} loaded` : ''}${measuring ? ' · measuring new files…' : ''}`}
+                {' · '}<Kbd>↑</Kbd> <Kbd>↓</Kbd> move · <Kbd>Space</Kbd> play / pause · <Kbd>Esc</Kbd> stop · <Kbd>←</Kbd> <Kbd>→</Kbd> 10 s · <Kbd>X</Kbd> select · <Kbd>Shift</Kbd>/<Kbd>Ctrl</Kbd>+click ranges · <Kbd>Ctrl</Kbd>+<Kbd>A</Kbd> / <Kbd>D</Kbd> all / none · <Kbd>Del</Kbd> reject
               </Text>
 
               {current && (
                 <Stack gap={4}>
-                  <Group gap="xs">
+                  <Group gap="xs" wrap="nowrap">
                     <Tooltip label={loaded === current.path ? 'Stop (Esc)' : 'Play'}>
                       <ActionIcon size="sm" variant="light" color={loaded === current.path ? 'red' : undefined} aria-label={loaded === current.path ? 'Stop' : `Play ${current.path}`} onClick={() => (loaded === current.path ? stopPreview() : play(current.path))}>{loaded === current.path ? '■' : '▶'}</ActionIcon>
                     </Tooltip>
-                    <Text size="sm" fw={600} ff="monospace">{nameOf(current.path)}</Text>
-                    <Text size="xs" c="dimmed">{folderOf(current.path) || '(library root)'}</Text>
-                    {loaded === current.path && <Text size="xs" c="dimmed">{preview.level ? `playing at ${preview.level.db.toFixed(1)} dB (${preview.level.note.split(':')[0]})` : 'playing raw'}</Text>}
-                    <Text size="xs" c="dimmed">{mmss(current.duration)}{current.loudness != null && current.loudness > -70 ? ` · ${current.loudness.toFixed(1)} LUFS` : ''}</Text>
+                    <Text size="sm" fw={600} ff="monospace" truncate>{nameOf(current.path)}</Text>
+                    <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>{folderOf(current.path) || '(library root)'} · {mmss(current.duration)}{current.loudness != null && current.loudness > -70 ? ` · ${current.loudness.toFixed(1)} LUFS` : ''}</Text>
+                    {loaded === current.path && <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>{preview.level ? `at ${preview.level.db.toFixed(1)} dB` : 'raw'}</Text>}
                     {wave.data && (wave.data.head > 0 || wave.data.tail > 0) && (
-                      <Text size="xs" c="dimmed">quieter ends: {wave.data.head.toFixed(2)} s in, {wave.data.tail.toFixed(2)} s out{wave.data.silentHead + wave.data.silentTail > 0 ? ` (silent ${wave.data.silentHead.toFixed(2)} / ${wave.data.silentTail.toFixed(2)} s)` : ''}</Text>
+                      <Tooltip label={`Quieter ends: ${wave.data.head.toFixed(2)} s in, ${wave.data.tail.toFixed(2)} s out (shaded)`}><Text size="xs" c="dimmed">ends {wave.data.head.toFixed(1)} / {wave.data.tail.toFixed(1)} s</Text></Tooltip>
                     )}
+                    {loopers.length > 0 && dip >= DIP && <Badge color="yellow" variant="light" style={{ flexShrink: 0 }}>loops with a {dip.toFixed(1)} s dip</Badge>}
                     <div style={{ flex: 1 }} />
-                    <Button size="compact-xs" variant="subtle" onClick={() => prompt('Rename file', 'New name', nameOf(current.path), (v) => change(`rename ${nameOf(current.path)} → ${v}`, () => api('/api/lib/move', { method: 'POST', body: { from: current.path, to: folderOf(current.path) ? `${folderOf(current.path)}/${v}` : v } })))}>Rename…</Button>
-                    <Button size="compact-xs" variant="subtle" onClick={() => prompt('Move to folder', 'Folder', folderOf(current.path), (v) => moveTo([current.path], v), true)}>Move…</Button>
                     <Button size="compact-xs" variant="subtle" color="red" onClick={() => reject([current.path])}>Reject</Button>
+                    <Menu position="bottom-end" withinPortal>
+                      <Menu.Target><Button size="compact-xs" variant="default">Actions…</Button></Menu.Target>
+                      <Menu.Dropdown>{fileActions([current.path])}</Menu.Dropdown>
+                    </Menu>
                   </Group>
-                  {loopers.length > 0 && dip >= DIP && (
-                    <Badge color="yellow" variant="light" style={{ alignSelf: 'flex-start' }}>
-                      Loops in {[...new Set(loopers.map((l) => l.layer))].join(', ')} with a {dip.toFixed(1)} s dip at the join
-                    </Badge>
-                  )}
-                  {wave.data ? <Waveform wave={wave.data} pos={pos} onSeek={(t) => play(current.path, t)} /> : <Text size="xs" c="dimmed">Drawing the waveform…</Text>}
+                  <ScrubBar wave={wave.data} duration={current.duration} pos={loaded === current.path ? preview.pos : null} onSeek={(t) => play(current.path, t)} />
                 </Stack>
               )}
 
-              <ScrollArea h={current ? 'calc(100vh - 430px)' : 'calc(100vh - 270px)'}>
+              {/* Only the list scrolls. */}
+              <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars scrollbarSize={8}>
                 <Table fz="xs" highlightOnHover stickyHeader>
                   <Table.Thead>
-                    <Table.Tr><Table.Th w={24} /><Table.Th w={24} /><Table.Th>file</Table.Th><Table.Th>folder</Table.Th><Table.Th>length</Table.Th><Table.Th>LUFS</Table.Th><Table.Th>used by</Table.Th></Table.Tr>
+                    <Table.Tr>
+                      <Table.Th w={28}><Checkbox size="xs" aria-label="Select all shown" checked={allPicked} indeterminate={!allPicked && rows.some((r) => picked.includes(r.path))}
+                        onChange={() => setPicked(allPicked ? picked.filter((p) => !rows.some((r) => r.path === p)) : [...new Set([...picked, ...rows.map((r) => r.path)])])} /></Table.Th>
+                      <Table.Th w={28} /><Table.Th>file</Table.Th><Table.Th>folder</Table.Th><Table.Th w={50}>length</Table.Th><Table.Th w={40}>LUFS</Table.Th><Table.Th>used by</Table.Th><Table.Th w={28} />
+                    </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
-                    {rows.map((r) => (
-                      <Table.Tr key={r.path} bg={r.path === selected ? 'var(--mantine-color-dark-5)' : undefined} onClick={() => setSelected(r.path)} style={{ cursor: 'pointer' }}>
-                        <Table.Td><ActionIcon size="xs" variant="subtle" color={loaded === r.path ? 'red' : undefined} aria-label={loaded === r.path ? `Stop ${r.path}` : `Play ${r.path}`} onClick={(e) => { e.stopPropagation(); if (loaded === r.path) stopPreview(); else play(r.path) }}>{loaded === r.path ? '■' : '▶'}</ActionIcon></Table.Td>
-                        <Table.Td><ActionIcon size="xs" variant="subtle" color={shortlist.includes(r.path) ? 'yellow' : 'gray'} aria-label={`Shortlist ${r.path}`} onClick={(e) => { e.stopPropagation(); flag(r.path) }}>{shortlist.includes(r.path) ? '★' : '☆'}</ActionIcon></Table.Td>
-                        <Table.Td ff="monospace" style={{ wordBreak: 'break-all' }}>{nameOf(r.path)}</Table.Td>
-                        <Table.Td c="dimmed" style={{ wordBreak: 'break-all' }}>{folderOf(r.path)}</Table.Td>
-                        <Table.Td>{mmss(r.duration)}</Table.Td>
-                        <Table.Td>{r.loudness != null && r.loudness > -70 ? r.loudness.toFixed(0) : '–'}</Table.Td>
-                        <Table.Td>
-                          <Group gap={4}>
-                            {(users.get(r.path) ?? []).map((s) => <Badge key={s.layer + s.set} size="xs" variant="light">{s.layer}/{s.set}</Badge>)}
-                            {r.copies.length > 0 && (
-                              <Tooltip label={`Same sound as ${r.copies.join(', ')}`}><Badge size="xs" color="gray" variant="outline">copy ×{r.copies.length}</Badge></Tooltip>
-                            )}
-                          </Group>
-                        </Table.Td>
-                      </Table.Tr>
-                    ))}
+                    {rows.map((r) => {
+                      const used = users.get(r.path) ?? []
+                      return (
+                        <Table.Tr key={r.path} ref={(el) => { if (el) rowRefs.current.set(r.path, el); else rowRefs.current.delete(r.path) }}
+                          bg={r.path === selected ? 'var(--mantine-color-dark-5)' : picked.includes(r.path) ? 'var(--mantine-color-dark-6)' : undefined} onClick={(e) => { if (!rowClick(r.path, e)) setSelected(r.path) }} style={{ cursor: 'pointer', userSelect: 'none' }}>
+                          <Table.Td onClick={(e) => { e.stopPropagation(); check(r.path, e) }}><Checkbox size="xs" aria-label={`Select ${r.path}`} checked={picked.includes(r.path)} readOnly style={{ pointerEvents: 'none' }} /></Table.Td>
+                          <Table.Td><ActionIcon size="xs" variant="subtle" color={loaded === r.path ? 'red' : undefined} aria-label={loaded === r.path ? `Stop ${r.path}` : `Play ${r.path}`} onClick={(e) => { e.stopPropagation(); if (loaded === r.path) stopPreview(); else play(r.path) }}>{loaded === r.path ? '■' : '▶'}</ActionIcon></Table.Td>
+                          <Table.Td ff="monospace" style={{ wordBreak: 'break-all' }}>{nameOf(r.path)}</Table.Td>
+                          <Table.Td c="dimmed" style={{ wordBreak: 'break-all' }}>{folderOf(r.path)}</Table.Td>
+                          <Table.Td style={{ whiteSpace: 'nowrap' }}>{mmss(r.duration)}</Table.Td>
+                          <Table.Td>{r.loudness != null && r.loudness > -70 ? r.loudness.toFixed(0) : '–'}</Table.Td>
+                          <Table.Td>
+                            {used.map((s) => <Badge key={s.layer + s.set} size="xs" variant="light" mr={4}>{s.layer}/{s.set}</Badge>)}
+                            {r.copies > 0 && <Badge size="xs" color="gray" variant="outline" title={r.copyOf ? `A copy of ${r.copyOf}` : `${r.copies} other file${r.copies > 1 ? 's are' : ' is'} the same sound`}>{r.copyOf ? 'copy' : `+${r.copies} copies`}</Badge>}
+                          </Table.Td>
+                          <Table.Td onClick={(e) => e.stopPropagation()}>
+                            <Menu position="left-start" withinPortal>
+                              <Menu.Target><ActionIcon size="xs" variant="subtle" color="gray" aria-label={`Actions for ${r.path}`}>⋯</ActionIcon></Menu.Target>
+                              <Menu.Dropdown>{fileActions([r.path])}</Menu.Dropdown>
+                            </Menu>
+                          </Table.Td>
+                        </Table.Tr>
+                      )
+                    })}
                   </Table.Tbody>
                 </Table>
+                {searching && (found.data?.total ?? 0) > (found.data?.files.length ?? 0) && (
+                  <Group justify="center" my="xs"><Button size="compact-xs" variant="subtle" onClick={() => setLimit(5000)}>Load all {found.data?.total} (up to 5000)</Button></Group>
+                )}
               </ScrollArea>
 
-              {shortlist.length > 0 && (
-                <Group gap="xs">
-                  <Text size="sm">★ {shortlist.length} shortlisted</Text>
-                  <Button size="xs" variant="light" onClick={() => setAdding('set')}>Add to a set…</Button>
-                  <Button size="xs" variant="light" onClick={() => setAdding('layer')}>New layer from these…</Button>
-                  <Button size="xs" variant="default" onClick={() => prompt(`Move ${shortlist.length} files to a folder`, 'Folder', folder, (v) => moveTo(shortlist, v), true)}>Move to folder…</Button>
-                  <Button size="xs" variant="default" color="red" onClick={() => reject(shortlist)}>Reject…</Button>
-                  <Button size="xs" variant="subtle" onClick={() => setShortlist([])}>Clear</Button>
+              {/* Fixed at the bottom: what to do with the selection. */}
+              {picked.length > 0 && (
+                <Group gap="xs" pt={4} style={{ borderTop: '1px solid var(--mantine-color-dark-4)' }}>
+                  <Text size="sm">{picked.length} selected</Text>
+                  <Button size="xs" variant="light" onClick={() => setAdding({ mode: 'set', files: picked })}>Add to a layer…</Button>
+                  <Button size="xs" variant="light" onClick={() => setAdding({ mode: 'layer', files: picked })}>New layer…</Button>
+                  <Button size="xs" variant="default" onClick={() => prompt(`Move ${picked.length} files to a folder`, 'Folder', folder, (v) => moveTo(picked, v), true)}>Move to folder…</Button>
+                  <Button size="xs" variant="default" color="red" onClick={() => reject(picked)}>Reject</Button>
+                  <Button size="xs" variant="subtle" onClick={() => setPicked([])}>Clear</Button>
                 </Group>
               )}
             </Stack>
           </Group>
         </Tabs.Panel>
 
-        <Tabs.Panel value="copies">
+        <Tabs.Panel value="copies" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <Group mb="sm" gap="sm">
             <Text size="xs" c="dimmed">
               The same sound under different names, found by comparing the audio (npm run duplicates). Copies are left out of sets, never deleted.
@@ -420,13 +512,13 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
             <Button size="xs" variant="default" loading={Boolean(copies.data?.scan && !copies.data.scan.done)} onClick={async () => { await api('/api/copies/rescan', { method: 'POST' }); copies.refetch() }}>Re-scan</Button>
             {copies.data?.scan?.error && <Text size="xs" c="red">{copies.data.scan.error}</Text>}
           </Group>
-          <ScrollArea h="calc(100vh - 200px)">
+          <ScrollArea style={{ flex: 1, minHeight: 0 }} offsetScrollbars>
             <Table fz="xs">
               <Table.Tbody>
-                {(copies.data?.groups ?? []).map((g, i) => (
+                {(copies.data?.groups ?? []).slice(0, 300).map((g, i) => (
                   <Table.Tr key={i}>
                     <Table.Td>
-                      {g.files.map((f) => (
+                      {g.files.slice(0, 12).map((f) => (
                         <Group key={f.file} gap={6}>
                           <PreviewButton url={audioUrl(f.file)} k={`copy:${f.file}`} label={nameOf(f.file)} level={null} />
                           <Text size="xs" ff="monospace">{f.file}</Text>
@@ -434,6 +526,7 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
                           {f.usedBy.map((u) => <Badge key={u} size="xs" variant="light">{u}</Badge>)}
                         </Group>
                       ))}
+                      {g.files.length > 12 && <Text size="xs" c="dimmed">… and {g.files.length - 12} more</Text>}
                     </Table.Td>
                   </Table.Tr>
                 ))}
@@ -443,25 +536,30 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
         </Tabs.Panel>
       </Tabs>
 
-      <AddShortlist
-        mode={adding}
+      <NewLayerDialog opened={adding?.mode === 'layer'} onClose={() => setAdding(null)} withFiles={adding?.mode === 'layer' ? adding.files : undefined}
+        onCreated={(name) => {
+          const used = adding?.files ?? []
+          setPicked((l) => l.filter((p) => !used.includes(p)))
+          onOpenLayer?.(name)
+        }} />
+      <AddFiles
+        adding={adding?.mode === 'set' ? adding : null}
         onClose={() => setAdding(null)}
-        files={shortlist}
         layers={layerList}
-        onAddToSet={(layer, set) => {
-          edit(`add ${shortlist.length} file${shortlist.length > 1 ? 's' : ''} to ${layer}/${set}`, (d) => {
+        onAddToSet={(layer, set, files) => {
+          edit(`add ${files.length} file${files.length > 1 ? 's' : ''} to ${layer}/${set}`, (d) => {
             const s = (d[`layers/${layer}.json`] as { sets: Record<string, { files?: string[] }> }).sets[set]
-            s.files = [...new Set([...(s.files ?? []), ...shortlist])]
+            s.files = [...new Set([...(s.files ?? []), ...files])]
           })
-          setShortlist([])
+          setPicked((l) => l.filter((p) => !files.includes(p)))
         }}
-        onNewLayer={(name) => {
-          edit(`new layer ${name}`, (d) => {
-            d[`layers/${name}.json`] = { sets: { main: { files: [...shortlist] } }, intensity: [{ at: 0, volume: 1, spacing: 20 }] }
+        onNewSet={(layer, set, files) => {
+          edit(`new set ${set} in ${layer} (${files.length} file${files.length > 1 ? 's' : ''})`, (d) => {
+            const l = d[`layers/${layer}.json`] as { sets: Record<string, { files?: string[] }> }
+            l.sets[set] = { files: [...files] }
           })
-          setShortlist([])
+          setPicked((l) => l.filter((p) => !files.includes(p)))
         }}
-        taken={(n) => Boolean(draft[`layers/${n}.json`])}
       />
 
       <Modal opened={Boolean(ask)} onClose={() => setAsk(null)} title={ask?.title} size="sm">
@@ -507,35 +605,46 @@ export function LibraryDrawer({ opened, onClose }: { opened: boolean; onClose: (
   )
 }
 
-function AddShortlist({ mode, onClose, files, layers, onAddToSet, onNewLayer, taken }: {
-  mode: null | 'set' | 'layer'
+const NEW_SET = '__new__'
+
+/** Add files to a layer: to one of its sets, or (first in the list) as a new set. */
+function AddFiles({ adding, onClose, layers, onAddToSet, onNewSet }: {
+  adding: null | { mode: 'set' | 'layer'; files: string[] }
   onClose: () => void
-  files: string[]
   layers: { name: string; sets: string[] }[]
-  onAddToSet: (layer: string, set: string) => void
-  onNewLayer: (name: string) => void
-  taken: (name: string) => boolean
+  onAddToSet: (layer: string, set: string, files: string[]) => void
+  onNewSet: (layer: string, set: string, files: string[]) => void
 }) {
   const [layer, setLayer] = useState<string | null>(null)
   const [set, setSet] = useState<string | null>(null)
   const [name, setName] = useState('')
-  const bad = !/^[a-z0-9_-]+$/i.test(name) ? 'Letters, digits, _ and -' : taken(name) ? 'A layer with this name exists' : null
+  const files = adding?.files ?? []
+  const n = `${files.length} file${files.length === 1 ? '' : 's'}`
+  const sets = layers.find((l) => l.name === layer)?.sets ?? []
+  const isNew = set === NEW_SET
+  const setBad = !SET_NAME.test(name) ? 'Letters, digits and _' : sets.includes(name) ? 'That layer has a set with this name' : null
+  const done = () => { setName(''); setSet(null); onClose() }
   return (
-    <Modal opened={mode !== null} onClose={onClose} title={mode === 'set' ? `Add ${files.length} files to a set` : `New layer from ${files.length} files`} size="sm">
-      {mode === 'set' ? (
-        <Stack>
-          <Text size="xs" c="dimmed">The files join the end of the set, from whatever folders they are in.</Text>
-          <Select label="Layer" data={layers.map((l) => l.name)} value={layer} onChange={(v) => { setLayer(v); setSet(null) }} searchable comboboxProps={{ withinPortal: true }} />
-          <Select label="Set" data={layers.find((l) => l.name === layer)?.sets ?? []} value={set} onChange={setSet} disabled={!layer} comboboxProps={{ withinPortal: true }} />
-          <Group justify="flex-end"><Button disabled={!layer || !set} onClick={() => { onAddToSet(layer!, set!); onClose() }}>Add</Button></Group>
-        </Stack>
-      ) : (
-        <Stack>
-          <TextInput label="Layer name" placeholder="e.g. twinkle" value={name} onChange={(e) => setName(e.currentTarget.value.trim())} error={name ? bad : undefined} />
-          <Text size="xs" c="dimmed">A one-shots layer with one set (main) holding these files, a sound every 20 s, picked by the director. Open it to shape it; it is in the draft until you save.</Text>
-          <Group justify="flex-end"><Button disabled={Boolean(bad)} onClick={() => { onNewLayer(name); onClose() }}>Create</Button></Group>
-        </Stack>
-      )}
+    <Modal opened={adding !== null} onClose={onClose} title={`Add ${n} to a layer`} size="sm">
+      <Stack>
+        <Select label="Layer" data={layers.map((l) => l.name)} value={layer} onChange={(v) => { setLayer(v); setSet(null) }} searchable comboboxProps={{ withinPortal: true }} data-autofocus />
+        <Select label="Set" disabled={!layer} value={set} onChange={setSet} comboboxProps={{ withinPortal: true }}
+          data={[{ value: NEW_SET, label: '+ New set…' }, ...sets.map((x) => ({ value: x, label: x }))]} />
+        {isNew && (
+          <>
+            <TextInput label="New set's name" placeholder="e.g. roar" value={name} onChange={(e) => setName(e.currentTarget.value.trim())} error={name ? setBad : undefined} />
+            <Text size="xs" c="dimmed">If the layer switches sets on and off at its response points, turn the new set on there (Layer → response editor).</Text>
+          </>
+        )}
+        {!isNew && <Text size="xs" c="dimmed">The files join the end of the set, from whatever folders they are in.</Text>}
+        <Group justify="flex-end">
+          <Button disabled={!layer || !set || (isNew && Boolean(setBad))} onClick={() => {
+            if (isNew) onNewSet(layer!, name, files)
+            else onAddToSet(layer!, set!, files)
+            done()
+          }}>{isNew ? 'Create set' : 'Add'}</Button>
+        </Group>
+      </Stack>
     </Modal>
   )
 }

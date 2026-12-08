@@ -8,7 +8,7 @@ export interface LayerSchema { properties: Record<string, Prop>; definitions: Re
 
 export const SECTIONS = ['Basics', 'Timing', 'Space', 'Level', 'When it plays', 'Behaviours'] as const
 /** Edited in their own views (sets strip, response editor, header). */
-export const ELSEWHERE = new Set(['sets', 'intensity', 'tiers', 'stemLevels', 'preset', 'always', 'trigger'])
+export const ELSEWHERE = new Set(['sets', 'intensity', 'tiers', 'stemLevels', 'preset', 'always', 'trigger', 'status'])
 
 export function applies(p: Prop, layer: LayerJson) {
   const w = p['x-when']

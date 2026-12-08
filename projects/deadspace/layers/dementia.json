@@ -1,5 +1,6 @@
 {
   "notes": "A whispering bed: a faint hum of whispers to full dementia.",
+  "status": "published",
   "preset": "bed",
   "tags": ["whisper", "room"],
   "sets": {
@@ -23,5 +24,6 @@
     { "at": 0, "set": "faint", "volume": 0.35 },
     { "at": 0.8, "set": "voices", "volume": 0.25 },
     { "at": 1.5, "set": "dementia", "volume": 0.12 }
-  ]
+  ],
+  "startAt": "anywhere"
 }

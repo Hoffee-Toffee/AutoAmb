@@ -1,0 +1,57 @@
+{
+  "sets": {
+    "idle": {
+      "files": [
+        "To Sort/ubermorph_090.ogg",
+        "To Sort/ubermorph_091.ogg",
+        "To Sort/ubermorph_092.ogg",
+        "To Sort/ubermorph_093.ogg",
+        "To Sort/ubermorph_094.ogg",
+        "To Sort/ubermorph_095.ogg",
+        "To Sort/ubermorph_096.ogg",
+        "To Sort/ubermorph_097.ogg",
+        "To Sort/ubermorph_098.ogg",
+        "To Sort/ubermorph_099.ogg",
+        "To Sort/ubermorph_100.ogg",
+        "To Sort/ubermorph_101.ogg",
+        "To Sort/ubermorph_102.ogg",
+        "To Sort/ubermorph_103.ogg",
+        "To Sort/ubermorph_104.ogg",
+        "To Sort/ubermorph_105.ogg",
+        "To Sort/ubermorph_106.ogg",
+        "To Sort/ubermorph_108.ogg",
+        "To Sort/ubermorph_110.ogg",
+        "To Sort/ubermorph_111.ogg",
+        "To Sort/ubermorph_112.ogg",
+        "To Sort/ubermorph_113.ogg",
+        "To Sort/ubermorph_114.ogg",
+        "To Sort/ubermorph_115.ogg",
+        "To Sort/ubermorph_116.ogg",
+        "To Sort/ubermorph_117.ogg"
+      ]
+    },
+    "growl": {
+      "files": [
+        "To Sort/ubermorph_079.ogg",
+        "To Sort/ubermorph_080.ogg",
+        "To Sort/ubermorph_081.ogg",
+        "To Sort/ubermorph_082.ogg",
+        "To Sort/ubermorph_083.ogg",
+        "To Sort/ubermorph_084.ogg",
+        "To Sort/ubermorph_085.ogg",
+        "To Sort/ubermorph_086.ogg",
+        "To Sort/ubermorph_087.ogg",
+        "To Sort/ubermorph_088.ogg",
+        "To Sort/ubermorph_089.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 1, "spacing": 15, "on": ["idle", "growl"], "jitter": 5 },
+    { "at": 0.5, "spacing": 10, "on": ["idle", "growl"], "jitter": 4 },
+    { "at": 1.5, "spacing": 5, "on": ["idle"], "jitter": 2 }
+  ],
+  "play": "together",
+  "position": "per-appearance",
+  "status": "published"
+}
