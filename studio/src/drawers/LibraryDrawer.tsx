@@ -25,6 +25,8 @@ import { NewLayerDialog } from '../places/LayerActions'
 import { useSelection } from '../model/selection'
 
 interface Wave { duration: number; peaks: [number, number][]; head: number; tail: number; silentHead: number; silentTail: number }
+/** Quiet regions (FILES-SPEC.md section 2): [start, end] s; with loops, end past the length runs on from 0. */
+interface Quiet { duration: number; median: number; level: number; thresholdDb: number; minLength: number; loops: boolean; regions: [number, number][]; head: number; tail: number; autoCrossfade: number }
 interface CopyGroup { files: { file: string; duration: number; usedBy: string[] }[] }
 interface Row { path: string; duration: number | null; loudness: number | null; copies: number; group: number | null; copyOf: string | null }
 interface Arrival { file: File; folder: string; exact: string[]; similar: string[]; url: string }
@@ -36,12 +38,14 @@ const mmss = (s: number | null) => (s == null ? '–' : `${Math.floor(s / 60)}:$
 const depth = (p: string) => (p ? p.split('/').length : 0)
 const SET_NAME = /^[a-z0-9_]+$/i
 
-/** A slim scrub bar: where the file is, its quieter ends shaded; click to play from there. */
-function ScrubBar({ wave, duration, pos, onSeek }: { wave?: Wave; duration: number | null; pos: number | null; onSeek: (t: number) => void }) {
+/** A slim scrub bar: where the file is, its quieter ends and quiet regions shaded; click to play from there. */
+function ScrubBar({ wave, quiet, duration, pos, onSeek }: { wave?: Wave; quiet?: Quiet; duration: number | null; pos: number | null; onSeek: (t: number) => void }) {
   const W = 900, H = 22
   const len = wave?.duration ?? duration ?? 0
   const x = (t: number) => (len ? (t / len) * W : 0)
   const n = wave?.peaks.length ?? 0
+  // A region across the loop seam is drawn in two parts: to the end, and from the start.
+  const spans = (quiet?.regions ?? []).flatMap(([s, e]) => (e > len ? [[s, len], [0, e - len]] : [[s, e]]))
   return (
     <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ display: 'block', cursor: 'pointer', background: 'var(--mantine-color-dark-6)', borderRadius: 4 }}
       onClick={(e) => {
@@ -52,6 +56,7 @@ function ScrubBar({ wave, duration, pos, onSeek }: { wave?: Wave; duration: numb
       <title>Click to play from there</title>
       {wave && wave.head > 0 && <rect x={0} width={x(wave.head)} height={H} fill="#fab005" opacity={0.18} />}
       {wave && wave.tail > 0 && <rect x={W - x(wave.tail)} width={x(wave.tail)} height={H} fill="#fab005" opacity={0.18} />}
+      {spans.map(([s, e], i) => <rect key={`q${i}`} x={x(s)} width={Math.max(1, x(e) - x(s))} height={H} fill="#be4bdb" opacity={0.25} />)}
       {wave?.peaks.map(([mn, mx], i) => (
         <line key={i} x1={(i / n) * W} x2={(i / n) * W} y1={H / 2 - mx * (H / 2)} y2={H / 2 - mn * (H / 2) + 0.5} stroke="#4dabf7" strokeOpacity={0.55} strokeWidth={W / n} />
       ))}
@@ -169,6 +174,18 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
     return l && (['bed', 'stems'].includes(kindOf(l)) || [l.hold].flat().includes('file'))
   })
   const dip = wave.data ? wave.data.head + wave.data.tail : 0
+  // Quiet regions (12 dB under the file's median for 1 s or more); across the seam when a layer loops it.
+  const loops = loopers.length > 0
+  const quiet = useQuery({
+    queryKey: ['quiet', selected, loops],
+    enabled: Boolean(selected),
+    queryFn: () => api<Quiet>(`/api/quiet?path=${encodeURIComponent(selected!)}&loops=${loops ? 1 : 0}`),
+    staleTime: Infinity,
+  })
+  // "Listen to the seam": the 4 s around the loop join (end → start), plain or with the auto crossfade.
+  const playSeam = (p: string, auto: boolean) =>
+    void playPreview(`/api/seam?path=${encodeURIComponent(p)}${auto ? '&crossfade=auto' : ''}`, { key: `seam:${p}:${auto ? 'auto' : 'plain'}`, label: `${nameOf(p)} (seam${auto ? ', auto crossfade' : ''})`, level: null })
+  const seamKey = preview.key?.startsWith('seam:') ? preview.key : null
 
   // Read by the audio's "ended" handler, which outlives the render that made it.
   const live = useRef({ rows: [] as Row[], through: false })
@@ -197,7 +214,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
   }, [loaded, selected])
   // Stops only the Library's own preview.
   const stop = () => {
-    if (usePreview.getState().key?.startsWith('lib:')) stopPreview()
+    if (/^(lib|seam):/.test(usePreview.getState().key ?? '')) stopPreview()
   }
   const step = (d: number, andPlay = Boolean(loaded) && preview.playing) => {
     const i = rows.findIndex((r) => r.path === selected)
@@ -435,14 +452,27 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
                       <Tooltip label={`Quieter ends: ${wave.data.head.toFixed(2)} s in, ${wave.data.tail.toFixed(2)} s out (shaded)`}><Text size="xs" c="dimmed">ends {wave.data.head.toFixed(1)} / {wave.data.tail.toFixed(1)} s</Text></Tooltip>
                     )}
                     {loopers.length > 0 && dip >= DIP && <Badge color="yellow" variant="light" style={{ flexShrink: 0 }}>loops with a {dip.toFixed(1)} s dip</Badge>}
+                    {quiet.data && quiet.data.regions.length > 0 && (
+                      <Tooltip label={`Quiet regions (violet): ${quiet.data.thresholdDb} dB under the file's typical level for ${quiet.data.minLength} s or more${quiet.data.loops ? ', across the loop join too' : ''}. ${quiet.data.regions.map(([s, e]) => `${s.toFixed(1)}–${(e > quiet.data!.duration ? e - quiet.data!.duration : e).toFixed(1)} s`).join(', ')}`}>
+                        <Text size="xs" c="grape.3" style={{ whiteSpace: 'nowrap' }}>{quiet.data.regions.length} quiet</Text>
+                      </Tooltip>
+                    )}
                     <div style={{ flex: 1 }} />
+                    <Tooltip label="Listen to the seam: the 4 s around the loop join (its end running into its start), as a plain loop">
+                      <Button size="compact-xs" variant={seamKey === `seam:${current.path}:plain` ? 'light' : 'subtle'} onClick={() => (seamKey === `seam:${current.path}:plain` ? stopPreview() : playSeam(current.path, false))}>{seamKey === `seam:${current.path}:plain` ? '■' : '▶'} Seam</Button>
+                    </Tooltip>
+                    {quiet.data && quiet.data.autoCrossfade > 0 && (
+                      <Tooltip label={`The seam with crossfade "auto": the start comes in ${quiet.data.autoCrossfade.toFixed(2)} s early (the file's own fade-out + fade-in), filling the dip`}>
+                        <Button size="compact-xs" variant={seamKey === `seam:${current.path}:auto` ? 'light' : 'subtle'} onClick={() => (seamKey === `seam:${current.path}:auto` ? stopPreview() : playSeam(current.path, true))}>{seamKey === `seam:${current.path}:auto` ? '■' : '▶'} Seam, auto crossfade</Button>
+                      </Tooltip>
+                    )}
                     <Button size="compact-xs" variant="subtle" color="red" onClick={() => reject([current.path])}>Reject</Button>
                     <Menu position="bottom-end" withinPortal>
                       <Menu.Target><Button size="compact-xs" variant="default">Actions…</Button></Menu.Target>
                       <Menu.Dropdown>{fileActions([current.path])}</Menu.Dropdown>
                     </Menu>
                   </Group>
-                  <ScrubBar wave={wave.data} duration={current.duration} pos={loaded === current.path ? preview.pos : null} onSeek={(t) => play(current.path, t)} />
+                  <ScrubBar wave={wave.data} quiet={quiet.data} duration={current.duration} pos={loaded === current.path ? preview.pos : null} onSeek={(t) => play(current.path, t)} />
                 </Stack>
               )}
 

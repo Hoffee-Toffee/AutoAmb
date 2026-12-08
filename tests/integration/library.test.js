@@ -101,6 +101,25 @@ describe('studio library routes', () => {
     expect(s.data.files.map((x) => x.path)).toEqual(['drips/drip a.wav'])
   }, 30_000)
 
+  test('quiet regions and the seam (FILES-SPEC.md sections 2 and 5)', async () => {
+    const q = await studio.get('/api/quiet?path=rooms/hum.wav&loops=1')
+    expect(q.status).toBe(200)
+    // A steady tone: no quiet regions, no built-in fades; measured once, kept by fingerprint.
+    expect(q.data).toMatchObject({ regions: [], head: 0, tail: 0, autoCrossfade: 0, thresholdDb: 12, minLength: 1, loops: true })
+    expect(q.data.duration).toBeCloseTo(10, 1)
+    expect(existsSync(path.join(p.dir, 'cache/envelopes', `${q.data.id}.json`))).toBe(true)
+    expect((await studio.get('/api/quiet?path=rooms/hum.wav&threshold=x')).status).toBe(400)
+    expect((await studio.get('/api/quiet?path=rooms/none.wav')).status).toBe(404)
+    // The 4 s around the join, as WAV.
+    const s = await studio.get('/api/seam?path=rooms/hum.wav')
+    expect(s.status).toBe(200)
+    expect(s.headers.get('content-type')).toBe('audio/wav')
+    expect(s.headers.get('x-seam-join')).toBe('2')
+    expect(s.data.toString('ascii', 0, 4)).toBe('RIFF')
+    expect(s.data.length).toBeGreaterThan(4 * 44100 * 4 * 0.95)
+    expect((await studio.get('/api/seam?path=rooms/hum.wav&crossfade=-1')).status).toBe(400)
+  }, 30_000)
+
   test('saving records the listed files’ ids; a move keeps them under the new path', async () => {
     const layer = JSON.parse(readFileSync(path.join(p.dir, 'layers/test.json'), 'utf8'))
     const r = await studio.post('/api/save', { files: { 'layers/test.json': { ...layer, volume: 0.9 } }, base: { 'layers/test.json': layer } })

@@ -358,7 +358,7 @@ function SetSettings({ set, def, layer, onChange }: {
   const reset = (k: string) => def[k] !== undefined && (
     <Tooltip label="Use the layer's"><ActionIcon size="sm" variant="subtle" color="yellow" aria-label={`Reset ${set} ${k}`} onClick={() => put(k, undefined)}>↺</ActionIcon></Tooltip>
   )
-  const layerNum = (k: string, unit = '') => (layer[k] !== undefined ? `layer: ${layer[k]}${unit}` : 'as the layer')
+  const layerNum = (k: string, unit = '') => (layer[k] !== undefined ? `layer: ${layer[k]}${typeof layer[k] === 'number' ? unit : ''}` : 'as the layer')
   const seconds = (k: string, label: string) => (
     <Group gap={4} align="flex-end" wrap="nowrap">
       <NumberInput size="xs" w={110} label={label} suffix=" s" min={0} step={0.5} decimalScale={2} placeholder={layerNum(k, ' s')}
@@ -425,7 +425,13 @@ function SetSettings({ set, def, layer, onChange }: {
                   {reset('spacingFrom')}
                 </Group>
               </Stack>
-              {seconds('crossfade', 'Loop crossfade')}
+              {def.crossfade === 'auto' ? (
+                <Group gap={4} align="flex-end" wrap="nowrap">
+                  <TextInput size="xs" w={110} label="Loop crossfade" value="auto" readOnly />
+                  {reset('crossfade')}
+                </Group>
+              ) : seconds('crossfade', 'Loop crossfade')}
+              <Checkbox size="xs" mb={6} label="From each file's own fades" checked={def.crossfade === 'auto'} onChange={(e) => put('crossfade', e.currentTarget.checked ? 'auto' : undefined)} />
             </Group>
           ) : (
             <Text size="xs" c="dimmed">Spacing measured from and the loop crossfade can only differ per set when the sets play together.</Text>

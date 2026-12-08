@@ -286,3 +286,23 @@ export async function concatenateFilesCli(
     await fs.unlink(listFile).catch(() => {})
   }
 }
+
+/**
+ * A file's first audio stream decoded to mono 32-bit float samples at `rate`
+ * Hz (for waveforms and level envelopes).
+ */
+export function decodeMono(file, rate = 8000) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(ffmpegPath, ['-v', 'error', '-i', file, '-map', '0:a:0', '-ac', '1', '-ar', String(rate), '-f', 'f32le', '-'])
+    const chunks = []
+    p.stdout.on('data', (c) => chunks.push(c))
+    p.stderr.on('data', () => {})
+    p.on('error', reject)
+    p.on('close', (code) => {
+      if (code !== 0) return reject(new Error(`ffmpeg exited ${code} decoding ${file}`))
+      const b = Buffer.concat(chunks)
+      // A copy, so the samples are 4-byte aligned whatever the buffer pool did.
+      resolve(new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + Math.floor(b.length / 4) * 4)))
+    })
+  })
+}

@@ -1,6 +1,7 @@
 import { generatePosition, selectFile } from '../utils/audio.js'
 import { getInterpolatedLayerData, setSetting, weightAt } from '../utils/intensity.js'
 import { random } from '../utils/rng.js'
+import { autoCrossfade, crossfadeSeconds } from '../utils/quiet.js'
 import path from 'path'
 
 function createAudioEvent(
@@ -525,7 +526,7 @@ export function generateTimelineEvents(
           // a previous sound still in this run of the layer).
           const overlap = stale
             ? 0
-            : crossfadeFor(layerData, state[`${bufferTrackerKey}:lastDuration`], setName)
+            : crossfadeFor(layerData, state[`${bufferTrackerKey}:lastDuration`], setName, state[`${bufferTrackerKey}:lastAuto`])
           state[pendingKey] =
             lastEnd - overlap + Math.max(0, gap + random() * setVariance)
         }
@@ -536,6 +537,8 @@ export function generateTimelineEvents(
           if (details) {
             state[bufferTrackerKey] = play(startTime, details)
             state[`${bufferTrackerKey}:lastDuration`] = details.duration
+            // crossfade "auto": the next sound overlaps this file by its own fades.
+            if (layerData.fileFades) state[`${bufferTrackerKey}:lastAuto`] = autoCrossfade(layerData.fileFades[setName]?.[details.indexInSet])
             delete state[pendingKey]
           }
         }
@@ -629,7 +632,7 @@ function scheduleStems(
     const fresh =
       state.stemsLastEnd !== undefined && !isStale(state.stemsLastEnd)
     const lastEnd = fresh ? state.stemsLastEnd : subBlockStartTime
-    const overlap = fresh ? crossfadeFor(layerData, state.stemsLastDuration) : 0
+    const overlap = fresh ? crossfadeFor(layerData, state.stemsLastDuration, undefined, state.stemsLastAuto) : 0
     const { frequency = 0, variance = 0 } = getInterpolatedLayerData(
       layerData,
       intensity,
@@ -689,6 +692,7 @@ function scheduleStems(
     const duration = durations[setName][i] - skip
     playCounts[setName][i] = (playCounts[setName][i] || 0) + 1
     lastPlayedFiles[setName] = fileName
+    if (duration > longest && layerData.fileFades) state.stemsLastAuto = autoCrossfade(layerData.fileFades[setName]?.[i])
     longest = Math.max(longest, duration)
     // Volumes are filled in from the intensity envelope by buildTimeline.
     events.push(
@@ -733,7 +737,7 @@ function joinPart(details, layerData, setName, startTime, config, store, key) {
   // overlap by the crossfade), so join on that period: an epoch that picks
   // the same file lands exactly where the last one's loop has got to.
   const looped = setSetting(layerData, setName, 'bufferBetweenSounds')
-  const overlap = looped ? Math.min(setSetting(layerData, setName, 'crossfade') ?? 0, details.duration / 2) : 0
+  const overlap = looped ? Math.min(crossfadeSeconds(layerData, setName, details.indexInSet) ?? 0, details.duration / 2) : 0
   const skip = config.joinAt(details.name, details.duration, startTime, details.duration - overlap)
   return skip > 0 ? { ...details, duration: details.duration - skip, fileOffset: skip } : details
 }
@@ -765,9 +769,11 @@ function positionFor(directionality, sharedPosition, store) {
  * Seconds the next sound overlaps the previous one (`crossfade` layer
  * option), capped at half the previous sound so overlaps never stack.
  * buildTimeline gives crossfading layers matching fade-in/out by default.
+ * "auto": the previous file's own head + tail (`previousAuto`).
  */
-function crossfadeFor(layerData, previousDuration, setName) {
-  const crossfade = setSetting(layerData, setName, 'crossfade') ?? 0
+function crossfadeFor(layerData, previousDuration, setName, previousAuto) {
+  let crossfade = setSetting(layerData, setName, 'crossfade') ?? 0
+  if (crossfade === 'auto') crossfade = previousAuto ?? 0
   if (!(crossfade > 0) || !(previousDuration > 0)) return 0
   return Math.min(crossfade, previousDuration / 2)
 }

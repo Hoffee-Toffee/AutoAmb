@@ -188,6 +188,34 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
   logo (gear with yellow bars): `node scripts/make-favicon.js` → `studio/public/favicon.png`.
 - Tests: disabledSets (3), ducking (3), density (+1 dense highs), distance (+1), cuts (updated).
 
+## Done since (2026-12-08: FILES-SPEC quiet regions and loop help, first option)
+
+- **Quiet regions** (FILES-SPEC §2): each file's level envelope (RMS dBFS per 50 ms, 8 kHz mono decode) is
+  measured once and kept by fingerprint in `<project>/cache/envelopes/<id>.json` (`src/utils/envelopes.js`), so a
+  moved file isn't measured again and any threshold can be tried without decoding.
+  - Pure maths in `src/utils/quiet.js`: `quietRegions(envelope, { thresholdDb = 12, level, minLength = 1, loops })`
+    (dB under the file's median, or an absolute `level`). With `loops`, a stretch across the seam is one region,
+    given as `[start, end]` with end past the length. Also `builtInFades` (head / tail) and `autoCrossfade`.
+  - Server: `GET /api/quiet?path=&threshold=&min=&loops=1` (regions, median, head, tail, autoCrossfade).
+  - Library: quiet regions shaded violet on the scrub bar (across the seam when a layer loops the file), with a
+    "N quiet" note listing them.
+  - Not done: shading in the set's file list; `enter` / `leave: "quiet"` and threshold fades (next in §8).
+- **Loop help, auto crossfade** (§5, option 1): `crossfade: "auto"` (layer or set). Each sound is overlapped by
+  the next by that file's own head + tail and fades in over its head and out over its tail, so a held loop's
+  built-in fades overlap and the dip fills in. Stems use the longest stem's fades.
+  - The fades come only from the measurement: the loader adds `fades` (per set, `[head, tail]` lined up with
+    `validFiles`) for layers that use "auto", kept in the layer's audio cache, so packs carry them. Trims shrink
+    them. Not measured: a plain loop.
+  - Engine: `crossfadeSeconds` / `autoCrossfade` (quiet.js); the scheduler's `crossfadeFor` and `joinPart` and
+    soundscape's `finishEvent` read them. Other layers: no change, no extra draws.
+  - Schema `definitions.crossfade` (seconds or "auto"); compile passes it through. Studio: "From the file's own
+    fades" tick by Loop crossfade (layer inspector and the set's own settings).
+  - Not switched on for any layer (the user's choice). Candidates: the layers the Library flags "loops with a dip".
+- **Listen to the seam:** Library buttons "▶ Seam" (the 4 s around the join, end → start, plain) and "▶ Seam, auto
+  crossfade". `GET /api/seam?path=&crossfade=auto|<s>&seconds=4` renders it with FFmpeg (`src/utils/seam.js`).
+- Tests: `tests/unit/quiet.test.js` (11), `tests/integration/autoCrossfade.test.js` (8), `tests/render/seam.test.js`,
+  and the routes in `tests/integration/library.test.js`.
+
 ## Next (the user approved all of these, 2026-12-07)
 
 1. **Rest of the design-gap audit**, from the user's notes in Human Review.md (summarised at the top of the audit):
