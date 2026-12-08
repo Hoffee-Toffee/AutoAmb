@@ -15,5 +15,9 @@
   "vocal": { "limit": 2, "notes": "screams, panic, moans, babble may overlap" },
   "water": {},
   "whisper": { "limit": 1 },
-  "corruption": {}
+  "corruption": {},
+  "hunter": {
+    "notes": "The Hunter: its theme (mus_hunter) and the creature (necro_hunter) often play together, half overlapping.",
+    "with": { "hunter": { "together": 0.8, "overlap": 0.5 } }
+  }
 }

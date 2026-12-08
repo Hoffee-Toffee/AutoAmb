@@ -111,3 +111,6 @@ studio/dist/
 
 # Studio save history (earlier versions of saved project files)
 projects/*/history/
+
+# Claude Code agent worktrees (temporary copies of the repo)
+.claude/worktrees/

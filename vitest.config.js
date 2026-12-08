@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
@@ -14,5 +14,7 @@ export default defineConfig({
     // Setup hooks too (they make tones and probe them): at the 10 s default
     // a slow hook silently skipped a file's tests.
     hookTimeout: 60_000,
+    // Agent worktrees (.claude/worktrees) hold copies of the tests.
+    exclude: [...configDefaults.exclude, '.claude/**'],
   },
 })

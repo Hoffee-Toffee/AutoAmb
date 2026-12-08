@@ -221,6 +221,12 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
                   <Text size="xs" c="dimmed">{x.because}{x.layers.length ? `: ${x.layers.join(', ')}` : ''}</Text>
                 </div>
               ))}
+              {rel.pairs.map((p) => (
+                <div key={`${p.tag}|${p.other}`}>
+                  <Text size="sm" fw={600}>{p.tag} with {p.other}: together {Math.round(p.together * 100)} %{p.together > 0 ? `, overlap ${Math.round(p.overlap * 100)} %` : ''}</Text>
+                  <Text size="xs" c="dimmed">{p.together === 0 ? 'Never at once' : 'A companion from'}{p.layers.length ? ` ${p.layers.join(', ')}` : ' (no layer has that tag)'}</Text>
+                </div>
+              ))}
               {!rel.tags.length && <Text size="sm" c="dimmed">No tags: nothing limits when this layer plays.</Text>}
             </Stack>
           </Tabs.Panel>

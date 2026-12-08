@@ -1,7 +1,7 @@
 {
   "notes": "The hunter: its voice, regenerating coughs, roars at the highs. One hunter, one place.",
   "status": "published",
-  "tags": ["necro"],
+  "tags": ["necro", "hunter"],
   "volume": 1,
   "jitter": 3,
   "position": "per-appearance",

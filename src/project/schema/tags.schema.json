@@ -22,6 +22,31 @@
         "description": "Never together with layers carrying these tags (except a lane's own brief handover).",
         "x-ui": "tags"
       },
+      "with": {
+        "type": "object",
+        "description": "Pair rules with other tags (both ways; set on either tag): how often layers with the two tags play together, and how much they overlap when they do.",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "together"
+          ],
+          "properties": {
+            "together": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "The share of appearances that have a layer with the other tag alongside (1 = always, when lanes and limits allow; 0 = never, like excludes). Exact: a failed roll keeps the other tag away; a successful one brings a companion into the lane above."
+            },
+            "overlap": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How much of their combined time is shared when together: 1 = start and stop together (stems-like), 0.5 = half, 0 = one right after the other. Default 1."
+            }
+          }
+        }
+      },
       "color": {
         "type": "string",
         "pattern": "^#[0-9a-fA-F]{6}$",

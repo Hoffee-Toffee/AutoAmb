@@ -2,7 +2,7 @@
   "notes": "The Hunter theme (four stems). Meant to come up more often alongside necro_hunter once tag affinities exist.",
   "status": "published",
   "preset": "stems",
-  "tags": ["music"],
+  "tags": ["music", "hunter"],
   "sets": {
     "0": { "files": ["mus/112. Hunter 01.mp3"] },
     "1": { "files": ["mus/113. Hunter 02.mp3"] },

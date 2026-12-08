@@ -1,7 +1,8 @@
 # Tags on layers and sets, and how combinations play (draft 3, 2026-12-08)
 
 Draft 2 takes in the user's answers to draft 1 (section 5). Draft 3 adds the answers to E and F and how they fit
-the director (section 6). Not built yet.
+the director (section 6). **Built 2026-12-08:** pair rules, companions, Studio sliders (see HANDOFF). Set tags
+(section 3) are not built yet.
 
 **The goal:** some combinations should play together more or less often. Sometimes they should line up exactly:
 `mus_pensive` with the train-station ambience works like two stems of one piece. Each can still play on its own.

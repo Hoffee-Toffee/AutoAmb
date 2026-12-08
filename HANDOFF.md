@@ -4,7 +4,7 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
 
 ## State
 
-- All tests pass (423) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
+- All tests pass (429) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
   2026-12-08 to do sections 1–5 of the work list, commit included). Otherwise commit only when asked.
 - The user's Studio server must be restarted after schema changes: it reads the schema once at startup.
 
@@ -188,12 +188,34 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
   logo (gear with yellow bars): `node scripts/make-favicon.js` → `studio/public/favicon.png`.
 - Tests: disabledSets (3), ducking (3), density (+1 dense highs), distance (+1), cuts (updated).
 
+## Done since (tag pair rules, TAGS-SPEC draft 3 steps 1–3)
+
+- tags.json: `"<tag>": { "with": { "<other>": { "together": 0–1, "overlap": 0–1 } } }` (both ways; on either tag;
+  compile → director `tagPairs`). Same-tag rules work (`hunter` with `hunter`).
+- Director (`stateless.js`, "pair rules" and "companions"): each stay rolls once per rule (seeded by its
+  `blockId`, now on raw pieces). A layer is only picked over a lower-lane layer of the other tag if both
+  rolls succeeded (companions don't roll); handovers between layers kept apart go "under".
+- Companions: a successful roll with no partner in a lower lane brings one (seeded pick among the other
+  tag's layers, free there, within tag limits and pair rules) into the lane above, which gives up its pieces
+  around it. Placed from the partner's raw stay (so lanes never wait on the lane above: handovers count every
+  lane); the played span comes from the partner's final activation, shifted for `overlap` (by
+  L(1−o)/(1+o), before or after, seeded). At overlap 1 it shares the partner's fades. Dropped when the partner
+  is in the top lane, an earlier stay's companion covers that time, or no layer fits. A same-layer companion
+  right after another carries on from its end.
+- Exactness: failed rolls are exact (kept apart); successes are an upper bound (drops). On deadspace with
+  `hunter` (0.8, 0.5): mus_hunter 32/53 appearances with necro_hunter; necro_hunter 3/14 (music limit 1).
+- Studio: Rules → Tags pair rows with Together / Overlap sliders; "Plays with" lists pairs; Why panel reason
+  "pair"; Listen badges a companion "with <partner>".
+- vitest ignores `.claude/**` (agent worktrees); git ignores `.claude/worktrees/`.
+- Tests: `tests/integration/pairRules.test.js` (6).
+- Not done from TAGS-SPEC: set tags (§3), the forecast line "4 % → 22 %", same-start alignment beyond sharing
+  the span (held loops start at the activation start, so they align when the spans match).
+
 ## Next (the user approved all of these, 2026-12-07)
 
 1. **Rest of the design-gap audit**, from the user's notes in Human Review.md (summarised at the top of the audit):
    - **Later or out of scope:** scenes and cross-layer triggers (#8, #9), and day/night keyframes (37).
-2. **TAGS-SPEC.md** (draft 3): pair rules `together` / `overlap`, companions, set tags. E and F answered
-   (2026-12-08: exact shares; a companion takes a lane); section 6 has how they fit the director. Not built.
+2. **TAGS-SPEC.md** (draft 3): pair rules and companions built (above). Still to build: set tags (§3).
 3. **FILES-SPEC.md:** quiet regions, `enter` / `leave: "quiet"`, threshold fades, loop help. Per-file settings
    are built (question 2 answered: per set). Questions 1 and 3 answered 2026-12-08 (leave before or a little
    after; auto loop crossfade first); 4 defaults to per layer + per set. Not built.

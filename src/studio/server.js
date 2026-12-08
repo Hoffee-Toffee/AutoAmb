@@ -338,7 +338,7 @@ async function listenWindow(v, seed, from, to) {
   const step = Math.max(1, Math.round((to - from) / 200))
   const times = []
   for (let t = from; t <= to; t += step) times.push(t)
-  const activations = d.activationsInRange(from, to).map((a) => ({ layer: a.layer, lane: a.lane, start: a.activationTime, end: a.retirement }))
+  const activations = d.activationsInRange(from, to).map((a) => ({ layer: a.layer, lane: a.lane, start: a.activationTime, end: a.retirement, ...(a.companion ? { partner: a.partner.layer } : {}) }))
   const shown = new Set([...Object.keys(lanes), ...activations.map((a) => a.layer), ...Object.keys(c.layers).filter((n) => c.layers[n].isConstant)])
   for (const n of shown) {
     const lane = (lanes[n] ??= { events: [] })
@@ -467,7 +467,7 @@ async function whyWhen(v, seed, name, from, hours, part) {
     out.next = acts.find((a) => a.activationTime >= from)?.activationTime ?? null
     // Lost turns: pieces where it was passed over for a reason other than the running order.
     const lost = []
-    const counts = { order: 0, busy: 0, 'tag-limit': 0, excluded: 0, chance: 0, intensity: 0 }
+    const counts = { order: 0, busy: 0, 'tag-limit': 0, excluded: 0, chance: 0, intensity: 0, pair: 0 }
     for (const p of d.choicesInRange(from, to)) {
       const x = p.passed.find((q) => q.layer === name)
       if (!x) continue

@@ -125,6 +125,37 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   const MOVE = Math.min(gapMax / 2 + Math.max(...SHIFTS), maxDuration / 4)
   const BUSY_MARGIN = 2 * MOVE
 
+  // ── pair rules (TAGS-SPEC draft 3) ──────────────────────────────────────
+  // director `tagPairs`: [{ a, b, together, overlap }] (from tags.json `with`).
+  // Each appearance of a layer with one tag rolls once (seeded by its stay's
+  // id) per rule. A failed roll keeps the other tag's layers away from it; a
+  // successful one brings a companion (a layer with the other tag) unless one
+  // is already there in a lower lane. A companion takes the lane above its
+  // partner (that lane gives up its pieces around it), so the number of
+  // layers never grows; with no lane above, it is dropped.
+  const pairRules = (directorConfig.tagPairs ?? []).filter((r) => r && r.a && r.b)
+  const hasTag = (name, tag) => tagsOf(name).includes(tag)
+  const rulesBetween = (x, y) => pairRules.filter((r) => (hasTag(x, r.a) && hasTag(y, r.b)) || (hasTag(x, r.b) && hasTag(y, r.a)))
+  const otherTag = (r, x) => (hasTag(x, r.a) ? r.b : r.a)
+  const rolled = (r, id) => hashFloat(seed, 'pair', r.a, r.b, id) < (r.together ?? 1)
+  /**
+   * Whether `name` (its stay `id`) may play over `others` (lower-lane items
+   * around it: { layer, blockId, companion }): every rule between them needs
+   * both appearances' rolls to have succeeded (a companion doesn't roll).
+   * Returns null, or the item that keeps it away.
+   */
+  function pairBlock(name, id, others, isCompanion = false, partner = null) {
+    if (!pairRules.length) return null
+    for (const y of others) {
+      if (partner && y.blockId === partner) continue
+      for (const r of rulesBetween(name, y.layer)) {
+        if (!y.companion && !rolled(r, y.blockId)) return { layer: y.layer, tag: otherTag(r, name) }
+        if (!isCompanion && !rolled(r, id)) return { layer: y.layer, tag: otherTag(r, name) }
+      }
+    }
+    return null
+  }
+
   // pickRange (V2, a layer's [min, max] global intensity): a lane only takes
   // the layer for a stay whose mean global intensity (sampled every 10 s) is
   // inside the range, e.g. [1.2, 2] for a layer meant for highs, which then
@@ -224,13 +255,20 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     if (!trace && highPickMemo.has(key)) return highPickMemo.get(key)
     const lane = lanes + m
     const busy = new Set()
+    const below = []
     for (let other = 0; other < lanes; other++) {
-      for (const a of rawLaneActivations(other, g.start - BUSY_MARGIN, g.end + BUSY_MARGIN)) busy.add(a.layer)
+      for (const a of rawLaneActivations(other, g.start - BUSY_MARGIN, g.end + BUSY_MARGIN)) {
+        busy.add(a.layer)
+        below.push(a)
+      }
     }
     for (let lower = 0; lower < m; lower++) {
       for (const lg of highLaneGroups(lower, g.start - BUSY_MARGIN, g.end + BUSY_MARGIN)) {
         const l = highPick(lower, lg)
-        if (l) busy.add(l)
+        if (l) {
+          busy.add(l)
+          below.push({ layer: l, blockId: `d${lanes + lower}.${lg.first}` })
+        }
       }
     }
     const tagCount = {}
@@ -258,7 +296,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         continue
       }
       if (seen.some((x) => x.layer === name && x.why.reason !== 'chance')) continue
-      if (!busy.has(name) && fits(name) && inRange(name, mean)) {
+      if (!busy.has(name) && fits(name) && inRange(name, mean) && pairBlock(name, `d${lane}.${g.first}`, below) === null) {
         layer = name
         break
       }
@@ -378,9 +416,27 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       // Busy: layers in lower lanes around this piece. The margin covers
       // handovers moving edges, so a layer is never on in two lanes at once.
       const busy = new Set()
+      const below = []
       for (let other = 0; other < lane; other++) {
-        for (const a of rawLaneActivations(other, start - BUSY_MARGIN, end + BUSY_MARGIN)) busy.add(a.layer)
+        for (const a of rawLaneActivations(other, start - BUSY_MARGIN, end + BUSY_MARGIN)) {
+          busy.add(a.layer)
+          below.push(a)
+        }
       }
+      // A companion from the lane below takes this lane around it.
+      if (pairRules.length && lane > 0 && companionsIn(lane, start - BUSY_MARGIN, end + BUSY_MARGIN).length) {
+        if (trace) trace.push({ lane, start, end, chosen: null, passed: [], yielded: 'companion' })
+        return
+      }
+      // The stay a pick here would belong to: the piece before, if it is the
+      // same layer, touches, and no anchor slot starts here (as blockOf).
+      const prev = pieces.length
+        ? pieces.at(-1)
+        : pairRules.length && ((index % K) + K) % K !== 0
+          ? laneSlot(lane, index - 1).at(-1)
+          : null
+      const touching = prev && Math.abs(prev.retirement - start) < 1e-3
+      const stayOf = (name) => (touching && prev.layer === name ? prev.blockId : `${lane}.${index}.${n}`)
       // Tag limits: count each tag among the busy and constant layers, and
       // skip any layer that would take a tag past its limit.
       const tagCount = {}
@@ -403,8 +459,9 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
       for (let k = 0; k < order.length && !layer; k++) {
         const i = (offset + k) % order.length
         const name = order[i]
-        if (!order.absent.has(i) && !busy.has(name) && fits(name) && inRange(name, mean)) layer = name
-        else if (seen) seen.push({ layer: name, why: whyNot(name, order.absent.has(i), busy, tagCount, mean) })
+        const apart = !order.absent.has(i) && !busy.has(name) && fits(name) && inRange(name, mean) ? pairBlock(name, stayOf(name), below) : undefined
+        if (apart === null) layer = name
+        else if (seen) seen.push({ layer: name, why: apart ? { reason: 'pair', tag: apart.tag, by: apart.layer } : whyNot(name, order.absent.has(i), busy, tagCount, mean) })
       }
       if (trace) {
         const reached = new Set([...seen.map((x) => x.layer), layer])
@@ -412,7 +469,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         trace.push({ lane, start, end, chosen: layer ?? null, passed: [...seen, ...rest] })
       }
       if (!layer) return
-      pieces.push({ id: `${lane}.${index}.${n}`, layer, lane, activationTime: start, retirement: end })
+      pieces.push({ id: `${lane}.${index}.${n}`, blockId: stayOf(layer), layer, lane, activationTime: start, retirement: end })
     })
     return pieces
   }
@@ -470,7 +527,158 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         if (a.activationTime < t1 && a.retirement > t0) out.push(a)
       }
     }
+    if (pairRules.length && lane > 0) out.push(...companionsIn(lane, t0, t1))
     return out
+  }
+
+  // ── companions ─────────────────────────────────────────────────────────
+  // Placed from the partner's raw stay (its pieces, before handovers move the
+  // edges), so a lane's picks never wait on the lane above (handovers count
+  // every lane); the margins cover the moved edges. When played, a companion
+  // takes its exact span from the partner's final activation.
+  const companionMemo = new Map()
+  /** The companion a stay (lane, block) brings into the lane above: raw span and layer, or null. */
+  function companionOf(lane, block) {
+    const first = rawAt(lane, block.first)
+    const last = rawAt(lane, block.last)
+    const id = first.id
+    if (companionMemo.has(id)) return companionMemo.get(id)
+    let out = null
+    const up = lane + 1
+    if (up < lanes) {
+      for (const r of pairRules) {
+        if (!(r.together > 0) || !(hasTag(first.layer, r.a) || hasTag(first.layer, r.b)) || !rolled(r, id)) continue
+        const want = otherTag(r, first.layer)
+        const rawStart = first.activationTime
+        const rawEnd = last.retirement
+        // Already there in a lower lane: nothing to add.
+        const lower = []
+        for (let l = 0; l < lane; l++) lower.push(...rawLaneActivations(l, rawStart, rawEnd))
+        if (lower.some((x) => hasTag(x.layer, want))) continue
+        // Its span: the partner's length, sharing `overlap` of their combined
+        // time, before or after it.
+        const o = Math.max(0, Math.min(1, r.overlap ?? 1))
+        const sign = hashFloat(seed, 'pair-side', r.a, r.b, id) < 0.5 ? -1 : 1
+        const shiftOf = (len) => (sign * (len * (1 - o))) / (1 + o)
+        const start = rawStart + shiftOf(rawEnd - rawStart)
+        const end = rawEnd + shiftOf(rawEnd - rawStart)
+        // One lane, one companion at a time: an earlier stay whose companion
+        // would cover this time keeps the lane (touching is fine).
+        if (earlierCompanionOverlaps(lane, rawStart, start, end)) {
+          out = { dropped: true, partner: id, tag: want, why: 'lane' }
+          break
+        }
+        // Its layer: free there, within the tag limits and the pair rules.
+        const around = []
+        for (let l = 0; l < up; l++) around.push(...rawLaneActivations(l, start - BUSY_MARGIN, end + BUSY_MARGIN))
+        const busy = new Set(around.map((x) => x.layer))
+        busy.add(first.layer)
+        const tagCount = {}
+        for (const name of [...busy, ...constants]) for (const tag of tagsOf(name)) tagCount[tag] = (tagCount[tag] ?? 0) + 1
+        const fits = (name) => tagsOf(name).every((tag) => (tagCount[tag] ?? 0) < (tagLimits[tag] ?? Infinity))
+        const rng = makeRng(seed, 'companion', id, r.a, r.b)
+        const order = [...new Set(pool.filter((n) => hasTag(n, want) && n !== first.layer))]
+        for (let k = order.length - 1; k > 0; k--) {
+          const m = Math.floor(rng() * (k + 1))
+          ;[order[k], order[m]] = [order[m], order[k]]
+        }
+        const layer = order.find((n) => !busy.has(n) && fits(n) && pairBlock(n, null, around, true, id) === null)
+        out = layer
+          ? { id: `p${id}`, blockId: `p${id}`, layer, lane: up, activationTime: start, retirement: end, companion: true, partnerLane: lane, partnerPos: block.first, overlap: o, shiftOf }
+          : { dropped: true, partner: id, tag: want }
+        break
+      }
+    }
+    companionMemo.set(id, out)
+    if (companionMemo.size > 4096) companionMemo.delete(companionMemo.keys().next().value)
+    return out
+  }
+  /** The raw span a stay's companion would have under a rule (no layer choice). */
+  function companionSpan(lane, block, r) {
+    const first = rawAt(lane, block.first)
+    const last = rawAt(lane, block.last)
+    const o = Math.max(0, Math.min(1, r.overlap ?? 1))
+    const sign = hashFloat(seed, 'pair-side', r.a, r.b, first.id) < 0.5 ? -1 : 1
+    const shift = (sign * ((last.retirement - first.activationTime) * (1 - o))) / (1 + o)
+    return [first.activationTime + shift, last.retirement + shift]
+  }
+  /** Whether a stay starting before rawStart in the lane rolls a companion overlapping [start, end). */
+  function earlierCompanionOverlaps(lane, rawStart, start, end) {
+    const reach = maxExtended * 2
+    const seen = new Set()
+    for (let i = slotOf(lane, start - reach); i <= slotOf(lane, end); i++) {
+      for (let k = 0; k < laneSlot(lane, i).length; k++) {
+        const block = blockOf(lane, [i, k])
+        const first = rawAt(lane, block.first)
+        if (seen.has(first.id) || first.activationTime >= rawStart - 1e-6) continue
+        seen.add(first.id)
+        for (const r of pairRules) {
+          if (!(r.together > 0) || !(hasTag(first.layer, r.a) || hasTag(first.layer, r.b)) || !rolled(r, first.id)) continue
+          const [s0, s1] = companionSpan(lane, block, r)
+          if (s0 < end - 1e-3 && s1 > start + 1e-3) return true
+          break
+        }
+      }
+    }
+    return false
+  }
+  /** Companions placed in a lane (brought by the lane below) around [t0, t1), with their raw spans. */
+  function companionsIn(lane, t0, t1) {
+    if (lane <= 0 || lane >= lanes) return []
+    const below = lane - 1
+    const reach = maxExtended + REACH
+    const seenBlocks = new Set()
+    const out = []
+    for (let i = slotOf(below, t0 - reach); i <= slotOf(below, t1 + reach); i++) {
+      laneSlot(below, i).forEach((_, k) => {
+        const block = blockOf(below, [i, k])
+        const key = rawAt(below, block.first).id
+        if (seenBlocks.has(key)) return
+        seenBlocks.add(key)
+        const c = companionOf(below, block)
+        if (c && !c.dropped && c.activationTime < t1 && c.retirement > t0) out.push(c)
+      })
+    }
+    return out
+  }
+  const companionActMemo = new Map()
+  /** A companion as played: its partner's final span, shifted as planned. */
+  function companionActivation(c) {
+    if (companionActMemo.has(c.id)) return companionActMemo.get(c.id)
+    const partner = activation(c.partnerLane, c.partnerPos)
+    const shift = c.shiftOf(partner.duration)
+    let start = partner.activationTime + shift
+    const end = partner.retirement + shift
+    // The same layer as the companion just before it in this lane: it carries
+    // on from that one's end instead of overlapping itself.
+    for (const p of companionsIn(c.lane, c.activationTime - 1, c.activationTime + 1e-3)) {
+      if (p.id === c.id || p.layer !== c.layer || p.activationTime >= c.activationTime) continue
+      start = Math.max(start, companionActivation(p).retirement)
+    }
+    const duration = end - start
+    const a = {
+      id: c.id,
+      layer: c.layer,
+      lane: c.lane,
+      activationTime: start,
+      retirement: end,
+      duration,
+      peakIntensity,
+      fadeOutDuration: Math.min(duration, Math.max(0, directorConfig.fadeOutDuration ?? duration * fadeOutFraction)),
+      companion: true,
+      partner,
+      overlap: c.overlap,
+    }
+    companionActMemo.set(c.id, a)
+    if (companionActMemo.size > 4096) companionActMemo.delete(companionActMemo.keys().next().value)
+    return a
+  }
+  /** Companions as played, overlapping [t0, t1). */
+  function companionActivations(lane, t0, t1) {
+    const pad = gapMax + Math.max(...SHIFTS) + spacing
+    return companionsIn(lane, t0 - pad, t1 + pad)
+      .map(companionActivation)
+      .filter((a) => a.activationTime < t1 && a.retirement > t0)
   }
 
   // ── neighbours in a lane ───────────────────────────────────────────────
@@ -579,7 +787,9 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         if (t < b.t || (t === b.t && o.lane < b.lane)) order++
       }
     }
-    const clash = tagsOf(b.from.layer).some((tag) => limited(tag) && tagsOf(b.to.layer).includes(tag))
+    // Layers a pair rule keeps apart (a failed roll on either side) never overlap, even in a handover.
+    const apart = rulesBetween(b.from.layer, b.to.layer).some((r) => !rolled(r, b.from.blockId ?? b.from.id) || !rolled(r, b.to.blockId ?? b.to.id))
+    const clash = apart || tagsOf(b.from.layer).some((tag) => limited(tag) && tagsOf(b.to.layer).includes(tag))
     const preferOver = !clash && order % 2 === 0
     const taken = []
     for (let l = 0; l < b.lane; l++) {
@@ -682,6 +892,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   function activationsInRange(t0, t1) {
     const out = []
     for (let lane = 0; lane < lanes; lane++) out.push(...laneActivations(lane, t0, t1))
+    if (pairRules.length) for (let lane = 1; lane < lanes; lane++) out.push(...companionActivations(lane, t0, t1))
     for (let m = 0; m < highLanes.length; m++) out.push(...highLaneActivations(m, t0, t1))
     out.push(...triggerActivations(t0, t1))
     return out.sort((a, b) => a.activationTime - b.activationTime)
@@ -737,6 +948,11 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
         if (a.layer === layer) return a
       }
     }
+    if (pairRules.length) {
+      for (let lane = 1; lane < lanes; lane++) {
+        for (const a of companionActivations(lane, t, t + 1e-9)) if (a.layer === layer && a.activationTime <= t && t < a.retirement) return a
+      }
+    }
     for (let m = 0; m < highLanes.length; m++) {
       for (const a of highLaneActivations(m, t, t + 1e-9)) {
         if (a.layer === layer && a.activationTime <= t && t < a.retirement) return a
@@ -775,6 +991,8 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
 
   /** An activation's fade-in and fade-out lengths (V2), seeded per activation. */
   function fadesOf(a) {
+    // A companion that shares its partner's whole span moves with it (one envelope).
+    if (a.companion && a.overlap >= 1) return fadesOf(a.partner)
     const kind = layers[a.layer]?.transition ?? 'any'
     const pick = (end) => {
       const slow = kind === 'slow' || (kind === 'any' && hashFloat(seed, 'fade-kind', a.layer, a.id, end) < 0.5)

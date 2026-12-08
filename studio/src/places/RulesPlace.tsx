@@ -6,7 +6,7 @@
 // the version playing (Draft by default), so a change shows its effect.
 import { useState } from 'react'
 import {
-  ActionIcon, Badge, Button, Group, MultiSelect, NumberInput, Paper, Progress, ScrollArea, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput, Title, Tooltip,
+  ActionIcon, Badge, Button, Group, MultiSelect, NumberInput, Paper, Progress, ScrollArea, Select, SimpleGrid, Slider, Stack, Switch, Tabs, Text, TextInput, Title, Tooltip,
 } from '@mantine/core'
 import { useDraft } from '../state/draft'
 import { useProject } from '../api'
@@ -177,7 +177,7 @@ function Stat({ label: l, value }: { label: string; value: string | number }) {
 function Tags({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
   const draft = useDraft((s) => s.draft)
   const edit = useDraft((s) => s.edit)
-  const tags = (draft['tags.json'] ?? {}) as Record<string, { limit?: number; excludes?: string[]; notes?: string }>
+  const tags = (draft['tags.json'] ?? {}) as Record<string, { limit?: number; excludes?: string[]; notes?: string; with?: Record<string, PairRule> }>
   const f = useForecast(24)
   const [newTag, setNewTag] = useState('')
   const members = (tag: string) =>
@@ -223,6 +223,7 @@ function Tags({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
                   <MultiSelect size="xs" style={{ flex: 1 }} label="Never with" data={Object.keys(tags).filter((t) => t !== tag)} value={r.excludes ?? []} onChange={(v) => setTag(tag, { excludes: v }, 'exclusions')} searchable />
                 </Group>
                 <TextInput size="xs" placeholder="notes" value={r.notes ?? ''} onChange={(e) => setTag(tag, { notes: e.currentTarget.value }, 'notes')} mb={6} />
+                <Pairs tag={tag} tags={tags} edit={edit} />
                 {ms.length === 0 ? <Text size="xs" c="dimmed">No layer has this tag.</Text> : (
                   <Stack gap={2}>
                     {ms.map((n) => (
@@ -240,6 +241,65 @@ function Tags({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
           })}
         </SimpleGrid>
       </ScrollArea>
+    </Stack>
+  )
+}
+
+interface PairRule { together: number; overlap?: number }
+
+/**
+ * A tag's pair rules (TAGS-SPEC): with each other tag, how often they play
+ * together (exact share of appearances) and how much they overlap then. A
+ * rule set on either tag shows on both; it is edited where it is stored.
+ */
+function Pairs({ tag, tags, edit }: {
+  tag: string
+  tags: Record<string, { with?: Record<string, PairRule> }>
+  edit: ReturnType<typeof useDraft.getState>['edit']
+}) {
+  const rules = new Map<string, { owner: string; key: string; rule: PairRule }>()
+  for (const [other, rule] of Object.entries(tags[tag]?.with ?? {})) rules.set(other, { owner: tag, key: other, rule })
+  for (const [other, t] of Object.entries(tags)) {
+    if (other !== tag && t.with?.[tag] && !rules.has(other)) rules.set(other, { owner: other, key: tag, rule: t.with[tag] })
+  }
+  const put = (owner: string, key: string, rule: PairRule | undefined, what: string) =>
+    edit(`tags ${owner} + ${key}: ${what}`, (d) => {
+      const t = ((d['tags.json'] as Json)[owner] ??= {}) as { with?: Record<string, PairRule> }
+      if (rule) (t.with ??= {})[key] = rule
+      else if (t.with) {
+        delete t.with[key]
+        if (!Object.keys(t.with).length) delete t.with
+      }
+    })
+  const free = Object.keys(tags).filter((t) => !rules.has(t))
+  return (
+    <Stack gap={4} mb={6}>
+      {[...rules.entries()].map(([other, { owner, key, rule }]) => (
+        <Paper key={other} withBorder p={6}>
+          <Group justify="space-between" mb={2}>
+            <Text size="xs" fw={600}>with {other}</Text>
+            <ActionIcon size="xs" variant="subtle" color="red" aria-label={`Remove the rule with ${other}`} onClick={() => put(owner, key, undefined, 'remove pair rule')}>✕</ActionIcon>
+          </Group>
+          <Group gap="xs" wrap="nowrap">
+            <Text size="xs" w={64}>Together</Text>
+            <Slider size="sm" style={{ flex: 1 }} min={0} max={1} step={0.05} value={rule.together} label={(v) => pct(v)}
+              onChangeEnd={(v) => put(owner, key, { ...rule, together: v }, 'together')} />
+            <Text size="xs" w={36} ta="right">{pct(rule.together)}</Text>
+          </Group>
+          <Group gap="xs" wrap="nowrap">
+            <Text size="xs" w={64}>Overlap</Text>
+            <Slider size="sm" style={{ flex: 1 }} min={0} max={1} step={0.05} value={rule.overlap ?? 1} label={(v) => pct(v)}
+              onChangeEnd={(v) => put(owner, key, { ...rule, overlap: v }, 'overlap')} />
+            <Text size="xs" w={36} ta="right">{pct(rule.overlap ?? 1)}</Text>
+          </Group>
+          <Text size="xs" c="dimmed">
+            {rule.together === 0 ? 'Never at once.' : `${pct(rule.together)} of appearances have one alongside (a companion joins in the lane above if needed); the rest never do.`}
+            {rule.together > 0 ? (rule.overlap ?? 1) >= 1 ? ' Start and stop together.' : (rule.overlap ?? 1) === 0 ? ' One right after the other.' : ` ${pct(rule.overlap ?? 1)} of their time shared.` : ''}
+          </Text>
+        </Paper>
+      ))}
+      <Select size="xs" placeholder="+ pair rule with…" data={free} value={null} searchable
+        onChange={(v) => v && put(tag, v, { together: 0.5, overlap: 1 }, 'add pair rule')} />
     </Stack>
   )
 }

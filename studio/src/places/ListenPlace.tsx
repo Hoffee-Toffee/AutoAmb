@@ -27,7 +27,7 @@ interface Win {
   from: number; to: number; times: number[]; global: number[]
   highs: { start: number; end: number; level: number }[]
   cuts: { time: number; level: number }[]
-  activations: { layer: string; start: number; end: number }[]
+  activations: { layer: string; start: number; end: number; partner?: string }[]
   lanes: Record<string, Lane>
   joins: number[]
   marks: { id: string; streamTime: number; note: string }[]
@@ -376,6 +376,11 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
                             onClick={() => setSplit((l) => (l.includes(n) ? l.filter((x) => x !== n) : [...l, n]))}>⇕</Badge>
                         </Tooltip>
                       )}
+                      {first && [...new Set(w.activations.filter((a) => a.layer === n && a.partner).map((a) => a.partner!))].map((p) => (
+                        <Tooltip key={p} label={`Brought in by ${p} (a tag pair rule): a companion`} openDelay={300}>
+                          <Badge size="xs" variant="light" color="violet">with {p}</Badge>
+                        </Tooltip>
+                      ))}
                       {first && <Badge size="xs" variant={lanes.solo.includes(n) ? 'filled' : 'outline'} color="yellow" style={{ cursor: 'pointer' }} onClick={() => toggle('solo', n)}>S</Badge>}
                       {first && <Badge size="xs" variant={lanes.mute.includes(n) ? 'filled' : 'outline'} color="gray" style={{ cursor: 'pointer' }} onClick={() => toggle('mute', n)}>M</Badge>}
                     </Group>

@@ -417,6 +417,19 @@ export function compileProject({ project, tags = {}, layers, fileIds }, { audioD
     if (t.limit !== undefined) tagLimits[tag] = t.limit
     for (const other of t.excludes ?? []) tagExclusions.push([tag, other])
   }
+  // Pair rules (tags.json `with`): one rule per pair of tags, both ways; set
+  // on either tag (if both set it, the first tag in the file wins).
+  const tagPairs = []
+  const seenPairs = new Set()
+  for (const [tag, t] of Object.entries(tags)) {
+    for (const [other, r] of Object.entries(t.with ?? {})) {
+      const key = [tag, other].sort().join('|')
+      if (seenPairs.has(key)) continue
+      seenPairs.add(key)
+      tagPairs.push({ a: tag, b: other, together: r.together, overlap: r.overlap ?? 1 })
+    }
+  }
+  if (tagPairs.length) director.tagPairs = tagPairs
   director.tagLimits = tagLimits
   director.tagExclusions = tagExclusions
   const out = { config, director, layers: {} }
