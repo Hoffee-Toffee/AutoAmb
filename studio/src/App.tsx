@@ -1,6 +1,6 @@
-// The Studio shell (STUDIO-SPEC.md section 2): four places (Layer, Listen,
-// Rules, Streams), the Library and Changes drawers, the project menu and one
-// transport bar.
+// The Studio shell (STUDIO-SPEC.md section 2): two places, Layer and
+// Soundscape (Listen, Rules and Streams in one: SOUNDSCAPE-SPEC.md), the
+// Library and Changes drawers, the project menu and one transport bar.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AppShell, Badge, Button, Group, Loader, NavLink, ScrollArea, SegmentedControl, Text, TextInput } from '@mantine/core'
 import { useProject } from './api'
@@ -10,9 +10,8 @@ import { KIND_LABEL, kindOf, type Kind } from './model/kinds'
 import { LayerPlace } from './places/LayerPlace'
 import { Light } from './places/StatusLight'
 import { NewLayerDialog } from './places/LayerActions'
-import { ListenPlace } from './places/ListenPlace'
-import { RulesPlace } from './places/RulesPlace'
-import { StreamsPlace } from './places/StreamsPlace'
+import { SoundscapeAside, SoundscapeMain, SoundscapeNav } from './places/SoundscapePlace'
+import { useSoundscape } from './state/soundscape'
 import { ProjectMenu } from './places/ProjectMenu'
 import { LibraryDrawer } from './drawers/LibraryDrawer'
 import { MarksDrawer } from './drawers/MarksDrawer'
@@ -23,7 +22,7 @@ import { api } from './api'
 import { useQueryClient } from '@tanstack/react-query'
 import { saveDraft, whyNotSave } from './state/save'
 
-type Place = 'layer' | 'listen' | 'rules' | 'streams'
+type Place = 'layer' | 'soundscape'
 const KIND_ORDER: Kind[] = ['oneshots', 'sequence', 'playlist', 'bed', 'stems', 'pulse']
 // The open layer and place survive a reload (per Studio address, like the draft).
 const OPEN_KEY = `autoamb.open:${location.host}`
@@ -42,10 +41,25 @@ export function App() {
   const draft = useDraft((s) => s.draft)
   const dirty = useDraft((s) => s.dirty)()
   const [place, setPlace] = useState<Place>(() => {
-    const p = readOpen().place
-    return p === 'listen' || p === 'rules' || p === 'streams' ? p : 'layer'
+    const p = new URLSearchParams(location.search).get('place') ?? readOpen().place
+    // The old places open the Soundscape place where they were.
+    if (p === 'listen') useSoundscape.getState().setView('timeline')
+    if (p === 'rules') useSoundscape.getState().select({ kind: 'director' })
+    if (p === 'streams') {
+      useSoundscape.getState().select({ kind: 'stream', stream: 'main' })
+      useSoundscape.getState().setView('picture')
+    }
+    return p === 'soundscape' || p === 'listen' || p === 'rules' || p === 'streams' ? 'soundscape' : 'layer'
   })
   const [layer, setLayer] = useState<string | null>(null)
+  const openListen = () => {
+    useSoundscape.getState().setView('timeline')
+    setPlace('soundscape')
+  }
+  const openLayer = (n: string) => {
+    setLayer(n)
+    setPlace('layer')
+  }
   const [find, setFind] = useState('')
   const [drawer, setDrawer] = useState<'library' | 'changes' | 'marks' | null>(null)
   // Keyboard: Ctrl+S saves, Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo and redo the
@@ -176,7 +190,8 @@ export function App() {
   return (
     <AppShell
       header={{ height: 48 }}
-      navbar={place === 'layer' ? { width: 200, breakpoint: 'sm' } : undefined}
+      navbar={{ width: place === 'layer' ? 200 : 210, breakpoint: 'sm' }}
+      aside={place === 'soundscape' ? { width: 380, breakpoint: 'md' } : undefined}
       footer={{ height: 56 }}
       padding="md"
     >
@@ -188,7 +203,7 @@ export function App() {
             size="xs"
             value={place}
             onChange={(v) => setPlace(v as Place)}
-            data={[{ value: 'layer', label: 'Layer' }, { value: 'listen', label: 'Listen' }, { value: 'rules', label: 'Rules' }, { value: 'streams', label: 'Streams' }]}
+            data={[{ value: 'layer', label: 'Layer' }, { value: 'soundscape', label: 'Soundscape' }]}
           />
           <div style={{ flex: 1 }} />
           {flash && <Badge color={flash.color} variant="light" style={{ textTransform: 'none', maxWidth: 360 }}>{flash.text}</Badge>}
@@ -227,12 +242,16 @@ export function App() {
           </ScrollArea>
         </AppShell.Navbar>
       )}
+      {place === 'soundscape' && (
+        <AppShell.Navbar p="xs"><SoundscapeNav /></AppShell.Navbar>
+      )}
+      {place === 'soundscape' && (
+        <AppShell.Aside p="xs"><SoundscapeAside onOpenLayer={openLayer} /></AppShell.Aside>
+      )}
 
       <AppShell.Main>
-        {place === 'layer' && layer && <LayerPlace name={layer} onSelect={setLayer} onListen={() => setPlace('listen')} onSaved={() => project.refetch()} />}
-        {place === 'listen' && <ListenPlace onOpenLayer={(n) => { setLayer(n); setPlace('layer') }} />}
-        {place === 'streams' && <StreamsPlace />}
-        {place === 'rules' && <RulesPlace onListen={() => setPlace('listen')} onOpenLayer={(n) => { setLayer(n); setPlace('layer') }} />}
+        {place === 'layer' && layer && <LayerPlace name={layer} onSelect={setLayer} onListen={openListen} onSaved={() => project.refetch()} />}
+        {place === 'soundscape' && <SoundscapeMain onOpenLayer={openLayer} />}
       </AppShell.Main>
 
       <AppShell.Footer px="md">
@@ -241,7 +260,7 @@ export function App() {
 
       <NewLayerDialog opened={creating} onClose={() => setCreating(false)} onCreated={(n) => { setLayer(n); setPlace('layer') }} />
       <ChecksRunner open={place === 'layer' ? layer : null} />
-      <MarksDrawer opened={drawer === 'marks'} onClose={() => setDrawer(null)} onOpenListen={() => setPlace('listen')} />
+      <MarksDrawer opened={drawer === 'marks'} onClose={() => setDrawer(null)} onOpenListen={openListen} />
       <LibraryDrawer opened={drawer === 'library'} onClose={() => setDrawer(null)} onOpenLayer={(n) => { setLayer(n); setPlace('layer'); setDrawer(null) }} />
       <ChangesDrawer opened={drawer === 'changes'} onClose={() => setDrawer(null)} onSaved={() => project.refetch()} />
     </AppShell>

@@ -21,14 +21,16 @@
   "intensity": [
     {
       "at": 0,
-      "volume": 1,
+      "volume": 0.2,
       "spacing": 20,
       "sets": { "breathe_in": { "spacing": 5 }, "breathe_out": { "spacing": 0.5, "jitter": 1 } },
       "distance": [0.2, 0.6]
     },
-    { "at": 2, "distance": [0, 0.2] }
+    { "at": 2, "volume": 0.45, "distance": [0, 0.2] }
   ],
   "play": "in-turn",
   "spacingFrom": "end",
-  "status": "published"
+  "status": "published",
+  "tags": ["necro"],
+  "pickWeight": 0.2
 }

@@ -136,10 +136,11 @@ describe('checks, each with a fix', () => {
     expect(e.map((x) => x.message).join('\n')).toMatch(/100 s isn't a multiple of the logo's 15 s → 90 or 105/)
   })
 
-  test('rotate: lines × hold must divide the loop', () => {
+  test('rotate: lines × (transition + line + transition) must divide the loop', () => {
     const e = errorsOf(base({ bar: { text: { mode: 'rotate', hold: 25, lines: ['a', 'b', 'c'] } } }))
-    expect(e[0].message).toMatch(/3 lines × hold 25 s = 75 s doesn't divide the 120 s loop → hold 20 or 40/)
-    expect(errorsOf(base({ bar: { text: { mode: 'rotate', hold: 20, lines: ['a', 'b', 'c'] } } }))).toEqual([])
+    expect(e[0].message).toContain("3 lines × (0.6 + 25 + 0.6) s = 78.6 s doesn't divide the 120 s loop → each line 18.8 or 38.8 s")
+    expect(errorsOf(base({ bar: { text: { mode: 'rotate', hold: 18.8, lines: ['a', 'b', 'c'] } } }))).toEqual([])
+    expect(errorsOf(base({ bar: { text: { mode: 'rotate', hold: 20, transition: 'cut', lines: ['a', 'b', 'c'] } } }))).toEqual([])
   })
 
   test('text too long for its mode', () => {

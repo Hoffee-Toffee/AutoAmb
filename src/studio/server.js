@@ -1391,6 +1391,14 @@ const PROJECTS = path.join(REPO, 'projects')
 const STREAM_OUT = path.join(REPO, 'out', 'stream')
 const NOT_BUILT = 'streaming from the Studio is not built yet (STREAM-SPEC step 6)'
 
+/** Whether keys.json has a key for '<project>/<stream>' (the key itself never leaves this function). */
+function hasKey(id) {
+  try {
+    return Boolean(JSON.parse(readFileSync(secretPaths().keys, 'utf8'))[id])
+  } catch {
+    return false
+  }
+}
 api['GET /api/streams'] = async () => {
   const s = current()
   const read = readStreamConfig(DIR)
@@ -1402,8 +1410,15 @@ api['GET /api/streams'] = async () => {
     return {
       id: `${project}/${name}`,
       ...st,
-      status: { state: 'not running', note: NOT_BUILT },
-      destination: 'dry run (no key: stream keys are not wired in yet)',
+      status: (() => {
+        const l = liveStatus(name)
+        if (!l) return { state: 'not running', note: 'No run of this stream is going.' }
+        const kind = l.kind ?? (/dry run/.test(l.destination ?? '') ? 'rehearsal' : 'live')
+        return { state: kind === 'live' ? l.state : `${kind}: ${l.state}`, note: l.destination ?? '' }
+      })(),
+      destination: hasKey(`${project}/${name}`) ? 'YouTube (key set)' : 'dry run (no key for this stream)',
+      canStart: hasKey(`${project}/${name}`) && st.mode === 'loop',
+      running: Boolean(liveStatus(name)),
       preview: existsSync(preview) ? { url: `/stream-files/${project}/${name}/preview.mp4?t=${Math.floor(statSync(preview).mtimeMs)}`, at: statSync(preview).mtimeMs / 1000 } : null,
     }
   })
@@ -1430,11 +1445,234 @@ api['POST /api/streams/preview'] = async (q, body) => {
     onDone: (job) => (job.result = { url: `/stream-files/${project}/${name}/preview.mp4?t=${Date.now()}` }),
   })
 }
-api['POST /api/streams/start'] = async () => {
-  throw httpError(501, NOT_BUILT)
+// ── the Soundscape place's Picture and Runs (SOUNDSCAPE-SPEC.md 3, and the capacity runs) ──
+const { visualsFor, barGeometry, expandText, tickerPeriod, KEYFRAME_SECONDS, LOGO_PERIOD } = await import('../stream/config.js')
+const { loopKey, ASSETS, assetsFor } = await import('../stream/loop.js')
+const streamNamed = (q) => {
+  const name = String(q?.stream ?? 'main')
+  if (!/^[a-z0-9_-]+$/i.test(name)) throw httpError(400, 'no stream named')
+  return name
 }
-api['POST /api/streams/stop'] = async () => {
-  throw httpError(501, NOT_BUILT)
+/** A stream's status.json, if a run of it is alive (its process exists and it wrote within 15 s). */
+function liveStatus(name) {
+  const file = path.join(streamOutDir(DIR, name), 'status.json')
+  if (!existsSync(file)) return null
+  try {
+    const s = JSON.parse(readFileSync(file, 'utf8'))
+    let alive = false
+    try {
+      process.kill(s.pid, 0)
+      alive = true
+    } catch {
+      /* gone */
+    }
+    if (!alive || Date.now() / 1000 - s.updated > 15 || !['live', 'buffering', 'stopping'].includes(s.state)) return null
+    return s
+  } catch {
+    return null
+  }
+}
+/** What the Picture view needs: the loop for the current visuals (if cached), its geometry and text, and the live run. */
+api['GET /api/streams/picture'] = async (q) => {
+  const name = streamNamed(q)
+  const read = readStreamConfig(DIR)
+  const st = streamSettings(read.config, name)
+  const visuals = visualsFor(read.config, st)
+  const projectName = current().read.project.name
+  const project = path.basename(DIR)
+  const key = loopKey({ visuals, dir: DIR, project: projectName, size: st.size, fps: st.fps, videoBitrate: st.videoBitrate })
+  const file = path.join(STREAM_OUT, project, `loop-${key}.mp4`)
+  const text = visuals.bar?.text
+  const lines = (text?.lines ?? []).map((l) => expandText(l, { project: projectName }))
+  const live = liveStatus(name)
+  return {
+    stream: name,
+    kind: st.kind,
+    mode: st.mode,
+    size: st.size,
+    fps: st.fps,
+    loop: visuals.loop,
+    keyframe: KEYFRAME_SECONDS,
+    logoPeriod: LOGO_PERIOD,
+    key,
+    loopUrl: existsSync(file) ? `/stream-loop/${project}/loop-${key}.mp4` : null,
+    building: loopBuilds.get(key) && !loopBuilds.get(key).done ? loopBuilds.get(key).id : null,
+    layers: (visuals.layers ?? []).map((l) => ({ ...l, url: `/stream-assets/${encodeURIComponent(l.file)}` })),
+    bar: barGeometry(st.size),
+    project: projectName,
+    text: text ? { mode: text.mode, lines, hold: text.hold ?? 20, gap: text.gap ?? 0, transition: text.transition ?? 'fade', fade: text.fade ?? 0.6, speed: text.speed ?? 'medium', separator: text.separator ?? ' · ', period: text.mode === 'ticker' ? tickerPeriod(lines.join(text.separator ?? ' · '), { loop: visuals.loop, size: st.size, speed: text.speed, fps: st.fps }).period : null } : null,
+    // The title image the builder uses (with the logo's own version text, if set).
+    brand: { title: `/stream-brand/title.png?subtext=${encodeURIComponent(visuals.bar?.logo?.subtext ?? '')}`, gear: '/stream-brand/gear.png' },
+    font: { name: visuals.bar?.font ?? 'DejaVuSans-Bold.ttf', url: `/stream-font/${name}?k=${key}`, found: path.basename(assetsFor(visuals, DIR).font) },
+    youtube: st.youtube ?? {},
+    live: live ? { kind: live.kind ?? (/dry run/.test(live.destination ?? '') ? 'rehearsal' : 'live'), state: live.state, start: live.start ?? null, loop: live.loop ?? null, samePicture: live.loop ? live.loop === `loop-${key}.mp4` : null, destination: live.destination } : null,
+  }
+}
+/** Build (or find) a stream's loop: scripts/stream.js --build-only. */
+api['POST /api/streams/build-loop'] = async (q, body) => {
+  const name = streamNamed(body)
+  // One build per loop key (shared with the builds a save starts).
+  const { key } = loopKeyOf(readStreamConfig(DIR).config, name)
+  const going = loopBuilds.get(key)
+  if (going && !going.done) return going
+  const job = runJob('loop', `Build the picture loop of ${path.basename(DIR)}/${name}`, [path.join(REPO, 'scripts/stream.js'), '--project', DIR, '--stream', name, '--build-only'])
+  loopBuilds.set(key, job)
+  return job
+}
+const runsDir = (name) => path.join(streamOutDir(DIR, name), 'runs')
+/** The stream's processing runs (capacity runs and rehearsals), newest first, without their chunks. */
+api['GET /api/streams/runs'] = async (q) => {
+  const dir = runsDir(streamNamed(q))
+  if (!existsSync(dir)) return { runs: [] }
+  const runs = []
+  for (const f of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+    try {
+      const { chunks, ...rest } = JSON.parse(readFileSync(path.join(dir, f), 'utf8'))
+      runs.push({ ...rest, chunkCount: chunks.length })
+    } catch {
+      /* a run being written */
+    }
+  }
+  return { runs: runs.sort((a, b) => b.created - a.created) }
+}
+api['GET /api/streams/run'] = async (q) => {
+  const id = String(q.id ?? '')
+  if (!/^[\w-]+$/.test(id)) throw httpError(400, 'bad run id')
+  const file = path.join(runsDir(streamNamed(q)), `${id}.json`)
+  if (!existsSync(file)) throw httpError(404, 'no such run')
+  return JSON.parse(readFileSync(file, 'utf8'))
+}
+/** Start a capacity run or a real-time rehearsal (never live: the Studio doesn't pass --live). */
+api['POST /api/streams/run'] = async (q, body) => {
+  const name = streamNamed(body)
+  const kind = body?.kind === 'rehearsal' ? 'rehearsal' : 'capacity'
+  const minutes = Math.max(1, Math.min(240, Number(body?.minutes) || (kind === 'capacity' ? 20 : 10)))
+  const workers = Math.max(1, Math.min(8, Math.round(Number(body?.workers) || 2)))
+  const args = [path.join(REPO, 'scripts/stream.js'), '--project', DIR, '--stream', name, '--minutes', String(minutes), '--workers', String(workers)]
+  if (kind === 'capacity') args.push('--capacity')
+  else {
+    if (liveStatus(name)) throw httpError(409, `${name} is running: a rehearsal would share its control files`)
+    args.push('--discard')
+    if (body?.lead != null) args.push('--lead', String(Math.max(0, Number(body.lead))))
+    if (body?.buffer != null) args.push('--buffer', String(Math.max(1, Math.round(Number(body.buffer)))))
+  }
+  return runJob(kind, `${kind === 'capacity' ? 'Capacity run' : 'Rehearsal'}: ${minutes} min, ${workers} worker(s)`, args)
+}
+/** Fonts the bar can use (in the project's stream/ folder, assets/fonts/ and the system's), with their names. */
+let fontsCache = null
+api['GET /api/streams/fonts'] = async () => {
+  const { listFonts } = await import('../stream/config.js')
+  fontsCache ??= listFonts(DIR)
+  return { fonts: fontsCache }
+}
+/**
+ * Save the visuals (and render settings) to stream.json, after the schema and
+ * the stream checks: errors refuse the save, warnings come back with it.
+ */
+api['PUT /api/streams/visuals'] = async (q, body) => {
+  const file = path.join(DIR, 'stream.json')
+  const read = readStreamConfig(DIR)
+  if (read.source !== 'stream.json') throw httpError(400, 'this project has no stream.json yet: run npm run migrate-stream')
+  const next = { ...read.config }
+  if (body?.visuals) next.visuals = body.visuals
+  if (body?.render) next.render = body.render
+  const { checkStreamJson } = await import('../project/load.js')
+  const schema = checkStreamJson(next)
+  if (schema.length) throw httpError(400, `stream.json would not be valid: ${schema.slice(0, 3).join('; ')}`)
+  const checks = checkStreamConfig(next, { dir: DIR, project: current().read.project.name })
+  if (checks.some((p) => p.level === 'error')) return { saved: false, problems: checks }
+  writeFileSync(file, formatJson(next))
+  const building = buildLoopsFor(next)
+  return { saved: true, problems: checks, building }
+}
+/** Loop builds going, by loop key (one build per key: streams with the same picture share it). */
+const loopBuilds = new Map() // key → job
+function loopKeyOf(config, name) {
+  const st = streamSettings(config, name)
+  return { st, key: loopKey({ visuals: visualsFor(config, st), dir: DIR, project: current().read.project.name, size: st.size, fps: st.fps, videoBitrate: st.videoBitrate }) }
+}
+const loopFile = (key) => path.join(STREAM_OUT, path.basename(DIR), `loop-${key}.mp4`)
+/** Start building every loop-mode stream's loop that isn't cached or already building. Returns the jobs. */
+function buildLoopsFor(config) {
+  const out = []
+  for (const name of Object.keys(config.streams ?? {})) {
+    const { st, key } = loopKeyOf(config, name)
+    if (st.mode !== 'loop' || existsSync(loopFile(key))) continue
+    const going = loopBuilds.get(key)
+    if (going && !going.done) {
+      out.push({ stream: name, key, job: going.id })
+      continue
+    }
+    const job = runJob('loop', `Build the picture loop of ${path.basename(DIR)}/${name}`, [path.join(REPO, 'scripts/stream.js'), '--project', DIR, '--stream', name, '--build-only'])
+    loopBuilds.set(key, job)
+    out.push({ stream: name, key, job: job.id })
+  }
+  return out
+}
+const liveLog = (name) => path.join(streamOutDir(DIR, name), 'live.log')
+/**
+ * Go live (the user asked, 2026-12-09: a button to start a test stream): runs
+ * scripts/stream.js --live for this stream in its own process, detached, so
+ * it keeps going if the Studio stops. Needs a key in keys.json. Its output
+ * (keys masked) goes to out/stream/<project>/<stream>/live.log.
+ */
+api['POST /api/streams/start'] = async (q, body) => {
+  const name = streamNamed(body)
+  const read = readStreamConfig(DIR)
+  const st = streamSettings(read.config, name)
+  if (st.mode !== 'loop') throw httpError(400, 'segment mode is not built yet: this stream cannot start')
+  if (!hasKey(`${path.basename(DIR)}/${name}`)) throw httpError(400, `no stream key for ${path.basename(DIR)}/${name} in ${secretPaths().keys}`)
+  if (liveStatus(name)) throw httpError(409, `${name} is already running`)
+  const checks = checkStreamConfig(read.config, { dir: DIR, project: current().read.project.name })
+  if (checks.some((p) => p.level === 'error')) throw httpError(400, `fix stream.json first: ${checks.find((p) => p.level === 'error').message}`)
+  const { openSync } = await import('fs')
+  mkdirSync(streamOutDir(DIR, name), { recursive: true })
+  const log = openSync(liveLog(name), 'w')
+  const p = spawn(process.execPath, [path.join(REPO, 'scripts/stream.js'), '--project', DIR, '--stream', name, '--live'], {
+    cwd: REPO,
+    env: { ...process.env, AUTOAMB_PROJECT: DIR },
+    detached: true,
+    stdio: ['ignore', log, log],
+    windowsHide: true,
+  })
+  p.unref()
+  const { key } = loopKeyOf(read.config, name)
+  return { started: true, pid: p.pid, loopReady: existsSync(loopFile(key)), log: path.relative(REPO, liveLog(name)) }
+}
+/**
+ * Set a stream's key (pasted from YouTube Studio): written to the secrets folder's
+ * keys.json under '<project>/<stream>'. The key is never sent back.
+ */
+api['POST /api/streams/key'] = async (q, body) => {
+  const name = streamNamed(body)
+  const key = String(body?.key ?? '').trim()
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(key)) throw httpError(400, 'that does not look like a stream key (letters, digits and dashes, as YouTube Studio shows it)')
+  const { keys, dir } = secretPaths()
+  mkdirSync(dir, { recursive: true })
+  let all = {}
+  try {
+    all = JSON.parse(readFileSync(keys, 'utf8'))
+  } catch {
+    /* a new keys file */
+  }
+  all[`${path.basename(DIR)}/${name}`] = key
+  writeFileSync(keys, JSON.stringify(all, null, 2) + '\n')
+  return { set: true, id: `${path.basename(DIR)}/${name}` }
+}
+/** Stop a running stream: its stop file (it finishes the current chunk and closes cleanly). */
+api['POST /api/streams/stop'] = async (q, body) => {
+  const name = streamNamed(body)
+  const running = liveStatus(name)
+  if (!running) throw httpError(409, `${name} isn't running`)
+  writeFileSync(path.join(streamOutDir(DIR, name), 'stop'), '')
+  return { stopping: true }
+}
+/** The last lines of a stream's live log (keys already masked by stream.js). */
+api['GET /api/streams/log'] = async (q) => {
+  const file = liveLog(streamNamed(q))
+  if (!existsSync(file)) return { lines: [] }
+  const { maskSecrets } = await import('../stream/secrets.js')
+  return { lines: readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.trim()).slice(-40).map(maskSecrets) }
 }
 api['GET /api/projects'] = async () => ({
   current: path.basename(DIR),
@@ -1462,7 +1700,7 @@ api['POST /api/projects/new'] = async (q, body) => {
 }
 
 // ── static files ──
-const TYPES ={ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav', '.mp4': 'video/mp4' }
+const TYPES ={ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.TTF': 'font/ttf', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav', '.mp4': 'video/mp4' }
 function sendFile(req, res, file) {
   if (!existsSync(file) || !statSync(file).isFile()) {
     res.writeHead(404).end('not found')
@@ -1528,6 +1766,44 @@ const server = http.createServer(async (req, res) => {
       const rel = p.slice('/stream-files/'.length)
       const file = /^[a-z0-9_-]+\/[a-z0-9_-]+\/preview\.mp4$/i.test(rel) && under(STREAM_OUT, rel)
       return file ? sendFile(req, res, file) : res.writeHead(404).end()
+    }
+    if (p.startsWith('/stream-loop/')) {
+      // A cached picture loop: out/stream/<project>/loop-<key>.mp4
+      const rel = p.slice('/stream-loop/'.length)
+      const file = /^[a-z0-9_-]+\/loop-[0-9a-f]+\.mp4$/i.test(rel) && under(STREAM_OUT, rel)
+      return file ? sendFile(req, res, file) : res.writeHead(404).end()
+    }
+    if (p.startsWith('/stream-assets/')) {
+      // The current project's stream images (<project>/stream/), for the Picture's approximation.
+      const file = under(path.join(DIR, 'stream'), p.slice('/stream-assets/'.length))
+      return file ? sendFile(req, res, file) : res.writeHead(404).end()
+    }
+    if (p.startsWith('/stream-font/')) {
+      // The bar font a stream's visuals resolve to (stream.json visuals.bar.font, else the bundled one): for the Picture's approximation, on this machine only.
+      const name = p.slice('/stream-font/'.length)
+      if (!/^[a-z0-9_-]+$/i.test(name)) return res.writeHead(404).end()
+      // ?font=<file>: that font (an unsaved pick in the visuals editor), else the stream's own.
+      const asked = url.searchParams.get('font')
+      if (asked) {
+        const { findFont } = await import('../stream/config.js')
+        const f = /^[\w .()-]+\.(ttf|otf)$/i.test(asked) ? findFont(asked, DIR) : null
+        return f ? sendFile(req, res, f) : res.writeHead(404).end()
+      }
+      const read = readStreamConfig(DIR)
+      return sendFile(req, res, assetsFor(visualsFor(read.config, streamSettings(read.config, name)), DIR).font)
+    }
+    if (p === '/stream-brand/title.png') {
+      // ?subtext=(v0.2): the title with that version text (made once and cached); none: the original.
+      const subtext = (url.searchParams.get('subtext') ?? '').slice(0, 40)
+      const { titleFor } = await import('../stream/logoTitle.js')
+      try {
+        return sendFile(req, res, titleFor(subtext ? { bar: { logo: { subtext } } } : {}, DIR))
+      } catch (err) {
+        return res.writeHead(500, { 'Content-Type': 'text/plain' }).end(String(err.message))
+      }
+    }
+    if (p === '/stream-brand/gear.png') {
+      return sendFile(req, res, ASSETS.gear)
     }
     if (p.startsWith('/renders/')) {
       const file = under(RENDERS, p.slice('/renders/'.length))

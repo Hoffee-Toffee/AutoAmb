@@ -20,6 +20,50 @@ features**. The design-gap audit (`audits/2026-12-07-design-gaps.md`: 44 design 
   unlisted YouTube test, animated or reactive visuals (large: the video is a pre-encoded loop), more than one
   soundscape per stream.
 
+## Phone marks, 2026-12-08 / 09 (pack v10)
+
+Three marks. Pack v10 was pulled from the phone into `out/packs/v10` (it was only on the phone). Render of the
+first two: `out/replays/v10_2026-12-08-12-31-33-NZDT.flac`. Neither creature nor whispers were playing at
+12:31:33 itself, so both read as notes on the session; the 20 minutes before were checked.
+
+| Time | Mark | What the plan shows | Status |
+| --- | --- | --- | --- |
+| 12-08 12:31:53 | many necros need tuning to match existing layers | The necro layers added 2026-12-08 had a flat `volume: 1` at every intensity, against 0.2 → 0.45 on slasher, brute, divider, hunter, leaper, swarm. Planned levels at 12:13–12:21: corruption ~1.0–1.3, guardian ~0.9–1.6, leaper ~0.3–0.5. They also had no `necro` tag (so the 1-necro limit didn't hold them: corruption and guardian overlapped for ~3 min) and the default pick weight (1, against 0.2). | **done** (2026-12-09): corruption, exploder, feeder, guardian, pack, ubermorph, wheezer: volume 0.2 at 0 → 0.3 at 0.8 → 0.4 at 1.4 → 0.45 at 2 (read off at each layer's own points), `necro` tag, `pickWeight` 0.2. Not changed: feeder, guardian and wheezer have no `position` (centred), the old ones use per-sound or per-appearance; no `jitter` on the new ones. |
+| 12-08 12:31:33 | whispers are far too chaotic | `whispers` at 12:20–12:23: 11–13 whispers a minute, ~5 s each, so ~60 s of whispering per minute: always overlapping. Two sets (`soft` 12 → 7 → 4 s, `close` 20 → 10 → 5 s) run side by side, spacing is start to start, `jitter` 4, and every whisper jumps to a new spot anywhere L–R (`position: per-sound`). | **options, the user's call** (below) |
+| 12-09 16:00:50 | the algorithm that spreads points evenly on a sphere: use it for the scheduler's tag rules and probabilities? | See below. | **notes, the user's call** |
+
+**Whispers: options** (any mix):
+
+1. **Gaps, not starts:** `spacingFrom: "end"`, so a set never overlaps itself; spacing becomes silence after each
+   whisper (e.g. soft 15 → 8 → 4 s, close 25 → 12 → 6 s).
+2. **One set at a time:** `play: in-turn` (or `on` with `soft` at calm and `close` taking over from ~1.2), so two
+   streams don't run at once.
+3. **Calmer placement:** `position: "alternate"` (sides swap, 0.3–0.9 from the middle) or `per-appearance` with
+   `jitter`, instead of a new spot anywhere for every whisper. Distance (e.g. `[0.3, 0.6]` at calm → 0 at 2)
+   would also push the calm ones back.
+4. **Fewer at the top:** halve the spacing's range (the top end now gives ~25 whispers a minute).
+
+Recommended start: 1 + 3 (alternate), keeping both sets. Then a solo sweep (0 → 2 → 0) render to judge.
+
+**Even spreading ("points on a sphere"):** the methods are the Fibonacci / golden-angle lattice, and more generally
+low-discrepancy sequences (golden-ratio, Weyl, Halton) and blue noise (Poisson-disc, best-candidate). They give
+draws that look random but cover the range evenly, with no clumps or long droughts. The golden-ratio kind fits the
+stateless engine: the n-th value is `frac(seed + n × 0.618…)`, computable from n alone, with no past state.
+Where it could help:
+
+- **Rule rolls:** pair rules (`together`), tag intensity and pick weights now roll each stay with an independent
+  hash, so the shares only come right over a long time (e.g. hunter 32/53 with its theme). If the n-th stay of a
+  layer used the n-th value of a golden-ratio sequence instead, "together 0.8" would hit 4 in 5 almost exactly in
+  every stretch, with no runs. The catch is that stays must be numbered statelessly (e.g. by slot index), and a
+  rule's shares become very regular, which may sound mechanical; a jittered version keeps some randomness.
+- **Positions:** a per-sound pan from a golden-angle step spreads sounds around the listener evenly instead of
+  clumping (this would also calm whispers, option 3).
+- **Which layers:** the shuffle bag already does this for files; the same idea for layers would let every
+  creature appear on a schedule that's even but not a fixed cycle.
+
+Suggested first try, if wanted: golden-ratio rolls for pair rules and pick weights behind a director option
+(`rolls: "even"`), measured against today's hash rolls over 24 h of plan (shares per hour, longest gap).
+
 ## Phone marks, 2026-12-05 (pack v9)
 
 Two marks. Each was checked against what pack v9 planned, and the breath one also against a render.

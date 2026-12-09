@@ -18,7 +18,7 @@ export const ffprobePath =
  */
 function spawnPromise(command, args, commandName = 'process') {
   return new Promise((resolve, reject) => {
-    const proc = spawn(command, args)
+    const proc = spawn(command, args, { windowsHide: true })
     let stdout = ''
     let stderr = ''
 
@@ -293,7 +293,7 @@ export async function concatenateFilesCli(
  */
 export function decodeMono(file, rate = 8000) {
   return new Promise((resolve, reject) => {
-    const p = spawn(ffmpegPath, ['-v', 'error', '-i', file, '-map', '0:a:0', '-ac', '1', '-ar', String(rate), '-f', 'f32le', '-'])
+    const p = spawn(ffmpegPath, ['-v', 'error', '-i', file, '-map', '0:a:0', '-ac', '1', '-ar', String(rate), '-f', 'f32le', '-'], { windowsHide: true })
     const chunks = []
     p.stdout.on('data', (c) => chunks.push(c))
     p.stderr.on('data', () => {})

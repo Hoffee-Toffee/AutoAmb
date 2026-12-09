@@ -4,7 +4,7 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
 
 ## State
 
-- All tests pass (511, 2026-12-09) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
+- All tests pass (530, 2026-12-09 late) and the Studio builds. Work up to the ducking and the audit fixes is committed on `feature/ui` (the user asked on
   2026-12-08 to do sections 1–5 of the work list, commit included). Otherwise commit only when asked.
 - The user's Studio server must be restarted after schema changes: it reads the schema once at startup.
 
@@ -373,6 +373,73 @@ For the next chat. Read this, then `C:\Users\Admin\Human Review.md` (the user's 
 - `filterPath` escapes both FFmpeg levels (paths with `'`, `[`, `,` or `;` work); New project refuses Windows
   device names (con, nul, com1…).
 - Tests: newProject (+1), studioStreams (cross-site), streamLoop (+2).
+
+## Done since (2026-12-09: v10 phone marks)
+
+- Pack v10 pulled from the phone to `out/packs/v10` (replays need it); marks in `out/marks/marks-2026-12-09T06-19-54-229Z.json`,
+  triaged in PLAN.md "Phone marks, 2026-12-08 / 09".
+- The seven necro layers added 2026-12-08 (corruption, exploder, feeder, guardian, pack, ubermorph, wheezer) now
+  match the older ones: volume 0.2 → 0.45 with intensity, `necro` tag, `pickWeight` 0.2. Uncommitted.
+- Open for the user: whispers options, and the "even spreading" (golden-ratio rolls) idea.
+- `stream.json` main stream: the user's YouTube title and description (2026-12-09).
+- **SOUNDSCAPE-SPEC.md**: the user answered §8 (Layer stays separate; approximate is fine with a badge; the
+  forecast can be a middle view; all overlays, default none; start on the keyframe grid). **Built 2026-12-09:**
+  - Studio places are now Layer | Soundscape. Soundscape: left nav (Director, Project defaults, streams, tags),
+    middle Timeline / Forecast / Picture / Runs, right editor for the selection. Old places map across.
+  - Picture (`PictureView.tsx`): the cached loop at T mod L (exact), else a canvas drawing with loop.js's maths
+    (approximate; the logo's motion is shared via `src/stream/logoMotion.js`); YouTube overlay (desktop at
+    854/1280/1920, mobile, thumbnails; sizes in `studio/src/model/ytOverlay.json`), safe area, F = full screen.
+    URL params: `?place=soundscape&view=picture&stream=debug&overlay=desktop&player=theatre&safe=1&at=<epoch>`.
+  - Visuals editor (`VisualsEditor.tsx`) in the stream panel: bar font (any installed font, by name), text mode,
+    lines, rotate timing (line, gap, transition fade/slide/cut and its length), layer motions, render settings.
+    Unsaved edits draw in the Picture; Save writes stream.json after the checks. A rotating line's slot is
+    transition + line + transition + gap (the user, 2026-12-09).
+  - `visuals.bar.font` (looked up in stream/, assets/fonts/, system fonts; not shipped: Lucida's licence). The
+    logo is Lucida Sans Demibold Italic (from `Downloads/AutoAmb Text.psd`); the bar text is Lucida Sans Regular.
+  - deadspace visuals: background static (pan and zoom removed, the user's call); fog unchanged pending a choice.
+- **Real time (the user's rule: what plays at wall time T is what was generated for T):** real-time runs start at
+  a future T on the 30 s grid (chunks and keyframes), render from T − lead (`render.lead`, default 60), start the
+  encoder at T (spawned 0.5 s early). `npm run stream -- --capacity` measures; every run logs per-chunk times to
+  `out/stream/<p>/<s>/runs/`; `src/stream/capacity.js` simulates lead and buffer. Dev box (i5-7200U): 2 workers
+  6.5× real time, slowest chunk 19 s of 15; needs buffer 2–3, lead 30–45 s. 10-min rehearsal: least margin 47 s.
+- **Going live (first tries, 2026-12-09 evening):**
+  - Keys: `%USERPROFILE%\.autoamb\keys.json`, by project *folder* name (`deadspace/debug`). The Datacord key was
+    refused by YouTube; the user made a new debug key (set via the Studio's "Save key", `POST /api/streams/key`).
+  - Studio: "Start test stream" (confirm) / Stop / live log in the stream card; the run is detached (survives the
+    Studio) and logs to `out/stream/<p>/<s>/live.log`. CLI: `npm run stream -- --stream debug --live`.
+  - Network: port 1935 (RTMP) is blocked here, and FFmpeg's GnuTLS fails YouTube's RTMPS handshake, so RTMPS goes
+    through `src/stream/rtmpsTunnel.js` (FFmpeg → plain RTMP on loopback → Node TLS → a.rtmps.youtube.com:443,
+    `-rtmp_tcurl` set). Every FFmpeg spawn has `windowsHide` (a detached run opened a console per FFmpeg).
+  - A dead encoder now fails the writer (it waited for 'drain' forever). `-rw_timeout` was tried and removed: it
+    ended a healthy stream after ~45 s (the RTMP side waits on quiet reads).
+  - It went live for ~44 s (ended by that timeout). **YouTube saved the session as a video; the user doesn't want
+    that.** Not solved: needs YouTube Studio settings or the API (a broadcast without recording); ask first.
+- **Upload is the limit on the dev PC:** measured 0.89 Mbit/s up. The 1080p loop averages ~2.1 Mbit/s (+0.19 audio),
+  so a 1080p run sent at ~0.4× real time ("YouTube is not receiving enough video"). The debug stream is now 854×480,
+  30 fps, 500k video, 96k audio (~0.62 Mbit/s). Runs log "N s behind the clock" (streamer `behind`) when sending
+  can't keep up; the underrun count only sees rendering. The streaming machine wants ≥ 3–5 Mbit/s up for 1080p.
+- **Next (the user, 2026-12-09):** the streaming machine gets the code tomorrow or Friday: set-up, seeing logs, simple
+  remote connection and changes.
+- **480p "Preparing" on YouTube:** the 480p loop had a non-square pixel aspect (SAR 1280:1281, from scaling a 16:9
+  image to 854×480); the builder now ends with `setsar=1` (1080p loops were already 1:1, unchanged). A 5-min run
+  after the fix kept time (21 chunks, 0 underruns, ~2–3 s steady behind) and **played well on YouTube** (the user).
+  YouTube then warned "audio bitrate (0) lower than recommended 128 Kbps": debug audio raised 96k → 128k; check on
+  the next run whether the "(0)" goes (it may be the FLV metadata, not the audio).
+- **Stream profiles (the user, 2026-12-09):** debug stays low (854×480, 30 fps, 500k video, 128k audio) for testing
+  from the dev PC; main stays full (1920×1080, 30 fps, 4500k, 192k).
+- **YouTube settings to control from the Studio later (API; verify field names first). Agreed with the user:**
+  - recording **off** (no saved video; `recordFromStart`), auto-stop **off** (a drop or restart keeps the same
+    broadcast), added delay **off** (`monitorStream.broadcastStreamDelayMs`), latency **normal**;
+  - DVR **on** (the user: "might as well"); live chat **on, no slow mode** (the user expects little traffic), set by
+    the Studio;
+  - title / description / category / privacy from stream.json, a thumbnail from the loop, made-for-kids **no**,
+    embedding on; the key stays on variable resolution / frame rate.
+  - The Datacord OAuth token's scopes are unchecked. Until this is built, each test run is saved as a video.
+- **Logo version text:** `visuals.bar.logo.subtext` (Studio: "Logo version text") redraws the title image with new
+  text in the original's style (`src/stream/logoTitle.js`: old "(v0.1)" flood-filled out, new text drawn at full
+  size; calibrated at 656 px, x 7045, y 737: 98.8 % overlap with the original). Unset: the original image, so loop
+  keys don't change. The user wants later: the title text, font, colours, outline and size editable too.
+- Root `node_modules` was found empty on 2026-12-09 and restored with `npm ci` (the Studio uses the root one; `studio/node_modules` is not needed).
 
 ## Next (the user approved all of these, 2026-12-07)
 

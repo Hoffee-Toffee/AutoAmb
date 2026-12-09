@@ -17,10 +17,13 @@ import { spawn } from 'child_process'
 import { promises as fs } from 'fs'
 import path from 'path'
 import { ffmpegPath } from '../utils/ffmpeg.js'
+import { LOOP_SECONDS, barHeights, gearAngle } from './logoMotion.js'
+
+export { cubicBezier, gearAngle, barHeights } from './logoMotion.js'
 
 export const BAR_YELLOW = '0xfcce14'
 const YELLOW = [252, 206, 20]
-export const LOOP_SECONDS = 15
+export { LOOP_SECONDS }
 
 /**
  * Where things sit for a given frame size (1080p by default). The icon and
@@ -89,7 +92,7 @@ export async function buildVideoLoop({ frame, gear, out, fps = 30, videoBitrate 
     '-filter_complex', `[1:v]scale=${L.logo}:${L.logo}:flags=area[logo];[0:v][logo]overlay=${L.x}:${L.y}:shortest=1:format=rgb,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`,
     ...encode,
   ]
-  const p = spawn(ffmpegPath, args, { stdio: ['pipe', 'ignore', 'pipe'] })
+  const p = spawn(ffmpegPath, args, { windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] })
   let err = ''
   p.stderr.on('data', (d) => (err += d))
   const done = new Promise((resolve, reject) => {
@@ -108,52 +111,6 @@ export async function buildVideoLoop({ frame, gear, out, fps = 30, videoBitrate 
 }
 
 // ── the logo animation ────────────────────────────────────────────────────
-
-/** CSS cubic-bezier(x1, y1, x2, y2) as a function of progress 0..1. */
-export function cubicBezier(x1, y1, x2, y2) {
-  const bez = (a, b, u) => 3 * a * u * (1 - u) ** 2 + 3 * b * u * u * (1 - u) + u ** 3
-  return (x) => {
-    if (x <= 0) return 0
-    if (x >= 1) return 1
-    let lo = 0
-    let hi = 1
-    for (let k = 0; k < 40; k++) {
-      const mid = (lo + hi) / 2
-      if (bez(x1, x2, mid) < x) lo = mid
-      else hi = mid
-    }
-    return bez(y1, y2, (lo + hi) / 2)
-  }
-}
-const easeInOut = cubicBezier(0.42, 0, 0.58, 1)
-const gearEase = cubicBezier(0.68, -0.55, 0.27, 1.55)
-
-/** Keyframes [percent, value] over a period; each segment eased in-out. */
-function keyframed(period, frames) {
-  return (t) => {
-    const p = (((t % period) + period) % period) / period * 100
-    for (let i = 0; i < frames.length - 1; i++) {
-      const [p0, v0] = frames[i]
-      const [p1, v1] = frames[i + 1]
-      if (p >= p0 && p <= p1) return v0 + (v1 - v0) * easeInOut((p - p0) / (p1 - p0))
-    }
-    return frames[0][1]
-  }
-}
-
-// Bar heights (% of the waveform box), from the logo's CSS.
-const BARS = [
-  keyframed(7.5, [[0, 50], [35, 55], [50, 50], [90, 45], [100, 50]]),
-  keyframed(7.5, [[0, 90], [25, 80], [40, 90], [70, 95], [100, 90]]),
-  keyframed(5, [[0, 30], [25, 35], [50, 30], [75, 25], [100, 30]]),
-  keyframed(7.5, [[0, 60], [20, 65], [40, 60], [75, 55], [100, 60]]),
-]
-
-/** Gear angle in degrees at time t: 0 → 45 each 15 s, with overshoot. */
-export const gearAngle = (t) => 45 * gearEase((((t % LOOP_SECONDS) + LOOP_SECONDS) % LOOP_SECONDS) / LOOP_SECONDS)
-
-/** Bar heights (fractions of the waveform box) at time t. */
-export const barHeights = (t) => BARS.map((f) => f(t) / 100)
 
 /**
  * One RGBA frame (S x S): the gear rotated, with the four bars on top. In
@@ -257,7 +214,7 @@ function sample(img, S, x, y, out, o) {
 export async function logoPng({ gear, out, S = 64, t = 2 }) {
   const frame = renderLogo(await decodeRgba(gear, S), S, t)
   await new Promise((resolve, reject) => {
-    const p = spawn(ffmpegPath, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${S}x${S}`, '-i', '-', '-frames:v', '1', out])
+    const p = spawn(ffmpegPath, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${S}x${S}`, '-i', '-', '-frames:v', '1', out], { windowsHide: true })
     let err = ''
     p.stderr.on('data', (d) => (err += d))
     p.on('error', reject)
@@ -268,7 +225,7 @@ export async function logoPng({ gear, out, S = 64, t = 2 }) {
 
 export async function decodeRgba(file, S) {
   return new Promise((resolve, reject) => {
-    const p = spawn(ffmpegPath, ['-v', 'error', '-i', file, '-vf', `scale=${S}:${S}:flags=lanczos,format=rgba`, '-f', 'rawvideo', '-'])
+    const p = spawn(ffmpegPath, ['-v', 'error', '-i', file, '-vf', `scale=${S}:${S}:flags=lanczos,format=rgba`, '-f', 'rawvideo', '-'], { windowsHide: true })
     const chunks = []
     let err = ''
     p.stdout.on('data', (d) => chunks.push(d))
@@ -280,7 +237,7 @@ export async function decodeRgba(file, S) {
 
 function run(args) {
   return new Promise((resolve, reject) => {
-    const p = spawn(ffmpegPath, args)
+    const p = spawn(ffmpegPath, args, { windowsHide: true })
     let err = ''
     p.stderr.on('data', (d) => (err += d))
     p.on('error', reject)

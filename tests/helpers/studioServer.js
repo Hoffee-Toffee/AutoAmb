@@ -49,7 +49,7 @@ async function freePort() {
 
 /**
  * Start the server on `project` and wait until GET /api/stamp answers.
- * Returns { base, port, get, post, stop, log }.
+ * Returns { base, port, get, post, put, stop, log }.
  */
 export async function startStudio(project, { timeout = 30_000 } = {}) {
   const port = await freePort()
@@ -95,6 +95,7 @@ export async function startStudio(project, { timeout = 30_000 } = {}) {
     log,
     get: (route) => request('GET', route),
     post: (route, body) => request('POST', route, body),
+    put: (route, body) => request('PUT', route, body),
     stop: () =>
       new Promise((resolve) => {
         if (exited !== null) return resolve()

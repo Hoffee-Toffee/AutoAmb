@@ -7,12 +7,14 @@
  *   youtube-client.json   the Google OAuth client (later, 6.2)
  *   youtube-token.json    its tokens (later, 6.2)
  *
- * SCAFFOLDING: this module only resolves paths and masks keys in log lines.
- * Nothing reads a key yet: the CLI still takes AUTOAMB_STREAM_URL, and the
- * unlisted YouTube test (STREAM-SPEC step 4) is where keys.json gets read.
+ * This module resolves paths and masks keys in log lines. scripts/stream.js
+ * reads keys.json, and only with --live (2026-12-09); without it every run is dry.
  */
 import os from 'os'
 import path from 'path'
+
+/** YouTube's RTMP ingest; the stream key goes after it. */
+export const YOUTUBE_INGEST = 'rtmps://a.rtmps.youtube.com:443/live2/' // RTMPS: port 1935 (plain RTMP) is blocked on some networks, this one included
 
 /** The secrets folder (it may not exist). */
 export function secretsDir() {

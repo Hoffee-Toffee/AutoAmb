@@ -49,10 +49,12 @@
   },
   "distanceVaries": "per-appearance",
   "intensity": [
-    { "at": 0, "volume": 1, "spacing": 15, "jitter": 0, "distance": [0.2, 0.6] },
-    { "at": 2, "volume": 1, "spacing": 5, "jitter": 0, "distance": [0, 0.2] }
+    { "at": 0, "volume": 0.2, "spacing": 15, "jitter": 0, "distance": [0.2, 0.6] },
+    { "at": 2, "volume": 0.45, "spacing": 5, "jitter": 0, "distance": [0, 0.2] }
   ],
   "play": "together",
   "startAt": "beginning",
-  "status": "published"
+  "status": "published",
+  "tags": ["necro"],
+  "pickWeight": 0.2
 }

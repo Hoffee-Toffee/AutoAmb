@@ -1,12 +1,12 @@
-// The Rules place (STUDIO-SPEC.md section 12): how the soundscape moves and
-// how layers relate. Director settings (from the project schema, with fields
-// the v2 director doesn't read marked) beside a forecast of the next hours;
-// tags with their limits, exclusions and each member's share of time; and the
-// project defaults. Every edit goes into the draft, and the forecasts follow
-// the version playing (Draft by default), so a change shows its effect.
+// Rules (STUDIO-SPEC.md section 12), as pieces of the Soundscape place
+// (SOUNDSCAPE-SPEC.md 2): the director's settings and project defaults for the
+// right sidebar, one tag's card (limits, exclusions, pair rules and each
+// member's share of time), and the forecast of the next hours for the middle.
+// Every edit goes into the draft, and the forecasts follow the version playing
+// (Draft by default), so a change shows its effect.
 import { useState } from 'react'
 import {
-  ActionIcon, Badge, Button, Group, MultiSelect, NumberInput, Paper, Progress, ScrollArea, Select, SimpleGrid, Slider, Stack, Switch, Tabs, Text, TextInput, Title, Tooltip,
+  ActionIcon, Badge, Button, Group, MultiSelect, NumberInput, Paper, Progress, ScrollArea, Select, SimpleGrid, Slider, Stack, Switch, Text, TextInput, Title, Tooltip,
 } from '@mantine/core'
 import { useDraft } from '../state/draft'
 import { useProject } from '../api'
@@ -129,24 +129,27 @@ function Curve({ f, onListen }: { f: Forecast; onListen: (t: number) => void }) 
   )
 }
 
-function Director({ onListen }: { onListen: () => void }) {
+/** The director's settings (the Soundscape place's right sidebar). */
+export function DirectorFields() {
   const project = (useDraft((s) => s.draft['project.json']) ?? {}) as Json
   const schema = useProject().data?.schemas?.project as Prop | undefined
   const set = useProjectEdit()
+  const mode = String(get(project, ['director', 'mode']) ?? 'activation')
+  return schema?.properties?.director ? <Fields path={['director']} prop={schema.properties.director} root={project} set={set} mode={mode} /> : null
+}
+
+/** The forecast: the next 6 hours of global intensity, with its stats (the Soundscape place's middle). */
+export function ForecastView({ onListen }: { onListen: () => void }) {
   const f6 = useForecast(6)
   const show = useListen((s) => s.show)
   const listen = (t: number) => {
     show(t - 40)
     onListen()
   }
-  const mode = String(get(project, ['director', 'mode']) ?? 'activation')
   const f = f6.data
   const next = (k: 'cut' | 'high') => (k === 'cut' ? f?.cuts[0]?.time : f?.highs.find((h) => h.start > f.from)?.start)
   return (
     <Group align="flex-start" gap="md" wrap="nowrap">
-      <ScrollArea offsetScrollbars h="calc(100vh - 190px)" style={{ flex: '0 0 440px' }}>
-        {schema?.properties?.director && <Fields path={['director']} prop={schema.properties.director} root={project} set={set} mode={mode} />}
-      </ScrollArea>
       <Stack style={{ flex: 1, minWidth: 0 }} gap="sm">
         <Group gap="xs"><Title order={5}>The next 6 hours</Title>{f6.pending && <Text size="xs" c="dimmed">updating…</Text>}</Group>
         {f ? (
@@ -174,7 +177,37 @@ function Stat({ label: l, value }: { label: string; value: string | number }) {
   return <Paper withBorder p="xs"><Text fw={700}>{value}</Text><Text size="xs" c="dimmed">{l}</Text></Paper>
 }
 
-function Tags({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
+/** The tags' names and how many layers have each (the Soundscape place's left sidebar). */
+export function useTagNames() {
+  const draft = useDraft((s) => s.draft)
+  const tags = (draft['tags.json'] ?? {}) as Record<string, unknown>
+  return Object.keys(tags).sort((a, b) => a.localeCompare(b)).map((tag) => ({
+    tag,
+    members: Object.entries(draft).filter(([p, j]) => p.startsWith('layers/') && j && ((j as Json).tags as string[] | undefined)?.includes(tag)).length,
+  }))
+}
+
+/** Add a tag (the left sidebar's "+ Tag"). */
+export function NewTag({ onAdded }: { onAdded: (tag: string) => void }) {
+  const draft = useDraft((s) => s.draft)
+  const edit = useDraft((s) => s.edit)
+  const tags = (draft['tags.json'] ?? {}) as Record<string, unknown>
+  const [newTag, setNewTag] = useState('')
+  return (
+    <Group gap={4} wrap="nowrap">
+      <TextInput size="xs" style={{ flex: 1 }} placeholder="new tag" value={newTag} onChange={(e) => setNewTag(e.currentTarget.value.trim())} />
+      <Button size="xs" variant="light" px={8} disabled={!/^[a-z0-9_-]+$/i.test(newTag) || Boolean(tags[newTag])}
+        onClick={() => { edit(`add tag ${newTag}`, (d) => { (d['tags.json'] as Json)[newTag] = {} }); onAdded(newTag); setNewTag('') }}>+</Button>
+    </Group>
+  )
+}
+
+/** One tag's rules and members (the Soundscape place's right sidebar). */
+export function TagCard({ tag, onOpenLayer }: { tag: string; onOpenLayer: (n: string) => void }) {
+  return <Tags only={tag} onOpenLayer={onOpenLayer} />
+}
+
+function Tags({ onOpenLayer, only }: { onOpenLayer: (n: string) => void; only?: string }) {
   const draft = useDraft((s) => s.draft)
   const edit = useDraft((s) => s.edit)
   const tags = (draft['tags.json'] ?? {}) as Record<string, { limit?: number; excludes?: string[]; notes?: string; with?: Record<string, PairRule>; intensity?: string; strength?: number }>
@@ -191,18 +224,7 @@ function Tags({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
       }
     })
   const share = (n: string) => f.data?.shares[n] ?? 0
-  return (
-    <Stack gap="sm">
-      <Group gap="xs">
-        <Text size="xs" c="dimmed">Share of time: the next 24 h, as forecast for the version playing{f.pending ? ' (updating…)' : ''}. A limit counts always-on layers too.</Text>
-        <div style={{ flex: 1 }} />
-        <TextInput size="xs" w={160} placeholder="new tag" value={newTag} onChange={(e) => setNewTag(e.currentTarget.value.trim())} />
-        <Button size="xs" variant="light" disabled={!/^[a-z0-9_-]+$/i.test(newTag) || Boolean(tags[newTag])}
-          onClick={() => { edit(`add tag ${newTag}`, (d) => { (d['tags.json'] as Json)[newTag] = {} }); setNewTag('') }}>+ Tag</Button>
-      </Group>
-      <ScrollArea offsetScrollbars h="calc(100vh - 230px)">
-        <SimpleGrid cols={{ base: 1, md: 2, xl: 3 }}>
-          {Object.entries(tags).sort(([a], [b]) => a.localeCompare(b)).map(([tag, r]) => {
+  const card = ([tag, r]: [string, (typeof tags)[string]]) => {
             const ms = members(tag)
             const together = ms.reduce((s, n) => s + share(n), 0)
             return (
@@ -246,7 +268,23 @@ function Tags({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
                 )}
               </Paper>
             )
-          })}
+  }
+  const note = <Text size="xs" c="dimmed">Share of time: the next 24 h, as forecast for the version playing{f.pending ? ' (updating…)' : ''}. A limit counts always-on layers too.</Text>
+  if (only) {
+    return tags[only] ? <Stack gap="xs">{card([only, tags[only]])}{note}</Stack> : <Text size="sm" c="dimmed">No tag named {only}.</Text>
+  }
+  return (
+    <Stack gap="sm">
+      <Group gap="xs">
+        {note}
+        <div style={{ flex: 1 }} />
+        <TextInput size="xs" w={160} placeholder="new tag" value={newTag} onChange={(e) => setNewTag(e.currentTarget.value.trim())} />
+        <Button size="xs" variant="light" disabled={!/^[a-z0-9_-]+$/i.test(newTag) || Boolean(tags[newTag])}
+          onClick={() => { edit(`add tag ${newTag}`, (d) => { (d['tags.json'] as Json)[newTag] = {} }); setNewTag('') }}>+ Tag</Button>
+      </Group>
+      <ScrollArea offsetScrollbars h="calc(100vh - 230px)">
+        <SimpleGrid cols={{ base: 1, md: 2, xl: 3 }}>
+          {Object.entries(tags).sort(([a], [b]) => a.localeCompare(b)).map(card)}
         </SimpleGrid>
       </ScrollArea>
     </Stack>
@@ -312,7 +350,8 @@ function Pairs({ tag, tags, edit }: {
   )
 }
 
-function Defaults() {
+/** Project defaults (seed and the like), for the Soundscape place's right sidebar. */
+export function Defaults() {
   const project = (useDraft((s) => s.draft['project.json']) ?? {}) as Json
   const schema = useProject().data?.schemas?.project as Prop | undefined
   const set = useProjectEdit()
@@ -326,20 +365,5 @@ function Defaults() {
       })}
       <Text size="xs" c="dimmed">The seed decides everything that plays: changing it re-plans the whole stream.</Text>
     </Stack>
-  )
-}
-
-export function RulesPlace({ onListen, onOpenLayer }: { onListen: () => void; onOpenLayer: (n: string) => void }) {
-  return (
-    <Tabs defaultValue="director">
-      <Tabs.List mb="sm">
-        <Tabs.Tab value="director">Director</Tabs.Tab>
-        <Tabs.Tab value="tags">Tags</Tabs.Tab>
-        <Tabs.Tab value="defaults">Project defaults</Tabs.Tab>
-      </Tabs.List>
-      <Tabs.Panel value="director"><Director onListen={onListen} /></Tabs.Panel>
-      <Tabs.Panel value="tags"><Tags onOpenLayer={onOpenLayer} /></Tabs.Panel>
-      <Tabs.Panel value="defaults"><Defaults /></Tabs.Panel>
-    </Tabs>
   )
 }

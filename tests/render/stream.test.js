@@ -140,6 +140,17 @@ describe.skipIf(!hasFfmpeg)('render — live encoder', () => {
     expect(differenceDb(ref, out)).toBeLessThan(-80)
   })
 
+  test('an encoder that dies (a refused stream, a dropped connection) fails the stream instead of hanging', { timeout: 60_000 }, async () => {
+    const mc = config()
+    // Nothing listens on port 9: FFmpeg can't open the output and exits; the writer must not wait forever.
+    const began = performance.now()
+    await expect(runStream({
+      soundscape: createSoundscape(mc, filesData), mainConfig: mc, output: 'rtmp://127.0.0.1:9/live2/test',
+      seconds: 30, realtime: false, bufferChunks: 2,
+    })).rejects.toThrow(/encoder exited/)
+    expect((performance.now() - began) / 1000).toBeLessThan(45)
+  })
+
   test('real time: keeps pace with the wall clock without underruns', { timeout: 60_000 }, async () => {
     const mc = config()
     const out = path.join(dir, 'realtime.wav')

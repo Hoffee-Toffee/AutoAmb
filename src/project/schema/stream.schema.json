@@ -30,7 +30,25 @@
           "additionalProperties": false,
           "description": "The bottom bar: the shared AutoAmb logo and title on the left, and a text area on the right.",
           "properties": {
-            "text": { "$ref": "#/definitions/barText" }
+            "text": { "$ref": "#/definitions/barText" },
+            "logo": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The logo on the left of the bar. Not set: the original title image, as is.",
+              "properties": {
+                "subtext": { "type": "string", "description": "The small text after 'AutoAmb', e.g. '(v0.2)', drawn in the original's style (Lucida Sans Demibold Italic, the bar's yellow, a black outline). Not set: the original '(v0.1)'." },
+                "style": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Overrides for the subtext's style, in the title image's pixels (9024 × 1501): font file, size, x, y (top of the text box), color, border, borderColor.",
+                  "properties": {
+                    "font": { "type": "string" }, "size": { "type": "number" }, "x": { "type": "number" }, "y": { "type": "number" },
+                    "color": { "type": "string" }, "border": { "type": "number" }, "borderColor": { "type": "string" }
+                  }
+                }
+              }
+            },
+            "font": { "type": "string", "description": "The bar text's font: a file name (looked for in the project's stream/ folder, assets/fonts/, then the system's fonts) or a path. Default: the bundled DejaVu Sans Bold. The AutoAmb title is Lucida Sans Demibold Italic (LSANSDI.TTF)." }
           }
         }
       }
@@ -49,6 +67,12 @@
           "type": "integer",
           "minimum": 1,
           "description": "Chunks rendered at once (default 2)."
+        },
+        "lead": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "Real-time runs start this far ahead (default 60): the run starts at the next grid time after now + lead, so what plays at wall time T is what was generated for T. Measure with npm run stream -- --capacity."
         }
       }
     },
@@ -137,7 +161,10 @@
           "description": "static: one line. ticker: lines joined, scrolling right to left. rotate: one line at a time."
         },
         "lines": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-        "hold": { "type": "number", "exclusiveMinimum": 0, "x-unit": "s", "description": "rotate: seconds per line (default 20); lines x hold must divide the loop." },
+        "hold": { "type": "number", "exclusiveMinimum": 0, "x-unit": "s", "description": "rotate: seconds each line is fully shown (default 20); its transition comes before and after. lines x (fade + hold + fade + gap) must divide the loop." },
+        "gap": { "type": "number", "minimum": 0, "x-unit": "s", "description": "rotate: seconds of no text between lines (default 0)." },
+        "transition": { "enum": ["fade", "cut", "slide"], "description": "rotate: how a line comes and goes: fade (default), cut, or slide (up from below, out above)." },
+        "fade": { "type": "number", "exclusiveMinimum": 0, "x-unit": "s", "description": "rotate: the transition's length, in and out (default 0.6 s; a cut takes none)." },
         "speed": { "enum": ["slow", "medium", "fast"], "description": "ticker: the speed aimed for (default medium); the builder picks the nearest one whose pass divides the loop." },
         "separator": { "type": "string", "description": "ticker: between lines (default ' · ')." }
       }

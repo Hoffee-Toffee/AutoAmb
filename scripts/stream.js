@@ -19,14 +19,26 @@
  *   --workers <n>     chunks rendered at once (default stream.json render.workers)
  *   --phase0          start the loop at its beginning, not at T mod L
  *
- * Going live: AUTOAMB_STREAM_URL=rtmp://a.rtmp.youtube.com/live2/<key> (the
- * key stays in the environment; reading it from %USERPROFILE%\.autoamb\keys.json
- * is STREAM-SPEC step 4, not built). Every line printed is masked.
+ *   --lead <s>        real time: start this far ahead (default stream.json render.lead, 60). The
+ *                     run starts at the next T on the chunk and keyframe grid after now + lead,
+ *                     so what plays at wall time T is what was generated for T
+ *   --now             real time the old way: from the chunk boundary before now (behind the clock)
+ *   --discard         a timed dry run to FFmpeg's null output instead of dry-run.mkv
+ *
+ *   npm run stream -- --capacity [--minutes 20] [--workers 2]
+ *       as fast as possible, nothing kept: how far ahead a real-time run must start
+ *   npm run stream -- --live
+ *       go live: the key for <project>/<stream> from %USERPROFILE%\.autoamb\keys.json (or
+ *       AUTOAMB_STREAM_URL). Without --live nothing goes out, whatever the environment holds.
+ *
+ * Every run but a preview logs each chunk's render and due times to
+ * out/stream/<project>/<stream>/runs/<id>.json (the Studio reads them). Every line printed is masked.
  *
  * While running it writes out/stream/<project>/<stream>/status.json every 5 s
  * and stops cleanly when a file named `stop` appears there (or on Ctrl+C).
  */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
@@ -43,9 +55,10 @@ const { default: mainConfig } = await import('../src/config.js')
 const { loadAudioFiles, normalizeSets } = await import('../src/utils/audio.js')
 const { createSoundscape, resolveStartTime } = await import('../src/engine/soundscape.js')
 const { runStream, isRtmp } = await import('../src/stream/streamer.js')
-const { readStreamConfig, streamSettings, visualsFor, checkStreamConfig, streamOutDir } = await import('../src/stream/config.js')
+const { readStreamConfig, streamSettings, visualsFor, checkStreamConfig, streamOutDir, KEYFRAME_SECONDS } = await import('../src/stream/config.js')
 const { ensureLoop, startPhase, rotateLoop } = await import('../src/stream/loop.js')
-const { maskSecrets } = await import('../src/stream/secrets.js')
+const { maskSecrets, secretPaths, YOUTUBE_INGEST } = await import('../src/stream/secrets.js')
+const { recommend, summarize } = await import('../src/stream/capacity.js')
 const { formatNz, nzClock, nzZone } = await import('./nz-time.js')
 
 const say = (...a) => console.log(maskSecrets(a.join(' ')))
@@ -75,8 +88,9 @@ if (stream.mode === 'segments') fail(`${path.basename(dir)}/${name} uses segment
 
 const outDir = streamOutDir(dir, name)
 mkdirSync(outDir, { recursive: true })
-// A preview keeps its own control files, so it never touches a running stream's.
-const runDir = arg('preview') ? path.join(outDir, 'preview') : outDir
+// A preview or capacity run keeps its own control files, so it never touches a running stream's.
+const capacity = flag('capacity')
+const runDir = arg('preview') ? path.join(outDir, 'preview') : capacity ? path.join(outDir, 'capacity') : outDir
 mkdirSync(runDir, { recursive: true })
 const render = read.config.render ?? {}
 
@@ -86,7 +100,16 @@ let output
 let minutes = parseFloat(arg('minutes', 'Infinity'))
 let realtime = flag('realtime')
 let what
-if (preview) {
+let kind = 'file'
+if (capacity) {
+  // As fast as possible, workers always busy, nothing kept: the render times say how far ahead a
+  // real-time stream must start (src/stream/capacity.js).
+  output = 'null'
+  if (!Number.isFinite(minutes)) minutes = 20
+  realtime = false
+  kind = 'capacity'
+  what = `capacity run (${minutes} min of audio, as fast as possible)`
+} else if (preview) {
   output = path.join(outDir, 'preview.mp4')
   minutes = parseFloat(preview) / 60
   realtime = false
@@ -100,16 +123,28 @@ if (preview) {
   if (!Number.isFinite(minutes)) minutes = 10
   realtime = true
   what = `recording to ${path.relative(ROOT, output)}`
-} else if (process.env.AUTOAMB_STREAM_URL) {
-  output = process.env.AUTOAMB_STREAM_URL
-  if (!isRtmp(output)) fail('AUTOAMB_STREAM_URL is not an rtmp(s):// URL')
+} else if (flag('live')) {
+  // Going live needs this flag: the key comes from the secrets folder (keys.json, "<project>/<stream>").
+  const id = `${path.basename(dir)}/${name}` // the folder name, as keys.json and the Studio use
+  const { keys } = secretPaths()
+  let key = null
+  try {
+    key = JSON.parse(readFileSync(keys, 'utf8'))[id] ?? null
+  } catch {
+    /* no keys file */
+  }
+  output = key ? `${YOUTUBE_INGEST}${key}` : process.env.AUTOAMB_STREAM_URL
+  if (!output) fail(`no stream key for ${id} in ${keys} (or AUTOAMB_STREAM_URL)`)
+  if (!isRtmp(output)) fail('the stream URL is not an rtmp(s):// URL')
   realtime = true
+  kind = 'live'
   what = 'live (RTMP)'
 } else {
   // No key: a dry run. Forever → null output (nothing fills the disk); a set length → a file to check.
   realtime = true
-  output = Number.isFinite(minutes) ? path.join(outDir, 'dry-run.mkv') : 'null'
-  what = Number.isFinite(minutes) ? `dry run (no stream key) to ${path.relative(ROOT, output)}` : 'dry run (no stream key; encoded, then discarded)'
+  kind = 'rehearsal'
+  output = Number.isFinite(minutes) && !flag('discard') ? path.join(outDir, 'dry-run.mkv') : 'null'
+  what = output !== 'null' ? `dry run (no stream key) to ${path.relative(ROOT, output)}` : 'dry run (no stream key; encoded, then discarded)'
 }
 
 // ── the picture ──
@@ -129,7 +164,23 @@ if (flag('build-only')) process.exit(0)
 
 const config = { ...mainConfig.config, startTime: 'now', outDir: path.join(ROOT, 'out/stream/_chunks') }
 const cfg = { ...mainConfig, config }
-const start = resolveStartTime(config)
+const files = {}
+for (const [layerName, layer] of Object.entries(cfg.layers)) {
+  layer.sets = normalizeSets(layer.sets)
+  files[layerName] = await loadAudioFiles(layerName, layer, config)
+}
+
+// ── when: what plays at wall time T is what was generated for T ──
+// A real-time run starts at a future T on the grid of both the chunks and the
+// picture's keyframes (so the loop's phase T mod L is exact), renders from
+// `lead` seconds before T, and starts the encoder at T. --now: the old way
+// (the chunk boundary before now, short lead-in chunks, so it plays behind the clock).
+const chunk = config.chunkDuration
+const gcd = (a, b) => (b ? gcd(b, a % b) : a)
+const grid = Number.isInteger(chunk) && Number.isInteger(KEYFRAME_SECONDS) ? (chunk * KEYFRAME_SECONDS) / gcd(chunk, KEYFRAME_SECONDS) : chunk * KEYFRAME_SECONDS
+const aligned = realtime && !flag('now')
+const lead = aligned ? Number(arg('lead', render.lead ?? 60)) : 0
+const start = aligned ? Math.ceil((Date.now() / 1000 + lead) / grid) * grid : resolveStartTime(config)
 config.startTime = start // one T for the audio and the picture's phase
 const phase = flag('phase0') ? { exact: 0, offset: 0 } : startPhase(start, visuals.loop)
 // The rotated copy is this run's own (another start or a preview can't rewrite it under a running stream).
@@ -137,12 +188,36 @@ const phaseFile = path.join(runDir, `loop-phase-${process.pid}.mp4`)
 process.on('exit', () => rmSync(phaseFile, { force: true }))
 const videoLoop = await rotateLoop(loop.file, phase.offset, phaseFile)
 say(`Start phase ${phase.exact.toFixed(1)} s of ${visuals.loop} (keyframe at ${phase.offset} s)`)
+if (aligned) say(`Starts at ${formatNz(start)} (in ${(start - Date.now() / 1000).toFixed(0)} s; lead ${lead} s, on the ${grid} s grid)`)
 
-const files = {}
-for (const [layerName, layer] of Object.entries(cfg.layers)) {
-  layer.sets = normalizeSets(layer.sets)
-  files[layerName] = await loadAudioFiles(layerName, layer, config)
+// ── the run's log: every chunk's render and due times, for the Studio (runs/<id>.json) ──
+const workers = parseInt(arg('workers', render.workers ?? 2), 10)
+const bufferChunks = capacity ? Math.max(4, workers * 3) : parseInt(arg('buffer', render.bufferChunks ?? 4), 10)
+const runsDir = path.join(outDir, 'runs')
+mkdirSync(runsDir, { recursive: true })
+const runId = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${kind}`
+const cpus = os.cpus()
+const runLog = {
+  id: runId,
+  kind,
+  stream: `${path.basename(dir)}/${name}`,
+  created: Date.now() / 1000,
+  machine: { host: os.hostname(), cpu: cpus[0]?.model?.trim(), threads: cpus.length, memoryGb: +(os.totalmem() / 2 ** 30).toFixed(1) },
+  settings: { chunk, workers, buffer: capacity ? null : bufferChunks, lead: aligned ? lead : null, aligned, realtime, minutes: Number.isFinite(minutes) ? minutes : null },
+  start,
+  state: 'running',
+  chunks: [],
+  result: null,
 }
+const writeRunLog = () => {
+  if (preview) return // a preview's render times say nothing about keeping up
+  try {
+    writeFileSync(path.join(runsDir, `${runId}.json`), JSON.stringify(runLog))
+  } catch {
+    /* best effort */
+  }
+}
+writeRunLog()
 
 say(
   `Streaming ${path.basename(dir)}/${name} '${config.seed ?? 'autoamb'}' from ${formatNz(start)}: ${what}` +
@@ -159,7 +234,7 @@ process.on('SIGINT', () => {
 })
 let last = null
 const status = (state) => {
-  const s = { pid: process.pid, stream: `${path.basename(dir)}/${name}`, state, destination: what, updated: Date.now() / 1000, ...(last ?? {}) }
+  const s = { pid: process.pid, stream: `${path.basename(dir)}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
   try {
     writeFileSync(path.join(runDir, 'status.json'), JSON.stringify(s, null, 2))
   } catch {
@@ -184,28 +259,55 @@ try {
     videoLoop,
     seconds: minutes * 60,
     realtime,
-    bufferChunks: parseInt(arg('buffer', render.bufferChunks ?? 4), 10),
-    workers: parseInt(arg('workers', render.workers ?? 2), 10),
+    bufferChunks,
+    workers,
     audioBitrate: stream.audioBitrate,
-    leadIn: realtime ? [2, 4, 8] : null,
+    leadIn: realtime && !aligned ? [2, 4, 8] : null,
+    encodeAt: aligned ? start : null,
     signal: stop.signal,
     onLive: () => status('live'),
+    onChunk: (c) => {
+      runLog.chunks.push({ i: c.index, from: c.from, to: c.to, took: +c.took.toFixed(3), r0: +c.renderStart.toFixed(3), r1: +c.renderEnd.toFixed(3), due: c.dueAt == null ? null : +c.dueAt.toFixed(3) })
+      writeRunLog()
+    },
     onStatus: (st) => {
-      last = { chunk: st.chunk, streamTime: st.streamTime, buffered: st.buffered, renderSpeed: st.renderSpeed, underruns: st.underruns }
+      last = { chunk: st.chunk, streamTime: st.streamTime, buffered: st.buffered, renderSpeed: st.renderSpeed, underruns: st.underruns, start, lead: aligned ? lead : null, loop: path.basename(loop.file), lateStart: st.lateStart, behind: st.behind }
       say(
         `${clock(st.streamTime)} | chunk ${st.chunk} | ${st.buffered} chunk(s) ready ahead | ` +
-          `render ${st.renderSpeed.toFixed(1)}x real time | underruns ${st.underruns}`,
+          `render ${st.renderSpeed.toFixed(1)}x real time | underruns ${st.underruns}` +
+          (st.behind > 5 ? ` | ${st.behind.toFixed(0)} s behind the clock: sending can't keep up (upload too slow for the bitrate?)` : ''),
       )
     },
   })
   status('stopped')
+  const took = runLog.chunks.map((c) => c.took)
+  runLog.result = {
+    writtenSeconds: result.writtenSeconds,
+    wallSeconds: result.wallSeconds,
+    startupSeconds: result.startupSeconds,
+    renderSpeed: result.renderSpeed,
+    underruns: result.underruns,
+    stalledSeconds: result.stalledSeconds,
+    lateStart: result.lateStart,
+    stopped: result.stopped,
+    summary: summarize(took, { chunk, workers }),
+    recommend: recommend(took, { chunk, workers }),
+  }
+  runLog.state = 'done'
+  writeRunLog()
   say(
     `\nDone: ${(result.writtenSeconds / 60).toFixed(1)} min streamed in ${(result.wallSeconds / 60).toFixed(1)} min, ` +
       `startup ${result.startupSeconds.toFixed(1)}s, render ${result.renderSpeed.toFixed(1)}x real time, ` +
       `${result.underruns} underrun(s)${result.underruns ? ` (${result.stalledSeconds.toFixed(1)}s stalled)` : ''}` +
+      (result.lateStart ? `, started ${result.lateStart.toFixed(1)} s late` : '') +
       (output !== 'null' && !isRtmp(output) ? `\nWrote ${path.relative(ROOT, output)}` : ''),
   )
+  const rec = runLog.result.recommend
+  say(rec ? `To stay on the clock with ${workers} worker(s): buffer ${rec.buffer} chunk(s) (${rec.buffer * chunk} s), lead ${rec.lead} s` : 'No buffer up to 40 chunks keeps up on these render times.')
 } catch (err) {
+  runLog.state = 'error'
+  runLog.error = maskSecrets(err.message)
+  writeRunLog()
   status('error')
   fail(`Stream failed: ${err.message}`)
 } finally {

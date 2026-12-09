@@ -57,7 +57,7 @@ describe.skipIf(!hasFfmpeg)('render — stream loop', () => {
   afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }))
 
   for (const text of [
-    { mode: 'rotate', hold: 5, lines: ['{project}', 'Generated live; it never repeats', '100% «unicode» \'quotes\', commas: ok'] },
+    { mode: 'rotate', hold: 4, fade: 0.5, lines: ['{project}', 'Generated live; it never repeats', '100% «unicode» \'quotes\', commas: ok'] },
     { mode: 'ticker', speed: 'fast', lines: ['{project}', 'a ticker line', 'another one'] },
     { mode: 'static', lines: ['One line'] },
   ]) {

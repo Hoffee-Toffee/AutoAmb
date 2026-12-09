@@ -41,7 +41,7 @@ export function renderSeam(file, duration, out, options = {}) {
     '-t', String(p.length), '-c:a', 'pcm_s16le', out,
   ]
   return new Promise((resolve, reject) => {
-    const proc = spawn(ffmpegPath, args)
+    const proc = spawn(ffmpegPath, args, { windowsHide: true })
     let err = ''
     proc.stderr.on('data', (d) => (err += d))
     proc.on('error', reject)

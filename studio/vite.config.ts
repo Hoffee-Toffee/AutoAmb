@@ -19,7 +19,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: { '/api': server, '/audio': server, '/renders': server },
+    proxy: { '/api': server, '/audio': server, '/renders': server, '/stream-files': server, '/stream-loop': server, '/stream-assets': server, '/stream-brand': server },
   },
   build: { outDir: path.join(here, 'dist'), emptyOutDir: true },
 })

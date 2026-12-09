@@ -1,0 +1,13 @@
+{
+  "_notes": "Approximate YouTube player chrome, in CSS px of the player, for placing the stream's bar (SOUNDSCAPE-SPEC.md 4). The controls keep their pixel size as the player grows, so they cover less of a bigger player. Correct these by hand from a screenshot when YouTube changes.",
+  "desktop": {
+    "default": { "player": [854, 480], "controls": 48, "progress": 4, "progressGap": 6, "gradientBottom": 110, "gradientTop": 86, "title": 18, "avatar": 36, "icon": 24, "pad": 12 },
+    "theatre": { "player": [1280, 720], "controls": 48, "progress": 4, "progressGap": 6, "gradientBottom": 110, "gradientTop": 86, "title": 18, "avatar": 36, "icon": 24, "pad": 12 },
+    "fullscreen": { "player": [1920, 1080], "controls": 66, "progress": 5, "progressGap": 10, "gradientBottom": 170, "gradientTop": 120, "title": 26, "avatar": 48, "icon": 34, "pad": 24 }
+  },
+  "mobile": { "player": [390, 219], "play": 56, "skip": 40, "skipGap": 88, "bottom": 30, "progress": 3, "icon": 22, "pad": 10, "scrim": 0.35 },
+  "thumbnails": [
+    { "name": "Home feed", "size": [360, 202], "badge": { "h": 18, "w": 40, "margin": 6, "font": 11 } },
+    { "name": "Up next", "size": [168, 94], "badge": { "h": 16, "w": 34, "margin": 4, "font": 10 } }
+  ]
+}

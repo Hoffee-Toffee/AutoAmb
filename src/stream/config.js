@@ -11,7 +11,7 @@
  *
  * Nothing here reads a stream key (see secrets.js).
  */
-import { existsSync, readFileSync } from 'fs'
+import { existsSync, readFileSync, readdirSync } from 'fs'
 import path from 'path'
 import { REPO, checkStreamJson } from '../project/load.js'
 
@@ -36,6 +36,173 @@ export const STREAM_DEFAULTS = {
 
 /** Where a project's stream images live. */
 export const streamAssetsDir = (dir) => path.join(dir, 'stream')
+
+/**
+ * Where a bar font named in stream.json (`visuals.bar.font`: a file name such
+ * as "LSANSDI.TTF", or a path) is looked for: the project's stream/ folder,
+ * assets/fonts/, then the system's fonts (Windows, per-user Windows, Linux,
+ * macOS). Fonts that can't be shipped in the repo (Lucida Sans, the AutoAmb
+ * title's font) stay where they're installed.
+ */
+export function fontDirs(dir) {
+  const home = process.env.USERPROFILE ?? process.env.HOME ?? ''
+  return [
+    dir && streamAssetsDir(dir),
+    path.join(REPO, 'assets/fonts'),
+    process.env.WINDIR && path.join(process.env.WINDIR, 'Fonts'),
+    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Microsoft/Windows/Fonts'),
+    '/usr/share/fonts/truetype',
+    '/usr/local/share/fonts',
+    home && path.join(home, '.fonts'),
+    '/Library/Fonts',
+    home && path.join(home, 'Library/Fonts'),
+  ].filter(Boolean)
+}
+
+/** A font's full name (the TrueType / OpenType name table: id 4, else family 1 + subfamily 2), or null. */
+export function fontName(file) {
+  try {
+    const b = readFileSync(file)
+    const tables = b.readUInt16BE(4)
+    for (let i = 0; i < tables; i++) {
+      const rec = 12 + i * 16
+      if (b.toString('latin1', rec, rec + 4) !== 'name') continue
+      const off = b.readUInt32BE(rec + 8)
+      const count = b.readUInt16BE(off + 2)
+      const strings = off + b.readUInt16BE(off + 4)
+      const found = {}
+      for (let j = 0; j < count; j++) {
+        const r = off + 6 + j * 12
+        const platform = b.readUInt16BE(r)
+        const id = b.readUInt16BE(r + 6)
+        const len = b.readUInt16BE(r + 8)
+        const at = strings + b.readUInt16BE(r + 10)
+        if (![1, 2, 4].includes(id) || found[id]) continue
+        if (platform === 3 || platform === 0) {
+          let t = ''
+          for (let k = 0; k + 1 < len; k += 2) t += String.fromCharCode(b.readUInt16BE(at + k))
+          found[id] = t
+        } else if (platform === 1) found[id] = b.toString('latin1', at, at + len)
+      }
+      return found[4] || [found[1], found[2]].filter(Boolean).join(' ') || null
+    }
+  } catch {
+    /* not a font we can read */
+  }
+  return null
+}
+
+/** The fonts a bar can use: every .ttf / .otf in fontDirs (first found wins per file name), with names. */
+export function listFonts(dir) {
+  const seen = new Map()
+  for (const d of fontDirs(dir)) {
+    let files = []
+    try {
+      files = readdirSync(d)
+    } catch {
+      continue
+    }
+    for (const f of files) {
+      if (!/\.(ttf|otf)$/i.test(f) || seen.has(f.toLowerCase())) continue
+      seen.set(f.toLowerCase(), { file: f, name: fontName(path.join(d, f)) ?? f, where: path.relative(REPO, d).startsWith('..') ? d : path.relative(REPO, d) })
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** The bundled bar font (assets/fonts), used when stream.json names none. */
+export const DEFAULT_FONT = path.join(REPO, 'assets/fonts/DejaVuSans-Bold.ttf')
+
+/** The bar font's file for these visuals: the one named (when found), else the bundled one. */
+export const barFontFile = (visuals, dir) => (visuals?.bar?.font && findFont(visuals.bar.font, dir)) || DEFAULT_FONT
+
+const metricsCache = new Map()
+/**
+ * A TrueType / OpenType font's advance widths: { unitsPerEm, advance(codePoint) }
+ * from its head, hhea, hmtx and cmap (format 4 or 12) tables, or null if it
+ * can't be read. Kerning is left out (a few pixels on a line).
+ */
+export function fontMetrics(file) {
+  if (metricsCache.has(file)) return metricsCache.get(file)
+  let m = null
+  try {
+    const b = readFileSync(file)
+    const tables = {}
+    for (let i = 0; i < b.readUInt16BE(4); i++) {
+      const r = 12 + i * 16
+      tables[b.toString('latin1', r, r + 4)] = b.readUInt32BE(r + 8)
+    }
+    const unitsPerEm = b.readUInt16BE(tables.head + 18)
+    const nMetrics = b.readUInt16BE(tables.hhea + 34)
+    const adv = (gid) => b.readUInt16BE(tables.hmtx + 4 * Math.min(gid, nMetrics - 1))
+    // cmap: prefer a Unicode full (format 12), else BMP (format 4) subtable
+    const c = tables.cmap
+    let lookup = null
+    for (let i = 0; i < b.readUInt16BE(c + 2); i++) {
+      const r = c + 4 + i * 8
+      const platform = b.readUInt16BE(r)
+      const enc = b.readUInt16BE(r + 2)
+      const sub = c + b.readUInt32BE(r + 4)
+      const format = b.readUInt16BE(sub)
+      if (format === 12 && (platform === 3 || platform === 0)) {
+        const groups = b.readUInt32BE(sub + 12)
+        lookup = (cp) => {
+          for (let g = 0; g < groups; g++) {
+            const o = sub + 16 + g * 12
+            if (cp >= b.readUInt32BE(o) && cp <= b.readUInt32BE(o + 4)) return b.readUInt32BE(o + 8) + cp - b.readUInt32BE(o)
+          }
+          return 0
+        }
+        break
+      }
+      if (format === 4 && (platform === 3 && (enc === 1 || enc === 0)) && !lookup) {
+        const segs = b.readUInt16BE(sub + 6) / 2
+        const ends = sub + 14
+        const starts = ends + segs * 2 + 2
+        const deltas = starts + segs * 2
+        const ranges = deltas + segs * 2
+        lookup = (cp) => {
+          if (cp > 0xffff) return 0
+          for (let k = 0; k < segs; k++) {
+            if (cp > b.readUInt16BE(ends + k * 2)) continue
+            const start = b.readUInt16BE(starts + k * 2)
+            if (cp < start) return 0
+            const delta = b.readInt16BE(deltas + k * 2)
+            const ro = b.readUInt16BE(ranges + k * 2)
+            if (!ro) return (cp + delta) & 0xffff
+            const gi = b.readUInt16BE(ranges + k * 2 + ro + (cp - start) * 2)
+            return gi ? (gi + delta) & 0xffff : 0
+          }
+          return 0
+        }
+      }
+    }
+    if (lookup) m = { unitsPerEm, advance: (cp) => adv(lookup(cp)) }
+  } catch {
+    m = null
+  }
+  metricsCache.set(file, m)
+  return m
+}
+
+/** A line's width in px in a font file at a size (the 0.62 em estimate if the font can't be read). */
+export function measureText(text, file, fontSize) {
+  const m = file && fontMetrics(file)
+  if (!m) return estimateTextWidth(text, fontSize)
+  let units = 0
+  for (const ch of text) units += m.advance(ch.codePointAt(0))
+  return Math.ceil((units / m.unitsPerEm) * fontSize)
+}
+
+/** A font file by name (or path) in fontDirs, or null. */
+export function findFont(font, dir) {
+  if (path.isAbsolute(font)) return existsSync(font) ? font : null
+  for (const d of fontDirs(dir)) {
+    const f = path.join(d, font)
+    if (existsSync(f)) return f
+  }
+  return null
+}
 
 /** The folder for one stream's files (status, previews, dry runs): out/stream/<project>/<stream>/. */
 export const streamOutDir = (dir, name, root = REPO) => path.join(root, 'out', 'stream', path.basename(dir), name)
@@ -208,18 +375,25 @@ export function checkStreamConfig(config, { dir = null, project = '' } = {}) {
       if (a === b) warn(`${where}.breathe`, `opacity ${a} to ${b} doesn't change: use "opacity": ${a} instead`)
     }
   })
+  if (v.bar?.font && !findFont(v.bar.font, dir)) {
+    warn('visuals.bar.font', `no font ${v.bar.font} in ${fontDirs(dir).map((d) => path.relative(REPO, d) || d).join(', ')}: the bundled DejaVu Sans Bold is used`)
+  }
   const text = v.bar?.text
   if (text) {
     const where = 'visuals.bar.text'
     const lines = (text.lines ?? []).map((l) => expandText(l, { project }))
     for (const s of streams) {
       const g = barGeometry(s.size)
-      const fits = Math.floor(g.text.width / (0.62 * g.text.fontSize))
       const tag = streams.length > 1 ? ` (${s.name}, ${s.size[0]}×${s.size[1]})` : ''
       if (text.mode === 'static' || text.mode === 'rotate') {
+        // Measured in the bar's own font; the text is right-aligned half an em in from the edge.
+        const font = barFontFile(v, dir)
+        const room = g.text.width - Math.round(g.text.fontSize * 0.5)
         for (const l of text.mode === 'static' ? lines.slice(0, 1) : lines) {
-          if (estimateTextWidth(l, g.text.fontSize) > g.text.width) {
-            err(where, `"${l}" is too long for the bar${tag}: about ${fits} characters fit → shorten it or use mode "ticker"`)
+          const w = measureText(l, font, g.text.fontSize)
+          if (w > room) {
+            const over = Math.ceil(((w - room) / w) * [...l].length)
+            err(where, `"${l}" is too long for the bar${tag}: ${w} px of ${room} → about ${over} characters fewer, or use mode "ticker"`)
           }
         }
         if (text.mode === 'static' && lines.length > 1) warn(where, `static shows only the first line → use mode "rotate" for ${lines.length} lines`)
@@ -231,16 +405,22 @@ export function checkStreamConfig(config, { dir = null, project = '' } = {}) {
       }
     }
     if (text.mode === 'rotate') {
-      const hold = text.hold ?? 20
-      const cycle = lines.length * hold
+      // A line's slot: its transition in, the line, its transition out, the gap.
+      const takes = text.transition === 'cut' ? 0 : (text.fade ?? 0.6)
+      const extra = 2 * takes + (text.gap ?? 0)
+      const slot = (text.hold ?? 20) + extra
+      const cycle = lines.length * slot
       const bad = fpsList.some((fps) => !dividesLoop(cycle, loop, fps))
       if (bad) {
-        // Holds that make lines × hold divide the loop (whole-second cycles).
+        // Line lengths that make the cycle divide the loop.
         const ok = divisors(loop)
           .filter((c) => c % lines.length === 0)
-          .map((c) => c / lines.length)
+          .map((c) => +(c / lines.length - extra).toFixed(3))
+          .filter((h) => h > 0)
+        const hold = text.hold ?? 20
         const near = [ok.filter((x) => x < hold).at(-1), ok.find((x) => x > hold)].filter((x) => x != null)
-        err(where, `${lines.length} lines × hold ${hold} s = ${cycle} s doesn't divide the ${loop} s loop → hold ${near.join(' or ')}`)
+        const parts = [extra ? `${takes ? `${takes} + ` : ''}${hold}${takes ? ` + ${takes}` : ''}${text.gap ? ` + gap ${text.gap}` : ''}` : `${hold}`]
+        err(where, `${lines.length} lines × (${parts[0]}) s = ${+cycle.toFixed(3)} s doesn't divide the ${loop} s loop → each line ${near.join(' or ')} s`)
       }
     }
   }

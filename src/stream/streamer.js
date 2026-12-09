@@ -23,6 +23,7 @@ import { ffmpegPath } from '../utils/ffmpeg.js'
 import { masterFilterArgs } from '../processor/chunkJoiner.js'
 import { resolveStartTime } from '../engine/soundscape.js'
 import { renderChunk } from '../engine/renderChunk.js'
+import { rtmpsTunnel } from './rtmpsTunnel.js'
 
 export const SAMPLE_RATE = 44100
 export const CHANNELS = 2
@@ -87,7 +88,7 @@ export function wavPcm(buf) {
  * picture (if any) is a short pre-encoded video loop (see visuals.js),
  * repeated and stream-copied, so no video is encoded while streaming.
  */
-export function encoderArgs({ output, videoLoop = null, realtime = false, audioBitrate = '192k', limiter, seconds = Infinity }) {
+export function encoderArgs({ output, videoLoop = null, realtime = false, audioBitrate = '192k', limiter, seconds = Infinity, tcUrl = null }) {
   const rtmp = isRtmp(output)
   // "pipe:flac" / "pipe:mp3": write that format to the encoder's stdout
   // (e.g. to serve it over HTTP); audio only.
@@ -120,7 +121,10 @@ export function encoderArgs({ output, videoLoop = null, realtime = false, audioB
     args.push('-f', 'null', '-')
     return args
   }
-  if (rtmp) args.push('-f', 'flv')
+  // No -rw_timeout: RTMP also waits on reads from the ingest, which can be quiet for longer than
+  // a short limit; it ended a healthy stream after ~45 s (2026-12-09). A dropped connection still
+  // ends the encoder (the tunnel closes its side), and the writer then fails with its error.
+  if (rtmp) args.push(...(tcUrl ? ['-rtmp_tcurl', tcUrl] : []), '-f', 'flv')
   else if (ext === '.mp4' || ext === '.m4a') args.push('-movflags', '+faststart')
   args.push(output)
   return args
@@ -145,6 +149,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)))
  * @param {number[]} [o.leadIn]     lengths (s) of short first chunks, e.g. [2, 4, 8], so the
  *                                  start-up buffer renders fast; then regular chunks on the grid
  * @param {(s: object) => void} [o.onStatus]  called after each chunk is written
+ * @param {(c: object) => void} [o.onChunk]   called as each chunk is taken for writing: its
+ *                                  window, render time and wall times (epoch s), and in real
+ *                                  time when it was due and its margin (due − rendered; < 0 late)
  * @param {AbortSignal} [o.signal]  stop cleanly (finish the current slice, close the encoder)
  * @param {(stdout: import('stream').Readable) => void} [o.onOutput]
  *                                  for a "pipe:<format>" output: receives the encoded stream
@@ -173,6 +180,7 @@ export async function runStream({
   leadIn = null,
   audioBitrate,
   onStatus = () => {},
+  onChunk = () => {},
   onOutput = () => {},
   beforeEncode = async () => {},
   encodeAt = null,
@@ -232,6 +240,7 @@ export async function runStream({
       const [s, e] = windowOf(i)
       inFlight++
       const t0 = performance.now()
+      const renderStart = Date.now() / 1000
       const p = renderChunk(soundscape, mainConfig, `stream_${process.pid}_${runId}_${tempIndex++}`, s, e).then(
         (r) => {
           const took = (performance.now() - t0) / 1000
@@ -240,7 +249,7 @@ export async function runStream({
           done.add(i)
           inFlight--
           pump()
-          return { file: r.tempFile, took, audio: e - s }
+          return { file: r.tempFile, took, audio: e - s, renderStart, renderEnd: Date.now() / 1000 }
         },
         (err) => {
           inFlight--
@@ -257,7 +266,11 @@ export async function runStream({
 
   // ── encoder ──
   const quiet = console.log
-  const args = encoderArgs({ output, videoLoop, realtime, audioBitrate, limiter: config.limiter, seconds })
+  // rtmps://: FFmpeg's own TLS fails YouTube's handshake on this machine, so it sends
+  // plain RTMP to a local tunnel that Node encrypts (src/stream/rtmpsTunnel.js).
+  let tunnel = null
+  if (/^rtmps:\/\//i.test(output)) tunnel = await rtmpsTunnel(output)
+  const args = encoderArgs({ output: tunnel ? tunnel.url : output, videoLoop, realtime, audioBitrate, limiter: config.limiter, seconds, tcUrl: tunnel?.tcUrl })
   if (!isRtmp(output) && !isPipe(output) && !isNull(output)) await fs.mkdir(path.dirname(path.resolve(output)), { recursive: true })
 
   // Startup: fill the buffer before the encoder starts, so the stream begins
@@ -273,10 +286,11 @@ export async function runStream({
   const startupSeconds = (performance.now() - began) / 1000
   // Wait for the scheduled start first, then for the listener: a listener
   // left connected with no audio for long gives up (players time out ~8 s).
-  if (encodeAt != null) await sleep(encodeAt * 1000 - Date.now())
+  const SPAWN_EARLY = 0.5 // s: the encoder takes ~0.3 s to start
+  if (encodeAt != null) await sleep((encodeAt - SPAWN_EARLY) * 1000 - Date.now())
   await beforeEncode()
 
-  const enc = spawn(ffmpegPath, args, { stdio: ['pipe', isPipe(output) ? 'pipe' : 'ignore', 'pipe'] })
+  const enc = spawn(ffmpegPath, args, { windowsHide: true, stdio: ['pipe', isPipe(output) ? 'pipe' : 'ignore', 'pipe'] })
   if (isPipe(output)) onOutput(enc.stdout)
   onLive(start)
   let encErr = ''
@@ -286,14 +300,29 @@ export async function runStream({
   })
   const encExit = new Promise((resolve) => enc.on('exit', (code) => resolve(code)))
   enc.stdin.on('error', () => {}) // reported through the exit code
+  const died = () => new Error(`encoder exited early (code ${enc.exitCode}): ${encErr.trim().split(/\r?\n/).slice(-4).join(' | ')}`)
   const write = (buf) =>
     new Promise((resolve, reject) => {
-      if (enc.exitCode !== null) return reject(new Error(`encoder exited early: ${encErr.trim()}`))
-      enc.stdin.write(buf) ? resolve() : enc.stdin.once('drain', resolve)
+      if (enc.exitCode !== null) return reject(died())
+      if (enc.stdin.write(buf)) return resolve()
+      // Wait for the encoder to take more, unless it dies first (a refused stream key, a dropped connection).
+      const onDrain = () => {
+        enc.off('exit', onExit)
+        resolve()
+      }
+      const onExit = () => {
+        enc.stdin.off('drain', onDrain)
+        reject(died())
+      }
+      enc.stdin.once('drain', onDrain)
+      enc.once('exit', onExit)
     })
 
   // ── writer ──
+  // A scheduled start: audio for T flows from T exactly (the encoder is already up).
+  if (encodeAt != null) await sleep(encodeAt * 1000 - Date.now())
   const liveAt = performance.now() // wall-clock moment stream time 0 is due
+  const liveAtEpoch = Date.now() / 1000
   const sliceFrames = Math.round(SAMPLE_RATE * 0.5)
   let written = 0 // seconds of audio handed to the encoder
   let underruns = 0
@@ -308,6 +337,11 @@ export async function runStream({
     stalledSeconds,
     startupSeconds,
     realtime,
+    // When audio began to flow (epoch s), and how far after a scheduled start (encodeAt) that was.
+    liveAt: liveAtEpoch,
+    lateStart: encodeAt != null ? Math.max(0, liveAtEpoch - encodeAt) : null,
+    // Seconds the stream trails the wall clock (real time): grows when sending can't keep up (a slow upload).
+    behind: realtime ? Math.max(0, (performance.now() - liveAt) / 1000 - written - leadSeconds) : null,
   })
 
   console.log = () => {}
@@ -320,13 +354,17 @@ export async function runStream({
       pump()
       const due = liveAt + (written - leadSeconds) * 1000
       const waitStart = performance.now()
-      const { file } = await ready.get(writeIndex)
+      const { file, took, renderStart, renderEnd } = await ready.get(writeIndex)
+      // The chunk's own record: when it rendered, and (real time) when it was due.
+      const [from, to] = windowOf(writeIndex)
+      const dueAt = liveAtEpoch + (due - liveAt) / 1000
+      onChunk({ index: writeIndex, from, to, took, renderStart, renderEnd, dueAt: realtime ? dueAt : null, margin: realtime ? dueAt - renderEnd : null })
       // An underrun: the writer had to wait for rendering past the moment the
       // audio was due, so the encoder (and the stream) ran dry meanwhile.
       const late = performance.now() - Math.max(due, waitStart)
-      if (realtime && late > 5) {
+      if (realtime && late > leadSeconds * 1000) {
         underruns++
-        stalledSeconds += late / 1000
+        stalledSeconds += (late - leadSeconds * 1000) / 1000
       }
       ready.delete(writeIndex)
       done.delete(writeIndex)
@@ -350,6 +388,7 @@ export async function runStream({
     throw err
   } finally {
     console.log = quiet
+    if (tunnel) setTimeout(() => tunnel.close(), 2000).unref?.()
     // Clean up anything rendered ahead but never written.
     for (const p of ready.values()) p.then((r) => fs.unlink(r.file).catch(() => {}), () => {})
   }

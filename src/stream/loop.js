@@ -35,7 +35,8 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { ffmpegPath } from '../utils/ffmpeg.js'
 import { BAR_YELLOW, LOOP_SECONDS, decodeRgba, renderLogo } from './visuals.js'
-import { KEYFRAME_SECONDS, barGeometry, expandText, streamAssetsDir, tickerPeriod } from './config.js'
+import { KEYFRAME_SECONDS, barGeometry, expandText, findFont, streamAssetsDir, tickerPeriod } from './config.js'
+import { titleFor } from './logoTitle.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.join(HERE, '..', '..')
@@ -50,6 +51,17 @@ export const ASSETS = {
   font: path.join(REPO, 'assets/fonts/DejaVuSans-Bold.ttf'),
 }
 const TEXT_COLOR = '0x141414'
+
+/** The bar font's file for `visuals.bar.font` (null when it isn't found; no font set: the bundled one). */
+export function resolveFont(font, dir) {
+  return font ? findFont(font, dir) : ASSETS.font
+}
+
+/** The bar's assets for these visuals: the shared logo, and the font stream.json asks for (else the bundled one). */
+export function assetsFor(visuals, dir) {
+  // The title: the original image unless bar.logo.subtext asks for other version text (logoTitle.js).
+  return { ...ASSETS, title: titleFor(visuals, dir), font: resolveFont(visuals?.bar?.font, dir) ?? ASSETS.font }
+}
 
 /**
  * A path as a filter option value: forward slashes, then escaped for both
@@ -204,19 +216,28 @@ export function textFilters(text, { loop, fps, size, project = '', font = ASSETS
     return { lines: lines.slice(0, 1), filters: [`drawtext=${common}:textfile=${filterPath(files[0])}:x='w-tw-${right}'`] }
   }
   if (text.mode === 'rotate') {
+    // Each line takes its transition in, `hold` s fully shown, its transition
+    // out, then `gap` s of nothing. The transition (`fade` s, default 0.6) is a
+    // fade (alpha), a slide (up from below, out above, fading as it moves) or
+    // a cut (none: 0 s). So each line's slot is fade + hold + fade + gap.
+    const how = text.transition ?? 'fade'
+    const fade = how === 'cut' ? 0 : Math.max(1, Math.round((text.fade ?? 0.6) * fps))
     const hold = Math.round((text.hold ?? 20) * fps)
-    const cycle = hold * lines.length
-    const fade = Math.max(1, Math.round(Math.min(0.6, (text.hold ?? 20) / 4) * fps))
+    const show = hold + 2 * fade
+    const slot = show + Math.round((text.gap ?? 0) * fps)
+    const cycle = slot * lines.length
     const m = `mod(n,${cycle})`
+    const rise = Math.round(fs * 0.9)
     return {
       lines,
       filters: lines.map((_, j) => {
-        const s = j * hold
-        const e = s + hold
-        return (
-          `drawtext=${common}:textfile=${filterPath(files[j])}:x='w-tw-${right}'` +
-          `:enable='between(${m},${s},${e - 1})':alpha='clip(min((${m}-${s}+1)/${fade},(${e}-${m})/${fade}),0,1)'`
-        )
+        const s = j * slot
+        const e = s + show
+        const pin = `clip((${m}-${s}+1)/${fade},0,1)`
+        const pout = `clip((${e}-${m})/${fade},0,1)`
+        const alpha = how === 'cut' ? '' : `:alpha='min(${pin},${pout})'`
+        const y = how === 'slide' ? `:y='(h-(ascent-descent))/2+${rise}*(1-${pin})-${rise}*(1-${pout})'` : ''
+        return `drawtext=${common.replace(":y='(h-(ascent-descent))/2'", '')}${y || ":y='(h-(ascent-descent))/2'"}:textfile=${filterPath(files[j])}:x='w-tw-${right}':enable='between(${m},${s},${e - 1})'${alpha}`
       }),
     }
   }
@@ -236,7 +257,7 @@ export function textFilters(text, { loop, fps, size, project = '', font = ASSETS
 
 function ffmpeg(args) {
   return new Promise((resolve, reject) => {
-    const p = spawn(ffmpegPath, args)
+    const p = spawn(ffmpegPath, args, { windowsHide: true })
     let err = ''
     p.stderr.on('data', (d) => (err += d))
     p.on('error', reject)
@@ -277,7 +298,7 @@ export function gearFrames(file, pixels, S, fps) {
 }
 
 /** Everything that goes into a loop, hashed: the cache key. */
-export function loopKey({ visuals, dir, project = '', size, fps, videoBitrate, preset = 'medium', assets = ASSETS }) {
+export function loopKey({ visuals, dir, project = '', size, fps, videoBitrate, preset = 'medium', assets = assetsFor(visuals, dir) }) {
   const h = createHash('sha1')
   const fileHash = (f) => (existsSync(f) ? createHash('sha1').update(readFileSync(f)).digest('hex') : 'missing')
   const layerFiles = (visuals.layers ?? []).map((l) => fileHash(path.resolve(streamAssetsDir(dir), l.file)))
@@ -331,7 +352,7 @@ export async function buildLoop({
   discard = false,
   preset = 'medium',
   encoder = 'x264',
-  assets = ASSETS,
+  assets = assetsFor(visuals, dir),
 }) {
   const [W, H] = size
   const loop = visuals.loop
@@ -406,12 +427,12 @@ export async function buildLoop({
           '-an', '-movflags', '+faststart',
           '-f', 'mp4', part,
         ]
-    st.push(raw ? `[${cur}]format=rgb24[out]` : `[${cur}]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[out]`)
+    st.push(raw ? `[${cur}]format=rgb24[out]` : `[${cur}]scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1[out]`)
     const script = path.join(work, 'graph.txt')
     await fs.writeFile(script, st.join(';\n'))
     if (out) await fs.mkdir(path.dirname(out), { recursive: true })
     const args = ['-hide_banner', '-v', 'error', '-y', ...inputs, '-filter_complex_script', script, '-map', '[out]', '-frames:v', String(total), ...output]
-    const p = spawn(ffmpegPath, args, { stdio: [gearPixels ? 'pipe' : 'ignore', raw ? 'pipe' : 'ignore', 'pipe'] })
+    const p = spawn(ffmpegPath, args, { windowsHide: true, stdio: [gearPixels ? 'pipe' : 'ignore', raw ? 'pipe' : 'ignore', 'pipe'] })
     let err = ''
     p.stderr.on('data', (d) => (err += d))
     const chunks = []
@@ -446,7 +467,7 @@ export async function buildLoop({
  * The loop for a stream, built once and cached by its inputs:
  * out/stream/<project>/loop-<hash>.mp4. Returns { file, cached, key, seconds }.
  */
-export async function ensureLoop({ visuals, dir, project = '', size, fps, videoBitrate, preset = 'medium', outRoot = path.join(REPO, 'out', 'stream'), assets = ASSETS, onBuild = () => {} }) {
+export async function ensureLoop({ visuals, dir, project = '', size, fps, videoBitrate, preset = 'medium', outRoot = path.join(REPO, 'out', 'stream'), assets = assetsFor(visuals, dir), onBuild = () => {} }) {
   const key = loopKey({ visuals, dir, project, size, fps, videoBitrate, preset, assets })
   const file = path.join(outRoot, path.basename(dir), `loop-${key}.mp4`)
   if (existsSync(file)) return { file, cached: true, key, seconds: 0 }
@@ -499,7 +520,7 @@ export async function rotateLoop(loop, offset, out) {
   await fs.writeFile(list, `ffconcat version 1.0\nfile ${q}\ninpoint ${offset}\nfile ${q}\noutpoint ${offset}\n`)
   try {
     await new Promise((resolve, reject) => {
-      const p = spawn(ffmpegPath, ['-hide_banner', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', out])
+      const p = spawn(ffmpegPath, ['-hide_banner', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', out], { windowsHide: true })
       let err = ''
       p.stderr.on('data', (d) => (err += d))
       p.on('error', reject)

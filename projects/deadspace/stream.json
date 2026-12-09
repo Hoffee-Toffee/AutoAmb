@@ -2,15 +2,30 @@
   "visuals": {
     "loop": 120,
     "layers": [
-      { "file": "deadspace-background.jpg", "pan": { "x": 40, "y": 12, "period": 120 }, "zoom": { "amount": 1.04, "period": 60 } },
-      { "file": "fog.png", "drift": { "x": -1, "period": 120 }, "breathe": { "opacity": [0.25, 0.6], "period": 40 } }
+      { "file": "deadspace-background.jpg" },
+      {
+        "file": "fog.png",
+        "drift": { "x": -1, "period": 120 },
+        "breathe": { "opacity": [0.25, 0.6], "period": 40 }
+      }
     ],
     "bar": {
+      "font": "calibril.ttf",
       "text": {
         "mode": "rotate",
-        "hold": 20,
-        "lines": ["{project}: a soundscape that never repeats", "Generated live from the game's own sounds", "Sound design by an algorithm, around the clock"]
-      }
+        "hold": 7.5,
+        "fade": 2.5,
+        "lines": [
+          "Dead Space Rules!",
+          "Some Text Here",
+          "Debug Stream",
+          "Syrup is tasty, and this is a longer sentence to show off how these appear."
+        ],
+        "speed": "slow",
+        "separator": "",
+        "gap": 2.5
+      },
+      "logo": { "subtext": "(v0.2)" }
     }
   },
   "render": { "bufferChunks": 4, "workers": 2 },
@@ -23,22 +38,25 @@
       "videoBitrate": "4500k",
       "audioBitrate": "192k",
       "youtube": {
-        "title": "Dead Space ambience | 24/7 generated soundscape",
-        "description": "This stream is generated live by an algorithm that mixes ambient sounds, music and sound effects from the Dead Space games, modelled on the games' own sound design. Different mixes of layers cycle through, so it keeps evolving and never repeats.",
+        "title": "🔴 Dead Space Ambience | 24/7 Perpetual Soundscape (TEST)",
+        "description": "- Currently in development -\n\n24/7 Perpetual Dead Space Ambience, generated using sounds from the Dead Space games.\n\nThis stream is generated using a custom algorithm that mixes ambient sounds, music, and sound effects from the Dead Space games.\nThe algorithm is designed after the Dead Space games' sound design, after analyzing the sound files from the games, and the atmospheres produced by them in-game.",
         "privacy": "unlisted",
         "category": "Music"
       }
     },
     "debug": {
-      "kind": "debug",
-      "mode": "segments",
-      "step": 10,
-      "background": "still",
-      "size": [1280, 720],
-      "fps": 15,
-      "videoBitrate": "2000k",
-      "encoder": "x264",
-      "youtube": { "title": "Dead Space ambience (debug)", "privacy": "private", "category": "Music" }
+      "kind": "normal",
+      "mode": "loop",
+      "size": [854, 480],
+      "fps": 30,
+      "videoBitrate": "500k",
+      "audioBitrate": "128k",
+      "youtube": {
+        "title": "🔴 Dead Space Ambience | 24/7 Perpetual Soundscape (TEST)",
+        "description": "- Currently in development -\n\n24/7 Perpetual Dead Space Ambience, generated using sounds from the Dead Space games.\n\nThis stream is generated using a custom algorithm that mixes ambient sounds, music, and sound effects from the Dead Space games.\nThe algorithm is designed after the Dead Space games' sound design, after analyzing the sound files from the games, and the atmospheres produced by them in-game.",
+        "privacy": "private",
+        "category": "Music"
+      }
     }
   }
 }

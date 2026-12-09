@@ -22,11 +22,12 @@
     }
   },
   "intensity": [
-    { "at": 0, "volume": 1, "spacing": 15, "jitter": 5, "distance": [0.2, 0.6] },
-    { "at": 2, "volume": 1, "spacing": 5, "jitter": 2, "distance": [0, 0.2] }
+    { "at": 0, "volume": 0.2, "spacing": 15, "jitter": 5, "distance": [0.2, 0.6] },
+    { "at": 2, "volume": 0.45, "spacing": 5, "jitter": 2, "distance": [0, 0.2] }
   ],
   "position": "per-appearance",
   "tags": ["corruption", "necro"],
+  "pickWeight": 0.2,
   "status": "published",
   "distanceVaries": "per-appearance"
 }
