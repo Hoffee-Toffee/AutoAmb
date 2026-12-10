@@ -6,6 +6,7 @@
  *   npm run stream-bench [-- --project projects/deadspace] [--quick] [--chunks 4] [--json out.json]
  *
  *   --chunks n   audio chunks (15 s each) per render run (default 4)
+ *   --workers l  audio worker counts to try, e.g. 1,2,4 (default 1,2)
  *   --quick      skip the "alongside the audio" encodes
  *   --json f     also write the results as JSON
  *
@@ -43,9 +44,10 @@ const { buildLoop, ASSETS } = await import('../src/stream/loop.js')
 const SEGMENT = 15
 const chunks = parseInt(arg('chunks', '4'), 10)
 const quick = process.argv.includes('--quick')
+const workerCounts = String(arg('workers', '1,2')).split(',').map((n) => parseInt(n, 10)).filter((n) => n > 0)
 const OUT = path.join(ROOT, 'out/stream/bench')
 await fs.mkdir(OUT, { recursive: true })
-const results = { machine: { cpu: os.cpus()[0]?.model, threads: os.cpus().length, date: new Date().toISOString() }, audio: [], video: [] }
+const results = { machine: { cpu: os.cpus()[0]?.model, threads: os.cpus().length, platform: process.platform, arch: process.arch, date: new Date().toISOString() }, audio: [], video: [] }
 
 // ── audio ──
 const config = { ...mainConfig.config, startTime: 'now', outDir: path.join(OUT, '_chunks') }
@@ -86,8 +88,8 @@ async function renderRun(workers, count, { stopWhen = null } = {}) {
 
 console.log(`\nstream-bench on ${results.machine.cpu} (${results.machine.threads} threads), project ${path.basename(mainConfig.project.dir)}\n`)
 console.log(`Audio: ${chunks} chunks of ${chunk} s from now`)
-for (const workers of [1, 2]) {
-  const r = await renderRun(workers, chunks)
+for (const workers of workerCounts) {
+  const r = await renderRun(workers, Math.max(chunks, workers * 2))
   results.audio.push(r)
   console.log(`  ${workers} worker(s): ${r.audioSeconds} s of audio in ${r.wallSeconds.toFixed(1)} s = ${r.speed.toFixed(2)}x real time`)
 }

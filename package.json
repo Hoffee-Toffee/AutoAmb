@@ -28,7 +28,9 @@
     "studio:typecheck": "tsc -p studio/tsconfig.json",
     "migrate-files": "node scripts/migrate-files.js",
     "migrate-stream": "node scripts/migrate-stream.js",
-    "stream-bench": "node scripts/stream-bench.js"
+    "stream-bench": "node scripts/stream-bench.js",
+    "host-bench": "node scripts/host-bench.js",
+    "host-bundle": "node scripts/host-bundle.js"
   },
   "author": "",
   "license": "ISC",

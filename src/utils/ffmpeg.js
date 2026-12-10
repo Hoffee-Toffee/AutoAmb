@@ -1,13 +1,14 @@
 import { spawn } from 'child_process'
-import { promises as fs } from 'fs'
+import { existsSync, promises as fs } from 'fs'
 import path from 'path'
 
-// Override with FFMPEG_PATH / FFPROBE_PATH; defaults to the local FFmpeg build.
-export const ffmpegPath =
-  process.env.FFMPEG_PATH ?? 'C:/Users/Admin/Downloads/FFmpeg/bin/ffmpeg.exe'
-export const ffprobePath =
-  process.env.FFPROBE_PATH ??
-  'C:/Users/Admin/Downloads/FFmpeg/bin/ffprobe.exe'
+// Override with FFMPEG_PATH / FFPROBE_PATH. Otherwise: the dev box's FFmpeg
+// build on Windows if it's there, else `ffmpeg` / `ffprobe` on the PATH
+// (Linux: apt's, or a static build; see LINUX.md).
+const WINDOWS_BUILD = 'C:/Users/Admin/Downloads/FFmpeg/bin'
+const fromBuild = (exe) => (process.platform === 'win32' && existsSync(`${WINDOWS_BUILD}/${exe}.exe`) ? `${WINDOWS_BUILD}/${exe}.exe` : exe)
+export const ffmpegPath = process.env.FFMPEG_PATH ?? fromBuild('ffmpeg')
+export const ffprobePath = process.env.FFPROBE_PATH ?? fromBuild('ffprobe')
 
 /**
  * Executes a spawned process and returns a promise.

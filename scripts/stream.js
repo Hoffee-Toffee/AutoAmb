@@ -18,6 +18,8 @@
  *   --buffer <n>      chunks rendered ahead (default stream.json render.bufferChunks)
  *   --workers <n>     chunks rendered at once (default stream.json render.workers)
  *   --phase0          start the loop at its beginning, not at T mod L
+ *   --tag <name>      keep this run's control files in …/<stream>/tag-<name>/ and add the tag to its
+ *                     run id, so several runs of one stream can go at once (host-bench does this)
  *
  *   --lead <s>        real time: start this far ahead (default stream.json render.lead, 60). The
  *                     run starts at the next T on the chunk and keyframe grid after now + lead,
@@ -90,7 +92,9 @@ const outDir = streamOutDir(dir, name)
 mkdirSync(outDir, { recursive: true })
 // A preview or capacity run keeps its own control files, so it never touches a running stream's.
 const capacity = flag('capacity')
-const runDir = arg('preview') ? path.join(outDir, 'preview') : capacity ? path.join(outDir, 'capacity') : outDir
+const tag = arg('tag')
+if (tag && !/^[a-z0-9_-]+$/i.test(tag)) fail('--tag: letters, digits, _ and -')
+const runDir = arg('preview') ? path.join(outDir, 'preview') : capacity ? path.join(outDir, 'capacity') : tag ? path.join(outDir, `tag-${tag}`) : outDir
 mkdirSync(runDir, { recursive: true })
 const render = read.config.render ?? {}
 
@@ -195,7 +199,7 @@ const workers = parseInt(arg('workers', render.workers ?? 2), 10)
 const bufferChunks = capacity ? Math.max(4, workers * 3) : parseInt(arg('buffer', render.bufferChunks ?? 4), 10)
 const runsDir = path.join(outDir, 'runs')
 mkdirSync(runsDir, { recursive: true })
-const runId = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${kind}`
+const runId = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${kind}${tag ? `-${tag}` : ''}`
 const cpus = os.cpus()
 const runLog = {
   id: runId,

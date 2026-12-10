@@ -1,0 +1,157 @@
+# Running AutoAmb on Linux (stream host bench)
+
+Getting the streamer running on an Ubuntu machine, measuring it with `npm run host-bench`, and sending the
+report back as a commit. The same steps work on the home Ubuntu box and on an Oracle Cloud VM
+([ORACLE.md](ORACLE.md) covers the Oracle parts).
+
+What runs here: the streamer only (`scripts/stream.js`) and the benches. The Studio stays on the Windows PC.
+Nothing goes live: every run in the bench is a dry run (rendered, encoded, then discarded).
+
+## What you need
+
+- Ubuntu 22.04 or 24.04 (x86-64 or Arm64), a user with `sudo`, about 3 GB free disk.
+- From the Windows PC: the audio bundle (step 3), about 1 GB.
+- Time: about 15 min of setup, then the bench runs for 30–60 min on its own.
+
+## 1. Tools: git, Node, FFmpeg
+
+```bash
+sudo apt update && sudo apt install -y git curl xz-utils tmux
+
+# Node 24 (the dev box runs 24.13)
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+sudo apt install -y nodejs
+node -v
+```
+
+FFmpeg: use the static 7.1 build on every machine. Ubuntu 22.04's apt FFmpeg (4.4) lacks the drawtext
+option the bar text uses (`y_align`, FFmpeg 6.1+), and the static build matches the dev box's version.
+
+```bash
+ARCH=$(uname -m | sed 's/x86_64/linux64/; s/aarch64/linuxarm64/')
+cd /tmp
+curl -fLO "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-${ARCH}-gpl-7.1.tar.xz"
+tar -xf "ffmpeg-n7.1-latest-${ARCH}-gpl-7.1.tar.xz"
+sudo cp ffmpeg-n7.1-latest-${ARCH}-gpl-7.1/bin/ffmpeg ffmpeg-n7.1-latest-${ARCH}-gpl-7.1/bin/ffprobe /usr/local/bin/
+cd ~
+ffmpeg -hide_banner -version | head -1        # ffmpeg version n7.1…
+ffmpeg -hide_banner -filters | grep drawtext  # must print a line
+```
+
+If the download name has changed, pick the `n7.1 … gpl` file for your architecture (`linux64` or `linuxarm64`)
+from <https://github.com/BtbN/FFmpeg-Builds/releases>. AutoAmb finds `ffmpeg` and `ffprobe` on the PATH; set
+`FFMPEG_PATH` / `FFPROBE_PATH` to use others.
+
+## 2. The repo
+
+```bash
+git clone https://github.com/Hoffee-Toffee/AutoAmb.git ~/AutoAmb
+cd ~/AutoAmb
+git checkout feature/linux-bench
+npm ci
+```
+
+To push the report back later (step 6), git on this machine needs to sign in to GitHub. The simplest is a
+fine-grained personal access token limited to this repo with "Contents: read and write"
+(GitHub → Settings → Developer settings). Paste it when `git push` asks for a password, and run
+`git config --global credential.helper store` first so it's asked only once. Set your name for the commit:
+
+```bash
+git config --global user.name "Hoffee Toffee"
+git config --global user.email "<your GitHub email>"
+```
+
+## 3. The audio
+
+The library isn't in git. On the **Windows PC**, in the repo:
+
+```powershell
+npm run host-bundle
+scp out/host-bundle-deadspace.tar <user>@<host>:~/
+```
+
+This makes a pack of only the files the layers use, plus the project's measurement caches, as one tar, so
+the host doesn't measure about 1,400 files again. No SSH from Windows? A USB stick works too.
+
+On the **Linux machine**:
+
+```bash
+mkdir -p ~/autoamb-library
+tar -xf ~/host-bundle-deadspace.tar -C ~/autoamb-library
+cp -r ~/autoamb-library/cache ~/AutoAmb/projects/deadspace/
+cat > ~/AutoAmb/autoamb.local.json <<EOF
+{ "libraries": { "Amb Cats": "$HOME/autoamb-library/audio" } }
+EOF
+```
+
+`autoamb.local.json` is per machine and gitignored, as on Windows.
+
+**Fonts (optional, looks only).** The bar uses Calibri Light and the logo's version text uses Lucida Sans
+Demibold Italic, which can't ship in the repo. Without them the bar text falls back to the bundled DejaVu Sans
+and the logo keeps its original "(v0.1)". To match the PC, copy `calibril.ttf` and `LSANSDI.TTF` from
+`C:\Windows\Fonts` to `~/.fonts/` on this machine. The cost is the same either way.
+
+## 4. Check it runs
+
+```bash
+cd ~/AutoAmb
+npm run stream -- --preview 30
+```
+
+This builds the 1080p loop (several minutes the first time; it's cached in `out/stream/deadspace/`) and writes
+30 s to `out/stream/deadspace/main/preview.mp4`. To look at it, copy it back
+(`scp <user>@<host>:~/AutoAmb/out/stream/deadspace/main/preview.mp4 .`).
+
+Optional: `npm test 2>&1 | tee test-linux.log`. Some tests may assume Windows. Commit the log with the report
+if anything fails, so the failures can be sorted out.
+
+## 5. The bench
+
+Run it inside `tmux` so it keeps going if SSH drops (`tmux attach` to get back to it):
+
+```bash
+tmux new -s bench
+cd ~/AutoAmb
+npm run host-bench -- --label home-ubuntu
+```
+
+Use `--label oracle-a1` on the Oracle VM. What it does (details at the top of `scripts/host-bench.js`):
+
+1. Notes the machine: OS, CPU, cores, CPU quota, memory, disk, Node, FFmpeg.
+2. Runs `stream-bench`: audio chunks with 1, 2, 4… workers, and 15 s video segments (STREAM-SPEC 1.3).
+3. Builds the main stream's 1080p loop and times it. If it's already cached from step 4, it's not timed; delete
+   `out/stream/deadspace/loop-*.mp4` first to time it.
+4. Runs 1, 2, 3… real-time dry runs of the stream at once, 5 minutes each, and samples CPU and memory. It stops
+   after the first count with an underrun, or once the streams' chunks render under 1.25x real time (one
+   more stream would fall behind).
+
+Options: `--quick` (2-minute runs, up to 3 streams, about 15 min in all), `--streams n` (the most to try,
+default 8), `--minutes n`, `--stream debug` (the 480p stream), `--upload-mbps n`.
+
+**Upload (home box only).** The stream sends about 4.7 Mbps per 1080p stream, so the home connection's upload
+matters as much as the CPU. Measure it with `sudo apt install -y speedtest-cli && speedtest-cli --simple`, or
+any speed test, and pass the upload: `--upload-mbps 38`. The report then says how many streams it carries.
+
+## 6. Send the report back
+
+The report is `bench-reports/<label>-<date>.md` (to read) and `.json` (everything, logs included).
+
+```bash
+cd ~/AutoAmb
+git add bench-reports/ test-linux.log 2>/dev/null
+git commit -m "Host bench: <label>"
+git push
+```
+
+Then on the Windows PC, `git pull` on `feature/linux-bench`, and ask Claude to read the report. If pushing is a
+hassle, `scp` the two files back into `bench-reports/` on the PC instead.
+
+## When something goes wrong
+
+| Symptom | Fix |
+|---|---|
+| `FFmpeg doesn't run` | `ffmpeg -version` must work in the shell; else redo step 1 or set `FFMPEG_PATH`. |
+| `The library … isn't here` | Check the path in `autoamb.local.json` and that `~/autoamb-library/audio` has folders in it. |
+| `Only n of 67 layer caches` | The cache copy in step 3 was missed. It still works, but the first load measures the files (slow). |
+| Loop build fails with a drawtext error | The FFmpeg is too old or has no freetype: use the static build (step 1). |
+| `ENOSPC` | The disk is full: `out/` holds the loops and packs (`rm -rf out/packs`). |

@@ -11,6 +11,8 @@ seed and the time, so a restarted stream picks up exactly where it would be.
 | `npm run stream` | Stream the project's `main` stream until stopped (Ctrl+C). With `AUTOAMB_STREAM_URL` it goes to YouTube; without, it's a dry run (real time, discarded). `--project`, `--stream` pick another. |
 | `npm run stream -- --out out/stream/test.mp4 --minutes 10` | Record the stream to a file instead. Add `--realtime` to pace it like a live stream. `--preview 30`: 30 s at full speed into `out/stream/<project>/<stream>/preview.mp4`. |
 | `npm run stream-bench` | Measure this machine for streaming: chunk render speed, and 15 s video segments (720p15, 1080p30; x264 and QSV) alone and alongside the audio. |
+| `npm run host-bench` | Measure a machine as a stream host (stream-bench, the loop build, 1, 2, 3 … real-time dry runs at once) and write `bench-reports/<label>-<date>.md` to commit. See [LINUX.md](LINUX.md). |
+| `npm run host-bundle` | The audio the layers use and the project's caches, as one tar to copy to a stream host. |
 | `npm run migrate-stream` | Move an old `project.json` `stream` block into `stream.json` (done for deadspace). |
 | `npm run review` | Render the listening cases into `out/review/`. `npm run review -- 40` renders one. |
 | `npm run stream-test` | Measure render speed against real time and the buffer's startup time. |

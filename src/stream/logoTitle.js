@@ -121,11 +121,19 @@ export function drawSubtext(px, text, style = SUBTEXT, dir = null) {
   return r.stdout
 }
 
+const warnedNoFont = new Set()
+
 /** The title image for these visuals: the original, or a cached copy with `bar.logo.subtext`. */
 export function titleFor(visuals, dir) {
   const subtext = visuals?.bar?.logo?.subtext
   if (subtext == null || subtext === '') return ORIGINAL_TITLE
   const style = { ...SUBTEXT, ...(visuals.bar.logo.style ?? {}) }
+  // Lucida Sans can't ship in the repo: a machine without it (a Linux server) shows the original title.
+  if (!findFont(style.font, dir)) {
+    if (!warnedNoFont.has(style.font)) console.warn(`No font ${style.font} here: the logo keeps its original subtext (install the font to draw "${subtext}")`)
+    warnedNoFont.add(style.font)
+    return ORIGINAL_TITLE
+  }
   const key = createHash('sha1').update(JSON.stringify({ subtext, style, original: createHash('sha1').update(readFileSync(ORIGINAL_TITLE)).digest('hex') })).digest('hex').slice(0, 16)
   const out = path.join(REPO, 'out', 'stream', '_titles', `title-${key}.png`)
   if (existsSync(out)) return out
