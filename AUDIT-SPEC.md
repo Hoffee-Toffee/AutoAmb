@@ -1,0 +1,113 @@
+# Audits: checking each layer by ear before it plays (draft 1, 2026-12-11)
+
+**The aim:** every problem that belongs to one layer (its level, its files, its ends and joins, how it behaves as
+energy changes, how it comes and goes) is found and fixed in the Studio before the layer is published. The
+phone and the real streams are then left to catch what only shows up in combination: layers that relate badly.
+
+**The shape:** an **Audit** place, where each layer has a short list of audits. Each audit is a **reel**: a
+sequence of short clips, played one after another, each with a line saying what to listen for. You listen
+and mark the audit passed, or flag clips. A passed audit stays passed until something it depends on changes.
+Then it resets on its own, only that audit, and says what changed. Publishing (or building a pack, or going
+live) warns about layers whose audits aren't passed.
+
+Builds on what exists: `/api/seam` (a file's loop join), `/api/audition` and `/api/render` (solo renders),
+`/api/preview-levels`, `/api/waveform` and `/api/quiet` (levels and fades), the layer `status`
+(unpublished / published), the save history, and the measurements of the 2026-12-11 audit
+(`audits/2026-12-11-levels-and-files.md`).
+
+## 1. The audits
+
+Six kinds. Each layer gets the ones that apply to it (joins only for layers that loop, hold or crossfade).
+Clips that an automatic check flagged play first and are marked, so listening starts where problems are
+likely.
+
+| Audit | The reel | Listen for | Past marks it would have caught |
+|---|---|---|---|
+| **Level** | The layer alternating with its tag's **reference layer** (e.g. `necro_brute` for necros, chosen once per tag) and the always-on bed, at energy 0, 1 and 2: 6 s each. Measured loudness shown under each clip. | Too loud or quiet against its kind and against the bed. | necros not matching (12-08) |
+| **Set evenness** | Every file of each set, 3 s each (whole if shorter), at its level *as played* (after evening and set volume), in set order. Flags: too short to measure, gain at the cap, 4+ LU off the set, peaky. | One file sticking out, or wrong for the set. | |
+| **Ends** | Each file's last 1.5 s and first 0.5 s, with the layer's `fadeIn` / `fadeOut` applied as the engine does. Cut-off ends first. | Clicks, cut-off tails, hard starts. | breath cut off (12-05) |
+| **Joins** | Every file's loop seam (end into start, as the engine overlaps them), and for always-on layers the 5-minute join. Joins that dip first. | Dips, clicks, gaps, doubled sound. | room tones (12-05), music crossfade (12-10) |
+| **Across energy** | The layer alone, swept 0 → 2 → 0 over 3 minutes (a render with the energy forced), with the energy shown. | Density, rhythm, spacing, panning, pitch: chaotic, too busy, too sparse, mechanical. | whispers too chaotic (12-08) |
+| **Coming and going** | The layer entering and leaving as the director does it, for each `transition` it can take, plus a cut if it has `onCut`. | Fades too short or long, a build-in that jumps, a stinger that doesn't land. | fade proportional to volume (12-10), stingers (12-03) |
+
+Keys in a reel: space plays or pauses, ← / → move between clips, **F** flags the clip with a note (the note
+is kept with the file and set, so the fix can be found later), **P** marks the audit passed. An audit with
+open flags can't be passed: you fix the problem, or mark the flag "won't fix" with a reason.
+
+**Left out on purpose:** layers together (pairings, exclusions, two layers fighting, the overall mix). That's
+what the phone and streams are for. Later, if wanted: a **pairs** audit for each tag pair rule (the two layers
+together for 30 s).
+
+## 2. What resets an audit
+
+Each audit has a **fingerprint**: a hash of exactly the things it depends on. When a layer is saved, every
+audit's fingerprint is worked out again. If it differs from the one stored when the audit was passed, that
+audit becomes **changed since passed** and lists what changed ("fadeOut 0.15 → 0.3"). Nothing else resets.
+
+| Audit | Depends on (layer fields; per set where a set has them) | Also |
+|---|---|---|
+| Level | `volume`, `normalize`, `duck`, `distance`, `distanceVaries`, the energy points' volumes and set volumes, `tiers`, `stemLevels`, sets' `volume` | every file's fingerprint; the project's master volume and `normalize`; the reference layer's level fingerprint |
+| Set evenness | sets' `files`, `volume`, `pitch`, `fileSettings`, `disabled`; `normalize`, `pitch` | file fingerprints; project `normalize` |
+| Ends | `fadeIn`, `fadeOut` (and per set), `fileSettings`, `enter`, `leave`, `quiet`, `startAt`, `pitch` | file fingerprints |
+| Joins | `crossfade` (and per set), `epochCrossfade`, `hold`, `play`, `playlist`, `spacing`, `spacingFrom`, `wholeFiles`, `startAt`, `fileOrder`, `always` | file fingerprints |
+| Across energy | `rhythm`, `phases`, `play`, `spacing`, `spacingFrom`, `jitter`, `burst`, `position`, `distance`, `distanceVaries`, `pitch`, `fileOrder`, `playlist`, `systole`, every energy point, sets' timing and placement fields | file fingerprints |
+| Coming and going | `transition`, `fadeFollows`, `buildIn`, `enter`, `leave`, `onCut`, `startAt` | the project's `transitions` ranges |
+| (no audit) | `tags`, `pickWeight`, `pickRange`, `stay`, `intensityRange`, `trigger`, `status`, `notes` | director and relational: phone and streams |
+
+- **Every layer field has to be in this table**, or in the "no audit" row. A unit test fails when a field is
+  added to the layer schema without being placed, in the same way `DIRECTOR_FIELDS` is kept honest. Otherwise a
+  new setting would silently never reset anything.
+- **Engine changes:** each audit kind has a version number in the code, bumped by hand when a change to the
+  engine alters what that audit hears (for example the crossfade code for Joins). That resets the audit on
+  every layer that has it, with "engine changed" as the reason.
+- **A file edited on disk** changes its fingerprint, so it resets every audit that plays it.
+- **The reference layer** changing only marks Level as "reference changed", worth a look but not reset.
+
+## 3. Where it's kept
+
+`<project>/audits.json`, committed alongside `marks.json`:
+
+```json
+{ "layers": { "whispers": {
+    "ends":  { "state": "passed", "at": "2026-12-11T14:02", "hash": "9f3c…", "inputs": { … } },
+    "joins": { "state": "flagged", "flags": [{ "set": "soft", "file": "sfx/whisper_ishimura_07.exa.ogg", "note": "click at the end", "state": "open" }] }
+} } }
+```
+
+`inputs` keeps the values that were hashed, so "what changed" can be shown. States: not done, flagged,
+passed, changed since passed, waived (with a reason).
+
+## 4. Publishing
+
+- **Publishing a layer** (status → published), **building a pack**, and **going live** show a warning listing the
+  layers whose audits aren't passed, by audit, with "changed since passed" and what changed. It's a
+  warning, not a block: "publish anyway" asks for a reason, and the reason is kept as a waiver in
+  `audits.json`.
+- **The Soundscape place** shows an audit matrix: layers × audits, with a dot per state, sorted with the
+  most behind first.
+- **Phone marks:** when a mark is put down to a layer (MarksDrawer), it can reopen the audit that should have
+  caught it ("Joins on mus_ch03"), so the audit gets a second listen after the fix.
+
+## 5. Order of building
+
+1. **Bookkeeping:** `audits.json`, the fingerprints and field table with its test, the states in the layer
+   header and the matrix, the warning when publishing. Audits are ticked by hand at this stage, listening
+   with the existing tools.
+2. **Reels for Ends, Joins and Set evenness:** they reuse `/api/seam`, `/api/waveform` and file playback,
+   with the automatic flags from the 2026-12-11 audit.
+3. **Reels for Level, Across energy, and Coming and going:** they need renders with the energy forced, and the
+   reference layer per tag.
+4. **The phone-mark link** and the pairs audit, if wanted.
+
+## 6. Naming (open)
+
+Proposed elsewhere: the global level becomes **energy** (SPACE-SPEC §1). For a layer's own level (rest + follow
+× (energy − rest)), "presence" was suggested. Two catches:
+
+- The engine already uses **presence** for a layer's fade in and out (0 = gone, 1 = fully in;
+  `presenceAt` in `src/director/stateless.js`). That one is internal and can be renamed ("fade level").
+- "Presence 0" reads as *absent*, but a layer at rest still plays.
+
+Alternatives that read right at 0 (calm, still playing) and at 2 (frantic): **agitation** (calm → agitated,
+fits creatures, birds, alarms, music alike), **drive**, **heat**. Suggested: **agitation**, with "the layer's
+agitation follows the energy".
