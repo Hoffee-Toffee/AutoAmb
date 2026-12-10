@@ -28,23 +28,26 @@ If NodeSource's script doesn't support your Ubuntu yet, use nvm instead (no `sud
 `curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/master/install.sh | bash`, open a new shell, then
 `nvm install 24`.
 
-FFmpeg: use the static 7.1 build on every machine. Ubuntu 22.04's apt FFmpeg (4.4) lacks the drawtext
-option the bar text uses (`y_align`, FFmpeg 6.1+), and the static build matches the dev box's version.
+FFmpeg: use the static 8.1 build on every machine, so every host runs the same version. Ubuntu 22.04's
+apt FFmpeg (4.4) lacks the drawtext option the bar text uses (`y_align`, FFmpeg 6.1+); 24.04's (6.1) works
+too. 7.1, the dev box's, is no longer published as a static build. It goes in your home folder (no `sudo`):
 
 ```bash
 ARCH=$(uname -m | sed 's/x86_64/linux64/; s/aarch64/linuxarm64/')
-cd /tmp
-curl -fLO "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-${ARCH}-gpl-7.1.tar.xz"
-tar -xf "ffmpeg-n7.1-latest-${ARCH}-gpl-7.1.tar.xz"
-sudo cp ffmpeg-n7.1-latest-${ARCH}-gpl-7.1/bin/ffmpeg ffmpeg-n7.1-latest-${ARCH}-gpl-7.1/bin/ffprobe /usr/local/bin/
+mkdir -p ~/opt && cd /tmp
+curl -fLO "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-${ARCH}-gpl-8.1.tar.xz"
+tar -xf "ffmpeg-n8.1-latest-${ARCH}-gpl-8.1.tar.xz"
+rm -rf ~/opt/ffmpeg && mv "ffmpeg-n8.1-latest-${ARCH}-gpl-8.1" ~/opt/ffmpeg
 cd ~
-ffmpeg -hide_banner -version | head -1        # ffmpeg version n7.1…
-ffmpeg -hide_banner -filters | grep drawtext  # must print a line
+echo 'export FFMPEG_PATH=$HOME/opt/ffmpeg/bin/ffmpeg FFPROBE_PATH=$HOME/opt/ffmpeg/bin/ffprobe' >> ~/.bashrc
+source ~/.bashrc
+$FFMPEG_PATH -hide_banner -version | head -1        # ffmpeg version n8.1…
+$FFMPEG_PATH -hide_banner -filters | grep drawtext  # must print a line
 ```
 
-If the download name has changed, pick the `n7.1 … gpl` file for your architecture (`linux64` or `linuxarm64`)
-from <https://github.com/BtbN/FFmpeg-Builds/releases>. AutoAmb finds `ffmpeg` and `ffprobe` on the PATH; set
-`FFMPEG_PATH` / `FFPROBE_PATH` to use others.
+If the download name has changed, pick the `n8.1 … gpl` file (not `shared`) for your architecture
+(`linux64` or `linuxarm64`) from <https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases>. AutoAmb uses
+`FFMPEG_PATH` / `FFPROBE_PATH` when they're set, else `ffmpeg` and `ffprobe` on the PATH.
 
 ## 2. The repo
 
@@ -154,7 +157,7 @@ hassle, `scp` the two files back into `bench-reports/` on the PC instead.
 
 | Symptom | Fix |
 |---|---|
-| `FFmpeg doesn't run` | `ffmpeg -version` must work in the shell; else redo step 1 or set `FFMPEG_PATH`. |
+| `FFmpeg doesn't run` | `$FFMPEG_PATH -version` must work in the shell (a new shell reads `~/.bashrc`); else redo step 1. |
 | `The library … isn't here` | Check the path in `autoamb.local.json` and that `~/autoamb-library/audio` has folders in it. |
 | `Only n of 67 layer caches` | The cache copy in step 3 was missed. It still works, but the first load measures the files (slow). |
 | Loop build fails with a drawtext error | The FFmpeg is too old or has no freetype: use the static build (step 1). |

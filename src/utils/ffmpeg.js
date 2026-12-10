@@ -39,7 +39,9 @@ function spawnPromise(command, args, commandName = 'process') {
       )
     })
 
-    proc.on('exit', (code) => {
+    // 'close', not 'exit': 'exit' can fire before stdout / stderr are fully read,
+    // and a fast machine then gets empty output (ffprobe's channel count was "").
+    proc.on('close', (code) => {
       if (code === 0) {
         resolve({ stdout, stderr })
       } else {

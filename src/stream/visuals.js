@@ -231,7 +231,8 @@ export async function decodeRgba(file, S) {
     p.stdout.on('data', (d) => chunks.push(d))
     p.stderr.on('data', (d) => (err += d))
     p.on('error', reject)
-    p.on('exit', (code) => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(err))))
+    // 'close' (stdout fully read), not 'exit', which can come first and cut the pixels short.
+    p.on('close', (code) => (code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(err))))
   })
 }
 
