@@ -9,7 +9,7 @@ Nothing goes live: every run in the bench is a dry run (rendered, encoded, then 
 
 ## What you need
 
-- Ubuntu 22.04 or 24.04 (x86-64 or Arm64), a user with `sudo`, about 3 GB free disk.
+- Ubuntu 22.04, 24.04 or 26.04 (x86-64 or Arm64; for a new machine, the newest LTS), a user with `sudo`, about 3 GB free disk.
 - From the Windows PC: the audio bundle (step 3), about 1 GB.
 - Time: about 15 min of setup, then the bench runs for 30–60 min on its own.
 
@@ -23,6 +23,10 @@ curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt install -y nodejs
 node -v
 ```
+
+If NodeSource's script doesn't support your Ubuntu yet, use nvm instead (no `sudo`):
+`curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/master/install.sh | bash`, open a new shell, then
+`nvm install 24`.
 
 FFmpeg: use the static 7.1 build on every machine. Ubuntu 22.04's apt FFmpeg (4.4) lacks the drawtext
 option the bar text uses (`y_align`, FFmpeg 6.1+), and the static build matches the dev box's version.
