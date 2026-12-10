@@ -3,7 +3,7 @@
 // sidebar), the stream the Picture shows, and the Picture's view settings.
 import { create } from 'zustand'
 
-export type View = 'timeline' | 'forecast' | 'picture' | 'runs'
+export type View = 'timeline' | 'forecast' | 'picture' | 'runs' | 'audits'
 export type Selection =
   | { kind: 'director' }
   | { kind: 'tag'; tag: string }

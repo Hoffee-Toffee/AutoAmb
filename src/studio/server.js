@@ -21,6 +21,7 @@ import os from 'os'
 import { readProject, checkLayer, checkProject, defaultProjectDir, resolveLibrary, REPO } from '../project/load.js'
 import { compileProject, compileLayer } from '../project/compile.js'
 import { formatJson } from '../project/format.js'
+import { AUDIT_KINDS, KIND_IDS, layerAudits, auditGaps, recordAudit } from '../project/audits.js'
 import { createDirector } from '../director/stateless.js'
 import { createSoundscape, normalizeLayers, directorKeyOf } from '../engine/soundscape.js'
 import { loadAudioFiles, normalizeSets, measurementStore } from '../utils/audio.js'
@@ -1070,6 +1071,7 @@ const api = {
     const name = String(body?.name ?? '')
     if (!/^[a-z0-9_-]+$/i.test(name)) throw httpError(400, 'pack names: letters, digits, _ and -')
     if (existsSync(path.join(PACKS, name))) throw httpError(400, `a pack named ${name} exists`)
+    auditGate('pack', body)
     return runJob('pack', `Build pack ${name}`, [path.join(REPO, 'scripts/pack.js'), '--name', name, '--project', DIR], {
       onDone: (job) => {
         const marks = readMarks()
@@ -1321,6 +1323,78 @@ const api = {
     writeLayer(name, body)
     return { saved: true }
   },
+}
+
+// ── audits (AUDIT-SPEC.md): per layer, per kind, in <project>/audits.json ──
+const AUDITS = path.join(DIR, 'audits.json')
+const readAudits = () => (existsSync(AUDITS) ? JSON.parse(readFileSync(AUDITS, 'utf8')) : { layers: {}, waivers: [] })
+const writeAudits = (a) => writeFileSync(AUDITS, formatJson({ layers: a.layers ?? {}, waivers: a.waivers ?? [] }))
+const auditCtx = (read) => ({ project: read.project, fileIds: read.fileIds ?? {} })
+const publishedNames = (read) => Object.keys(read.layers).filter((n) => read.layers[n]?.status === 'published')
+/**
+ * Before something that plays the published layers (a pack, going live): the
+ * audits not passed. With none, or with a reason given (body.waive.reason),
+ * it goes ahead and the reason is kept; otherwise a 409 lists them.
+ */
+function auditGate(action, body) {
+  const s = current()
+  const audits = readAudits()
+  const gaps = auditGaps(s.read.layers, auditCtx(s.read), audits, publishedNames(s.read))
+  if (!Object.keys(gaps).length) return
+  const reason = String(body?.waive?.reason ?? '').trim()
+  if (!reason) throw Object.assign(httpError(409, `${Object.keys(gaps).length} published layer(s) have audits not passed`), { data: { audits: { action, gaps } } })
+  audits.waivers = [...(audits.waivers ?? []), { at: new Date().toISOString(), action, reason, gaps: Object.fromEntries(Object.entries(gaps).map(([n, g]) => [n, g.map((x) => `${x.kind}: ${x.state}`)])) }]
+  writeAudits(audits)
+}
+/** Every layer's audits against the saved project (and the raw record, for the page's live view of a draft). */
+api['GET /api/audits'] = async () => {
+  const s = current()
+  const stored = readAudits()
+  const ctx = auditCtx(s.read)
+  const layers = {}
+  for (const [name, json] of Object.entries(s.read.layers)) layers[name] = layerAudits(name, json, ctx, stored).map(({ inputs, hash, ...rest }) => rest)
+  return { kinds: AUDIT_KINDS, layers, stored, fileIds: s.read.fileIds ?? {} }
+}
+/**
+ * Record a decision on one audit of a saved layer: { layer, kind, state?:
+ * 'passed' | 'waived' | 'todo', note?, reason?, flag?: { add: { note, set?, file? } } |
+ * { resolve: i, as: 'fixed' | 'wont-fix', reason? } }. Audits are of the saved
+ * layer: save before passing.
+ */
+api['POST /api/audits/record'] = async (q, body) => {
+  const s = current()
+  const name = String(body?.layer ?? '')
+  const layer = s.read.layers[name]
+  if (!layer) throw httpError(404, `no layer ${name}`)
+  const kind = String(body?.kind ?? '')
+  if (!KIND_IDS.includes(kind)) throw httpError(400, `kind: one of ${KIND_IDS.join(', ')}`)
+  let next
+  try {
+    next = recordAudit(readAudits(), name, kind, layer, auditCtx(s.read), { state: body.state, note: body.note, reason: body.reason, flag: body.flag })
+  } catch (err) {
+    throw httpError(400, err.message)
+  }
+  writeAudits(next)
+  const { inputs, hash, ...status } = layerAudits(name, layer, auditCtx(s.read), next).find((a) => a.kind === kind) ?? {}
+  return status
+}
+/**
+ * Audits not passed for a draft (unsaved files merged in): { files?, layers?:
+ * names (default: the published ones) }. For the Publish button's warning.
+ */
+api['POST /api/audits/gaps'] = async (q, body) => {
+  const read = mergeRead(current().read, body?.files)
+  const names = Array.isArray(body?.layers) ? body.layers.map(String) : publishedNames(read)
+  return { gaps: auditGaps(read.layers, auditCtx(read), readAudits(), names) }
+}
+/** Keep a reason for going ahead without passed audits: { action, layers: { name: [kinds] }, reason }. */
+api['POST /api/audits/waive'] = async (q, body) => {
+  const reason = String(body?.reason ?? '').trim()
+  if (!reason) throw httpError(400, 'a reason is needed')
+  const audits = readAudits()
+  audits.waivers = [...(audits.waivers ?? []), { at: new Date().toISOString(), action: String(body?.action ?? 'publish'), reason, gaps: body?.layers ?? {} }]
+  writeAudits(audits)
+  return { ok: true }
 }
 
 // ── playback additions (audit 2026-12-04, items 3.2, 3.6, 3.7) ──
@@ -1625,6 +1699,7 @@ api['POST /api/streams/start'] = async (q, body) => {
   if (liveStatus(name)) throw httpError(409, `${name} is already running`)
   const checks = checkStreamConfig(read.config, { dir: DIR, project: current().read.project.name })
   if (checks.some((p) => p.level === 'error')) throw httpError(400, `fix stream.json first: ${checks.find((p) => p.level === 'error').message}`)
+  auditGate('live', body)
   const { openSync } = await import('fs')
   mkdirSync(streamOutDir(DIR, name), { recursive: true })
   const log = openSync(liveLog(name), 'w')
@@ -1814,7 +1889,7 @@ const server = http.createServer(async (req, res) => {
     const file = under(WEB, p === '/' ? 'index.html' : p.slice(1))
     return file ? sendFile(req, res, file) : res.writeHead(404).end()
   } catch (err) {
-    res.writeHead(err.status ?? 500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: err.message }))
+    res.writeHead(err.status ?? 500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: err.message, ...(err.data ?? {}) }))
   }
 })
 // Warm the saved project's plan around now (the transport's default mix), so

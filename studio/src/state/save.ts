@@ -30,6 +30,7 @@ export async function saveDraft(qc: QueryClient, note = '', only?: string[]): Pr
     if (r.saved) {
       d.markSaved(dirty)
       qc.invalidateQueries({ queryKey: ['history'] })
+      qc.invalidateQueries({ queryKey: ['audits'] })
       qc.invalidateQueries({ queryKey: ['lib-info'] })
     }
     return r

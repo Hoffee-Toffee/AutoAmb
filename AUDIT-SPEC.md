@@ -44,15 +44,21 @@ Each audit has a **fingerprint**: a hash of exactly the things it depends on. Wh
 audit's fingerprint is worked out again. If it differs from the one stored when the audit was passed, that
 audit becomes **changed since passed** and lists what changed ("fadeOut 0.15 → 0.3"). Nothing else resets.
 
+The table as built is `FIELDS` in `src/project/audits.js` (layer, set, point, a set's values at a point,
+per-file settings, project paths). In short:
+
 | Audit | Depends on (layer fields; per set where a set has them) | Also |
 |---|---|---|
-| Level | `volume`, `normalize`, `duck`, `distance`, `distanceVaries`, the energy points' volumes and set volumes, `tiers`, `stemLevels`, sets' `volume` | every file's fingerprint; the project's master volume and `normalize`; the reference layer's level fingerprint |
-| Set evenness | sets' `files`, `volume`, `pitch`, `fileSettings`, `disabled`; `normalize`, `pitch` | file fingerprints; project `normalize` |
-| Ends | `fadeIn`, `fadeOut` (and per set), `fileSettings`, `enter`, `leave`, `quiet`, `startAt`, `pitch` | file fingerprints |
-| Joins | `crossfade` (and per set), `epochCrossfade`, `hold`, `play`, `playlist`, `spacing`, `spacingFrom`, `wholeFiles`, `startAt`, `fileOrder`, `always` | file fingerprints |
-| Across energy | `rhythm`, `phases`, `play`, `spacing`, `spacingFrom`, `jitter`, `burst`, `position`, `distance`, `distanceVaries`, `pitch`, `fileOrder`, `playlist`, `systole`, every energy point, sets' timing and placement fields | file fingerprints |
-| Coming and going | `transition`, `fadeFollows`, `buildIn`, `enter`, `leave`, `onCut`, `startAt` | the project's `transitions` ranges |
-| (no audit) | `tags`, `pickWeight`, `pickRange`, `stay`, `intensityRange`, `trigger`, `status`, `notes` | director and relational: phone and streams |
+| Level | `volume`, `normalize`, `duck`, `distance`, `distanceVaries`, `intensityRange`, the energy points' `at`, `volume`, `on` and set volumes, `tiers`, `stemLevels`, sets' `volume` and `files`, files' own `volume` | every file's fingerprint; the project's master volume and `normalize` |
+| Set evenness | sets' `files`, `volume`, `pitch`, `disabled`; files' own `volume` and trims; `normalize`, `pitch` | file fingerprints; project `normalize` |
+| Ends | `fadeIn`, `fadeOut` (and per set, and per file), trims, `startAt`, `pitch` | file fingerprints |
+| Joins | `crossfade` (and per set), `epochCrossfade`, `hold`, `play`, `playlist`, `spacing`, `spacingFrom`, `wholeFiles`, `startAt`, `always`, `rhythm`, files' own fades and trims | file fingerprints |
+| Across energy | `rhythm`, `phases`, `play`, `spacing`, `spacingFrom`, `jitter`, `burst`, `hold`, `position`, `distance`, `distanceVaries`, `pitch`, `fileOrder`, `playlist`, `systole`, `intensityRange`, every energy point, sets' timing and placement fields, files' weights | file fingerprints; project `fileOrder` |
+| Coming and going | `transition`, `fadeFollows`, `buildIn`, `enter`, `leave`, `quiet`, `onCut`, `trigger`, `wholeFiles`, `startAt`, `always` | the project's `transitions` ranges |
+| (no audit) | `tags`, `pickWeight`, `pickRange`, `stay`, `status`, `notes` | director and relational: phone and streams |
+
+`preset` resets every audit (its defaults reach every part). The reference layer for Level isn't in the
+fingerprint yet (it comes with the Level reel).
 
 - **Every layer field has to be in this table**, or in the "no audit" row. A unit test fails when a field is
   added to the layer schema without being placed, in the same way `DIRECTOR_FIELDS` is kept honest. Otherwise a
@@ -79,10 +85,11 @@ passed, changed since passed, waived (with a reason).
 
 ## 4. Publishing
 
-- **Publishing a layer** (status → published), **building a pack**, and **going live** show a warning listing the
-  layers whose audits aren't passed, by audit, with "changed since passed" and what changed. It's a
-  warning, not a block: "publish anyway" asks for a reason, and the reason is kept as a waiver in
-  `audits.json`.
+- **Publishing a layer for the first time** lists its audits not passed. **Saving a published layer** warns only
+  when the save undoes a pass ("changed since passed", with what changed); otherwise every save of a
+  not-yet-audited layer would ask. **Building a pack** and **going live** list every published layer's
+  audits not passed (the server refuses with 409 and the list, until a reason is given). It's a warning,
+  not a block: going ahead asks for a reason, kept as a waiver in `audits.json`.
 - **The Soundscape place** shows an audit matrix: layers × audits, with a dot per state, sorted with the
   most behind first.
 - **Phone marks:** when a mark is put down to a layer (MarksDrawer), it can reopen the audit that should have
@@ -90,9 +97,12 @@ passed, changed since passed, waived (with a reason).
 
 ## 5. Order of building
 
-1. **Bookkeeping:** `audits.json`, the fingerprints and field table with its test, the states in the layer
-   header and the matrix, the warning when publishing. Audits are ticked by hand at this stage, listening
-   with the existing tools.
+1. **Bookkeeping (built 2026-12-11):** `audits.json`, the fingerprints and field table with its test
+   (`src/project/audits.js`, `tests/unit/audits.test.js`), the server routes (`/api/audits`, `…/record`,
+   `…/gaps`, `…/waive`) and the gate on packs and going live (`tests/integration/studioAudits.test.js`); in
+   the Studio, the dots in the layer header, the layer's Audits tab (live against the draft: an unsaved
+   edit shows which audits it will reset), the Soundscape place's Audits view, and the warnings. Audits are
+   ticked by hand at this stage, listening with the existing tools.
 2. **Reels for Ends, Joins and Set evenness:** they reuse `/api/seam`, `/api/waveform` and file playback,
    with the automatic flags from the 2026-12-11 audit.
 3. **Reels for Level, Across energy, and Coming and going:** they need renders with the energy forced, and the

@@ -6,8 +6,10 @@
 import { useEffect, useState } from 'react'
 import { Alert, Badge, Button, Card, Code, CopyButton, Group, Loader, Modal, PasswordInput, Stack, Table, Text, Textarea, TextInput, Tooltip } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
-import { api } from '../api'
+import { api, errorData } from '../api'
 import { VisualsEditor, type Visuals } from './VisualsEditor'
+import { useAuditGate } from './AuditViews'
+import type { Gaps } from '../state/audits'
 
 interface Motion { period: number; [k: string]: unknown }
 interface VisualLayer { file: string; pan?: Motion; zoom?: Motion; drift?: Motion; breathe?: Motion; opacity?: number }
@@ -99,6 +101,7 @@ function CopyField({ label, value, multiline = false }: { label: string; value?:
 }
 
 function StreamCard({ s, onPreviewed }: { s: Stream; onPreviewed: () => unknown }) {
+  const gate = useAuditGate()
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -131,7 +134,16 @@ function StreamCard({ s, onPreviewed }: { s: Stream; onPreviewed: () => unknown 
     try {
       await api('/api/streams/start', { method: 'POST', body: { stream: s.name } })
     } catch (err) {
-      setError(String((err as Error).message ?? err))
+      // Audits not passed: warn, and go live with the reason to go ahead.
+      const audits = errorData(err).data?.audits as { gaps: Gaps } | undefined
+      const reason = audits ? await gate.ask(audits.gaps, 'live') : null
+      if (audits && reason) {
+        try {
+          await api('/api/streams/start', { method: 'POST', body: { stream: s.name, waive: { reason } } })
+        } catch (e2) {
+          setError(String((e2 as Error).message ?? e2))
+        }
+      } else if (!audits) setError(String((err as Error).message ?? err))
     } finally {
       setStarting(null)
       onPreviewed()
@@ -165,6 +177,7 @@ function StreamCard({ s, onPreviewed }: { s: Stream; onPreviewed: () => unknown 
   }, [s.name, s.running])
   return (
     <Card withBorder padding="md">
+      {gate.element}
       <Group justify="space-between" mb="xs">
         <Group gap="xs">
           <Text fw={600}>{s.id}</Text>

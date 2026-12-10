@@ -12,6 +12,7 @@ import { Defaults, DirectorFields, ForecastView, NewTag, TagCard, useTagNames } 
 import { StreamPanel } from './StreamsPlace'
 import { PictureView } from './PictureView'
 import { RunsView } from './RunsView'
+import { AuditMatrix } from './AuditViews'
 
 interface StreamsList { streams: { name: string; kind: string; mode: string }[] }
 
@@ -20,6 +21,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: 'forecast', label: 'Forecast' },
   { value: 'picture', label: 'Picture' },
   { value: 'runs', label: 'Runs' },
+  { value: 'audits', label: 'Audits' },
 ]
 
 function Heading({ children }: { children: React.ReactNode }) {
@@ -68,6 +70,7 @@ export function SoundscapeMain({ onOpenLayer }: { onOpenLayer: (n: string) => vo
       {view === 'forecast' && <ForecastView onListen={() => setView('timeline')} />}
       {view === 'picture' && <PictureView />}
       {view === 'runs' && <RunsView />}
+      {view === 'audits' && <AuditMatrix onOpenLayer={onOpenLayer} />}
     </Stack>
   )
 }

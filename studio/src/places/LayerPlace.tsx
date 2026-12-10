@@ -17,6 +17,7 @@ import { useProject } from '../api'
 import { LayerMenu } from './LayerActions'
 import { WhyPanel } from './WhyPanel'
 import { Light, PublishButton } from './StatusLight'
+import { AuditDots, AuditPanel } from './AuditViews'
 import { checksFor, useChecks } from '../state/checks'
 import { useShallow } from 'zustand/react/shallow'
 
@@ -87,6 +88,7 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
           <Title order={3}>{name}</Title>
           <Text size="sm" c="dimmed" title={KIND_HELP[kind]}>{describeLayer(layer)}</Text>
           <Light json={layer as { status?: unknown }} dirty={isDirty} size={11} />
+          <AuditDots name={name} onOpen={() => setTab('audits')} />
           <div style={{ flex: 1 }} />
           <Tooltip label={lastStep ? `Undo: ${lastStep.label}` : 'Nothing to undo'}>
             <Button size="xs" variant="default" disabled={!lastStep} onClick={() => go(lastStep, undo)}>Undo</Button>
@@ -185,6 +187,7 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
             <Tabs.Tab value="inspector">{selected ? `Set: ${selected}` : 'Inspector'}</Tabs.Tab>
             <Tabs.Tab value="plays">Plays with</Tabs.Tab>
             <Tabs.Tab value="why">Why / when</Tabs.Tab>
+            <Tabs.Tab value="audits">Audits</Tabs.Tab>
           </Tabs.List>
           <Tabs.Panel value="inspector" style={{ flex: 1, minHeight: 0 }}>
             <ScrollArea h="100%" p="sm" offsetScrollbars scrollbarSize={8}>
@@ -232,6 +235,9 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
           </Tabs.Panel>
           <Tabs.Panel value="why" p="sm" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             {tab === 'why' && <WhyPanel name={name} onListen={onListen} />}
+          </Tabs.Panel>
+          <Tabs.Panel value="audits" p="sm" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+            {tab === 'audits' && <AuditPanel name={name} />}
           </Tabs.Panel>
         </Tabs>
       </Paper>

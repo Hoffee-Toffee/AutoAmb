@@ -21,8 +21,11 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
     body: init?.body ? JSON.stringify(init.body) : undefined,
   })
   const data = await res.json()
-  if (!res.ok) throw new Error(data.error ?? res.statusText)
+  if (!res.ok) throw Object.assign(new Error(data.error ?? res.statusText), { status: res.status, data })
   return data as T
 }
+
+/** An API error's status and body (e.g. a 409 listing audits not passed). */
+export const errorData = (err: unknown) => (err as { status?: number; data?: Record<string, unknown> }) ?? {}
 
 export const useProject = () => useQuery({ queryKey: ['project'], queryFn: () => api<ProjectResponse>('/api/project') })

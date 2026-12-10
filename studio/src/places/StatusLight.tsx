@@ -7,6 +7,9 @@ import { Button, Group, Menu, Text, Tooltip } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useDraft } from '../state/draft'
 import { lightOf, LIGHT_COLOR, LIGHT_TEXT, saveDraft } from '../state/save'
+import { api } from '../api'
+import { useAuditGate } from './AuditViews'
+import type { Gaps } from '../state/audits'
 
 export function Light({ json, dirty, size = 9 }: { json: { status?: unknown } | undefined; dirty: boolean; size?: number }) {
   const light = lightOf(json, dirty)
@@ -28,11 +31,33 @@ export function PublishButton({ name, onSaved }: { name: string; onSaved?: () =>
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null)
   const published = json?.status === 'published'
+  const gate = useAuditGate()
 
   /** Set the status (if it changes), then save this layer only. */
   const saveAs = async (status: 'published' | 'unpublished') => {
     setBusy(true)
     setNote(null)
+    // Publishing (or saving a published layer) with audits not passed: warn, and keep the reason to go ahead.
+    if (status === 'published') {
+      try {
+        const { gaps } = await api<{ gaps: Gaps }>('/api/audits/gaps', { method: 'POST', body: { files: { [path]: { ...(json as object), status } }, layers: [name] } })
+        // First publish: everything not passed. A published layer's save: only passes it undoes
+        // (packs and going live list the rest).
+        if (published && gaps[name]) gaps[name] = gaps[name].filter((g) => g.state === 'changed')
+        if (gaps[name]?.length) {
+          const reason = await gate.ask(gaps, 'publish')
+          if (!reason) {
+            setBusy(false)
+            return
+          }
+          await api('/api/audits/waive', { method: 'POST', body: { action: 'publish', layers: { [name]: gaps[name].map((g) => g.kind) }, reason } })
+        }
+      } catch (err) {
+        setBusy(false)
+        setNote({ text: `Couldn't check audits: ${(err as Error).message}`, ok: false })
+        return
+      }
+    }
     if (json?.status !== status) {
       edit(`${name}: ${status === 'published' ? 'publish' : 'unpublish'}`, (d) => {
         ;(d[path] as Record<string, unknown>).status = status
@@ -53,6 +78,7 @@ export function PublishButton({ name, onSaved }: { name: string; onSaved?: () =>
 
   return (
     <Group gap={6} wrap="nowrap">
+      {gate.element}
       {note && <Text size="xs" c={note.ok ? 'green' : 'red'} maw={260} truncate title={note.text}>{note.text}</Text>}
       <Button.Group>
         <Button size="xs" color={dirty || !published ? 'green' : 'gray'} variant={dirty || !published ? 'filled' : 'default'} loading={busy}
