@@ -1,0 +1,326 @@
+{
+  "label": "home-ubuntu",
+  "created": "2026-12-10T09:18:41.677Z",
+  "quick": false,
+  "settings": {
+    "minutes": 5,
+    "maxStreams": 10,
+    "stream": "main",
+    "project": "projects/deadspace",
+    "streamSettings": {
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 30,
+      "videoBitrate": "4500k",
+      "audioBitrate": "192k",
+      "mode": "loop"
+    },
+    "egressGbPerMonth": 1520
+  },
+  "git": "cd9609b",
+  "machine": {
+    "host": "tb-upshift",
+    "platform": "linux",
+    "arch": "x64",
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "7.0.0-44-generic",
+    "cpu": "AMD Ryzen 7 Pro 7735U with Radeon Graphics",
+    "threads": 16,
+    "allowedCpus": null,
+    "mhz": 1103,
+    "cgroupCpu": null,
+    "quotaCores": null,
+    "memoryGb": 30.1,
+    "diskFreeGb": 40,
+    "node": "v22.13.1",
+    "ffmpeg": {
+      "path": "/home/tristan/opt/ffmpeg/bin/ffmpeg",
+      "version": "ffmpeg version n8.1.4-6-gb017be31ff-20261209 Copyright (c) 2000-2026 the FFmpeg developers"
+    },
+    "encoders": [
+      "libx264",
+      "h264_qsv",
+      "h264_vaapi",
+      "h264_nvenc",
+      "h264_v4l2m2m",
+      "aac"
+    ],
+    "drawtext": true,
+    "uploadMbps": null
+  },
+  "preflight": {
+    "warnings": [],
+    "library": "/home/tristan/autoamb-library/audio",
+    "layerCaches": "127 of 67"
+  },
+  "bench": {
+    "exitCode": 0,
+    "log": "\nstream-bench on AMD Ryzen 7 Pro 7735U with Radeon Graphics (16 threads), project deadspace\n\nAudio: 4 chunks of 15 s from now\n  1 worker(s): 60 s of audio in 5.5 s = 11.01x real time\n  2 worker(s): 60 s of audio in 3.6 s = 16.71x real time\n  4 worker(s): 120 s of audio in 4.5 s = 26.74x real time\n  8 worker(s): 240 s of audio in 6.0 s = 40.24x real time\n  16 worker(s): 480 s of audio in 10.9 s = 44.09x real time\n\nh264_qsv does not work here: x264 only\n\nVideo: 15 s segments, x264 veryfast (speed: video seconds per wall second)\nNo font LSANSDI.TTF here: the logo keeps its original subtext (install the font to draw \"(v0.2)\")\n  720p15 still + panel   x264  alone 6.20x | with audio 5.39x (audio meanwhile 12.19x)\n  720p15 animated        x264  alone 4.86x | with audio 4.14x (audio meanwhile 14.71x)\n  1080p30 animated       x264  alone 1.67x | with audio 1.45x (audio meanwhile 11.86x)\n\nAbove 1x keeps up. Loop mode encodes nothing live (the loop is built once and cached),\nso only the audio speed matters there; segment mode needs the video speed \"with audio\" above 1x.\n",
+    "machine": {
+      "cpu": "AMD Ryzen 7 Pro 7735U with Radeon Graphics",
+      "threads": 16,
+      "platform": "linux",
+      "arch": "x64",
+      "date": "2026-12-10T09:18:42.038Z"
+    },
+    "audio": [
+      {
+        "workers": 1,
+        "audioSeconds": 60,
+        "wallSeconds": 5.450738779,
+        "speed": 11.007682156987842
+      },
+      {
+        "workers": 2,
+        "audioSeconds": 60,
+        "wallSeconds": 3.5910081750000007,
+        "speed": 16.708399723985586
+      },
+      {
+        "workers": 4,
+        "audioSeconds": 120,
+        "wallSeconds": 4.487600361000001,
+        "speed": 26.74034903884793
+      },
+      {
+        "workers": 8,
+        "audioSeconds": 240,
+        "wallSeconds": 5.964645909999999,
+        "speed": 40.23709095583178
+      },
+      {
+        "workers": 16,
+        "audioSeconds": 480,
+        "wallSeconds": 10.887563203000001,
+        "speed": 44.087000098216556
+      }
+    ],
+    "video": [
+      {
+        "case": "720p15 still + panel",
+        "encoder": "x264",
+        "alone": 6.200240632744351,
+        "withAudio": 5.386995738632466,
+        "audioSpeedMeanwhile": 12.188958051288067
+      },
+      {
+        "case": "720p15 animated",
+        "encoder": "x264",
+        "alone": 4.859940961301127,
+        "withAudio": 4.138830248730929,
+        "audioSpeedMeanwhile": 14.708623786619127
+      },
+      {
+        "case": "1080p30 animated",
+        "encoder": "x264",
+        "alone": 1.6721677007979714,
+        "withAudio": 1.4483863336910743,
+        "audioSpeedMeanwhile": 11.85808498756654
+      }
+    ]
+  },
+  "loop": {
+    "exitCode": 0,
+    "cached": false,
+    "buildSeconds": 68,
+    "wallSeconds": 68,
+    "log": "warning: visuals.bar.font: no font calibril.ttf in projects/deadspace/stream, assets/fonts, ../../../usr/share/fonts/truetype, ../../../usr/local/share/fonts, ../.fonts, ../../../Library/Fonts, ../Library/Fonts: the bundled DejaVu Sans Bold is used\nVisuals: 2 layer(s), 120 s loop, 1920×1080 30 fps, 4500k\nNo font LSANSDI.TTF here: the logo keeps its original subtext (install the font to draw \"(v0.2)\")\nBuilding the loop (once; cached as out/stream/deadspace/loop-a8f40623d6548bcd.mp4)…\nLoop built in 68 s\n"
+  },
+  "concurrent": [
+    {
+      "streams": 1,
+      "wallMinutes": 6.5,
+      "cpu": {
+        "samples": 193,
+        "meanBusyPct": 0.9,
+        "p95BusyPct": 4.1,
+        "maxBusyPct": 19.4,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 232
+      },
+      "steady": {
+        "samples": 142,
+        "meanBusyPct": 0.9,
+        "p95BusyPct": 4.1,
+        "maxBusyPct": 7,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 133
+      },
+      "runs": [
+        {
+          "start": 1796894550,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.0009999275207519531,
+          "renderSpeed": 14.35,
+          "startupSeconds": 3.7,
+          "error": null
+        }
+      ],
+      "ok": true
+    },
+    {
+      "streams": 2,
+      "wallMinutes": 6,
+      "cpu": {
+        "samples": 179,
+        "meanBusyPct": 1.5,
+        "p95BusyPct": 7,
+        "maxBusyPct": 26.1,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 353
+      },
+      "steady": {
+        "samples": 142,
+        "meanBusyPct": 1.4,
+        "p95BusyPct": 6.8,
+        "maxBusyPct": 11.1,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 353
+      },
+      "runs": [
+        {
+          "start": 1796894910,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.0009999275207519531,
+          "renderSpeed": 18.28,
+          "startupSeconds": 2.7,
+          "error": null
+        },
+        {
+          "start": 1796894910,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.0009999275207519531,
+          "renderSpeed": 18.19,
+          "startupSeconds": 2.7,
+          "error": null
+        }
+      ],
+      "ok": true
+    },
+    {
+      "streams": 3,
+      "wallMinutes": 6,
+      "cpu": {
+        "samples": 179,
+        "meanBusyPct": 2.3,
+        "p95BusyPct": 14.5,
+        "maxBusyPct": 51.9,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 598
+      },
+      "steady": {
+        "samples": 142,
+        "meanBusyPct": 2.1,
+        "p95BusyPct": 12.2,
+        "maxBusyPct": 17.2,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 423
+      },
+      "runs": [
+        {
+          "start": 1796895270,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.002000093460083008,
+          "renderSpeed": 13.09,
+          "startupSeconds": 3.7,
+          "error": null
+        },
+        {
+          "start": 1796895270,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.002000093460083008,
+          "renderSpeed": 13.14,
+          "startupSeconds": 3.6,
+          "error": null
+        },
+        {
+          "start": 1796895270,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 13.17,
+          "startupSeconds": 3.6,
+          "error": null
+        }
+      ],
+      "ok": true
+    },
+    {
+      "streams": 4,
+      "wallMinutes": 6,
+      "cpu": {
+        "samples": 179,
+        "meanBusyPct": 3.3,
+        "p95BusyPct": 20.2,
+        "maxBusyPct": 75.1,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 833
+      },
+      "steady": {
+        "samples": 142,
+        "meanBusyPct": 2.7,
+        "p95BusyPct": 19.3,
+        "maxBusyPct": 25.8,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 524
+      },
+      "runs": [
+        {
+          "start": 1796895630,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 12.67,
+          "startupSeconds": 5.1,
+          "error": null
+        },
+        {
+          "start": 1796895630,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 12.63,
+          "startupSeconds": 5.1,
+          "error": null
+        },
+        {
+          "start": 1796895630,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 12.67,
+          "startupSeconds": 5.1,
+          "error": null
+        },
+        {
+          "start": 1796895630,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 12.61,
+          "startupSeconds": 5.2,
+          "error": null
+        }
+      ],
+      "ok": true
+    }
+  ],
+  "estimate": null
+}

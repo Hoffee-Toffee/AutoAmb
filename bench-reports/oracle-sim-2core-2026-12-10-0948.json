@@ -1,0 +1,670 @@
+{
+  "label": "oracle-sim-2core",
+  "created": "2026-12-10T09:48:45.183Z",
+  "quick": false,
+  "settings": {
+    "minutes": 5,
+    "maxStreams": 8,
+    "stream": "main",
+    "project": "projects/deadspace",
+    "streamSettings": {
+      "size": [
+        1920,
+        1080
+      ],
+      "fps": 30,
+      "videoBitrate": "4500k",
+      "audioBitrate": "192k",
+      "mode": "loop"
+    },
+    "egressGbPerMonth": 1520
+  },
+  "git": "cd9609b",
+  "machine": {
+    "host": "tb-upshift",
+    "platform": "linux",
+    "arch": "x64",
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "7.0.0-44-generic",
+    "cpu": "AMD Ryzen 7 Pro 7735U with Radeon Graphics",
+    "threads": 2,
+    "allowedCpus": [
+      2,
+      4
+    ],
+    "mhz": 4591,
+    "cgroupCpu": null,
+    "quotaCores": null,
+    "memoryGb": 30.1,
+    "diskFreeGb": 39.7,
+    "node": "v22.13.1",
+    "ffmpeg": {
+      "path": "/home/tristan/opt/ffmpeg/bin/ffmpeg",
+      "version": "ffmpeg version n8.1.4-6-gb017be31ff-20261209 Copyright (c) 2000-2026 the FFmpeg developers"
+    },
+    "encoders": [
+      "libx264",
+      "h264_qsv",
+      "h264_vaapi",
+      "h264_nvenc",
+      "h264_v4l2m2m",
+      "aac"
+    ],
+    "drawtext": true,
+    "uploadMbps": null
+  },
+  "preflight": {
+    "warnings": [],
+    "library": "/home/tristan/autoamb-library/audio",
+    "layerCaches": "127 of 67"
+  },
+  "bench": {
+    "exitCode": 0,
+    "log": "\nstream-bench on AMD Ryzen 7 Pro 7735U with Radeon Graphics (16 threads), project deadspace\n\nAudio: 4 chunks of 15 s from now\n  1 worker(s): 60 s of audio in 6.8 s = 8.82x real time\n  2 worker(s): 60 s of audio in 5.6 s = 10.73x real time\n\nh264_qsv does not work here: x264 only\n\nVideo: 15 s segments, x264 veryfast (speed: video seconds per wall second)\nNo font LSANSDI.TTF here: the logo keeps its original subtext (install the font to draw \"(v0.2)\")\n  720p15 still + panel   x264  alone 3.16x | with audio 2.26x (audio meanwhile 6.14x)\n  720p15 animated        x264  alone 2.41x | with audio 1.71x (audio meanwhile 5.34x)\n  1080p30 animated       x264  alone 0.67x | with audio 0.48x (audio meanwhile 4.56x)\n\nAbove 1x keeps up. Loop mode encodes nothing live (the loop is built once and cached),\nso only the audio speed matters there; segment mode needs the video speed \"with audio\" above 1x.\n",
+    "machine": {
+      "cpu": "AMD Ryzen 7 Pro 7735U with Radeon Graphics",
+      "threads": 16,
+      "platform": "linux",
+      "arch": "x64",
+      "date": "2026-12-10T09:48:45.540Z"
+    },
+    "audio": [
+      {
+        "workers": 1,
+        "audioSeconds": 60,
+        "wallSeconds": 6.806247712,
+        "speed": 8.815429960654361
+      },
+      {
+        "workers": 2,
+        "audioSeconds": 60,
+        "wallSeconds": 5.593670495,
+        "speed": 10.726409439675084
+      }
+    ],
+    "video": [
+      {
+        "case": "720p15 still + panel",
+        "encoder": "x264",
+        "alone": 3.1601456586977577,
+        "withAudio": 2.260860107089347,
+        "audioSpeedMeanwhile": 6.137500601096581
+      },
+      {
+        "case": "720p15 animated",
+        "encoder": "x264",
+        "alone": 2.412024417953601,
+        "withAudio": 1.7095733893398128,
+        "audioSpeedMeanwhile": 5.335647459127092
+      },
+      {
+        "case": "1080p30 animated",
+        "encoder": "x264",
+        "alone": 0.6672519152491482,
+        "withAudio": 0.480862343242616,
+        "audioSpeedMeanwhile": 4.564230884275298
+      }
+    ]
+  },
+  "loop": {
+    "exitCode": 0,
+    "cached": false,
+    "buildSeconds": 193,
+    "wallSeconds": 193.1,
+    "log": "warning: visuals.bar.font: no font calibril.ttf in projects/deadspace/stream, assets/fonts, ../../../usr/share/fonts/truetype, ../../../usr/local/share/fonts, ../.fonts, ../../../Library/Fonts, ../Library/Fonts: the bundled DejaVu Sans Bold is used\nVisuals: 2 layer(s), 120 s loop, 1920×1080 30 fps, 4500k\nNo font LSANSDI.TTF here: the logo keeps its original subtext (install the font to draw \"(v0.2)\")\nBuilding the loop (once; cached as out/stream/deadspace/loop-a8f40623d6548bcd.mp4)…\nLoop built in 193 s\n"
+  },
+  "concurrent": [
+    {
+      "streams": 1,
+      "wallMinutes": 6.2,
+      "cpu": {
+        "samples": 187,
+        "meanBusyPct": 3.6,
+        "p95BusyPct": 13.6,
+        "maxBusyPct": 98.3,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 253
+      },
+      "steady": {
+        "samples": 142,
+        "meanBusyPct": 2.6,
+        "p95BusyPct": 13.1,
+        "maxBusyPct": 19.5,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 148
+      },
+      "runs": [
+        {
+          "start": 1796896500,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 20.74,
+          "startupSeconds": 4.3,
+          "error": null
+        }
+      ],
+      "ok": true
+    },
+    {
+      "streams": 2,
+      "wallMinutes": 6,
+      "cpu": {
+        "samples": 179,
+        "meanBusyPct": 7.5,
+        "p95BusyPct": 42.4,
+        "maxBusyPct": 100,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 273
+      },
+      "steady": {
+        "samples": 142,
+        "meanBusyPct": 6.9,
+        "p95BusyPct": 41.2,
+        "maxBusyPct": 67.5,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 266
+      },
+      "runs": [
+        {
+          "start": 1796896860,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 12.73,
+          "startupSeconds": 5.3,
+          "error": null
+        },
+        {
+          "start": 1796896860,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.0009999275207519531,
+          "renderSpeed": 12.84,
+          "startupSeconds": 5.3,
+          "error": null
+        }
+      ],
+      "ok": true
+    },
+    {
+      "streams": 3,
+      "wallMinutes": 6,
+      "cpu": {
+        "samples": 179,
+        "meanBusyPct": 15,
+        "p95BusyPct": 94.5,
+        "maxBusyPct": 100,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 565
+      },
+      "steady": {
+        "samples": 142,
+        "meanBusyPct": 14.7,
+        "p95BusyPct": 89.3,
+        "maxBusyPct": 99.8,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 565
+      },
+      "runs": [
+        {
+          "start": 1796897220,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 5.86,
+          "startupSeconds": 9.6,
+          "error": null
+        },
+        {
+          "start": 1796897220,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.0009999275207519531,
+          "renderSpeed": 5.82,
+          "startupSeconds": 9.3,
+          "error": null
+        },
+        {
+          "start": 1796897220,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 5.84,
+          "startupSeconds": 9.6,
+          "error": null
+        }
+      ],
+      "ok": true
+    },
+    {
+      "streams": 4,
+      "wallMinutes": 6,
+      "cpu": {
+        "samples": 179,
+        "meanBusyPct": 28.6,
+        "p95BusyPct": 100,
+        "maxBusyPct": 100,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 808
+      },
+      "steady": {
+        "samples": 142,
+        "meanBusyPct": 27.6,
+        "p95BusyPct": 100,
+        "maxBusyPct": 100,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 799
+      },
+      "runs": [
+        {
+          "start": 1796897580,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.0009999275207519531,
+          "renderSpeed": 2.74,
+          "startupSeconds": 19.3,
+          "error": null
+        },
+        {
+          "start": 1796897580,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.0009999275207519531,
+          "renderSpeed": 2.77,
+          "startupSeconds": 19,
+          "error": null
+        },
+        {
+          "start": 1796897580,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 2.76,
+          "startupSeconds": 19.2,
+          "error": null
+        },
+        {
+          "start": 1796897580,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.0009999275207519531,
+          "renderSpeed": 2.75,
+          "startupSeconds": 19.4,
+          "error": null
+        }
+      ],
+      "ok": true
+    },
+    {
+      "streams": 5,
+      "wallMinutes": 6.5,
+      "cpu": {
+        "samples": 194,
+        "meanBusyPct": 23.3,
+        "p95BusyPct": 100,
+        "maxBusyPct": 100,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 1106
+      },
+      "steady": {
+        "samples": 142,
+        "meanBusyPct": 21.1,
+        "p95BusyPct": 99.8,
+        "maxBusyPct": 100,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 909
+      },
+      "runs": [
+        {
+          "start": 1796897940,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 3.29,
+          "startupSeconds": 21.4,
+          "error": null
+        },
+        {
+          "start": 1796897970,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 3.27,
+          "startupSeconds": 21.4,
+          "error": null
+        },
+        {
+          "start": 1796897940,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 3.29,
+          "startupSeconds": 21.8,
+          "error": null
+        },
+        {
+          "start": 1796897970,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.0009999275207519531,
+          "renderSpeed": 3.24,
+          "startupSeconds": 21.7,
+          "error": null
+        },
+        {
+          "start": 1796897970,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 3.34,
+          "startupSeconds": 21.4,
+          "error": null
+        }
+      ],
+      "ok": true
+    },
+    {
+      "streams": 6,
+      "wallMinutes": 6.5,
+      "cpu": {
+        "samples": 194,
+        "meanBusyPct": 33.3,
+        "p95BusyPct": 100,
+        "maxBusyPct": 100,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 1146
+      },
+      "steady": {
+        "samples": 142,
+        "meanBusyPct": 34.5,
+        "p95BusyPct": 100,
+        "maxBusyPct": 100,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 1146
+      },
+      "runs": [
+        {
+          "start": 1796898360,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 2.2,
+          "startupSeconds": 24.5,
+          "error": null
+        },
+        {
+          "start": 1796898360,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 2.18,
+          "startupSeconds": 24.6,
+          "error": null
+        },
+        {
+          "start": 1796898360,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.0009999275207519531,
+          "renderSpeed": 2.22,
+          "startupSeconds": 24.9,
+          "error": null
+        },
+        {
+          "start": 1796898360,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 2.2,
+          "startupSeconds": 24.2,
+          "error": null
+        },
+        {
+          "start": 1796898360,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 2.17,
+          "startupSeconds": 24.6,
+          "error": null
+        },
+        {
+          "start": 1796898360,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.002000093460083008,
+          "renderSpeed": 2.19,
+          "startupSeconds": 24.6,
+          "error": null
+        }
+      ],
+      "ok": true
+    },
+    {
+      "streams": 7,
+      "wallMinutes": 6.5,
+      "cpu": {
+        "samples": 194,
+        "meanBusyPct": 34.9,
+        "p95BusyPct": 100,
+        "maxBusyPct": 100,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 1135
+      },
+      "steady": {
+        "samples": 142,
+        "meanBusyPct": 33.5,
+        "p95BusyPct": 100,
+        "maxBusyPct": 100,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 1005
+      },
+      "runs": [
+        {
+          "start": 1796898750,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 2.1,
+          "startupSeconds": 31.1,
+          "error": null
+        },
+        {
+          "start": 1796898750,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.006000041961669922,
+          "renderSpeed": 2.17,
+          "startupSeconds": 32.3,
+          "error": null
+        },
+        {
+          "start": 1796898750,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.003000020980834961,
+          "renderSpeed": 2.09,
+          "startupSeconds": 31.6,
+          "error": null
+        },
+        {
+          "start": 1796898750,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 2.16,
+          "startupSeconds": 32.8,
+          "error": null
+        },
+        {
+          "start": 1796898750,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 2.13,
+          "startupSeconds": 30.9,
+          "error": null
+        },
+        {
+          "start": 1796898750,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.003000020980834961,
+          "renderSpeed": 2.15,
+          "startupSeconds": 32.5,
+          "error": null
+        },
+        {
+          "start": 1796898750,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.013000011444091797,
+          "renderSpeed": 2.19,
+          "startupSeconds": 31.9,
+          "error": null
+        }
+      ],
+      "ok": true
+    },
+    {
+      "streams": 8,
+      "wallMinutes": 6.5,
+      "cpu": {
+        "samples": 194,
+        "meanBusyPct": 26.6,
+        "p95BusyPct": 100,
+        "maxBusyPct": 100,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 1220
+      },
+      "steady": {
+        "samples": 142,
+        "meanBusyPct": 25.9,
+        "p95BusyPct": 100,
+        "maxBusyPct": 100,
+        "meanStealPct": 0,
+        "memUsedDeltaMb": 1073
+      },
+      "runs": [
+        {
+          "start": 1796899140,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 3.11,
+          "startupSeconds": 23.3,
+          "error": null
+        },
+        {
+          "start": 1796899140,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.003000020980834961,
+          "renderSpeed": 3.12,
+          "startupSeconds": 23.3,
+          "error": null
+        },
+        {
+          "start": 1796899140,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.0009999275207519531,
+          "renderSpeed": 3.1,
+          "startupSeconds": 23.1,
+          "error": null
+        },
+        {
+          "start": 1796899140,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.0009999275207519531,
+          "renderSpeed": 3.15,
+          "startupSeconds": 22.4,
+          "error": null
+        },
+        {
+          "start": 1796899140,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.003999948501586914,
+          "renderSpeed": 3.18,
+          "startupSeconds": 21.9,
+          "error": null
+        },
+        {
+          "start": 1796899140,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 3.13,
+          "startupSeconds": 22.4,
+          "error": null
+        },
+        {
+          "start": 1796899140,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0.002000093460083008,
+          "renderSpeed": 3.12,
+          "startupSeconds": 23.2,
+          "error": null
+        },
+        {
+          "start": 1796899140,
+          "exitCode": 0,
+          "underruns": 0,
+          "stalledSeconds": 0,
+          "lateStart": 0,
+          "renderSpeed": 3.14,
+          "startupSeconds": 23.1,
+          "error": null
+        }
+      ],
+      "ok": true
+    }
+  ],
+  "estimate": {
+    "streams": 19,
+    "fromStreams": 8,
+    "renderSpeedThere": 3.1,
+    "coresPerStream": 0.06,
+    "egressGbPerMonthPerStream": 1520,
+    "uploadStreams": null
+  }
+}

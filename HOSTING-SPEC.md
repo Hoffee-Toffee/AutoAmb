@@ -14,7 +14,7 @@ output read on `close`), `stream.js --tag`.
 |---|---|---|---|
 | Render.com free | $0 | 5 GB a month outbound (a 1080p stream sends ~1.5 TB); 0.1 CPU; spins down without inbound traffic | No: about 2 hours of streaming a month |
 | Render paid | $7–25 a month + $0.15/GB | Bandwidth: ~$130–230 a month per stream | No |
-| Oracle Always Free (A1) | $0 | 2 Arm cores / 12 GB (cut from 4 / 24 in June 2026); 10 TB outbound a month | Yes: CPU allows ~2+ streams, bandwidth ~6 at 1080p, ~11 at 720p |
+| Oracle Always Free (A1) | $0 | 2 Arm cores / 12 GB (cut from 4 / 24 in June 2026); 10 TB outbound a month | Yes: bandwidth caps it at ~6 streams at 1080p (~11 at 720p); the CPU very likely carries that (section 4) |
 | Home Ubuntu box | power | Home upload (~4.7 Mbps per 1080p stream) | Yes, as many as the upload carries |
 | Cheap VPS (e.g. Hetzner) | ~€4–5 a month | ~20 TB included | Fallback if Oracle goes |
 
@@ -63,6 +63,26 @@ manifest, upload missing blobs, hash-check on arrival) runs the same everywhere.
 manual version: a full copy each time.
 
 ## 4. Performance
+
+**Measured (2026-12-10, `bench-reports/`).** Loop mode, the 1080p main stream, 5-minute real-time dry runs:
+
+| Host | Streams tested at once | Result | CPU per stream (mean) | Memory per stream |
+|---|---|---|---|---|
+| Home Ubuntu, whole machine (Ryzen 7 7735U, 16 threads) | 1–4 (stopped there) | all kept up, each rendering at 12–18x | ~0.15 cores | ~200 MB |
+| Same box pinned to 2 physical cores (Oracle stand-in) | 1–8 | all 8 kept up, no underruns, each rendering at 2–3x | ~0.05–0.09 cores | ~150 MB |
+| Dev box (i5-7200U, Windows), quick test | 1–2 | kept up, 1.6x each at 2 | | |
+
+- **The CPU is not the limit for loop mode.** Two Zen 3+ cores carried 8 streams with room to spare
+  (mean CPU 26–35 %; bursts reach 100 % because every stream renders its chunks at the same moment). Oracle's
+  Arm cores are slower per core (not measured yet), but even at half the speed they'd carry the ~6 streams
+  that the 10 TB allows at 1080p.
+- **So the performance work below is not needed for now.** It becomes worth doing only if streams get much
+  heavier (more layers, segment mode) or the host gets much smaller.
+- **Bursts:** streams started together render in step. Spreading their chunk grids (a per-stream offset) would
+  smooth the peaks; cheap, if it ever matters.
+- **Segment mode** (stepped overlays): on 2 cores, 720p15 animated segments keep up with the audio running
+  (1.7x), 1080p30 doesn't (0.48x). The whole box does 1080p30 at 1.45x.
+- **Loop build:** 193 s on 2 cores, 68 s on the whole box (once per visuals change, then cached).
 
 **First measure, then change.** Node mostly coordinates; FFmpeg does the audio work. So a rewrite of the
 coordination in another language gains little by itself. Today, per 15 s chunk:
