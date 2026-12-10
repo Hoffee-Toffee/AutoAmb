@@ -1,0 +1,40 @@
+#cloud-config
+# Given to the VM by launch-a1.sh (SETUP=1): on first boot it does LINUX.md steps 1–2 by itself, as the
+# ubuntu user, and leaves ~/SETUP-DONE (or ~/SETUP-FAILED with the log's tail). Log: /var/log/autoamb-setup.log.
+# What's left for you: the audio bundle (LINUX.md step 3), the GitHub token for pushing, the stream key.
+package_update: true
+packages: [git, curl, xz-utils, tmux, ca-certificates]
+
+write_files:
+  - path: /usr/local/sbin/autoamb-setup.sh
+    permissions: '0755'
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      NTFY_TOPIC="__NTFY_TOPIC__"
+      notify() { [ -n "$NTFY_TOPIC" ] && curl -fsS -m 15 -H "Title: $1" -d "$2" "https://ntfy.sh/$NTFY_TOPIC" >/dev/null || true; }
+      trap 'tail -20 /var/log/autoamb-setup.log > /home/ubuntu/SETUP-FAILED; chown ubuntu: /home/ubuntu/SETUP-FAILED; notify "AutoAmb: VM setup failed" "see ~/SETUP-FAILED"' ERR
+
+      # Node 24 (NodeSource), system-wide so systemd units find /usr/bin/node
+      curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
+      apt-get install -y nodejs
+
+      sudo -iu ubuntu bash -s <<'EOS'
+      set -euo pipefail
+      ARCH=$(uname -m | sed 's/x86_64/linux64/; s/aarch64/linuxarm64/')
+      mkdir -p ~/opt && cd /tmp
+      curl -fLO "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-${ARCH}-gpl-8.1.tar.xz"
+      tar -xf "ffmpeg-n8.1-latest-${ARCH}-gpl-8.1.tar.xz"
+      rm -rf ~/opt/ffmpeg && mv "ffmpeg-n8.1-latest-${ARCH}-gpl-8.1" ~/opt/ffmpeg
+      rm -f "ffmpeg-n8.1-latest-${ARCH}-gpl-8.1.tar.xz"
+      grep -q FFMPEG_PATH ~/.bashrc || echo 'export FFMPEG_PATH=$HOME/opt/ffmpeg/bin/ffmpeg FFPROBE_PATH=$HOME/opt/ffmpeg/bin/ffprobe' >> ~/.bashrc
+      [ -d ~/AutoAmb ] || git clone https://github.com/Hoffee-Toffee/AutoAmb.git ~/AutoAmb
+      cd ~/AutoAmb && git checkout feature/linux-bench && npm ci
+      mkdir -p ~/autoamb-library
+      EOS
+
+      date > /home/ubuntu/SETUP-DONE && chown ubuntu: /home/ubuntu/SETUP-DONE
+      notify "AutoAmb: VM set up" "Node $(node -v), FFmpeg 8.1, repo cloned. Next: the audio bundle (LINUX.md step 3)."
+
+runcmd:
+  - [bash, -c, '/usr/local/sbin/autoamb-setup.sh >> /var/log/autoamb-setup.log 2>&1']

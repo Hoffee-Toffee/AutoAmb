@@ -1,0 +1,32 @@
+# One live stream as a systemd service: autoamb-stream@main runs the project's "main" stream.
+#
+#   sudo cp scripts/oracle/autoamb-stream@.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now autoamb-stream@main     # starts now and after every reboot
+#   journalctl -u autoamb-stream@main -f                 # its output (keys masked)
+#   sudo systemctl restart autoamb-stream@main           # pick up a new config or engine (HOSTING-SPEC 8)
+#
+# Needs the key in ~/.autoamb/keys.json under "<project folder>/<stream>" (STREAM-SPEC), and the
+# library and caches from the host bundle (LINUX.md step 3). A restart resumes where the stream would
+# be by the clock: output is a function of (config, T).
+[Unit]
+Description=AutoAmb stream %i
+After=network-online.target
+Wants=network-online.target
+# Don't give up on a flaky network: keep retrying (RestartSec keeps it to one try per 15 s).
+StartLimitIntervalSec=0
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/AutoAmb
+Environment=FFMPEG_PATH=/home/ubuntu/opt/ffmpeg/bin/ffmpeg
+Environment=FFPROBE_PATH=/home/ubuntu/opt/ffmpeg/bin/ffprobe
+ExecStart=/usr/bin/node scripts/stream.js --stream %i --live
+# A clean stop finishes the current 15 s chunk and closes the encoder.
+KillSignal=SIGTERM
+TimeoutStopSec=60
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

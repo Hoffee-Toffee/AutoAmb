@@ -232,10 +232,13 @@ say(
 const stop = new AbortController()
 const stopFile = path.join(runDir, 'stop')
 rmSync(stopFile, { force: true })
-process.on('SIGINT', () => {
-  say('\nStopping after the current chunk...')
-  stop.abort()
-})
+// SIGTERM is how systemd (and `kill`) stop a host's stream: the same clean stop as Ctrl+C.
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    say('\nStopping after the current chunk...')
+    stop.abort()
+  })
+}
 let last = null
 const status = (state) => {
   const s = { pid: process.pid, stream: `${path.basename(dir)}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }

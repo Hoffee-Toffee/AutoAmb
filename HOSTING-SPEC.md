@@ -120,9 +120,97 @@ Mostly from supervision, not from the language:
 - **A long soak** (STREAM-SPEC step 2's 3-hour run, then days) on the host before relying on it.
 - Later: YouTube's stream health through its API.
 
-## 6. Open questions
+## 6. What to run on the Oracle VM, in order
 
-1. Oracle: does the VM get created (capacity), and what do the real Arm numbers say?
+Each step decides whether the next is worth doing. The VM comes from `scripts/oracle/launch-a1.sh` (ORACLE.md).
+
+1. **Bench (ORACLE.md 4):** `host-bench --label oracle-a1`. Answers the Arm per-core question, the loop build
+   time, and steal %. If it took 1 OCPU, run it there and again after resizing.
+2. **A long rehearsal:** `npm run stream` with no key (a dry run in real time, discarded), in tmux, for 24 h.
+   Watch for creeping memory, render speed drifting down, chunk files left in `out/stream/_chunks`, disk
+   growth. `runs/<id>.json` holds every chunk's times.
+3. **The systemd unit, on a dry run:** install `scripts/oracle/autoamb-stream@.service` with `--live` taken
+   out, then check that `systemctl restart` stops cleanly (SIGTERM now stops like Ctrl+C), that a `kill -9`
+   is followed by a restart within 15 s, and that a reboot brings it back.
+4. **Live, unlisted:** one unlisted YouTube stream for 3 hours (STREAM-SPEC step 2's soak), then days. Watch
+   YouTube's stream health page, and how YouTube handles the gap when the unit restarts (does the broadcast
+   carry on, or end?).
+5. **Real outbound data:** after a day live, Oracle's console (Networking → the VNIC's metrics, or Cost
+   Analysis) shows the real bytes per stream. That replaces the ~1.5 TB a month estimate the 10 TB budget
+   rests on.
+6. **More streams:** add streams one at a time up to the outbound-data budget (~6 at 1080p).
+
+**With the trial credit (until 2027-01-09):** the same steps can run first on a paid shape (e.g. AMD
+E5.Flex, usually available), then be deleted before the trial ends. That tests steps 2–5 before the free VM
+exists. Step 1's Arm numbers still need an A1.
+
+## 7. The Studio with a remote streamer
+
+What the Studio does with streams today, all on the PC: it starts `scripts/stream.js --live` as a detached
+process, shows the live state from `status.json` (alive if written within 15 s), lists the runs from
+`runs/*.json`, shows the log, and keeps keys in `~/.autoamb/keys.json`. All of these read local files under
+`out/stream/<project>/<stream>/`. None of it changes for streams run on the PC.
+
+For a host, in steps. Each step works without the next.
+
+1. **By hand (now):** `host-bundle` and `scp` for the audio, `git pull` on the host for the engine and config,
+   the key copied to the host's `~/.autoamb/keys.json` once, `systemctl restart autoamb-stream@main` to apply.
+   The Studio isn't involved.
+2. **Scripts on the PC (next):** `npm run host -- status|sync|restart <host>` over plain SSH (Windows has
+   OpenSSH). `status` copies the host's `status.json` and `runs/` into `out/hosts/<host>/…`. `sync` is
+   section 3's manifest sync. `restart` runs systemctl. No server on the host, no open ports.
+3. **In the Studio (later):** a Hosts view that reads `out/hosts/<host>/…` with the same code that reads local
+   runs (the folder becomes a parameter), plus Sync and Restart buttons that call step 2's code. Only after
+   that, if polling over SSH is too slow, a small agent on the host listening on localhost, reached through
+   an SSH tunnel (section 2).
+
+**What has to change in the Studio:** the stream readers take a base folder instead of assuming
+`streamOutDir`. "Go live" needs a choice of where (this PC or a host). The Changes view needs to say which
+release each host is on ("host on X, you're on Y").
+
+## 8. Config changes while a stream is running
+
+**Today:** the streamer reads the config once, at start. A change reaches a running stream only through a
+restart. Because the output is a function of (config, T), the restarted stream plays what the *new* config
+gives at the current T: it "jumps" to where the new version would be by now. A restart also leaves a gap
+of about lead + startup (60 s+) with nothing sent. Agreed (2026-12-11) that this is fine for now.
+
+**How big the jump is depends on what changed.** The engine already separates these
+(`DIRECTOR_FIELDS` in `src/director/stateless.js`; the plan cache key in `soundscape.js`):
+
+| Change | What moves | Jump |
+|---|---|---|
+| A layer's own sound settings (volume, sets, spacing, files) | that layer only: its random draws are seeded by (seed, layer, …) | small: one layer changes mid-sound |
+| What the director reads (tags, triggers, weights, `isConstant`, holdSet…), the director config, adding or removing a layer, the seed | which layers play when | whole scene: a different mix from that moment |
+| Global audio settings (chunk length, rates) | everything | whole scene |
+| Visuals | the loop: a rebuild (~3 min on 2 cores), then a new encoder | picture cut, plus the restart gap |
+| Stream settings (size, fps, bitrate), key, engine code | the encoder or the process | the restart gap |
+
+Still to check: whether loudness normalisation (`src/engine/normalize.js`) couples layers, which would make a
+one-layer change shift the others' gain.
+
+**Later, in order of cost:**
+
+1. **Handover restart (small):** start the new process while the old one runs, aligned to a switch time
+   T_s on the grid. It renders ahead as now and starts its encoder at T_s (`encodeAt` exists already). The
+   old one gets `--stop-at T_s` (new) and closes just before. The gap shrinks from 60 s+ to the RTMP
+   reconnect (a few seconds). Only one connection per key, so the two can't overlap.
+2. **Switch in one process at a chunk boundary (medium):** the streamer watches the release pointer and
+   loads the new config for chunks from T_s on, with the encoder and connection staying up. This covers
+   audio changes only. Visuals or encoder settings still need a handover restart.
+3. **Let sounds ring out (medium, the nice one):** in the chunk at T_s, take the old config's events that
+   *started before* T_s (so they finish naturally) and the new config's events that start at or after it.
+   Layers whose settings didn't change render the same under both, so only the changed layers move, and
+   without cutting a sound mid-way. A director change could also fade in the new plan over a slot's
+   crossfade instead of switching at once.
+4. **Scheduled releases:** a release carries "apply at" (e.g. the next quiet moment by the global
+   intensity), so changes land when they're least noticeable.
+
+## 9. Open questions
+
+1. Oracle: does the VM get created (capacity; `scripts/oracle/launch-a1.sh` retries), and what do the real
+   Arm numbers say? Pay As You Go first? (It's likelier to get capacity and isn't reclaimed when idle, and
+   one stream is ~3 % CPU, so a free account's VM would look idle.)
 2. The home box's upload speed: how many streams can it carry?
 3. Publish from the Studio: an explicit "Publish to host" button, or automatic on save?
 4. How long to keep old releases on a host (for rollback)?

@@ -4,6 +4,59 @@ For the Always Free Arm VM (VM.Standard.A1.Flex, 2 OCPUs, 12 GB, Ubuntu). This s
 running and you have its public IP and the SSH key you gave it. The shared steps are in [LINUX.md](LINUX.md);
 this file says which to run, in order, and what's different on Oracle.
 
+## Getting the VM when the console says "Out of host capacity"
+
+Melbourne has one availability domain and free Arm capacity comes and goes, so the console's Create often
+fails. `scripts/oracle/launch-a1.sh` keeps asking for you: 2 OCPU / 12 GB, then 1 OCPU / 6 GB (resize later),
+about every 2 minutes. It stops as soon as one works, or if a VM named `autoamb-a1` already exists (so two
+copies never make two VMs), or on any error that isn't about capacity.
+
+The VM it makes sets itself up on first boot (`scripts/oracle/cloud-init.yaml`): Node 24, FFmpeg 8.1, the
+repo on `feature/linux-bench` with `npm ci`. That is LINUX.md steps 1–2. About 10 minutes after boot,
+`~/SETUP-DONE` appears (or `~/SETUP-FAILED`; full log in `/var/log/autoamb-setup.log`).
+
+**Once, before running it:**
+
+1. **A key pair for the VM.** On the home box: `ssh-keygen -t ed25519 -f ~/.ssh/oracle -N ""` gives
+   `~/.ssh/oracle` (private) and `~/.ssh/oracle.pub`. Copy the private key to the PC too (`$HOME\.ssh\oracle`)
+   to connect from there.
+2. **The OCI CLI, signed in.**
+   - On the home box (best: it's always on):
+     `bash -c "$(curl -L https://raw.githubusercontent.com/oracle/oci-cli/master/scripts/install/install.sh)" -- --accept-all-defaults`,
+     then `oci setup config`. It asks for your user and tenancy OCIDs (console → Profile → My profile, and
+     → Tenancy), the region (`ap-melbourne-1`), and makes an API key. Then upload the `.pub` key it made under
+     My profile → API keys → Add API key → Paste a public key.
+   - Or OCI **Cloud Shell** (the `>_` button in the console): already signed in, nothing to install. But it
+     closes after about 20 minutes without typing, so it's for a quick try, not for leaving overnight.
+3. **A way to hear about it (pick one or both):**
+   - **Phone push (ntfy):** install the ntfy app, subscribe to a topic name only you would guess (e.g.
+     `autoamb-` plus random letters), and pass it as `NTFY_TOPIC`. You get a push when the VM is up, another
+     when its setup is done, and one if the launcher stops on an error.
+   - **Oracle email:** console → Developer Services → Notifications → Create topic, then add an Email
+     subscription and confirm the email it sends; then Observability → Events Service → Create rule: Service
+     "Compute", Event type "Instance - Launch End", action Notifications → that topic.
+
+**Run it** (inside tmux, so it survives logging out):
+
+```bash
+tmux new -s launch
+cd ~/AutoAmb && git pull
+NTFY_TOPIC=<your-topic> SSH_KEY=~/.ssh/oracle.pub bash scripts/oracle/launch-a1.sh
+```
+
+Detach with `Ctrl+B` then `D`. It prints the public IP when it works.
+
+**If it gets 1 OCPU / 6 GB,** it doesn't stop there: it waits 30 minutes (for the VM's setup), then tries
+to resize it to 2 / 12 every 15 minutes until that works, and notifies you. A resize reboots the VM, so a
+stream on it drops for a minute or two (the systemd unit brings it back). Whether a resize that *fails*
+reboots too isn't documented: `last reboot` on the VM shows it, and if a failed try ever leaves the VM
+stopped, the script starts it again and tells you. `UPGRADE=0` stops at 1 / 6. Running the script again
+later picks up the upgrade where it left off. Other settings are at the top of the
+script (`FALLBACK=0` for 2 / 12 only, `UBUNTU`, `WAIT`).
+
+**Pay As You Go makes this much likelier to work** (reportedly, trial and free accounts come last for Arm
+capacity). See Housekeeping before upgrading.
+
 ## 0. Connect
 
 From Windows (PowerShell), with the private key the console gave you (or your own):
@@ -37,6 +90,9 @@ If `nproc` says 1 or memory is about 1 GB, it's the AMD micro shape, which is to
 instance instead.
 
 ## 2. Set up (LINUX.md steps 1–3)
+
+If the VM came from `launch-a1.sh`, steps 1 and 2 are done already (check `~/SETUP-DONE`): only the GitHub
+token for pushing (end of step 2) and step 3 are left.
 
 - **[LINUX.md step 1](LINUX.md#1-tools-git-node-ffmpeg):** tools. The FFmpeg commands pick the `linuxarm64` build by
   themselves.
@@ -73,7 +129,9 @@ What to look for in the report, on top of the home box's:
 - **Steal %:** CPU time the hypervisor gave to other tenants. Above a few percent, the free VM is oversold
   and the numbers will vary between runs.
 - **CPU while streaming:** Oracle may reclaim an Always Free VM whose 95th-percentile CPU stays under 20 % for
-  7 days (network and memory under 20 % too). One live stream should be above that, which the report shows.
+  7 days (network and memory under 20 % too). The home box's numbers say one stream uses about 0.06 of a
+  core: about 3 % of this VM, well under that. So a free-tier account streaming one or two streams looks
+  idle to Oracle. Pay As You Go accounts aren't reclaimed: another reason to upgrade before relying on it.
 
 ## 5. Send it back (LINUX.md step 6)
 
@@ -83,8 +141,13 @@ git add bench-reports/ && git commit -m "Host bench: oracle-a1" && git push
 
 ## Housekeeping
 
-- **Trial:** the first 30 days have $300 of credit. Keep A1 at 2 OCPUs / 12 GB in total, or the VM is
-  disabled when the trial ends.
+- **Trial:** the first 30 days come with credit (shown in your local currency). Keep A1 at 2 OCPUs / 12 GB in
+  total, or the VM is disabled when the trial ends. Paid shapes bought with the credit stop at the trial's end
+  unless the account is upgraded.
+- **Pay As You Go:** Always Free resources stay free; only what goes past them is billed. The things to watch:
+  more than 2 OCPU / 12 GB of A1, block storage past 200 GB in total (boot volumes count), and outbound data
+  past 10 TB a month (6 streams at 1080p is about 9 TB). Some people report a temporary card hold when
+  upgrading.
 - **Budget alert:** Billing → Budgets → a $1 budget with an email alert catches anything that isn't free.
 - **Updates:** `sudo apt upgrade` now and then; reboots don't lose anything (the disk persists).
 - **Leaving it idle:** after the bench nothing runs, and an idle Always Free VM (under 20 % for 7 days, above)
