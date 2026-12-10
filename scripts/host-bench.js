@@ -92,7 +92,19 @@ const readText = (f) => {
 
 // ── 1. the machine ──
 step('1/4 The machine')
-const cpus = os.cpus()
+// Under `taskset` (e.g. 2 cores to stand in for a smaller host) only the allowed CPUs count:
+// the worker sweep, the CPU sampling and the per-stream estimate all use them.
+const allowedCpus = (() => {
+  const list = readText('/proc/self/status')?.match(/^Cpus_allowed_list:\s*(\S+)/m)?.[1]
+  if (!list) return null
+  const out = []
+  for (const part of list.split(',')) {
+    const [a, b] = part.split('-').map(Number)
+    for (let c = a; c <= (b ?? a); c++) out.push(c)
+  }
+  return out.length && out.length < os.cpus().length ? out : null
+})()
+const cpus = allowedCpus ? allowedCpus.map((c) => os.cpus()[c]) : os.cpus()
 const osRelease = readText('/etc/os-release')
 const cgroupCpu = readText('/sys/fs/cgroup/cpu.max')?.trim() ?? null // "max 100000" or "<quota> <period>"
 let quotaCores = null
@@ -119,6 +131,7 @@ report.machine = {
   kernel: os.release(),
   cpu: cpus[0]?.model?.trim() ?? null,
   threads: cpus.length,
+  allowedCpus,
   mhz: cpus[0]?.speed ?? null,
   cgroupCpu,
   quotaCores,
@@ -320,10 +333,18 @@ function startSampler() {
   const cpuNow = () => {
     const st = readText('/proc/stat')
     if (st) {
-      const f = st.split('\n')[0].trim().split(/\s+/).slice(1).map(Number) // user nice system idle iowait irq softirq steal
-      const idle = f[3] + (f[4] ?? 0)
-      const steal = f[7] ?? 0
-      const total = f.slice(0, 8).reduce((a, b) => a + b, 0)
+      // The "cpu" line (all CPUs), or the allowed CPUs' own lines under taskset.
+      const lines = st.split('\n')
+      const rows = allowedCpus ? lines.filter((l) => allowedCpus.includes(Number(/^cpu(\d+)\s/.exec(l)?.[1] ?? -1))) : [lines[0]]
+      let total = 0
+      let idle = 0
+      let steal = 0
+      for (const row of rows) {
+        const f = row.trim().split(/\s+/).slice(1).map(Number) // user nice system idle iowait irq softirq steal
+        idle += f[3] + (f[4] ?? 0)
+        steal += f[7] ?? 0
+        total += f.slice(0, 8).reduce((a, b) => a + b, 0)
+      }
       return { total, idle, steal }
     }
     let total = 0
@@ -386,7 +407,7 @@ function markdown(r) {
   L.push(`${r.created} · AutoAmb ${r.git ?? '?'} · project ${r.settings.project}, stream ${r.settings.stream}${r.quick ? ' · quick' : ''}`, '')
   L.push('## Machine', '')
   L.push(`- ${m.os} (${m.arch}), kernel ${m.kernel}`)
-  L.push(`- CPU: ${m.cpu}, ${m.threads} threads${m.quotaCores ? `, cgroup quota ${m.quotaCores} cores` : ''}`)
+  L.push(`- CPU: ${m.cpu}, ${m.threads} threads${m.allowedCpus ? ` (pinned with taskset to CPUs ${m.allowedCpus.join(',')})` : ''}${m.quotaCores ? `, cgroup quota ${m.quotaCores} cores` : ''}`)
   L.push(`- Memory ${m.memoryGb} GB, disk free ${m.diskFreeGb ?? '?'} GB`)
   L.push(`- Node ${m.node}; ${m.ffmpeg?.version}; encoders compiled in: ${m.encoders?.join(', ') || 'none'}; drawtext: ${m.drawtext ? 'yes' : 'no'}`)
   if (m.uploadMbps) L.push(`- Upload (measured by hand): ${m.uploadMbps} Mbps`)
