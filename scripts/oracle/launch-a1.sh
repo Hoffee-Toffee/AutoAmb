@@ -3,8 +3,9 @@
 #
 #   bash scripts/oracle/launch-a1.sh            (in tmux, on the home Ubuntu box or in OCI Cloud Shell)
 #
-# Each round asks for A1.Flex 2 OCPU / 12 GB, then (unless FALLBACK=0) 1 OCPU / 6 GB, which fits more
-# often and can be resized to 2 / 12 later. Between rounds it waits WAIT seconds (plus a little random).
+# Each round sends one request: 1 OCPU / 6 GB and 2 OCPU / 12 GB in turn (unless FALLBACK=0: 2 / 12 only).
+# 1 / 6 fits more often and can be resized to 2 / 12 later. Between rounds it waits WAIT seconds (plus a
+# little random); a rate limit adds 30 s to WAIT each time, up to 5 min.
 #
 # It stops by itself:
 #   - when a launch succeeds (prints the public IP, and pushes a notification if NTFY_TOPIC is set);
@@ -25,8 +26,8 @@
 #   NAME=autoamb-a1                VM name (also how it finds an existing one)
 #   SSH_KEY=~/.ssh/oracle.pub      public key to put on the VM (user: ubuntu)
 #   UBUNTU=24.04                   Canonical Ubuntu version of the image
-#   WAIT=120                       seconds between rounds (don't go much lower: Oracle rate-limits)
-#   FALLBACK=1                     also try 1 OCPU / 6 GB each round (0: only 2 / 12)
+#   WAIT=60                        seconds between rounds (one request each; Oracle rate-limits faster)
+#   FALLBACK=1                     alternate 1 OCPU / 6 GB with 2 / 12 (0: only 2 / 12)
 #   NTFY_TOPIC=                    ntfy.sh topic: a push to your phone when it works, and again when
 #                                  the VM has finished setting itself up (cloud-init.yaml)
 #   COMPARTMENT_ID, SUBNET_ID      found by themselves if left out (the tenancy, its one subnet)
@@ -39,7 +40,7 @@ set -uo pipefail
 NAME=${NAME:-autoamb-a1}
 SSH_KEY=${SSH_KEY:-$HOME/.ssh/oracle.pub}
 UBUNTU=${UBUNTU:-24.04}
-WAIT=${WAIT:-120}
+WAIT=${WAIT:-60}
 FALLBACK=${FALLBACK:-1}
 NTFY_TOPIC=${NTFY_TOPIC:-}
 SETUP=${SETUP:-1}
@@ -141,7 +142,7 @@ upgrade() { # instance id
     fi
     if grep -qi 'capacity' <<<"$out"; then
       say "  try $tries: out of capacity (VM state: $state)"
-    elif grep -qi 'TooManyRequests\|429' <<<"$out"; then
+    elif grep -q '"status": 429\|TooManyRequests' <<<"$out"; then
       say "  try $tries: rate-limited"
     elif grep -qi 'LimitExceeded\|QuotaExceeded' <<<"$out"; then
       die "resize refused by a limit: $(tail -c 400 <<<"$out")"
@@ -166,8 +167,10 @@ try() { # ocpus memory
     --subnet-id "$SUBNET_ID" --image-id "$IMAGE_ID" --assign-public-ip true \
     --display-name "$NAME" --ssh-authorized-keys-file "$SSH_KEY" --boot-volume-size-in-gbs 50 \
     "${USER_DATA[@]}" \
-    --wait-for-state RUNNING --wait-for-state TERMINATED --max-wait-seconds 900 2>&1)
+    --wait-for-state RUNNING --wait-for-state TERMINATED --max-wait-seconds 900 --no-retry 2>&1)
   local code=$?
+  # --no-retry: one request per try. The CLI's own retries took ~100 s a try and, with two sizes back to
+  # back, ran into Oracle's rate limit; the loop's pacing (WAIT) does the retrying instead.
   if [ $code -eq 0 ]; then
     local id
     id=$(existing)
@@ -179,8 +182,10 @@ try() { # ocpus memory
     say "  $1 OCPU / $2 GB: out of capacity"
     return 1
   fi
-  if grep -qi 'TooManyRequests\|429' <<<"$out"; then
-    say "  rate-limited: waiting 5 min"
+  if grep -q '"status": 429\|TooManyRequests' <<<"$out"; then
+    # Back off, and slow every later round a little, up to 5 min.
+    WAIT=$(( WAIT + 30 > 300 ? 300 : WAIT + 30 ))
+    say "  $1 OCPU / $2 GB: rate-limited ($(grep -o '"message": "[^"]*' <<<"$out" | head -1 | cut -c13-)); waiting 5 min, then every ~${WAIT}s"
     sleep 300
     return 1
   fi
@@ -198,8 +203,13 @@ while true; do
     say "A VM named '$NAME' already exists."
     done_with "$id"
   fi
-  say "Round $round"
-  try 2 12
-  [ "$FALLBACK" = 1 ] && try 1 6
-  sleep $((WAIT + RANDOM % 30))
+  # One request a round. With FALLBACK, the sizes alternate, 1 / 6 first (it fits more often).
+  if [ "$FALLBACK" = 1 ] && [ $((round % 2)) = 1 ]; then
+    say "Round $round: 1 OCPU / 6 GB"
+    try 1 6
+  else
+    say "Round $round: 2 OCPU / 12 GB"
+    try 2 12
+  fi
+  sleep $((WAIT + RANDOM % 20))
 done

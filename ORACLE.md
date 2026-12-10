@@ -7,8 +7,8 @@ this file says which to run, in order, and what's different on Oracle.
 ## Getting the VM when the console says "Out of host capacity"
 
 Melbourne has one availability domain and free Arm capacity comes and goes, so the console's Create often
-fails. `scripts/oracle/launch-a1.sh` keeps asking for you: 2 OCPU / 12 GB, then 1 OCPU / 6 GB (resize later),
-about every 2 minutes. It stops as soon as one works, or if a VM named `autoamb-a1` already exists (so two
+fails. `scripts/oracle/launch-a1.sh` keeps asking for you: one request about every minute, 1 OCPU / 6 GB
+(resized later) and 2 OCPU / 12 GB in turn. It slows down by itself if Oracle rate-limits it. It stops as soon as one works, or if a VM named `autoamb-a1` already exists (so two
 copies never make two VMs), or on any error that isn't about capacity.
 
 The VM it makes sets itself up on first boot (`scripts/oracle/cloud-init.yaml`): Node 24, FFmpeg 8.1, the
