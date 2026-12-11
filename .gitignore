@@ -114,3 +114,8 @@ projects/*/history/
 
 # Claude Code agent worktrees (temporary copies of the repo)
 .claude/worktrees/
+
+# Oracle VM bench reports: Oracle's terms (CSA §1.3b) forbid disclosing benchmarks of its services, and this
+# repo is public. They stay on the VM; copy them home with scp (ORACLE.md step 5). Covers oracle-a1, oracle-x...
+bench-reports/oracle-*
+!bench-reports/oracle-sim-*

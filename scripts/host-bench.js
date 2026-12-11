@@ -300,7 +300,10 @@ if (best) {
   }
 }
 await writeReport()
-say(`\nReport: ${path.relative(ROOT, base)}.md (and .json). Commit bench-reports/ and push (LINUX.md, "Send the report back").`)
+const send = /^oracle-(?!sim)/.test(label)
+  ? 'Oracle VM reports stay off GitHub (gitignored): copy them home with scp (ORACLE.md step 5).'
+  : 'Commit bench-reports/ and push (LINUX.md, "Send the report back").'
+say(`\nReport: ${path.relative(ROOT, base)}.md (and .json). ${send}`)
 
 // ── helpers ──
 
