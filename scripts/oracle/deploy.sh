@@ -77,12 +77,19 @@ can_hand_over() {
   local f; f=$(status_file "$1") || return 1
   node -e 'process.exit(require(process.argv[1]).handover === true ? 0 : 1)' "$REPO/$f"
 }
-# The library release unit $1 would read if it started now, when that isn't the one it reads (status.json:
-# `libraryPath`, e.g. ~/autoamb-library/current/audio, resolved, against `library`). Nothing if they're the same.
+# The library release unit $1 would read if it started now, when that isn't the one it reads (status.json
+# `library`): the project's library as autoamb.local.json gives it now (e.g. ~/autoamb-library/current/audio),
+# resolved. Nothing if they're the same, or for a version that doesn't say.
 newer_library() {
   local f; f=$(status_file "$1") || return 1
-  node -e 'const fs = require("fs"); const s = require(process.argv[1]); let n = null
-    try { n = s.libraryPath && s.library ? fs.realpathSync(s.libraryPath) : null } catch {}
+  node --input-type=module -e '
+    import fs from "fs"; import path from "path"; import { pathToFileURL } from "url"
+    const s = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); let n = null
+    try {
+      const { resolveLibrary } = await import(pathToFileURL(path.resolve("src/project/load.js")))
+      const p = s.project ? resolveLibrary(s.project, JSON.parse(fs.readFileSync(path.join(s.project, "project.json"), "utf8")).library) : s.libraryPath
+      n = p && s.library ? fs.realpathSync(p) : null
+    } catch {}
     if (!n || n === s.library) process.exit(1); console.log(n)' "$REPO/$f"
 }
 

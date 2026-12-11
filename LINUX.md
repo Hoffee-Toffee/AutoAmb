@@ -99,6 +99,31 @@ EOF
 repo (their licences don't allow publishing them). Without them the bar falls back to the bundled DejaVu Sans
 and the logo keeps its original "(v0.1)"; the cost is the same either way.
 
+**Updates (pack updates): `host-sync`.** Once the host is set up, one command on the PC sends only what changed
+(audio, cache, fonts) into a new library release on the host:
+
+```powershell
+npm run host-sync -- --host ubuntu@168.138.11.219     # --dry-run: just say what it would send; --limit 200: KB/s
+```
+
+- It uploads at up to 100 KB/s by default, so the connection stays usable. If the line drops it retries; if you stop
+  it, running it again carries on from the byte the host has.
+- The host keeps releases in `~/autoamb-library/releases/`; unchanged files are hard links (no extra disk).
+  `~/autoamb-library/current` points at the one in use. It switches only once every file checks out, then copies
+  the cache into the project and the fonts to `~/.fonts`. It keeps the last 3 releases, and any a stream still plays.
+- A running stream keeps the release it started with. The next deploy check (within 10 minutes) hands it over to
+  the new one (ORACLE.md "Deploys").
+- The first sync reuses the files unpacked from the bundle above, so it sends only what changed since. Then
+  point the library at `current`, once:
+
+  ```bash
+  cat > ~/AutoAmb/autoamb.local.json <<EOF
+  { "libraries": { "Amb Cats": "$HOME/autoamb-library/current/audio" } }
+  EOF
+  ```
+
+  After a handover onto it, the old `~/autoamb-library/audio`, `cache` and `fonts` can go.
+
 ## 4. Check it runs
 
 ```bash

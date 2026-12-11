@@ -329,7 +329,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
 let last = null
 const status = (state) => {
   if (previous && !onAir) return // the stream's status is still the old process's
-  const s = { handover: true, pid: process.pid, stream: `${path.basename(dir)}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, library, libraryPath, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
+  const s = { handover: true, pid: process.pid, stream: `${path.basename(dir)}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, project: dir, library, libraryPath, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
   try {
     writeFileSync(path.join(runDir, 'status.json'), JSON.stringify(s, null, 2))
   } catch {

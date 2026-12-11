@@ -228,6 +228,20 @@ avoids that with a **handover** (built 2026-12-11, `src/stream/handover.js`, ORA
 The one-connection-per-key limit is why the two don't overlap. Later, if even that matters: a long-lived sender that
 keeps the connection, fed by a renderer that can restart freely.
 
+Built on top of it (2026-12-11):
+
+- **Crossfade** (`src/stream/crossfade.js`): the old process saves what it plays from (`config-<pid>.json` in the
+  run folder). If the new config differs, the new process renders both for the first `render.handoverFade` s
+  (default 20) and mixes them linearly. What both render the same passes through unchanged. An identical config
+  (a code-only deploy) costs nothing. Engine code changes still cut at T: the old code can't be rendered.
+- **Quiet moment** (`pickHandoverTime` in handover.js): T is the first grid time in the next
+  `render.handoverWindow` s (default 20 min) where global intensity is at its base (or at most
+  `render.handoverQuiet`), no high is building and no music plays. It prefers a time quiet in both plans, then the
+  new one, then the earliest. The new process waits until shortly before T to render. `[now]` in a commit skips
+  the wait.
+- **Library releases** (`npm run host-sync`, `scripts/host-release.js`): new audio goes into a new release
+  folder, and a stream keeps the release it started with. A deploy hands it over to the new one.
+
 **How big the jump is depends on what changed.** The engine already separates these
 (`DIRECTOR_FIELDS` in `src/director/stateless.js`; the plan cache key in `soundscape.js`):
 
@@ -244,20 +258,11 @@ one-layer change shift the others' gain.
 
 **Later, in order of cost:**
 
-1. **Handover restart (small):** start the new process while the old one runs, aligned to a switch time
-   T_s on the grid. It renders ahead as now and starts its encoder at T_s (`encodeAt` exists already). The
-   old one gets `--stop-at T_s` (new) and closes just before. The gap shrinks from 60 s+ to the RTMP
-   reconnect (a few seconds). Only one connection per key, so the two can't overlap.
-2. **Switch in one process at a chunk boundary (medium):** the streamer watches the release pointer and
+1. **Switch in one process at a chunk boundary (medium):** the streamer watches the release pointer and
    loads the new config for chunks from T_s on, with the encoder and connection staying up. This covers
    audio changes only. Visuals or encoder settings still need a handover restart.
-3. **Let sounds ring out (medium, the nice one):** in the chunk at T_s, take the old config's events that
-   *started before* T_s (so they finish naturally) and the new config's events that start at or after it.
-   Layers whose settings didn't change render the same under both, so only the changed layers move, and
-   without cutting a sound mid-way. A director change could also fade in the new plan over a slot's
-   crossfade instead of switching at once.
-4. **Scheduled releases:** a release carries "apply at" (e.g. the next quiet moment by the global
-   intensity), so changes land when they're least noticeable.
+2. **Let sounds ring out (medium):** instead of the crossfade, take the old config's events that *started
+   before* T_s (so they finish naturally) and the new config's events that start at or after it.
 
 ## 9. Open questions
 
@@ -266,5 +271,5 @@ one-layer change shift the others' gain.
    one stream is ~3 % CPU, so a free account's VM would look idle.)
 2. The home box's upload speed: how many streams can it carry?
 3. Publish from the Studio: an explicit "Publish to host" button, or automatic on save?
-4. How long to keep old releases on a host (for rollback)?
+4. How long to keep old releases on a host (for rollback)? host-sync keeps 3 (`--keep`).
 5. One agent per host managing several streams, or one service per stream?
