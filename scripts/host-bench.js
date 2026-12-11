@@ -287,11 +287,20 @@ for (let k = 1; k <= maxStreams; k++) {
 // ── the estimate ──
 // From the most streams that kept up: k streams each rendering at s x is k·s streams' worth of
 // rendering; keeping SAFE_SPEED x per stream (room for busy chunks) fits k·s / SAFE_SPEED.
-const best = report.concurrent.filter((l) => l.ok).at(-1)
+// The base is the most streams that kept up AND still rendered at SAFE_SPEED or better: a count with no
+// underruns can still render under real time (the lead hides it for a 5-minute run; oracle-a1 had 5
+// streams at 0.57x). If a higher count was measured (and fell short), that measured count is the answer:
+// rendering doesn't scale linearly (all streams render on the same chunk grid, so their bursts coincide).
+const slowestOf = (l) => Math.min(...l.runs.map((r) => r.renderSpeed ?? 0))
+const ok = report.concurrent.filter((l) => l.ok)
+const best = ok.filter((l) => slowestOf(l) >= SAFE_SPEED).at(-1) ?? ok.at(-1)
 if (best) {
-  const slowest = Math.min(...best.runs.map((r) => r.renderSpeed ?? 0))
+  const slowest = slowestOf(best)
+  const triedMore = report.concurrent.some((l) => l.streams > best.streams)
   report.estimate = {
-    streams: Math.max(best.streams > 0 && slowest >= SAFE_SPEED ? 1 : 0, Math.floor((best.streams * slowest) / SAFE_SPEED)),
+    streams: triedMore && slowest >= SAFE_SPEED
+      ? best.streams
+      : Math.max(best.streams > 0 && slowest >= SAFE_SPEED ? 1 : 0, Math.floor((best.streams * slowest) / SAFE_SPEED)),
     fromStreams: best.streams,
     renderSpeedThere: slowest,
     coresPerStream: +(((best.steady.meanBusyPct / 100) * (quotaCores ?? cpus.length)) / best.streams).toFixed(2),
