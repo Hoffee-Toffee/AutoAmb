@@ -284,23 +284,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     if (!files?.options || !Object.keys(files.options).length) return files
     let out = ownFilesMemo.get(layerName)
     if (out?.of === files) return out.files
-    const opt = (s, n) => files.options[s]?.[n] ?? {}
-    const durations = Object.fromEntries(Object.entries(files.durations).map(([s, ds]) => [s, ds.map((d, i) => {
-      const o = opt(s, files.validFiles[s]?.[i])
-      const left = d - (o.trimStart ?? 0) - (o.trimEnd ?? 0)
-      return o.trimStart || o.trimEnd ? Math.max(Math.min(d, 0.05), left) : d
-    })]))
-    const weights = {}
-    for (const [s, names] of Object.entries(files.validFiles)) {
-      const ws = names.map((n) => opt(s, n).weight ?? 1)
-      if (ws.some((w) => w !== 1)) weights[s] = ws
-    }
-    // A trimmed file's built-in fades shrink by its trims (crossfade "auto").
-    const fades = files.fades && Object.fromEntries(Object.entries(files.fades).map(([s, fs]) => [s, fs.map(([h, t], i) => {
-      const o = opt(s, files.validFiles[s]?.[i])
-      return [Math.max(0, h - (o.trimStart ?? 0)), Math.max(0, t - (o.trimEnd ?? 0))]
-    })]))
-    const own = { ...files, durations, weights: Object.keys(weights).length ? weights : undefined, ...(fades ? { fades } : {}) }
+    const own = withFileSettings(files)
     ownFilesMemo.set(layerName, { of: files, files: own })
     return own
   }
@@ -427,15 +411,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     if (gain !== 1) event.volumeEnvelope = event.volumeEnvelope.map((p) => ({ ...p, volume: p.volume * gain }))
     event.startVolume = event.volumeEnvelope[0].volume
     event.endVolume = event.volumeEnvelope.at(-1).volume
-    // Per-file fades in seconds: `<set>_fadeIn` overrides `fadeIn`, and a
-    // crossfade (the set's, else the layer's) fades both ends by that length
-    // unless a fade is set.
-    // crossfade "auto": the file's own fades (in over its quiet head, out over
-    // its quiet tail), which the next sound overlaps (see the scheduler).
-    const xfade = layerData[`${event.set}_crossfade`] ?? layerData.crossfade
-    const [autoIn, autoOut] = xfade === 'auto' ? builtInFadesOf(layerName, event.set, event.filename) : [xfade, xfade]
-    const fadeIn = own.fadeIn ?? layerData[`${event.set}_fadeIn`] ?? layerData.fadeIn ?? autoIn
-    const fadeOut = own.fadeOut ?? layerData[`${event.set}_fadeOut`] ?? layerData.fadeOut ?? autoOut
+    const { fadeIn, fadeOut } = fileFades(layerData, event.set, own, () => builtInFadesOf(layerName, event.set, event.filename))
     if (fadeIn > 0) event.fadeIn = Math.min(fadeIn, event.duration)
     if (fadeOut > 0) event.fadeOut = Math.min(fadeOut, event.duration)
     if (leaveFade > 0) event.fadeOut = Math.min(leaveFade, event.duration)
@@ -652,6 +628,48 @@ function planKeys(mainConfig, layers, filesData, seed, options) {
   const out = {}
   for (const n of Object.keys(layers)) out[n] = `${n}:${common}:${own[n]}${duckKey ? `:${duckKey}` : ''}`
   return out
+}
+
+/**
+ * A layer's files with its per-file settings applied (`files.options`, from
+ * the sets' `fileSettings`): lengths shortened by trims, pick weights per set
+ * (only when some file has one), and built-in fades shrunk by the trims
+ * (crossfade "auto"), lined up with `validFiles`.
+ */
+export function withFileSettings(files) {
+  const opt = (s, n) => files.options?.[s]?.[n] ?? {}
+  const durations = Object.fromEntries(Object.entries(files.durations ?? {}).map(([s, ds]) => [s, ds.map((d, i) => {
+    const o = opt(s, files.validFiles[s]?.[i])
+    const left = d - (o.trimStart ?? 0) - (o.trimEnd ?? 0)
+    return o.trimStart || o.trimEnd ? Math.max(Math.min(d, 0.05), left) : d
+  })]))
+  const weights = {}
+  for (const [s, names] of Object.entries(files.validFiles ?? {})) {
+    const ws = names.map((n) => opt(s, n).weight ?? 1)
+    if (ws.some((w) => w !== 1)) weights[s] = ws
+  }
+  const fades = files.fades && Object.fromEntries(Object.entries(files.fades).map(([s, fs]) => [s, fs.map(([h, t], i) => {
+    const o = opt(s, files.validFiles[s]?.[i])
+    return [Math.max(0, h - (o.trimStart ?? 0)), Math.max(0, t - (o.trimEnd ?? 0))]
+  })]))
+  return { ...files, durations, weights: Object.keys(weights).length ? weights : undefined, ...(fades ? { fades } : {}) }
+}
+
+/**
+ * A sound's fades in seconds (before capping at its length): the file's own
+ * (`own`, its fileSettings) over `<set>_fadeIn` / `fadeIn`, and a crossfade
+ * (the set's, else the layer's) fades both ends by that length unless a fade
+ * is set. crossfade "auto": the file's own fades (in over its quiet head, out
+ * over its quiet tail, `builtIn()` → [head, tail]), which the next sound
+ * overlaps (see the scheduler).
+ */
+export function fileFades(layerData, set, own = {}, builtIn = () => [0, 0]) {
+  const xfade = layerData[`${set}_crossfade`] ?? layerData.crossfade
+  const [autoIn, autoOut] = xfade === 'auto' ? builtIn() : [xfade, xfade]
+  return {
+    fadeIn: own.fadeIn ?? layerData[`${set}_fadeIn`] ?? layerData.fadeIn ?? autoIn,
+    fadeOut: own.fadeOut ?? layerData[`${set}_fadeOut`] ?? layerData.fadeOut ?? autoOut,
+  }
 }
 
 export function normalizeLayers(rawLayers) {
