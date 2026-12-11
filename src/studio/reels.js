@@ -179,7 +179,7 @@ export function createReels(deps) {
         making[set].push({ abs, filename, trimStart, duration, gain, vmax: vmax || any, fadeIn, fadeOut, crossfade })
       }
     }
-    const levels = layerLevels(sets, master)
+    const levels = layerLevels(sets, master, { sum: layerData.cycleMode === 'stems' })
     return { name, tags: src.tags ?? [], published: src.status === 'published', always: Boolean(src.always), master, levels, sets, making, layerData }
   }
 
@@ -274,10 +274,10 @@ export function createReels(deps) {
       const ref = c.level?.reference && c.level.reference !== name ? c.level.reference : null
       const bed = facts.always ? [] : c.bed
       ENERGIES.forEach((e, k) => {
-        const est = (x) => (x == null ? 'silent' : `about ${x.toFixed(1)} LUFS`)
-        clips.push({ id: clipId.level(e), label: `${name} at energy ${e}`, what: 'this layer', detail: `estimate ${est(facts.levels?.[k])}`, set: null, file: null, seconds: LEVEL_SECONDS, energy: e, measure: true })
-        if (ref) clips.push({ id: clipId.level(e, 'ref'), label: `${ref} at energy ${e}`, what: `reference for ${c.level.tag}`, detail: `estimate ${est(c.level.candidates.find((x) => x.name === ref)?.levels?.[k])}`, set: null, file: null, seconds: LEVEL_SECONDS, energy: e, measure: true })
-        if (bed.length) clips.push({ id: clipId.level(e, 'bed'), label: `Bed at energy ${e}`, what: bed.join(' + '), detail: 'the always-on bed', set: null, file: null, seconds: LEVEL_SECONDS, energy: e, measure: true })
+        const est = (x) => (x == null ? 'silent' : `est. ${x.toFixed(1)} LUFS`)
+        clips.push({ id: clipId.level(e), label: `Energy ${e} · ${name}`, what: 'this layer', detail: est(facts.levels?.[k]), set: null, file: null, seconds: LEVEL_SECONDS, energy: e, measure: true })
+        if (ref) clips.push({ id: clipId.level(e, 'ref'), label: `Energy ${e} · ${ref}`, what: 'reference', detail: est(c.level.candidates.find((x) => x.name === ref)?.levels?.[k]), set: null, file: null, seconds: LEVEL_SECONDS, energy: e, measure: true })
+        if (bed.length) clips.push({ id: clipId.level(e, 'bed'), label: `Energy ${e} · bed`, what: bed.join(' + '), detail: 'always on', set: null, file: null, seconds: LEVEL_SECONDS, energy: e, measure: true })
       })
     } else if (kind === 'energy') {
       for (const sec of SWEEPS) clips.push({ id: `sweep:${sec}`, label: `Sweep 0 → 2 → 0, ${sec / 60 >= 1 ? `${sec / 60} min` : `${sec} s`}`, what: 'this layer alone', detail: 'rendered on first play (can take a minute)', set: null, file: null, seconds: sec, sweep: sweepKeys(sec) })

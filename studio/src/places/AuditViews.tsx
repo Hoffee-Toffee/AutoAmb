@@ -2,10 +2,11 @@
 // tab (state, what to listen for, what changed, flags, pass / waive / reset),
 // the project's matrix (layers × audits), and the warning shown before
 // publishing, building a pack or going live with audits not passed.
-import { useMemo, useState } from 'react'
-import { Badge, Button, Checkbox, Group, Modal, Paper, Select, Stack, Table, Text, Textarea, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
+import { useMemo, useRef, useState } from 'react'
+import { Badge, Button, Checkbox, CloseButton, Group, Modal, Paper, Select, Stack, Table, Text, Textarea, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { useDraft } from '../state/draft'
-import { AUDIT_COLOR, AUDIT_RANK, AUDIT_TEXT, kindsOf, useAudits, useLayerAudits, useRecordAudit, type Audit, type AuditState, type Gaps } from '../state/audits'
+import { AUDIT_COLOR, AUDIT_RANK, AUDIT_TEXT, kindsOf, useAudits, useCheckCounts, useChecks, useLayerAudits, useRecordAudit, type Audit, type AuditState, type Gaps, type ReelClip } from '../state/audits'
+import { AuditReel } from './AuditReel'
 
 function Dot({ state, size = 9, title }: { state: AuditState; size?: number; title: string }) {
   const color = AUDIT_COLOR[state]
@@ -19,15 +20,27 @@ function Dot({ state, size = 9, title }: { state: AuditState; size?: number; tit
   )
 }
 
-/** One dot per audit that applies, live against the draft. */
+/** A small orange count of automatic warnings (they never block anything). */
+function WarnCount({ n, title }: { n: number; title: string }) {
+  return (
+    <Tooltip label={title} openDelay={200}>
+      <span style={{ fontSize: 9, lineHeight: '11px', padding: '0 3px', borderRadius: 6, color: 'var(--mantine-color-dark-9)', background: 'var(--mantine-color-orange-5)', fontWeight: 700 }}>{n}</span>
+    </Tooltip>
+  )
+}
+
+/** One dot per audit that applies, live against the draft, and the count of automatic warnings. */
 export function AuditDots({ name, onOpen }: { name: string; onOpen?: () => void }) {
   const { kinds, live } = useLayerAudits(name)
+  const checks = useChecks(name)
   if (!live.length) return null
   const label = (a: Audit) => `${kinds.find((k) => k.id === a.kind)?.label ?? a.kind}: ${AUDIT_TEXT[a.state]}`
+  const warned = Object.values(checks.data?.counts ?? {}).reduce((x, n) => x + n, 0)
   return (
     <UnstyledButton onClick={onOpen} title="Audits" aria-label="Audits">
       <Group gap={3} wrap="nowrap">
         {live.map((a) => <Dot key={a.kind} state={a.state} size={8} title={label(a)} />)}
+        {warned > 0 && <WarnCount n={warned} title={`${warned} automatic warning(s), never blocking: see the Audits tab`} />}
       </Group>
     </UnstyledButton>
   )
@@ -45,6 +58,10 @@ export function AuditPanel({ name }: { name: string }) {
   const [reason, setReason] = useState<Record<string, string>>({})
   const [waiving, setWaiving] = useState<string | null>(null)
   const [wontFix, setWontFix] = useState<{ kind: string; i: number } | null>(null)
+  // The card the reel keys drive, and the clip a flag is about (F prefills it).
+  const [activeKind, setActiveKind] = useState<string | null>(null)
+  const [flagFile, setFlagFile] = useState<Record<string, string | null>>({})
+  const noteRefs = useRef(new Map<string, HTMLInputElement | null>())
 
   const run = async (kind: string, body: Parameters<typeof record>[0]) => {
     setBusy(kind)
@@ -56,6 +73,21 @@ export function AuditPanel({ name }: { name: string }) {
     } finally {
       setBusy(null)
     }
+  }
+  /** P in a reel: the same rules as the Passed button. */
+  const pass = (kind: string) => {
+    const s = saved.find((x) => x.kind === kind)
+    if (live.find((x) => x.kind === kind)?.state === 'passed') return
+    if (dirty) return setError('Save the layer before passing.')
+    if (s?.flags.some((f) => f.state === 'open')) return setError('Resolve the open flags first (fixed, or won\'t fix with a reason).')
+    void run(kind, { layer: name, kind, state: 'passed' })
+  }
+  /** F in a reel: the flag form, prefilled with the clip's set and file. */
+  const flagClip = (kind: string, clip: ReelClip | null) => {
+    setFlagSet((m) => ({ ...m, [kind]: clip?.set ?? null }))
+    setFlagFile((m) => ({ ...m, [kind]: clip?.file ?? null }))
+    if (clip && !(flagNote[kind] ?? '').trim()) setFlagNote((m) => ({ ...m, [kind]: `${clip.label}: ` }))
+    setTimeout(() => noteRefs.current.get(kind)?.focus(), 0)
   }
   if (!live.length) return <Text size="sm" c="dimmed">Loading audits…</Text>
 
@@ -73,7 +105,8 @@ export function AuditPanel({ name }: { name: string }) {
         const open = s.flags.map((f, i) => ({ ...f, i })).filter((f) => f.state === 'open')
         const done = s.flags.filter((f) => f.state !== 'open')
         return (
-          <Paper key={a.kind} withBorder p="xs">
+          <Paper key={a.kind} withBorder p="xs" onMouseDown={() => setActiveKind(a.kind)}
+            style={activeKind === a.kind ? { borderColor: 'var(--mantine-color-blue-6)' } : undefined}>
             <Stack gap={6}>
               <Group gap="xs" wrap="nowrap">
                 <Dot state={a.state} title={AUDIT_TEXT[a.state]} />
@@ -84,6 +117,8 @@ export function AuditPanel({ name }: { name: string }) {
                 {s.at && <Text size="xs" c="dimmed">{s.at.slice(0, 16).replace('T', ' ')}</Text>}
               </Group>
               <Text size="xs" c="dimmed">{k?.listen}</Text>
+              <AuditReel name={name} kind={a.kind} active={activeKind === a.kind} onActivate={() => setActiveKind(a.kind)}
+                onFlag={(clip) => flagClip(a.kind, clip)} onPass={() => pass(a.kind)} />
               {a.state === 'changed' && a.changes.length > 0 && (
                 <Stack gap={0}>
                   <Text size="xs" c="orange">{dirty && s.state !== 'changed' ? 'Your unsaved changes will reset it:' : 'Changed since passed:'}</Text>
@@ -111,6 +146,7 @@ export function AuditPanel({ name }: { name: string }) {
               {done.length > 0 && <Text size="xs" c="dimmed">{done.length} flag(s) resolved{done.some((f) => f.state === 'wont-fix') ? ` (won't fix: ${done.filter((f) => f.state === 'wont-fix').map((f) => f.reason).join('; ')})` : ''}</Text>}
               <Group gap={6} wrap="nowrap">
                 <TextInput size="xs" style={{ flex: 1 }} placeholder="Flag something heard…" value={flagNote[a.kind] ?? ''}
+                  ref={(el) => { noteRefs.current.set(a.kind, el) }}
                   onChange={(e) => setFlagNote({ ...flagNote, [a.kind]: e.currentTarget.value })} />
                 {sets.length > 1 && (
                   <Select size="xs" w={110} placeholder="any set" clearable data={sets} value={flagSet[a.kind] ?? null}
@@ -118,10 +154,17 @@ export function AuditPanel({ name }: { name: string }) {
                 )}
                 <Button size="compact-xs" color="red" variant="light" disabled={!(flagNote[a.kind] ?? '').trim()}
                   onClick={() => {
-                    void run(a.kind, { layer: name, kind: a.kind, flag: { add: { note: flagNote[a.kind], set: flagSet[a.kind] ?? null } } })
+                    void run(a.kind, { layer: name, kind: a.kind, flag: { add: { note: flagNote[a.kind], set: flagSet[a.kind] ?? null, file: flagFile[a.kind] ?? null } } })
                     setFlagNote({ ...flagNote, [a.kind]: '' })
+                    setFlagFile({ ...flagFile, [a.kind]: null })
                   }}>Flag</Button>
               </Group>
+              {flagFile[a.kind] && (
+                <Group gap={4} wrap="nowrap">
+                  <Text size="xs" c="dimmed">The flag is about {flagFile[a.kind]!.split('/').pop()}</Text>
+                  <CloseButton size="xs" aria-label="Not about one file" onClick={() => setFlagFile({ ...flagFile, [a.kind]: null })} />
+                </Group>
+              )}
               <Group gap={6}>
                 <Button size="compact-xs" color="green" loading={busy === a.kind} disabled={dirty || open.length > 0 || a.state === 'passed'}
                   title={dirty ? 'Save the layer first' : open.length ? 'Resolve the open flags first' : undefined}
@@ -150,6 +193,7 @@ export function AuditPanel({ name }: { name: string }) {
 /** Layers × audits for the whole project, most behind first (saved state). */
 export function AuditMatrix({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
   const q = useAudits()
+  const counts = useCheckCounts()
   const draft = useDraft((s) => s.draft)
   const [publishedOnly, setPublishedOnly] = useState(true)
   const rows = useMemo(() => {
@@ -172,6 +216,7 @@ export function AuditMatrix({ onOpenLayer }: { onOpenLayer: (n: string) => void 
           {(['flagged', 'changed', 'todo', 'waived', 'passed'] as AuditState[]).map((s) => (
             <Group key={s} gap={4}><Dot state={s} title={AUDIT_TEXT[s]} /><Text size="xs" c="dimmed">{AUDIT_TEXT[s]}</Text></Group>
           ))}
+          <Group gap={4}><WarnCount n={1} title="Automatic warnings" /><Text size="xs" c="dimmed">automatic warnings (never blocking){counts.data?.measuring ? ': measuring…' : ''}</Text></Group>
         </Group>
       </Group>
       <Table striped highlightOnHover withTableBorder verticalSpacing={2} fz="xs">
@@ -187,9 +232,13 @@ export function AuditMatrix({ onOpenLayer }: { onOpenLayer: (n: string) => void 
               <Table.Td>{n}</Table.Td>
               {kinds.map((k) => {
                 const a = list.find((x) => x.kind === k.id)
+                const w = counts.data?.counts[n]?.[k.id] ?? 0
                 return (
                   <Table.Td key={k.id} ta="center">
-                    {a ? <Dot state={a.state} title={`${n} · ${k.label}: ${AUDIT_TEXT[a.state]}${a.changes.length ? ` (${a.changes.slice(0, 3).join('; ')})` : ''}`} /> : <Text span size="xs" c="dimmed">·</Text>}
+                    <Group gap={3} justify="center" wrap="nowrap">
+                      {a ? <Dot state={a.state} title={`${n} · ${k.label}: ${AUDIT_TEXT[a.state]}${a.changes.length ? ` (${a.changes.slice(0, 3).join('; ')})` : ''}`} /> : <Text span size="xs" c="dimmed">·</Text>}
+                      {a && w > 0 && <WarnCount n={w} title={`${w} automatic warning(s): open the layer's Audits tab`} />}
+                    </Group>
                   </Table.Td>
                 )
               })}

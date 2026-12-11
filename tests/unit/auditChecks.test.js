@@ -20,6 +20,10 @@ describe('audit checks: levels', () => {
     expect(lv[0]).toBeNull()
     expect(lv[1]).toBeCloseTo(-22, 1)
     expect(lv[2]).toBeCloseTo(-22 - 6.02, 1)
+    // Two sets: one sound at a time (power mean), or stems playing together (summed, +3 dB).
+    const two = { a: [file({ volumes: [1, 1, 1] })], b: [file({ volumes: [1, 1, 1] })] }
+    expect(layerLevels(two)[1]).toBeCloseTo(-20, 1)
+    expect(layerLevels(two, 1, { sum: true })[1]).toBeCloseTo(-17, 0)
   })
 
   test('a layer far under its tag\'s median and reference may be too quiet; within the threshold it is fine', () => {

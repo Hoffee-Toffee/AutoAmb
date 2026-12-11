@@ -65,3 +65,54 @@ export function useRecordAudit() {
     return r
   }
 }
+
+// ── reels and automatic checks (AUDIT-SPEC.md §1; src/studio/reels.js) ──
+/** An automatic warning: never blocks, never passes; `clip` is the clip it relates to. */
+export interface AuditWarning { kind: string; clip: string; set: string | null; file: string | null; text: string }
+export interface Checks {
+  layer: string
+  levels: (number | null)[] | null
+  level: { tag: string; median: (number | null)[]; reference: string | null; defaultReference: string | null; candidates: { name: string; levels: (number | null)[] | null }[] } | null
+  warnings: AuditWarning[]
+  counts: Record<string, number>
+  bed: string[]
+}
+export interface ReelClip {
+  id: string
+  label: string
+  what: string
+  detail: string
+  set: string | null
+  file: string | null
+  seconds: number
+  warn: string[]
+  /** Across energy: the energy along the clip, [[seconds, energy]]. */
+  sweep?: [number, number][]
+  measure?: boolean
+}
+export interface Reel { layer: string; kind: string; listen: string; clips: ReelClip[]; note: string | null }
+export interface ClipAudio { url: string; type: string; lufs: number | null }
+
+// Under ['audits', …], so a save or a recorded decision refreshes them too.
+export const useChecks = (name: string) =>
+  useQuery({ queryKey: ['audits', 'checks', name], queryFn: () => api<Checks>(`/api/audits/checks?layer=${encodeURIComponent(name)}`), staleTime: 30_000, retry: false })
+export const useReel = (name: string, kind: string) =>
+  useQuery({ queryKey: ['audits', 'reel', name, kind], queryFn: () => api<Reel>(`/api/audits/reel?layer=${encodeURIComponent(name)}&kind=${kind}`), staleTime: 30_000, retry: false })
+/** Warning counts per layer and kind, for the matrix (measured in the background on first ask). */
+export const useCheckCounts = () =>
+  useQuery({
+    queryKey: ['audits', 'counts'],
+    queryFn: () => api<{ counts: Record<string, Record<string, number>>; measuring: boolean; error: string | null }>('/api/audits/checks'),
+    refetchInterval: (q) => (q.state.data?.measuring ? 4000 : false),
+  })
+export const clipAudio = (name: string, kind: string, id: string) =>
+  api<ClipAudio>(`/api/audits/clip?layer=${encodeURIComponent(name)}&kind=${kind}&id=${encodeURIComponent(id)}`)
+
+/** Set (or clear, null) the Level reference for a tag. */
+export function useSetReference() {
+  const qc = useQueryClient()
+  return async (tag: string, layer: string | null) => {
+    await api('/api/audits/reference', { method: 'POST', body: { tag, layer } })
+    await qc.invalidateQueries({ queryKey: ['audits'] })
+  }
+}

@@ -62,11 +62,12 @@ export const clipId = {
 /**
  * A layer's level as played at each energy (LUFS): per set on at that energy,
  * the median of its files' loudness as played plus its volume; the sets
- * combined as a power mean; plus the master volume. An estimate (panning,
+ * combined as a power mean (one sound at a time), or summed for stems (`sum`:
+ * they play together); plus the master volume. An estimate (panning,
  * distance, ducking, density and the limiter aren't in it): read differences
  * of several dB, not one or two.
  */
-export function layerLevels(sets, master = 1) {
+export function layerLevels(sets, master = 1, { sum = false } = {}) {
   return ENERGIES.map((_, k) => {
     const parts = []
     for (const files of Object.values(sets ?? {})) {
@@ -75,7 +76,8 @@ export function layerLevels(sets, master = 1) {
       if (m !== null && v > 0) parts.push(m + dbOf(v))
     }
     if (!parts.length) return null
-    return r1(10 * Math.log10(parts.reduce((a, l) => a + 10 ** (l / 10), 0) / parts.length) + dbOf(master))
+    const power = parts.reduce((a, l) => a + 10 ** (l / 10), 0)
+    return r1(10 * Math.log10(sum ? power : power / parts.length) + dbOf(master))
   })
 }
 
