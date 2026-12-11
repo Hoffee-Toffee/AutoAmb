@@ -203,6 +203,11 @@ as sizing for our own load ("one stream fits in N % of the VM"), not as a publis
   journalctl -u autoamb-deploy -n 50     # what each deploy did
   ```
 
+- **Automatic Ubuntu updates** would restart the streams too: `needrestart` restarts services that use an upgraded
+  library (it did at 19:51 on 2026-12-11). `scripts/oracle/needrestart-autoamb.conf` leaves them out; they pick up
+  new libraries at the next deploy. Install it with
+  `sudo cp ~/AutoAmb/scripts/oracle/needrestart-autoamb.conf /etc/needrestart/conf.d/autoamb.conf`.
+
 ## Housekeeping
 
 - **Trial:** the first 30 days come with credit (shown in your local currency). Keep A1 at 2 OCPUs / 12 GB in
