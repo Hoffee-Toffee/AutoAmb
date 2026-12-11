@@ -1,0 +1,12 @@
+# On every 10 minutes of the clock (:00, :10, :20 …): autoamb-deploy.service. Install: see that file.
+# For something urgent, run it now: sudo systemctl start autoamb-deploy
+[Unit]
+Description=AutoAmb: check for a new main every 10 minutes
+
+[Timer]
+OnCalendar=*:0/10
+AccuracySec=15s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

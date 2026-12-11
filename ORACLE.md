@@ -172,6 +172,29 @@ scp oracle:~/AutoAmb/bench-reports/oracle-a1-* bench-reports/
 It's ignored here too, so it's read locally and never pushed. Numbers drawn from it for HOSTING-SPEC are written
 as sizing for our own load ("one stream fits in N % of the VM"), not as a published benchmark of Oracle.
 
+## Deploys: push to main
+
+`autoamb-deploy.timer` checks GitHub for a new `main` every 10 minutes, on the clock (:00, :10 …), and runs
+`scripts/oracle/deploy.sh`. Pushing to `main` is the only step; the script's header covers the details.
+
+- **What it does:**
+  - updates the checkout and runs `npm ci` if dependencies changed;
+  - refreshes the installed units;
+  - restarts running `autoamb-stream@` units one at a time, and only for changes a stream uses (the loop is built
+    first).
+- **If something fails** (`npm ci`, the loop build, or a stream that won't stay up for 2 minutes): it rolls back and
+  marks the commit bad. Either way it pushes the result to the egress ntfy topic.
+- **To deploy right away:** `sudo systemctl start autoamb-deploy`.
+- **Audio:** the library isn't in git. A push that needs new audio files also needs `host-bundle` copied over.
+- **One-time install** (the checkout on `main`):
+
+  ```bash
+  git -C ~/AutoAmb checkout main
+  sudo cp ~/AutoAmb/scripts/oracle/autoamb-deploy.{service,timer} /etc/systemd/system/
+  sudo systemctl daemon-reload && sudo systemctl enable --now autoamb-deploy.timer
+  journalctl -u autoamb-deploy -n 50     # what each deploy did
+  ```
+
 ## Housekeeping
 
 - **Trial:** the first 30 days come with credit (shown in your local currency). Keep A1 at 2 OCPUs / 12 GB in

@@ -1,0 +1,24 @@
+# Deploy main to this host (scripts/oracle/deploy.sh): fetch, update, restart streams if needed, roll back on failure.
+# Run every 10 minutes (on the clock) by autoamb-deploy.timer. Install once:
+#
+#   sudo cp scripts/oracle/autoamb-deploy.service scripts/oracle/autoamb-deploy.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now autoamb-deploy.timer
+#   journalctl -u autoamb-deploy -n 50            # what each deploy did
+#
+# The checkout must be on main. Pushes go to NTFY_TOPIC in ~/.autoamb/egress.env.
+[Unit]
+Description=AutoAmb: deploy main
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/AutoAmb
+Environment=FFMPEG_PATH=/home/ubuntu/opt/ffmpeg/bin/ffmpeg
+Environment=FFPROBE_PATH=/home/ubuntu/opt/ffmpeg/bin/ffprobe
+EnvironmentFile=-/home/ubuntu/.autoamb/egress.env
+ExecStart=/bin/bash /home/ubuntu/AutoAmb/scripts/oracle/deploy.sh
+# A deploy can build loops and wait on restarts; it should never be cut short.
+TimeoutStartSec=2h

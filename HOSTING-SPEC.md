@@ -101,27 +101,29 @@ A1, 2 OCPU (Neoverse-N1), 12 GB:
   the text-free 2.5 s pieces, keyframes every 2.5 s) adds ~14 % with the bar as it is (text on 83 % of the
   time) and 5x with occasional text (17 %): 12.2x.
 
-**First measure, then change.** Node mostly coordinates; FFmpeg does the audio work. So a rewrite of the
-coordination in another language gains little by itself. Today, per 15 s chunk:
+**CPU: the plan (2026-12-11).** On the Oracle VM the CPU is the limit, so the audio render is what to make
+cheaper. Where the time goes, measured: every chunk decodes each sound **from its first sample** and trims
+to where the chunk is (on purpose: a resumed sound is then sample-identical to a continuous one, so aligned
+stems stay aligned). A sound 4 minutes in costs 4 minutes of decoding and resampling in every chunk it plays
+in: 15 s from 4 min into an Ogg bed took 1.27 s, against 0.14 s seeking there directly (9x; dev PC). Beds
+and music stems spend most of their time far in. In order:
 
-- one FFmpeg process is started (`src/processor/chunkProcessor.js`) with a filter graph of every sound in the
-  chunk, which decodes each source Ogg/MP3 again from its seek point;
-- the chunk is written as a 32-bit float WAV to disk, then read back by the writer and piped to the encoder.
-
-**Cheap experiments, in order:**
-
-1. **Profile a chunk:** how its time splits between process start-up, building the graph, decoding and
-   filtering. `AUTOAMB_DUMP_DIR` already records each chunk's exact FFmpeg arguments for replaying.
-2. **Pre-decoded library on the host:** decode every file once to raw PCM or WAV (~11 GB at 48 kHz stereo
-   16-bit; fits Oracle's disk). FFmpeg then reads samples instead of decoding Vorbis every chunk.
-3. **Chunks through a pipe, not a file:** skip the WAV round trip through the disk.
-4. **A longer-lived FFmpeg per stream,** if start-up turns out to be a real share.
-
-**The big lever, if needed: a native mixer.** A long-running process (Rust: Symphonia to decode, then plain gain
-ramps and sums) with a cache of decoded audio could render several times faster, and one process could serve
-several streams from the same cache. The streamer already sends raw PCM into the encoder's stdin, so a new
-renderer swaps in behind that interface with nothing else changing. It's worth it only if the benches show CPU
-running out before the bandwidth limit does (on Oracle: ~6 streams at 1080p).
+1. **Profile it:** log per chunk the sounds, the sum of their offsets and the render time (the runs file),
+   to confirm the share before building. `AUTOAMB_DUMP_DIR` records each chunk's FFmpeg arguments for replay.
+2. **Render each sound once (the big one):** the start-dependent part of a sound (resample, cut, fades,
+   distance, pitch) is rendered once for its whole length to PCM (`out/cache/events/<hash>`), and chunks
+   read their slice at an exact sample (PCM seeks exactly; Ogg and MP3 don't). Same samples as now, so stems
+   and restarts stay exact, but each sound costs its length once instead of once per chunk times its
+   offset. Only sounds playing now are kept. Supersedes the old "pre-decode the whole library" idea.
+3. **Share chunks between streams of the same soundscape:** main and debug mix the same audio; render
+   each chunk once.
+4. **One render queue per host,** as many workers as cores, earliest deadline first, for every stream; and
+   **staggered chunk grids** (an offset per stream), so renders never pile up (the 5-stream cliff:
+   ten renders on two cores). `-threads 1` per render.
+5. **Chunk length is free to rebalance:** longer chunks start fewer processes but need a longer lead and
+   pick up config changes later. Measure 15 s against 30 s once 2 is in (it changes the trade).
+6. Later, if still short: chunks through a pipe instead of a WAV round trip; then a native mixer (Rust:
+   Symphonia and plain gain sums) behind the same PCM interface to the encoder.
 
 **Video** is not the cost in loop mode: the loop is built once and copied. Segment mode (stepped overlays)
 needs a cheaper picture graph more than a faster encoder (STREAM-SPEC 1.3).
@@ -192,9 +194,12 @@ process, shows the live state from `status.json` (alive if written within 15 s),
 
 For a host, in steps. Each step works without the next.
 
-1. **By hand (now):** `host-bundle` and `scp` for the audio, `git pull` on the host for the engine and config,
-   the key copied to the host's `~/.autoamb/keys.json` once, `systemctl restart autoamb-stream@main` to apply.
-   The Studio isn't involved.
+1. **Now:**
+   - The engine and config reach the host by a push to `main`. `autoamb-deploy.timer` pulls the push within 10
+     minutes and restarts the streams that need it, rolling back on failure (ORACLE.md, "Deploys").
+   - The audio goes by `host-bundle` and `scp`.
+   - The key is copied once, to the host's `~/.autoamb/keys.json`.
+   - The Studio isn't involved.
 2. **Scripts on the PC (next):** `npm run host -- status|sync|restart <host>` over plain SSH (Windows has
    OpenSSH). `status` copies the host's `status.json` and `runs/` into `out/hosts/<host>/…`. `sync` is
    section 3's manifest sync. `restart` runs systemctl. No server on the host, no open ports.
