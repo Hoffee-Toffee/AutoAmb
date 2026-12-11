@@ -161,9 +161,16 @@ What to look for in the report, on top of the home box's:
 
 ## 5. Send it back (LINUX.md step 6)
 
-```bash
-git add bench-reports/ && git commit -m "Host bench: oracle-a1" && git push
+Not through git: the repo is public, and Oracle's terms forbid disclosing benchmarks of its services (see
+Housekeeping). `bench-reports/oracle-*` is gitignored (except the home box's `oracle-sim-*` stand-in), so the
+report stays on the VM. From the Windows PC:
+
+```powershell
+scp oracle:~/AutoAmb/bench-reports/oracle-a1-* bench-reports/
 ```
+
+It's ignored here too, so it's read locally and never pushed. Numbers drawn from it for HOSTING-SPEC are written
+as sizing for our own load ("one stream fits in N % of the VM"), not as a published benchmark of Oracle.
 
 ## Housekeeping
 
@@ -177,8 +184,8 @@ git add bench-reports/ && git commit -m "Host bench: oracle-a1" && git push
 - **Budget alert:** Billing → Budgets → a $1 budget with an email alert catches anything that isn't free.
 - **Terms (Cloud Services Agreement, online, SG, v040119):** two clauses matter here.
   - §1.3(b) forbids performing *or disclosing* "any benchmarking or availability testing of the Services".
-    Sizing our own stream's load is fine to do; keep the `oracle-a1` bench reports private (a private repo is
-    fine), and don't post the numbers publicly as an Oracle benchmark.
+    Sizing our own stream's load is fine to do; the `oracle-*` bench reports stay off the public repo (step 5),
+    and the numbers aren't posted as an Oracle benchmark.
   - §3.3, §8.1 and §10.1: the stream's content, and the rights to it, are entirely ours. Sending it to YouTube
     is "a distribution by You and not by Oracle", we'd have to defend Oracle against any infringement claim,
     and infringement breaks the acceptable use policy, which §9.3 lets Oracle suspend for.
