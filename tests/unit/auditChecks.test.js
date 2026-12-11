@@ -33,7 +33,7 @@ describe('audit checks: levels', () => {
     const level = ws.filter((w) => w.kind === 'level')
     expect(level).toHaveLength(3) // energy 0, 1, 2
     expect(level[0].text).toMatch(/under the necro median.*may be too quiet/)
-    expect(level[0].clip).toBe('level:0:layer')
+    expect(level[0].clip).toBe('level:0:with')
     const near = layer('n', { s: [file({ loudness: -21 - THRESHOLDS.levelLu + 0.5 })] })
     expect(kinds(checkLayer(near, { layers: [...others, near] }))).not.toContain('level')
   })

@@ -92,10 +92,20 @@ describe.skipIf(!hasFfmpeg)('studio server: audit reels and checks', () => {
     const even = await studio.get(`/api/audits/reel?${q({ layer: 'drip', kind: 'evenness' })}`)
     expect(even.data.clips.every((c) => c.seconds <= 3)).toBe(true)
     const level = await studio.get(`/api/audits/reel?${q({ layer: 'necro_swarm', kind: 'level' })}`)
-    expect(level.data.clips.map((c) => c.id).slice(0, 3)).toEqual(['level:0:layer', 'level:0:ref', 'level:0:bed'])
-    const clip = await clipFile('necro_swarm', 'level', 'level:2:layer')
-    expect(durationOf(clip.file)).toBeCloseTo(6, 1)
+    expect(level.data.clips.map((c) => c.id).slice(0, 6)).toEqual(['level:0:without', 'level:0:with', 'level:1:without', 'level:1:with', 'level:1:down', 'level:1:up'])
+    // The same stretch of mix with and without the layer: the layer adds to it.
+    const without = await clipFile('necro_swarm', 'level', 'level:2:without')
+    const clip = await clipFile('necro_swarm', 'level', 'level:2:with')
+    expect(durationOf(clip.file)).toBeCloseTo(8, 1)
     expect(clip.lufs).toBeLessThan(-10)
+    expect(clip.lufs).toBeGreaterThan(without.lufs)
+    const up = await clipFile('necro_swarm', 'level', 'level:1:up')
+    const down = await clipFile('necro_swarm', 'level', 'level:1:down')
+    expect(up.lufs).toBeGreaterThan(down.lufs)
+    // Across energy: low, mid and high in the mix, 20 s each.
+    const energy = await studio.get(`/api/audits/reel?${q({ layer: 'necro_swarm', kind: 'energy' })}`)
+    expect(energy.data.clips.map((c) => c.id)).toEqual(['ctx:0', 'ctx:1', 'ctx:2'])
+    expect(durationOf((await clipFile('necro_swarm', 'energy', 'ctx:2')).file)).toBeCloseTo(20, 1)
   }, 180_000)
 
   test('the reference per tag is kept in audits.json, changes the checks, and resets no audit', async () => {

@@ -27,20 +27,21 @@ import { builtInFades, crossfadeSeconds, usesAutoCrossfade } from '../utils/quie
 import { envelopeOf } from '../utils/envelopes.js'
 import { seamPlan } from '../utils/seam.js'
 import { ffmpegPath, measureAudio } from '../utils/ffmpeg.js'
-import { appliesTo } from '../project/audits.js'
+import { loopsFiles } from '../project/audits.js'
 import { checkLayer, layerLevels, defaultReference, countByKind, clipId, median, ENERGIES } from '../project/auditChecks.js'
 
 /** Bump when what a clip sounds like changes for the same inputs (old renders are then not reused). */
-const CLIP_VERSION = 1
+const CLIP_VERSION = 2
 const SEED = 'audit'
 const T = 1_764_000_000 // on the chunk and epoch grids
-const LEVEL_SECONDS = 6
+const LEVEL_SECONDS = 8
+const ENERGY_SECONDS = 20
+const NUDGE_DB = 3 // the Level reel's "a little quieter / louder" versions
 const EVEN_SECONDS = 3
 const END_PART = 1.5
 const START_PART = 0.5
 const BREATH = 0.4 // silence between a file's end and its start in an Ends clip
 const EDGE = 0.08 // the reel's own fade where it cuts a sound short
-const SWEEPS = [90, 180]
 
 const clamp2 = (x) => Math.max(0, Math.min(2, x))
 const dbOf = (x) => (x > 0 ? 20 * Math.log10(x) : -Infinity)
@@ -53,8 +54,8 @@ const LISTEN = {
   ends: 'The end of each file (last 1.5 s), a breath, then its start (0.5 s), with the fades as played: clicks, cut-off tails, hard starts.',
   joins: 'Each loop seam (the end running into the start, overlapped as the engine does): dips, clicks, gaps, doubling.',
   evenness: 'Every file of each set, 3 s each, at its level as played: one sticking out, or wrong for its set.',
-  level: 'The layer, then its reference and the always-on bed, at energy 0, 1 and 2 (6 s each): too loud or quiet against its kind and the bed.',
-  energy: 'The layer alone, energy swept 0 → 2 → 0: density, rhythm, spacing, panning, pitch.',
+  level: 'The same 8 s of mix (the always-on bed and the tag\'s reference) without the layer, then with it, at energy 0, 1 and 2; at 1 also with the layer ${NUDGE_DB} dB down and up: does it sit right in the mix?',
+  energy: 'The layer in the mix (bed and reference) at low, mid and high energy, 20 s each: density, rhythm, spacing and level as energy rises.',
   comings: '',
 }
 
@@ -68,20 +69,8 @@ export function soloLayer(base, { rhythm = false } = {}) {
   return layer
 }
 
-/**
- * Whether a set's files run into themselves end to start, so their loop seams
- * are heard: a held file, a bed or stems, a crossfade, or no spacing (in a
- * layer the Joins audit applies to). Spaced one-shots of an always-on layer
- * don't: only its epoch handovers are joins.
- */
-export function loopsFiles(src, set) {
-  const s = src?.sets?.[set] ?? {}
-  if (!appliesTo('joins', src ?? {})) return false
-  return Boolean(
-    [src.hold].flat().includes('file') || src.preset === 'bed' || src.preset === 'stems' ||
-      src.crossfade != null || s.crossfade != null || src.spacing === 0 || s.spacing === 0,
-  )
-}
+/** Whether a set's files run into themselves (see audits.js); spaced one-shots of an always-on layer don't. */
+export { loopsFiles }
 
 /** Convert a rendered WAV (32-bit float) to 16-bit PCM at `out`. */
 function toPcm16(src, out) {
@@ -285,29 +274,42 @@ export function createReels(deps) {
         const lufs = typeof f.loudness === 'number' && f.loudness > -60 ? `${(f.loudness + f.gainDb + dbOf(m.vmax) + dbOf(facts.master)).toFixed(1)} LUFS as played` : 'not measured'
         clips.push({ id: clipId.even(set, f.path), label: short(f.path), what: set, detail: lufs, set, file: f.path, seconds: r2(Math.min(EVEN_SECONDS, m.duration)) })
       })
-    } else if (kind === 'level') {
-      const c = await checks(s, name, references)
-      const ref = c.level?.reference && c.level.reference !== name ? c.level.reference : null
-      const bed = facts.always ? [] : c.bed
-      ENERGIES.forEach((e, k) => {
-        const est = (x) => (x == null ? 'silent' : `est. ${x.toFixed(1)} LUFS`)
-        clips.push({ id: clipId.level(e), label: `Energy ${e} · ${name}`, what: 'this layer', detail: est(facts.levels?.[k]), set: null, file: null, seconds: LEVEL_SECONDS, energy: e, measure: true })
-        if (ref) clips.push({ id: clipId.level(e, 'ref'), label: `Energy ${e} · ${ref}`, what: 'reference', detail: est(c.level.candidates.find((x) => x.name === ref)?.levels?.[k]), set: null, file: null, seconds: LEVEL_SECONDS, energy: e, measure: true })
-        if (bed.length) clips.push({ id: clipId.level(e, 'bed'), label: `Energy ${e} · bed`, what: bed.join(' + '), detail: 'always on', set: null, file: null, seconds: LEVEL_SECONDS, energy: e, measure: true })
-      })
-    } else if (kind === 'energy') {
-      for (const sec of SWEEPS) clips.push({ id: `sweep:${sec}`, label: `Sweep 0 → 2 → 0, ${sec / 60 >= 1 ? `${sec / 60} min` : `${sec} s`}`, what: 'this layer alone', detail: 'rendered on first play (can take a minute)', set: null, file: null, seconds: sec, sweep: sweepKeys(sec) })
+    } else if (kind === 'level' || kind === 'energy') {
+      const ctx = await contextOf(s, name, references)
+      const mix = ctx.length ? ctx.join(' + ') : null
+      const est = (x) => (x == null ? 'silent alone' : `alone est. ${x.toFixed(1)} LUFS`)
+      if (!mix) text = 'No always-on bed and no reference, so there is no mix to hear it in: the clips are the layer alone.'
+      if (kind === 'level') {
+        ENERGIES.forEach((e, k) => {
+          if (mix) clips.push({ id: clipId.level(e, 'without'), label: `Energy ${e} · mix without it`, what: mix, detail: 'the context', set: null, file: null, seconds: LEVEL_SECONDS, energy: e, measure: true })
+          clips.push({ id: clipId.level(e, 'with'), label: `Energy ${e} · mix with ${name}`, what: mix ? `${mix} + ${name}` : name, detail: est(facts.levels?.[k]), set: null, file: null, seconds: LEVEL_SECONDS, energy: e, measure: true })
+          if (e === 1) {
+            for (const [who, db] of [['down', -NUDGE_DB], ['up', NUDGE_DB]]) {
+              clips.push({ id: clipId.level(e, who), label: `Energy ${e} · with ${name} ${db > 0 ? '+' : '−'}${NUDGE_DB} dB`, what: mix ? `${mix} + ${name}` : name, detail: `as if its volume were ${db > 0 ? 'up' : 'down'} ${NUDGE_DB} dB`, set: null, file: null, seconds: LEVEL_SECONDS, energy: e, measure: true })
+            }
+          }
+        })
+      } else {
+        const names = ['Low', 'Mid', 'High']
+        ENERGIES.forEach((e, k) => {
+          clips.push({ id: `ctx:${e}`, label: `${names[k]} (energy ${e}) · ${name} in the mix`, what: mix ? `${mix} + ${name}` : name, detail: `layer intensity ${r2(clamp2(followIntensity(facts.layerData, e)))}, rhythm on`, set: null, file: null, seconds: ENERGY_SECONDS, energy: e, measure: true })
+        })
+      }
     } else if (kind === 'comings') {
       text = 'No reel yet: listen with the transport (Listen place) and tick it by hand.'
     }
     for (const c of clips) c.warn = warnOf(c.id)
-    // Warned clips first (in their own order), then the rest; Level keeps its alternation (layer, reference, bed).
-    const ordered = kind === 'level' ? clips : [...clips.filter((c) => c.warn.length), ...clips.filter((c) => !c.warn.length)]
+    // Warned clips first (in their own order), then the rest; Level and Across energy keep their order.
+    const ordered = kind === 'level' || kind === 'energy' ? clips : [...clips.filter((c) => c.warn.length), ...clips.filter((c) => !c.warn.length)]
     return { layer: name, kind, listen: LISTEN[kind] ?? '', clips: ordered, note: text }
   }
 
-  /** The energy sweep 0 → 2 → 0 over `sec` s: [[seconds, energy]]. */
-  const sweepKeys = (sec) => [[0, 0], [sec / 2, 2], [sec, 0]]
+  /** The mix a layer is heard in for Level and Across energy: the always-on bed and its tag's reference (not itself). */
+  async function contextOf(s, name, references) {
+    const c = await checks(s, name, references)
+    const ref = c.level?.reference && c.level.reference !== name ? [c.level.reference] : []
+    return [...new Set([...bedOf(s, name), ...ref])].filter((n) => layerIn(s.compiled, n))
+  }
 
   // ── clip audio ──
   /** Render the window [from, to) of some events (engine form) to `out`. */
@@ -341,18 +343,45 @@ export function createReels(deps) {
     return e
   }
 
-  /** Forced-energy solo setup for some layers (the Level clips). */
-  async function forcedScape(s, names, g) {
+  /**
+   * Some layers at a forced energy, each always on (the Level and Across-energy
+   * clips). `rhythm`: the layers that keep their rhythm; `gainDb`: { layer: dB }.
+   */
+  async function forcedScape(s, names, g, { rhythm = [], gainDb = {} } = {}) {
     const layers = {}
     const files = {}
     for (const n of names) {
-      layers[n] = soloLayer(layerIn(s.compiled, n))
+      layers[n] = soloLayer(layerIn(s.compiled, n), { rhythm: rhythm.includes(n) })
       files[n] = await filesFor(s.compiled, n)
     }
     const norm = normalizeLayers(layers)
     const cfg = { ...s.compiled, director: {}, layers, config: { ...s.compiled.config, seed: SEED, startTime: T, constantEpoch: 3600 } }
     const director = { intensityAt: (n, _t) => clamp2(followIntensity(norm[n], g)), activationsInRange: () => [] }
-    return { cfg, sc: createSoundscape(cfg, files, { director, notBefore: T }) }
+    const sc = createSoundscape(cfg, files, { director, notBefore: T })
+    const scaled = Object.entries(gainDb).filter(([, db]) => db)
+    if (!scaled.length) return { cfg, sc }
+    const gains = Object.fromEntries(scaled.map(([n, db]) => [n, 10 ** (db / 20)]))
+    const scale = (e) => {
+      const k = gains[e.layer]
+      if (!k) return e
+      return { ...e, startVolume: e.startVolume * k, endVolume: e.endVolume * k, volumeEnvelope: e.volumeEnvelope?.map((p) => ({ ...p, volume: p.volume * k })) }
+    }
+    return { cfg, sc: { ...sc, eventsInWindow: (...args) => sc.eventsInWindow(...args).map(scale) } }
+  }
+
+  /**
+   * A clip of the mix at energy `g`: the context layers, with or without `name`
+   * (nudged by `gainDb`), from just before the layer's first sound, so the
+   * with and without clips are the same stretch of the same mix.
+   */
+  async function mixClip(s, name, ctx, g, { withLayer, gainDb = 0, rhythm = false, seconds }, out) {
+    const all = [...ctx, name]
+    const opts = { rhythm: rhythm ? [name] : [], gainDb: { [name]: gainDb } }
+    const full = await forcedScape(s, all, g, opts)
+    const first = full.sc.eventsInWindow(T, T + 600, { includeEarlier: false }).find((e) => e.layer === name && e.start >= T)
+    const from = Math.round((first ? Math.max(T, first.start - 0.5) : T) * 100) / 100
+    const { cfg, sc } = withLayer ? full : await forcedScape(s, ctx, g, opts)
+    await renderScape(s, sc, from, from + seconds, out, cfg)
   }
 
   /** The cache key and the recipe of a clip. */
@@ -405,43 +434,25 @@ export function createReels(deps) {
         await renderScape(s, sc, at - 3, at + 3, out, cfg)
       } }
     }
-    if (type === 'level') {
+    if (type === 'level' || type === 'ctx') {
       const g = Number(a)
-      const who = rest[0] ?? 'layer'
-      let names = [name]
-      if (who === 'ref') {
-        const c = await checks(s, name, references)
-        names = [c.level?.reference].filter(Boolean)
-      } else if (who === 'bed') names = bedOf(s, name)
-      if (!names.length) throw Object.assign(new Error('nothing to play'), { status: 404 })
+      if (!ENERGIES.includes(g)) throw Object.assign(new Error('energy: 0, 1 or 2'), { status: 400 })
+      const who = type === 'ctx' ? 'with' : rest[0] ?? 'with'
+      if (!['with', 'without', 'up', 'down'].includes(who)) throw Object.assign(new Error(`unknown clip ${id}`), { status: 400 })
+      const ctx = await contextOf(s, name, references)
+      if (who === 'without' && !ctx.length) throw Object.assign(new Error('no mix to play'), { status: 404 })
+      const opts = {
+        withLayer: who !== 'without',
+        gainDb: who === 'up' ? NUDGE_DB : who === 'down' ? -NUDGE_DB : 0,
+        rhythm: type === 'ctx',
+        seconds: type === 'ctx' ? ENERGY_SECONDS : LEVEL_SECONDS,
+      }
       return {
-        key: sha([CLIP_VERSION, 'level', s.key, names, g]),
+        key: sha([CLIP_VERSION, type, s.key, name, ctx, g, opts]),
         ext: 'wav',
         measure: true,
-        run: async (out) => {
-          const { cfg, sc } = await forcedScape(s, names, g)
-          // Start where the first sound does (a sparse layer may be quiet for a while).
-          const first = sc.eventsInWindow(T, T + 600, { includeEarlier: false }).find((e) => e.start >= T)
-          const from = Math.round((first ? Math.max(T, first.start - 0.3) : T) * 100) / 100
-          await renderScape(s, sc, from, from + LEVEL_SECONDS, out, cfg)
-        },
+        run: (out) => mixClip(s, name, ctx, g, opts, out),
       }
-    }
-    if (type === 'sweep') {
-      const sec = Number(a)
-      if (!SWEEPS.includes(sec)) throw Object.assign(new Error('sweep: 90 or 180 s'), { status: 400 })
-      // The global energy swept 0 → 2 → 0, as this layer follows it (its intensity range).
-      const ld = facts.layerData
-      const keys = []
-      for (let i = 0; i <= 16; i++) {
-        const t = (sec * i) / 16
-        const g = i <= 8 ? i / 4 : (16 - i) / 4
-        keys.push([r2(t), r2(clamp2(followIntensity(ld, g)))])
-      }
-      return { key: sha([CLIP_VERSION, 'sweep', s.key, name, sec]), ext: 'flac', run: async (out) => {
-        const r = await deps.audition(s, name, sec, keys, SEED)
-        writeFileSync(out, readFileSync(r.file))
-      } }
     }
     throw Object.assign(new Error(`unknown clip ${id}`), { status: 400 })
   }

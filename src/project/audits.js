@@ -22,11 +22,11 @@ import { hash32 } from '../utils/hash.js'
  * then reads "engine changed").
  */
 export const AUDIT_KINDS = [
-  { id: 'level', label: 'Level', version: 1, listen: 'Too loud or quiet against its kind (the tag\'s reference layer) and the always-on bed, at energy 0, 1 and 2.' },
+  { id: 'level', label: 'Level', version: 1, listen: 'The same stretch of mix (the always-on bed and the tag\'s reference layer) without it, then with it, at energy 0, 1 and 2; at 1 also 3 dB down and up: too loud or quiet in the mix?' },
   { id: 'evenness', label: 'Set evenness', version: 1, listen: 'Every file of each set at its level as played: one sticking out, or wrong for its set.' },
-  { id: 'ends', label: 'Ends', version: 1, listen: 'Each file\'s start and end with the layer\'s fades: clicks, cut-off tails, hard starts.' },
-  { id: 'joins', label: 'Joins', version: 1, listen: 'Every loop seam (end into start), and the 5-minute join if always on: dips, clicks, gaps, doubling.' },
-  { id: 'energy', label: 'Across energy', version: 1, listen: 'The layer alone, swept 0 → 2 → 0: density, rhythm, spacing, panning, pitch.' },
+  { id: 'ends', label: 'Ends', version: 1, listen: 'Each file on its own, not a loop: how it stops (its last 1.5 s) and, after a pause, how it starts, with the layer\'s fades: clicks, cut-off tails, hard starts.' },
+  { id: 'joins', label: 'Joins', version: 1, listen: 'Every loop seam (a file running into itself, end into start), and the 5-minute join if always on: dips, clicks, gaps, doubling.' },
+  { id: 'energy', label: 'Across energy', version: 1, listen: 'The layer in the mix (bed and reference) at low, mid and high energy, 20 s each: density, rhythm, spacing and level as energy rises.' },
   { id: 'comings', label: 'Coming and going', version: 1, listen: 'Entering and leaving as the director does it (each transition), and cuts: fades too short or long, jumps.' },
 ]
 export const KIND_IDS = AUDIT_KINDS.map((k) => k.id)
@@ -150,16 +150,24 @@ const pick = (obj, table, kind) => {
 const get = (obj, dotted) => dotted.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj)
 const nonEmpty = (o) => o && Object.keys(o).length > 0
 
-/** Whether a kind applies to a layer (Joins only where sounds loop or run back to back, etc.). */
+/**
+ * Whether a set's files run into themselves end to start (so a loop seam is
+ * heard): a held file, a bed or stems, a crossfade, or no spacing.
+ * `set` omitted: any set of the layer.
+ */
+export function loopsFiles(layer, set) {
+  const l = layer ?? {}
+  const own = (s) => s?.crossfade != null || s?.spacing === 0
+  const sets = set === undefined ? Object.values(l.sets ?? {}) : [l.sets?.[set]]
+  return Boolean(
+    [l.hold].flat().includes('file') || l.preset === 'bed' || l.preset === 'stems' ||
+      l.crossfade != null || l.spacing === 0 || sets.some(own),
+  )
+}
+
+/** Whether a kind applies to a layer (Joins only where a file loops into itself). */
 export function appliesTo(kind, layer) {
-  const sets = Object.values(layer?.sets ?? {})
-  if (kind === 'joins') {
-    return Boolean(
-      layer.always || layer.hold || layer.epochCrossfade != null || layer.crossfade != null || layer.spacing === 0 ||
-        layer.preset === 'bed' || layer.preset === 'stems' || layer.playlist ||
-        sets.some((s) => s?.crossfade != null || s?.spacing === 0),
-    )
-  }
+  if (kind === 'joins') return loopsFiles(layer)
   if (kind === 'comings') return !layer.always
   if (kind === 'energy') return !layer.trigger
   return true

@@ -56,7 +56,7 @@ export const clipId = {
   ends: (set, file) => `ends:${set}:${file}`,
   join: (set, file) => `join:${set}:${file}`,
   even: (set, file) => `even:${set}:${file}`,
-  level: (e, who = 'layer') => `level:${e}:${who}`,
+  level: (e, who = 'with') => `level:${e}:${who}`,
 }
 
 /**

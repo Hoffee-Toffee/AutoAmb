@@ -86,8 +86,6 @@ export interface ReelClip {
   file: string | null
   seconds: number
   warn: string[]
-  /** Across energy: the energy along the clip, [[seconds, energy]]. */
-  sweep?: [number, number][]
   measure?: boolean
 }
 export interface Reel { layer: string; kind: string; listen: string; clips: ReelClip[]; note: string | null }

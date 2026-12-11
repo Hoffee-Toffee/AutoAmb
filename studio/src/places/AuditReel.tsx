@@ -11,17 +11,6 @@ import { clipAudio, useChecks, useReel, useSetReference, type AuditWarning, type
 
 const ORANGE = 'var(--mantine-color-orange-5)'
 
-/** The energy along a sweep at `t` seconds. */
-function energyAt(keys: [number, number][], t: number) {
-  if (t <= keys[0][0]) return keys[0][1]
-  for (let i = 1; i < keys.length; i++) {
-    const [t0, v0] = keys[i - 1]
-    const [t1, v1] = keys[i]
-    if (t <= t1) return t1 > t0 ? v0 + ((v1 - v0) * (t - t0)) / (t1 - t0) : v1
-  }
-  return keys[keys.length - 1][1]
-}
-
 export function AuditReel({ name, kind, active, onActivate, onFlag, onPass }: {
   name: string
   kind: string
@@ -49,6 +38,13 @@ export function AuditReel({ name, kind, active, onActivate, onFlag, onPass }: {
   const live = useRef({ clips, all })
   live.current = { clips, all }
   const token = useRef(0)
+  // Closing the card (the accordion, or passing it) stops its clip.
+  const playingRef = useRef(playingId)
+  playingRef.current = playingId
+  useEffect(() => () => {
+    token.current++
+    if (playingRef.current) stopPreview()
+  }, [])
 
   // A new reel (the layer changed, or a save): forget rendered clips' urls (the server caches the audio itself).
   useEffect(() => {
@@ -149,8 +145,6 @@ export function AuditReel({ name, kind, active, onActivate, onFlag, onPass }: {
 
   if (reel.isLoading) return <Group gap={6}><Loader size="xs" /><Text size="xs" c="dimmed">Preparing the reel (measuring the files the first time)…</Text></Group>
   if (reel.error) return <Text size="xs" c="red">Reel: {(reel.error as Error).message}</Text>
-  const now = clips.find((c) => c.id === playingId)
-  const sweepNow = now?.sweep && preview.pos !== null ? energyAt(now.sweep, preview.pos) : null
 
   return (
     <Stack gap={4}>
@@ -182,14 +176,6 @@ export function AuditReel({ name, kind, active, onActivate, onFlag, onPass }: {
             <Button size="compact-xs" variant="default" disabled={!playingId && !loading} onClick={stop}>■ Stop</Button>
             <Text size="xs" c="dimmed">{cur + 1} / {clips.length}{all && playingId ? ', playing all' : ''}</Text>
             {loading && <Group gap={4}><Loader size={10} /><Text size="xs" c="dimmed">rendering…</Text></Group>}
-            {sweepNow !== null && (
-              <Group gap={4} wrap="nowrap">
-                <Text size="xs">energy {sweepNow.toFixed(2)}</Text>
-                <div style={{ width: 80, height: 6, background: 'var(--mantine-color-dark-5)', borderRadius: 3 }}>
-                  <div style={{ width: `${(sweepNow / 2) * 100}%`, height: 6, background: 'var(--mantine-color-blue-5)', borderRadius: 3 }} />
-                </div>
-              </Group>
-            )}
           </Group>
           {active && (
             <Text size="xs" c="dimmed"><Kbd>Space</Kbd> play / pause · <Kbd>←</Kbd> <Kbd>→</Kbd> clips · <Kbd>F</Kbd> flag this clip · <Kbd>P</Kbd> passed · <Kbd>Esc</Kbd> stop</Text>

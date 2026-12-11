@@ -85,13 +85,17 @@ describe('a change resets only what it affects', () => {
 })
 
 describe('which audits a layer has', () => {
-  test('joins only where sounds loop or run back to back', () => {
+  test('joins only where a file loops into itself', () => {
+    expect(kindsFor({ ...layer(), always: true })).not.toContain('joins')
     expect(kindsFor(layer())).not.toContain('joins')
+    expect(kindsFor({ ...layer(), playlist: true })).not.toContain('joins')
+    expect(kindsFor({ ...layer(), hold: 'set' })).not.toContain('joins')
+    expect(kindsFor({ ...layer(), sets: { a: { files: [], spacing: 0 } } })).toContain('joins')
     expect(kindsFor({ ...layer(), hold: 'file' })).toContain('joins')
     expect(kindsFor({ ...layer(), preset: 'stems' })).toContain('joins')
     expect(kindsFor({ ...layer(), sets: { a: { files: [], crossfade: 3 } } })).toContain('joins')
   })
-  test('always-on layers never come and go; triggers have no energy sweep', () => {
+  test('always-on layers never come and go; triggers have no Across energy', () => {
     expect(kindsFor({ ...layer(), always: true })).not.toContain('comings')
     expect(kindsFor({ ...layer(), trigger: 'cut' })).not.toContain('energy')
   })

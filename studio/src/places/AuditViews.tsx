@@ -62,6 +62,10 @@ export function AuditPanel({ name }: { name: string }) {
   const [activeKind, setActiveKind] = useState<string | null>(null)
   const [flagFile, setFlagFile] = useState<Record<string, string | null>>({})
   const noteRefs = useRef(new Map<string, HTMLInputElement | null>())
+  // Accordion: open while not yet passed, closed once passed or waived. A click overrides that
+  // until the audit's state changes (so passing closes it, and a reset opens it again).
+  const [toggled, setToggled] = useState<Record<string, { open: boolean; state: AuditState }>>({})
+  const checks = useChecks(name)
 
   const run = async (kind: string, body: Parameters<typeof record>[0]) => {
     setBusy(kind)
@@ -104,18 +108,27 @@ export function AuditPanel({ name }: { name: string }) {
         const s = saved.find((x) => x.kind === a.kind) ?? a
         const open = s.flags.map((f, i) => ({ ...f, i })).filter((f) => f.state === 'open')
         const done = s.flags.filter((f) => f.state !== 'open')
+        const t = toggled[a.kind]
+        const isOpen = t && t.state === a.state ? t.open : a.state !== 'passed' && a.state !== 'waived'
+        const warned = checks.data?.counts?.[a.kind] ?? 0
         return (
           <Paper key={a.kind} withBorder p="xs" onMouseDown={() => setActiveKind(a.kind)}
             style={activeKind === a.kind ? { borderColor: 'var(--mantine-color-blue-6)' } : undefined}>
             <Stack gap={6}>
+              <UnstyledButton onClick={() => setToggled({ ...toggled, [a.kind]: { open: !isOpen, state: a.state } })}
+                aria-expanded={isOpen} title={isOpen ? 'Close' : 'Open'}>
               <Group gap="xs" wrap="nowrap">
+                <Text size="xs" c="dimmed" w={10}>{isOpen ? '▾' : '▸'}</Text>
                 <Dot state={a.state} title={AUDIT_TEXT[a.state]} />
                 <Text size="sm" fw={600}>{k?.label ?? a.kind}</Text>
                 <Badge size="xs" variant="light" color={a.state === 'passed' ? 'green' : a.state === 'changed' ? 'orange' : a.state === 'flagged' ? 'red' : a.state === 'waived' ? 'blue' : 'gray'}>
                   {AUDIT_TEXT[a.state]}
                 </Badge>
                 {s.at && <Text size="xs" c="dimmed">{s.at.slice(0, 16).replace('T', ' ')}</Text>}
+                {warned > 0 && <WarnCount n={warned} title={`${warned} automatic warning(s), never blocking`} />}
               </Group>
+              </UnstyledButton>
+              {isOpen && (<>
               <Text size="xs" c="dimmed">{k?.listen}</Text>
               <AuditReel name={name} kind={a.kind} active={activeKind === a.kind} onActivate={() => setActiveKind(a.kind)}
                 onFlag={(clip) => flagClip(a.kind, clip)} onPass={() => pass(a.kind)} />
@@ -182,6 +195,7 @@ export function AuditPanel({ name }: { name: string }) {
                     onClick={() => { void run(a.kind, { layer: name, kind: a.kind, state: 'waived', reason: reason[a.kind] }); setWaiving(null) }}>Waive</Button>
                 </Group>
               )}
+              </>)}
             </Stack>
           </Paper>
         )

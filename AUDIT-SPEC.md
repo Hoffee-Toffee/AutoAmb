@@ -17,17 +17,19 @@ Builds on what exists: `/api/seam` (a file's loop join), `/api/audition` and `/a
 
 ## 1. The audits
 
-Six kinds. Each layer gets the ones that apply to it (joins only for layers that loop, hold or crossfade).
+Six kinds. Each layer gets the ones that apply to it: Joins only where a file runs into itself (a held file, a
+bed or stems, a crossfade, or no spacing); Coming and going not for always-on layers; Across energy not for
+triggers. In the layer's Audits tab each audit is a fold, open until passed (or waived), closed once it is.
 Clips that an automatic check flagged play first and are marked, so listening starts where problems are
 likely.
 
 | Audit | The reel | Listen for | Past marks it would have caught |
 |---|---|---|---|
-| **Level** | The layer alternating with its tag's **reference layer** (e.g. `necro_brute` for necros, chosen once per tag) and the always-on bed, at energy 0, 1 and 2: 6 s each. Measured loudness shown under each clip. | Too loud or quiet against its kind and against the bed. | necros not matching (12-08) |
+| **Level** | The same 8 s of a **context mix** (the always-on bed and the tag's **reference layer**, e.g. `necro_brute` for necros, chosen once per tag) without the layer, then with it, at energy 0, 1 and 2; at energy 1 also with the layer 3 dB down and 3 dB up. Measured loudness under each clip. | Too loud or quiet in the mix: does it sit right, or would 3 dB either way be better? | necros not matching (12-08) |
 | **Set evenness** | Every file of each set, 3 s each (whole if shorter), at its level *as played* (after evening and set volume), in set order. Flags: too short to measure, gain at the cap, 4+ LU off the set, peaky. | One file sticking out, or wrong for the set. | |
 | **Ends** | Each file's last 1.5 s and first 0.5 s, with the layer's `fadeIn` / `fadeOut` applied as the engine does. Cut-off ends first. | Clicks, cut-off tails, hard starts. | breath cut off (12-05) |
 | **Joins** | Every file's loop seam (end into start, as the engine overlaps them), and for always-on layers the 5-minute join. Joins that dip first. | Dips, clicks, gaps, doubled sound. | room tones (12-05), music crossfade (12-10) |
-| **Across energy** | The layer alone, swept 0 → 2 → 0 over 3 minutes (a render with the energy forced), with the energy shown. | Density, rhythm, spacing, panning, pitch: chaotic, too busy, too sparse, mechanical. | whispers too chaotic (12-08) |
+| **Across energy** | The layer in the context mix at low, mid and high energy (0, 1, 2), 20 s each, its rhythm on. (A full sweep is the transport's job.) | Density, rhythm, spacing and level as energy rises: chaotic, too busy, too sparse, mechanical. | whispers too chaotic (12-08) |
 | **Coming and going** | The layer entering and leaving as the director does it, for each `transition` it can take, plus a cut if it has `onCut`. | Fades too short or long, a build-in that jumps, a stinger that doesn't land. | fade proportional to volume (12-10), stingers (12-03) |
 
 Keys in a reel: space plays or pauses, ← / → move between clips, **F** flags the clip with a note (the note
@@ -110,7 +112,11 @@ passed, changed since passed, waived (with a reason).
    seam of a file that runs into itself, plus three epoch handovers for always-on layers. Set evenness: 3 s
    of each file at its level as played (at its set's loudest). Level: the layer, its tag's reference and the
    bed (published always-on loops), 6 s each at energy 0, 1, 2, measured. Across energy: a 90 s and a 3 min
-   sweep 0 → 2 → 0. The checks (`src/project/auditChecks.js`, thresholds in `THRESHOLDS`) warn in orange on
+   sweep 0 → 2 → 0. **Revised the same day:** judging a level by toggling between different sounds was hard,
+   so Level and Across energy now play the layer **in a context mix** (the bed plus the tag's reference, the
+   same stretch with and without the layer, from its first sound; at energy 1 also ±3 dB), and Across energy
+   is three 20 s clips (low, mid, high) instead of the sweeps. Joins appears only where a file loops into
+   itself. The audits are folds in the Audits tab. The checks (`src/project/auditChecks.js`, thresholds in `THRESHOLDS`) warn in orange on
    the cards and count on the dots and the matrix; they never block or pass anything. The default reference
    is the tag's published layer closest to the tag's median level.
 3. **Coming and going:** not built; ticked by hand (listen with the transport).
