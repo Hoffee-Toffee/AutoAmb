@@ -31,6 +31,7 @@
     "stream-bench": "node scripts/stream-bench.js",
     "host-bench": "node scripts/host-bench.js",
     "host-bundle": "node scripts/host-bundle.js",
+    "host-sync": "node scripts/host-sync.js",
     "youtube-auth": "node scripts/youtube-auth.js",
     "youtube-broadcast": "node scripts/youtube-broadcast.js",
     "egress": "node scripts/egress-watch.js status"
