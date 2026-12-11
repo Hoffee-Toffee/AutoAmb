@@ -181,6 +181,28 @@ as sizing for our own load ("one stream fits in N % of the VM"), not as a publis
   more than 2 OCPU / 12 GB of A1, block storage past 200 GB in total (boot volumes count), and outbound data
   past 10 TB a month (6 streams at 1080p is about 9 TB). Some people report a temporary card hold when
   upgrading.
+- **Quotas, the hard cap:** a budget only emails; a quota policy refuses to create anything past it. Two
+  policies in the root compartment, statements in `scripts/oracle/`:
+  - `autoamb-allow` (`quota-allow.json`): compute is zeroed except A1 at 2 OCPU / 12 GB, block storage capped
+    at 200 GB and 5 backups with no replicas, object storage at 20 GB, and the paid identity domain and vault
+    kinds at 0.
+  - `autoamb-zero` (`quota-zero.json`): every other paid service zeroed (databases, AI, load balancers,
+    Kubernetes, file storage...). Left alone: networking, identity, logging, notifications, vaults' free kind,
+    security tools, Cloud Shell, Resource Manager.
+
+  Applied from a machine with the CLI (`T` is the tenancy OCID from `~/.oci/config`):
+
+  ```bash
+  oci limits quota create -c "$T" --name autoamb-allow --description "AutoAmb: Always Free A1, storage caps" \
+    --statements file://scripts/oracle/quota-allow.json
+  oci limits quota create -c "$T" --name autoamb-zero --description "AutoAmb: no paid services" \
+    --statements file://scripts/oracle/quota-zero.json
+  ```
+
+  Quotas only stop new resources and resizes; nothing existing is touched. A quota refusal looks like a limit
+  error, so the launcher stops and pushes a notification rather than retrying. To use something new later,
+  remove its `zero` line (Governance → Quota Policies). What a quota can't cap: **outbound data** past
+  10 TB a month. Six 1080p streams come to about 9 TB, so the budget alert stays for that.
 - **Budget alert:** Billing → Budgets → a $1 budget with an email alert catches anything that isn't free.
 - **Terms (Cloud Services Agreement, online, SG, v040119):** two clauses matter here.
   - §1.3(b) forbids performing *or disclosing* "any benchmarking or availability testing of the Services".

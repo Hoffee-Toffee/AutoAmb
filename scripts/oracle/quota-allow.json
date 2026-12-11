@@ -1,0 +1,17 @@
+[
+ "zero compute quotas in tenancy",
+ "set compute quota standard-a1-core-count to 2 in tenancy",
+ "set compute quota standard-a1-core-regional-count to 2 in tenancy",
+ "set compute quota standard-a1-memory-count to 12 in tenancy",
+ "set compute quota standard-a1-memory-regional-count to 12 in tenancy",
+ "set block-storage quota total-storage-gb to 200 in tenancy",
+ "set block-storage quota backup-count to 5 in tenancy",
+ "set block-storage quota total-replica-storage-gb to 0 in tenancy",
+ "set object-storage quota storage-bytes to 20000000000 in tenancy",
+ "set identity quota premium-domains-count to 0 in tenancy",
+ "set identity quota oracle-apps-premium-domains-count to 0 in tenancy",
+ "set identity quota external-user-domains-count to 0 in tenancy",
+ "set kms quota hsm-cluster-count to 0 in tenancy",
+ "set kms quota virtual-private-vault-count to 0 in tenancy",
+ "set kms quota external-vault-count to 0 in tenancy"
+]
