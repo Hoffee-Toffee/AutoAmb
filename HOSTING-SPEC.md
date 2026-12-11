@@ -72,17 +72,34 @@ manual version: a full copy each time.
 | Same box pinned to 2 physical cores (Oracle stand-in) | 1–8 | all 8 kept up, no underruns, each rendering at 2–3x | ~0.05–0.09 cores | ~150 MB |
 | Dev box (i5-7200U, Windows), quick test | 1–2 | kept up, 1.6x each at 2 | | |
 
-- **The CPU is not the limit for loop mode.** Two Zen 3+ cores carried 8 streams with room to spare
+- **On x86 the CPU is not the limit for loop mode.** Two Zen 3+ cores carried 8 streams with room to spare
   (mean CPU 26–35 %; bursts reach 100 % because every stream renders its chunks at the same moment). Oracle's
-  Arm cores are slower per core (not measured yet), but even at half the speed they'd carry the ~6 streams
-  that the 10 TB allows at 1080p.
-- **So the performance work below is not needed for now.** It becomes worth doing only if streams get much
-  heavier (more layers, segment mode) or the host gets much smaller.
+  Arm cores turned out ~2.5x slower per stream: 4 streams there (below).
+- **So the performance work below is not needed for now.** It becomes worth doing for a fifth stream on the
+  Oracle VM (the bursts, below), or if streams get much heavier (more layers, segment mode).
 - **Bursts:** streams started together render in step. Spreading their chunk grids (a per-stream offset) would
   smooth the peaks; cheap, if it ever matters.
 - **Segment mode** (stepped overlays): on 2 cores, 720p15 animated segments keep up with the audio running
   (1.7x), 1080p30 doesn't (0.48x). The whole box does 1080p30 at 1.45x.
 - **Loop build:** 193 s on 2 cores, 68 s on the whole box (once per visuals change, then cached).
+
+**The Oracle VM (2026-12-11; sizing for our own load, the report stays off the public repo, CSA §1.3b).**
+A1, 2 OCPU (Neoverse-N1), 12 GB:
+
+- **Loop mode carries 4 streams at 1080p**, each still rendering at ~1.7x, about 0.23 cores each, CPU steal
+  0.1–0.2 % (the free cores aren't oversold). Five fall off a cliff: no underruns in 5 minutes, but
+  rendering at 0.57x, so they'd fall behind. The Arm cores are about 2.5x slower per stream than the
+  home box's Zen 3+, and 4 streams is less than the stand-in suggested.
+- So on this VM **the CPU, not the 10 TB, is the limit**: 4 streams at ~1.5 TB a month is ~6 TB.
+- **The cliff is the bursts above:** every stream renders its chunks on the same grid, so at 5 streams
+  (×2 workers) ten renders share 2 cores at once. Staggering the chunk grids, or one render queue shared by
+  all streams (rather than 2 workers each), would likely carry 5–6. Worth doing before a fifth stream.
+- **Audio:** 7.6x with 1 worker, 9.6x with 2. **Loop build:** 326 s at 1080p30.
+- **Segment mode** redrawing the picture: 1080p30 0.45x (0.33x with audio): not here. **Live text over the
+  pre-rendered loop** (`scripts/_xdev-livetext.js`, 15 s segments made ahead, every segment and join decoding
+  cleanly): 1080p30 2.3x one at a time (1.17x each for two at once), 24 fps 2.8x, 720p 5.1x. Splicing (copying
+  the text-free 2.5 s pieces, keyframes every 2.5 s) adds ~14 % with the bar as it is (text on 83 % of the
+  time) and 5x with occasional text (17 %): 12.2x.
 
 **First measure, then change.** Node mostly coordinates; FFmpeg does the audio work. So a rewrite of the
 coordination in another language gains little by itself. Today, per 15 s chunk:
