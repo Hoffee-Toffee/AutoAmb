@@ -10,10 +10,17 @@
 #   3. Runs `npm ci` when package.json or package-lock.json changed.
 #   4. Copies the systemd units in scripts/oracle/ that are already installed in /etc/systemd/system,
 #      then daemon-reload. This uses sudo -n; without it, it says so and carries on.
-#   5. Restarts the running autoamb-stream@ units, but only if something a stream uses changed (docs,
-#      tests and the Studio don't count). Each stream first builds its loop at low priority while the
-#      old one keeps playing, so a stream is down only for its usual ~75 s restart. Restarts go one at a
-#      time, and each must stay up for 2 minutes.
+#   5. Moves the running streams onto the new version, but only if something a stream uses changed
+#      (docs, tests and the Studio don't count). Each stream first builds its loop at low priority while
+#      the old one keeps playing. Then, one stream at a time:
+#      - Handover (src/stream/handover.js): each stream has two slots, autoamb-stream@<s> and
+#        autoamb-stream@<s>:b. The idle slot starts on the new version and takes over at a set time;
+#        the old one streams until then. Off air: only YouTube's reconnect, a few seconds. If the new
+#        one fails before it takes over, the old one never stops. Then the new slot is enabled for
+#        boot and the old one disabled.
+#      - A plain restart (off air for the lead and the wait for the grid, ~1 min) when the running
+#        process is a version from before handovers.
+#      Each must then stay up for 2 minutes.
 #   6. If any step fails, it goes back to the old commit, restarts what it had touched, marks the new
 #      commit bad (~/.autoamb/deploy-bad, so it isn't retried every 10 minutes) and sends a push. The next
 #      push to main tries again.
@@ -115,15 +122,63 @@ for u in $running; do
   nice -n 19 node scripts/stream.js --stream "$s" --build-only || rollback "the loop for $s didn't build"
 done
 
+HANDOVER_SECONDS=${AUTOAMB_HANDOVER_SECONDS:-300}
+slot_of() { local s=${1#autoamb-stream@}; echo "${s%.service}"; } # autoamb-stream@debug:b.service -> debug:b
+other() {
+  local s; s=$(slot_of "$1")
+  if [[ $s == *:b ]]; then echo "autoamb-stream@${s%:b}.service"; else echo "autoamb-stream@$s:b.service"; fi
+}
+# Whether the process running unit $1 can hand over: its status.json (pid = the unit's main pid) says so.
+can_hand_over() {
+  local pid s f; pid=$(systemctl show -p MainPID --value "$1"); s=$(slot_of "$1"); s=${s%:b}
+  for f in out/stream/*/"$s"/status.json; do
+    [ -f "$f" ] && node -e 'const s=require(process.argv[1]); process.exit(s.pid===+process.argv[2] && s.handover===true ? 0 : 1)' "$REPO/$f" "$pid" && return 0
+  done
+  return 1
+}
+# The idle slot $2 takes over from $1. 0: done. 1: it never took over ($1 streams on). 2: $1 stopped
+# but $2 isn't running.
+hand_over() {
+  local u=$1 v=$2 deadline=$((SECONDS + HANDOVER_SECONDS)) st
+  sudo -n systemctl reset-failed "$v" 2>/dev/null
+  sudo -n systemctl start "$v" || return 1
+  while systemctl is-active -q "$u"; do
+    st=$(systemctl show -p ActiveState --value "$v")
+    # failed or inactive: it gave up for good; activating: a too-late try being retried (to the deadline)
+    if [ "$st" = failed ] || [ "$st" = inactive ] || [ $SECONDS -gt $deadline ]; then return 1; fi
+    sleep 2
+  done
+  systemctl is-active -q "$v" || return 2
+  return 0
+}
+
+moved=()
 for u in $running; do
-  say "restarting $u"
+  s=$(slot_of "$u")
+  if can_hand_over "$u"; then
+    v=$(other "$u")
+    say "handing $s over to $(slot_of "$v")"
+    hand_over "$u" "$v"
+    case $? in
+      1) sudo -n systemctl stop "$v"
+         rollback "$(slot_of "$v") didn't take over from $s ($s kept streaming; journalctl -u $v)" ;;
+      2) touched+=("$u" "$v")
+         rollback "$s handed over, but $(slot_of "$v") isn't running" ;;
+    esac
+    { sudo -n systemctl enable -q "$v" && sudo -n systemctl disable -q "$u"; } ||
+      notify_once "enable-$new-$v" "Couldn't swap which slot starts at boot ($u -> $v); do it by hand."
+    u=$v
+  else
+    say "restarting $u (its version can't hand over)"
+    sudo -n systemctl restart "$u" || { touched+=("$u"); rollback "couldn't restart $u (sudo?)"; }
+  fi
   touched+=("$u")
-  sudo -n systemctl restart "$u" || rollback "couldn't restart $u (sudo?)"
+  moved+=("$(slot_of "$u")")
   before=$(systemctl show -p NRestarts --value "$u")
   sleep "$UP_SECONDS"
-  [ "$(systemctl is-active "$u")" = active ] || rollback "$u is not running after the restart"
+  [ "$(systemctl is-active "$u")" = active ] || rollback "$u is not running after the update"
   [ "$(systemctl show -p NRestarts --value "$u")" = "$before" ] || rollback "$u crashed and restarted after the update"
 done
 
 rm -f "$STATE/deploy-bad"
-notify "Deployed $(short "$new"). Restarted: $(echo $running | sed 's/autoamb-stream@//g; s/\.service//g')."
+notify "Deployed $(short "$new"). Now streaming on it: ${moved[*]}."

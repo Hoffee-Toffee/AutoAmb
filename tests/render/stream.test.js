@@ -140,6 +140,25 @@ describe.skipIf(!hasFfmpeg)('render — live encoder', () => {
     expect(differenceDb(ref, out)).toBeLessThan(-80)
   })
 
+  test('handover: the old stream ends exactly at the handover time, on the chunk grid, and says so', { timeout: 120_000 }, async () => {
+    const mc = config()
+    const out = path.join(dir, 'handed.wav')
+    let calls = 0
+    let asked = 0
+    const r = await runStream({
+      soundscape: createSoundscape(mc, filesData), mainConfig: mc, output: out,
+      workers: 2, bufferChunks: 2,
+      // Asked before each chunk: "stop at T + 12" only from the second chunk on (as when the
+      // new process says it's ready while this one is streaming).
+      endAt: () => (asked++ ? T + 12 : null),
+      onHandedOver: () => calls++,
+    })
+    expect(r.handedOver).toBe(T + 12)
+    expect(r.writtenSeconds).toBeCloseTo(12, 6)
+    expect(await getAudioDuration(out)).toBeCloseTo(12, 3)
+    expect(calls).toBe(1)
+  })
+
   test('an encoder that dies (a refused stream, a dropped connection) fails the stream instead of hanging', { timeout: 60_000 }, async () => {
     const mc = config()
     // Nothing listens on port 9: FFmpeg can't open the output and exits; the writer must not wait forever.

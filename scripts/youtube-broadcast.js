@@ -31,7 +31,7 @@ const arg = (n, d) => {
   return i >= 0 ? process.argv[i + 1] : d
 }
 const cmd = process.argv[2]
-const streamName = arg('stream', 'main')
+const streamName = arg('stream', 'main').replace(/:[a-z0-9_-]+$/i, '') // "debug:b": a systemd slot of "debug"
 const { defaultProjectDir } = await import('../src/project/load.js')
 const projectDir = path.resolve(ROOT, arg('project', defaultProjectDir()))
 const id = `${path.basename(projectDir)}/${streamName}`

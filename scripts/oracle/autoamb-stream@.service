@@ -6,6 +6,11 @@
 #   journalctl -u autoamb-stream@main -f                 # its output (keys masked)
 #   sudo systemctl restart autoamb-stream@main           # pick up a new config or engine (HOSTING-SPEC 8)
 #
+# Two slots per stream: autoamb-stream@main and autoamb-stream@main:b. A deploy starts the idle slot on
+# the new version, which takes the stream over at a set time (src/stream/handover.js), then enables it
+# for boot and disables the old one. So the slot running a stream can be either:
+#   systemctl list-units 'autoamb-stream@*'               # which slot is streaming
+#
 # Needs the key in ~/.autoamb/keys.json under "<project folder>/<stream>" (STREAM-SPEC), and the
 # library and caches from the host bundle (LINUX.md step 3). A restart resumes where the stream would
 # be by the clock: output is a function of (config, T).
@@ -30,7 +35,11 @@ ExecStart=/usr/bin/node scripts/stream.js --stream %i --live
 KillSignal=SIGTERM
 KillMode=mixed
 TimeoutStopSec=60
-Restart=always
+# Exit 0 is a finished stop or a handover (the other slot streams now): stay down. Anything else
+# (a dropped connection, a crash, a takeover not ready in time: exit 3) tries again in 15 s, except
+# exit 4: this stream is already running from a version that can't hand over.
+Restart=on-failure
+RestartPreventExitStatus=4
 RestartSec=15
 
 [Install]

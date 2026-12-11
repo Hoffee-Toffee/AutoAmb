@@ -165,6 +165,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)))
  *                                  before beforeEncode)
  * @param {(streamStart: number) => void} [o.onLive]
  *                                  called when audio starts flowing, with the stream's start time
+ * @param {() => void} [o.onReady]  called once the start-up buffer is rendered (before waiting
+ *                                  for encodeAt): a handover's new process says it can take over
+ * @param {() => (number|null)} [o.endAt]
+ *                                  a handover's old process: a stream time (epoch s, on the chunk
+ *                                  grid) to stop at. Checked before each chunk; the stream ends
+ *                                  with the chunk before it, and the encoder is closed right after
+ *                                  that audio has gone out (result: handedOver); onHandedOver()
+ *                                  is called as soon as the encoder has closed
  * @returns {Promise<object>} final stats
  */
 export async function runStream({
@@ -185,6 +193,9 @@ export async function runStream({
   beforeEncode = async () => {},
   encodeAt = null,
   onLive = () => {},
+  onReady = () => {},
+  endAt = () => null,
+  onHandedOver = () => {},
   signal,
 }) {
   const { config } = mainConfig
@@ -284,6 +295,7 @@ export async function runStream({
     console.log = quiet
   }
   const startupSeconds = (performance.now() - began) / 1000
+  onReady()
   // Wait for the scheduled start first, then for the listener: a listener
   // left connected with no audio for long gives up (players time out ~8 s).
   const SPAWN_EARLY = 0.5 // s: the encoder takes ~0.3 s to start
@@ -328,6 +340,7 @@ export async function runStream({
   let underruns = 0
   let stalledSeconds = 0
   let stopped = false
+  let handedOver = null // the stream time this run handed over at
   const stats = () => ({
     chunk: writeIndex,
     streamTime: start + written,
@@ -349,6 +362,12 @@ export async function runStream({
     for (writeIndex = 0; writeIndex < total; writeIndex++) {
       if (signal?.aborted) {
         stopped = true
+        break
+      }
+      const end = endAt()
+      if (end != null && windowOf(writeIndex)[0] >= end - 1e-6) {
+        stopped = true
+        handedOver = end
         break
       }
       pump()
@@ -393,7 +412,23 @@ export async function runStream({
     for (const p of ready.values()) p.then((r) => fs.unlink(r.file).catch(() => {}), () => {})
   }
   enc.stdin.end()
+  let interrupted = false
+  if (handedOver != null && realtime) {
+    // The next process connects as soon as this one lets go, so don't wait for FFmpeg to wind
+    // down by itself (a stream-copied picture can run on for seconds): once the last audio is
+    // due out (the clock reaches the handover time), a moment to flush, then SIGINT, which
+    // FFmpeg takes as "finish the file and close the connection".
+    const flushed = liveAt + (written + 0.7) * 1000 - performance.now()
+    const ended = await Promise.race([encExit.then(() => true), sleep(flushed).then(() => false)])
+    if (!ended) {
+      interrupted = true
+      enc.kill('SIGINT')
+      const gone = await Promise.race([encExit.then(() => true), sleep(3000).then(() => false)])
+      if (!gone) enc.kill('SIGKILL')
+    }
+  }
   const code = await encExit
-  if (code !== 0) throw new Error(`encoder exited with code ${code}: ${encErr.trim()}`)
-  return { ...stats(), stopped, wallSeconds: (performance.now() - began) / 1000 }
+  if (handedOver != null) onHandedOver()
+  if (code !== 0 && !interrupted) throw new Error(`encoder exited with code ${code}: ${encErr.trim()}`)
+  return { ...stats(), stopped, handedOver, wallSeconds: (performance.now() - began) / 1000 }
 }
