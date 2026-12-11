@@ -17,6 +17,7 @@ import { decodeMono as decodeMonoAt } from '../utils/ffmpeg.js'
 import { envelopeOf } from '../utils/envelopes.js'
 import { quietRegions, builtInFades, quietLevel, autoCrossfade } from '../utils/quiet.js'
 import { renderSeam } from '../utils/seam.js'
+import { createReels, soloLayer } from './reels.js'
 import os from 'os'
 import { readProject, checkLayer, checkProject, defaultProjectDir, resolveLibrary, REPO } from '../project/load.js'
 import { compileProject, compileLayer } from '../project/compile.js'
@@ -598,11 +599,7 @@ function soloSetup(compiled, name, keys, seed) {
   }
   // No rhythm splicing: there is no earlier epoch to line up with (and
   // planning one would cost a whole hour of the layer before the first sound).
-  let layer = { ...base, isConstant: true, trigger: undefined, rhythm: undefined }
-  if (base.trigger) {
-    const intensity = Object.fromEntries(Object.entries(base.intensity ?? { 0: {} }).map(([k, v]) => [k, { ...v, frequency: 1 / 2 }]))
-    layer = { ...layer, bufferBetweenSounds: true, variance: 0, intensity }
-  }
+  const layer = soloLayer(base)
   const cfg = {
     ...compiled,
     director: {},
@@ -767,6 +764,42 @@ function checked(s, name, json) {
 const writeLayer = (name, json) => writeFileSync(path.join(DIR, 'layers', `${name}.json`), formatJson(json))
 
 // ── API ──
+/**
+ * One layer alone along keys [[seconds, intensity], ...] (straight lines
+ * between), rendered once per (project state, layer, seed, keys) to
+ * out/studio/<key>.flac: always on for the whole run (one epoch, no director
+ * fades); a trigger layer plays its sounds in turn (soloLayer).
+ */
+async function auditionRender(s, name, seconds, keys, seed) {
+  const key = createHash('sha1').update(JSON.stringify([s.key, 'audition', name, seed, seconds, keys])).digest('hex').slice(0, 16)
+  const file = path.join(RENDERS, `${key}.flac`)
+  if (!existsSync(file)) {
+    const level = (t) => {
+      const x = t - SHAPE_T
+      if (x <= keys[0][0]) return keys[0][1]
+      for (let i = 1; i < keys.length; i++) {
+        const [t0, v0] = keys[i - 1]
+        const [t1, v1] = keys[i]
+        if (x <= t1) return t1 > t0 ? v0 + ((v1 - v0) * (x - t0)) / (t1 - t0) : v1
+      }
+      return keys.at(-1)[1]
+    }
+    const cfg = {
+      ...s.compiled,
+      director: {},
+      layers: { [name]: soloLayer(layerIn(s.compiled, name), { rhythm: true }) },
+      config: { ...s.compiled.config, seed, startTime: SHAPE_T, constantEpoch: 3600, outDir: path.join(RENDERS, '_chunks') },
+    }
+    const files = { [name]: await filesOf(s, name) }
+    const director = { intensityAt: (_, t) => level(t), activationsInRange: () => [] }
+    mkdirSync(RENDERS, { recursive: true })
+    const tmp = `${file}.part.flac`
+    await quietly(() => runStream({ soundscape: createSoundscape(cfg, files, { director }), mainConfig: cfg, output: tmp, seconds, workers: 3 }))
+    renameSync(tmp, file)
+  }
+  return { key, file }
+}
+
 const api = {
   /** Changes whenever any project file does (the page polls it). */
   'GET /api/stamp': async () => ({ key: current().key }),
@@ -1268,49 +1301,13 @@ const api = {
     const s = current()
     if (!s.compiled) throw httpError(400, s.error ?? 'project has problems')
     const name = String(body.layer ?? '')
-    const base = layerIn(s.compiled, name)
-    if (!base) throw httpError(400, `no layer '${name}'`)
+    if (!layerIn(s.compiled, name)) throw httpError(400, `no layer '${name}'`)
     const seconds = Math.min(300, Math.max(10, Number(body.seconds ?? 120)))
     const keys = (body.keys ?? [[0, 0], [seconds / 2, 2], [seconds, 0]])
       .map(([t, v]) => [Math.max(0, Math.min(seconds, Number(t))), Math.max(0, Math.min(2, Number(v)))])
       .sort((a, b) => a[0] - b[0])
     const seed = String(body.seed || Math.random().toString(36).slice(2, 8))
-    const key = createHash('sha1').update(JSON.stringify([s.key, 'audition', name, seed, seconds, keys])).digest('hex').slice(0, 16)
-    const file = path.join(RENDERS, `${key}.flac`)
-    if (!existsSync(file)) {
-      const T = 1_764_000_000 // on the chunk and epoch grids
-      const level = (t) => {
-        const x = t - T
-        if (x <= keys[0][0]) return keys[0][1]
-        for (let i = 1; i < keys.length; i++) {
-          const [t0, v0] = keys[i - 1]
-          const [t1, v1] = keys[i]
-          if (x <= t1) return t1 > t0 ? v0 + ((v1 - v0) * (x - t0)) / (t1 - t0) : v1
-        }
-        return keys.at(-1)[1]
-      }
-      // Always on for the whole run (one epoch, no director fades); a
-      // trigger layer just plays its sounds in turn.
-      let layer = { ...base, isConstant: true, trigger: undefined, rhythm: base.rhythm }
-      // A trigger layer (stingers) has no spacing of its own: play its sounds
-      // one after another with 2 s between, so the shape picks the sets.
-      if (base.trigger) {
-        const intensity = Object.fromEntries(Object.entries(base.intensity ?? { 0: {} }).map(([k, v]) => [k, { ...v, frequency: 1 / 2 }]))
-        layer = { ...layer, bufferBetweenSounds: true, variance: 0, intensity }
-      }
-      const cfg = {
-        ...s.compiled,
-        director: {},
-        layers: { [name]: layer },
-        config: { ...s.compiled.config, seed, startTime: T, constantEpoch: 3600, outDir: path.join(RENDERS, '_chunks') },
-      }
-      const files = { [name]: await filesOf(s, name) }
-      const director = { intensityAt: (_, t) => level(t), activationsInRange: () => [] }
-      mkdirSync(RENDERS, { recursive: true })
-      const tmp = `${file}.part.flac`
-      await quietly(() => runStream({ soundscape: createSoundscape(cfg, files, { director }), mainConfig: cfg, output: tmp, seconds, workers: 3 }))
-      renameSync(tmp, file)
-    }
+    const { key } = await auditionRender(s, name, seconds, keys, seed)
     return { url: `/renders/${key}.flac`, seconds, seed, keys }
   },
   'PUT /api/layer': async (q, body) => {
@@ -1328,7 +1325,7 @@ const api = {
 // ── audits (AUDIT-SPEC.md): per layer, per kind, in <project>/audits.json ──
 const AUDITS = path.join(DIR, 'audits.json')
 const readAudits = () => (existsSync(AUDITS) ? JSON.parse(readFileSync(AUDITS, 'utf8')) : { layers: {}, waivers: [] })
-const writeAudits = (a) => writeFileSync(AUDITS, formatJson({ layers: a.layers ?? {}, waivers: a.waivers ?? [] }))
+const writeAudits = (a) => writeFileSync(AUDITS, formatJson({ layers: a.layers ?? {}, waivers: a.waivers ?? [], ...(a.references && Object.keys(a.references).length ? { references: a.references } : {}) }))
 const auditCtx = (read) => ({ project: read.project, fileIds: read.fileIds ?? {} })
 const publishedNames = (read) => Object.keys(read.layers).filter((n) => read.layers[n]?.status === 'published')
 /**
@@ -1395,6 +1392,86 @@ api['POST /api/audits/waive'] = async (q, body) => {
   audits.waivers = [...(audits.waivers ?? []), { at: new Date().toISOString(), action: String(body?.action ?? 'publish'), reason, gaps: body?.layers ?? {} }]
   writeAudits(audits)
   return { ok: true }
+}
+
+// ── audit reels and automatic checks (AUDIT-SPEC.md §1, src/studio/reels.js) ──
+const reels = createReels({
+  layerIn,
+  filesFor,
+  quietly,
+  cacheDir: path.join(DIR, 'cache'),
+  outDir: RENDERS,
+  mixScape: async (s, name) => {
+    const { cfg, sc } = await scapeFor(s, { mode: 'mix', solo: [name] }, seedOf(s))
+    return { cfg, sc }
+  },
+  audition: (s, name, seconds, keys, seed) => auditionRender(s, name, seconds, keys, seed),
+})
+const compiledNow = () => {
+  const s = current()
+  if (!s.compiled) throw httpError(400, s.error ?? 'project has problems')
+  return s
+}
+const layerNamed = (s, q) => {
+  const name = String(q.layer ?? '')
+  if (!layerIn(s.compiled, name)) throw httpError(404, `no layer '${name}'`)
+  return name
+}
+const auditRefs = () => readAudits().references ?? {}
+// Measuring every layer's envelopes for the matrix runs once in the background.
+let countsRun = null // { key, done, counts, error }
+/**
+ * Automatic warnings (never blocking): with ?layer=, that layer's warnings
+ * (each with the clip it relates to), its level estimate at energy 0/1/2 and
+ * its tag's median and reference; without, { counts: { layer: { kind: n } },
+ * measuring } for the published layers (the first call measures what's
+ * missing in the background; the counts fill in as it goes).
+ */
+api['GET /api/audits/checks'] = async (q) => {
+  const s = compiledNow()
+  if (q.layer) return reels.checks(s, layerNamed(s, q), auditRefs())
+  const refs = auditRefs()
+  const key = `${s.key}|${JSON.stringify(refs)}`
+  if (countsRun?.key !== key) {
+    const run = { key, done: false, counts: {}, error: null }
+    countsRun = run
+    void (async () => {
+      try {
+        await reels.allCounts(s, refs, publishedNames(s.read), run.counts)
+      } catch (err) {
+        run.error = err.message
+      } finally {
+        run.done = true
+      }
+    })()
+  }
+  return { counts: countsRun.counts, measuring: !countsRun.done, error: countsRun.error }
+}
+/** An audit's reel: { clips: [{ id, label, what, detail, set, file, seconds, warn }], listen, note }. */
+api['GET /api/audits/reel'] = async (q) => {
+  const s = compiledNow()
+  const kind = String(q.kind ?? '')
+  if (!KIND_IDS.includes(kind)) throw httpError(400, `kind: one of ${KIND_IDS.join(', ')}`)
+  return reels.reel(s, layerNamed(s, q), kind, auditRefs())
+}
+/** A clip's audio, rendered once and cached: { url, lufs? } (the url serves it). */
+api['GET /api/audits/clip'] = async (q) => {
+  const s = compiledNow()
+  const r = await reels.clip(s, layerNamed(s, q), String(q.kind ?? ''), String(q.id ?? ''), auditRefs())
+  return { url: `/renders/audits/${path.basename(r.file)}`, type: r.type, lufs: r.lufs ?? null }
+}
+/** The reference layer for a tag (Level reels and checks): { tag, layer } (null: back to the default). Not in any fingerprint. */
+api['POST /api/audits/reference'] = async (q, body) => {
+  const tag = String(body?.tag ?? '')
+  if (!tag) throw httpError(400, 'tag: needed')
+  const layer = body?.layer == null || body.layer === '' ? null : String(body.layer)
+  if (layer && !current().read.layers[layer]) throw httpError(404, `no layer ${layer}`)
+  const audits = readAudits()
+  audits.references = { ...(audits.references ?? {}) }
+  if (layer) audits.references[tag] = layer
+  else delete audits.references[tag]
+  writeAudits(audits)
+  return { references: audits.references }
 }
 
 // ── playback additions (audit 2026-12-04, items 3.2, 3.6, 3.7) ──

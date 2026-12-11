@@ -55,6 +55,15 @@ export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'pickRang
  */
 export const CUT_LEAD = 0.25
 
+/**
+ * A layer's intensity at a global level g (V2, before buildIn and the 0–2
+ * clamp): rest + follow × (g − rest), from its `intensityRange`.
+ */
+export const followIntensity = (l, g) => {
+  const rest = l?.restIntensity ?? 0.5
+  return rest + (l?.follow ?? 1) * (g - rest)
+}
+
 export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   // Trigger layers (`trigger: 'cut'`, e.g. stingers) are never picked for a
   // lane: they play one sound when something happens (see triggerActivations).
@@ -1101,10 +1110,9 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
   /** V2: a layer's intensity from the global level (see the header). */
   function followGlobal(layer, t, a) {
     const l = layers[layer] ?? {}
-    const rest = l.restIntensity ?? 0.5
     // onCut 'instant' follows a cut's drop exactly; others see a quick fall.
     const g = onCut(layer) === 'instant' ? global.at(t) : global.softAt(t)
-    let i = rest + (l.follow ?? 1) * (g - rest)
+    let i = followIntensity(l, g)
     if (a && l.buildIn > 0) i = Math.min(i, (2 * (t - a.activationTime)) / l.buildIn)
     return Math.max(0, Math.min(2, i))
   }
