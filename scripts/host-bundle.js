@@ -49,21 +49,13 @@ if (!existsSync(path.join(projectDir, 'cache'))) {
 }
 
 // 2. The fonts the visuals use that aren't in the repo's assets/fonts/.
-const { findFont, readStreamConfig } = await import('../src/stream/config.js')
-const { SUBTEXT } = await import('../src/stream/logoTitle.js')
-const { config } = readStreamConfig(projectDir)
-const bar = config.visuals?.bar ?? {}
-const wanted = [bar.font, bar.logo?.subtext ? (bar.logo.style?.font ?? SUBTEXT.font) : null].filter(Boolean)
-const shipped = path.join(ROOT, 'assets', 'fonts')
+const { hostFonts } = await import('./host-files.js')
+const fonts = hostFonts(projectDir)
 mkdirSync(path.join(packDir, 'fonts'), { recursive: true })
-for (const name of new Set(wanted)) {
-  const file = findFont(name, projectDir)
-  if (!file) console.warn(`Font ${name} isn't on this machine: the host will fall back, as here`)
-  else if (path.dirname(file) === shipped) continue // in git already
-  else {
-    copyFileSync(file, path.join(packDir, 'fonts', path.basename(file)))
-    console.log(`Font: ${path.basename(file)} (from ${path.dirname(file)})`)
-  }
+for (const name of fonts.missing) console.warn(`Font ${name} isn't on this machine: the host will fall back, as here`)
+for (const file of fonts.files) {
+  copyFileSync(file, path.join(packDir, 'fonts', path.basename(file)))
+  console.log(`Font: ${path.basename(file)} (from ${path.dirname(file)})`)
 }
 
 // 3. One tar. Relative paths only: GNU tar (Git Bash) reads "C:" as a remote host.

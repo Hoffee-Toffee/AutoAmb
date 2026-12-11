@@ -28,7 +28,7 @@
       "logo": { "subtext": "(v0.2)" }
     }
   },
-  "render": { "bufferChunks": 4, "workers": 2 },
+  "render": { "bufferChunks": 4, "workers": 2, "lead": 30 },
   "streams": {
     "main": {
       "kind": "normal",

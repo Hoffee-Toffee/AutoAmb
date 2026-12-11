@@ -24,6 +24,15 @@
  *   --lead <s>        real time: start this far ahead (default stream.json render.lead, 60). The
  *                     run starts at the next T on the chunk and keyframe grid after now + lead,
  *                     so what plays at wall time T is what was generated for T
+ *   Handover: a real-time run that finds this stream already running (another process, same run
+ *   folder) takes it over instead of competing: it renders ahead while the old one keeps
+ *   streaming, the old one stops exactly at the handover time and this one carries on from it
+ *   (src/stream/handover.js). Exit 3: too late to be ready (try again); 4: the running one can't
+ *   hand over (an older version); 5: audio the config lists isn't in the library (the running
+ *   one carries on). The library path is resolved once (a host's `current` release link), so a
+ *   run keeps reading the release it started with; status.json says which (`library`).
+ *   --stream <name>:<slot>  a systemd slot (autoamb-stream@debug:b): the slot is ignored here
+ *
  *   --now             real time the old way: from the chunk boundary before now (behind the clock)
  *   --discard         a timed dry run to FFmpeg's null output instead of dry-run.mkv
  *
@@ -39,7 +48,7 @@
  * While running it writes out/stream/<project>/<stream>/status.json every 5 s
  * and stops cleanly when a file named `stop` appears there (or on Ctrl+C).
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -62,8 +71,12 @@ const { ensureLoop, startPhase, rotateLoop } = await import('../src/stream/loop.
 const { maskSecrets, secretPaths, YOUTUBE_INGEST } = await import('../src/stream/secrets.js')
 const { recommend, summarize } = await import('../src/stream/capacity.js')
 const { formatNz, nzClock, nzZone } = await import('./nz-time.js')
+const { HANDOVER_LEAD, READY_NOTICE, RELEASE_WAIT, alive, liveRun, writeHandover, handoverAt, waitForRelease, readHandover, pickHandoverTime, quietPlan } = await import('../src/stream/handover.js')
+const { saveSnapshot, loadSnapshot, crossfadeRenderer } = await import('../src/stream/crossfade.js')
 
-const say = (...a) => console.log(maskSecrets(a.join(' ')))
+// Kept: the streamer mutes console.log while it writes (the chunk processor is chatty).
+const log = console.log.bind(console)
+const say = (...a) => log(maskSecrets(a.join(' ')))
 const fail = (msg) => {
   console.error(maskSecrets(msg))
   process.exit(1)
@@ -71,7 +84,8 @@ const fail = (msg) => {
 
 const dir = mainConfig.project.dir
 const projectName = mainConfig.project.name
-const name = arg('stream', 'main')
+// "debug:b" is the second systemd slot of stream "debug" (a handover starts the other slot).
+const name = arg('stream', 'main').replace(/:[a-z0-9_-]+$/i, '')
 const read = readStreamConfig(dir)
 for (const p of read.problems) say(`${p.level}: ${p.where}: ${p.message}`)
 if (read.problems.some((p) => p.level === 'error')) fail('stream.json has problems')
@@ -167,11 +181,23 @@ say(loop.cached ? `Loop cached: ${path.relative(ROOT, loop.file)}` : `Loop built
 if (flag('build-only')) process.exit(0)
 
 const config = { ...mainConfig.config, startTime: 'now', outDir: path.join(ROOT, 'out/stream/_chunks') }
+// The library as it is now: on a host, <root>/current/audio is a link to a release
+// (scripts/host-release.js). This run keeps reading that release, whatever `current` becomes.
+const libraryPath = config.audioDir
+let library = libraryPath
+try {
+  library = realpathSync(libraryPath)
+} catch {
+  /* not on this machine: the files report missing */
+}
+config.audioDir = library
 const cfg = { ...mainConfig, config }
 const files = {}
+const missing = []
 for (const [layerName, layer] of Object.entries(cfg.layers)) {
   layer.sets = normalizeSets(layer.sets)
   files[layerName] = await loadAudioFiles(layerName, layer, config)
+  for (const p of files[layerName].missing ?? []) missing.push(p)
 }
 
 // ── when: what plays at wall time T is what was generated for T ──
@@ -183,8 +209,60 @@ const chunk = config.chunkDuration
 const gcd = (a, b) => (b ? gcd(b, a % b) : a)
 const grid = Number.isInteger(chunk) && Number.isInteger(KEYFRAME_SECONDS) ? (chunk * KEYFRAME_SECONDS) / gcd(chunk, KEYFRAME_SECONDS) : chunk * KEYFRAME_SECONDS
 const aligned = realtime && !flag('now')
+// Someone streaming this already? Then take over from them (handover.js), planned further ahead:
+// they stay on air while this renders, so a longer lead costs nothing.
+const previous = aligned && !preview && !capacity ? liveRun(runDir) : null
+if (previous && !previous.handover) {
+  console.error(`${path.basename(dir)}/${name} is already streaming (pid ${previous.pid}) from a version that can't hand over: restart it instead.`)
+  process.exit(4)
+}
+// A takeover that would lose sounds doesn't happen: the running stream carries on (exit 5, no retry).
+if (previous && missing.length) {
+  const reason = `${missing.length} audio file(s) the config lists aren't in ${library}: ${[...new Set(missing)].slice(0, 8).join(', ')}${missing.length > 8 ? ', …' : ''}`
+  writeHandover(runDir, { from: previous.pid, to: process.pid, state: 'failed', reason })
+  console.error(`Not taking over: ${reason}. Send them with npm run host-sync; pid ${previous.pid} streams on.`)
+  process.exit(5)
+}
+const workers = parseInt(arg('workers', render.workers ?? 2), 10)
+const bufferChunks = capacity ? Math.max(4, workers * 3) : parseInt(arg('buffer', render.bufferChunks ?? 4), 10)
+const soundscape = createSoundscape(cfg, files)
+// What this run plays from, for a process that later takes over from it (crossfade.js).
+const ownHash = aligned && !preview && !capacity ? saveSnapshot(runDir, { mainConfig: cfg, files, library }) : null
+// A takeover crossfades from the running config over the first handoverFade s, if they differ.
+let fade = null
+const fadeSeconds = Number(render.handoverFade ?? 20)
+if (previous && fadeSeconds > 0) {
+  const old = loadSnapshot(runDir, previous.pid)
+  if (!old) say(`pid ${previous.pid} left no config snapshot (an older version): no crossfade`)
+  else if (old.hash === ownHash) say('Same config and audio as the running stream: no crossfade needed')
+  else if (!existsSync(old.library)) say(`The running stream's library ${old.library} is gone: no crossfade`)
+  else {
+    const oldCfg = { ...old.mainConfig, config: { ...old.mainConfig.config, outDir: config.outDir } }
+    fade = { soundscape: createSoundscape(oldCfg, old.files), mainConfig: oldCfg, seconds: fadeSeconds }
+  }
+}
 const lead = aligned ? Number(arg('lead', render.lead ?? 60)) : 0
-const start = aligned ? Math.ceil((Date.now() / 1000 + lead) / grid) * grid : resolveStartTime(config)
+// A takeover plans at least HANDOVER_LEAD ahead, unless --lead says otherwise, and starts its
+// start-up render that long before T, longer with a crossfade (its chunks are rendered twice).
+const ahead = previous && arg('lead') == null ? Math.max(lead, HANDOVER_LEAD) : lead
+const prepare = fade ? ahead * (1 + Math.min(Math.ceil(fade.seconds / chunk), bufferChunks) / bufferChunks) : ahead
+let start = aligned ? Math.ceil((Date.now() / 1000 + ahead) / grid) * grid : resolveStartTime(config)
+if (previous) {
+  // At a quiet moment in the next handoverWindow s (as the new config plans it, and the old one
+  // if it can), unless it's urgent: a commit with [now] (deploy.sh), --handover-now, or AUTOAMB_HANDOVER_NOW=1.
+  const urgent = flag('handover-now') || process.env.AUTOAMB_HANDOVER_NOW === '1' || existsSync(path.join(os.homedir(), '.autoamb', 'handover-now'))
+  const pick = pickHandoverTime({
+    earliest: Date.now() / 1000 + prepare,
+    grid,
+    window: urgent ? 0 : Number(render.handoverWindow ?? 1200),
+    span: Math.max(fade?.seconds ?? 0, chunk),
+    plans: [quietPlan(soundscape, cfg), ...(fade ? [quietPlan(fade.soundscape, fade.mainConfig)] : [])],
+    threshold: render.handoverQuiet ?? null,
+  })
+  start = pick.at
+  say(`Handover time: ${formatNz(start)}, ${pick.why}`)
+  writeHandover(runDir, { from: previous.pid, to: process.pid, at: start, state: 'preparing' })
+}
 config.startTime = start // one T for the audio and the picture's phase
 const phase = flag('phase0') ? { exact: 0, offset: 0 } : startPhase(start, visuals.loop)
 // The rotated copy is this run's own (another start or a preview can't rewrite it under a running stream).
@@ -192,11 +270,10 @@ const phaseFile = path.join(runDir, `loop-phase-${process.pid}.mp4`)
 process.on('exit', () => rmSync(phaseFile, { force: true }))
 const videoLoop = await rotateLoop(loop.file, phase.offset, phaseFile)
 say(`Start phase ${phase.exact.toFixed(1)} s of ${visuals.loop} (keyframe at ${phase.offset} s)`)
-if (aligned) say(`Starts at ${formatNz(start)} (in ${(start - Date.now() / 1000).toFixed(0)} s; lead ${lead} s, on the ${grid} s grid)`)
+if (previous) say(`Taking over from pid ${previous.pid} at ${formatNz(start)} (in ${(start - Date.now() / 1000).toFixed(0)} s); it streams until then`)
+else if (aligned) say(`Starts at ${formatNz(start)} (in ${(start - Date.now() / 1000).toFixed(0)} s; lead ${lead} s, on the ${grid} s grid)`)
 
 // ── the run's log: every chunk's render and due times, for the Studio (runs/<id>.json) ──
-const workers = parseInt(arg('workers', render.workers ?? 2), 10)
-const bufferChunks = capacity ? Math.max(4, workers * 3) : parseInt(arg('buffer', render.bufferChunks ?? 4), 10)
 const runsDir = path.join(outDir, 'runs')
 mkdirSync(runsDir, { recursive: true })
 const runId = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${kind}${tag ? `-${tag}` : ''}`
@@ -233,15 +310,26 @@ const stop = new AbortController()
 const stopFile = path.join(runDir, 'stop')
 rmSync(stopFile, { force: true })
 // SIGTERM is how systemd (and `kill`) stop a host's stream: the same clean stop as Ctrl+C.
+// Stopped before going live: nothing to finish, just go (a stopped takeover must never go on air).
+let onAir = false
+const abandon = () => {
+  if (previous) writeHandover(runDir, { from: previous.pid, to: process.pid, at: start, state: 'abandoned' })
+}
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {
+    if (!onAir) {
+      abandon()
+      say('\nStopped before going live.')
+      process.exit(0)
+    }
     say('\nStopping after the current chunk...')
     stop.abort()
   })
 }
 let last = null
 const status = (state) => {
-  const s = { pid: process.pid, stream: `${path.basename(dir)}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
+  if (previous && !onAir) return // the stream's status is still the old process's
+  const s = { handover: true, pid: process.pid, stream: `${path.basename(dir)}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, project: dir, library, libraryPath, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
   try {
     writeFileSync(path.join(runDir, 'status.json'), JSON.stringify(s, null, 2))
   } catch {
@@ -249,18 +337,44 @@ const status = (state) => {
   }
 }
 status('buffering')
+// A handover from this process: the time to stop at, once the new one is ready.
+let handingAt = null
 const ticker = setInterval(() => {
   if (existsSync(stopFile) && !stop.signal.aborted) {
+    if (!onAir) {
+      abandon()
+      say('Stop file found before going live: stopped.')
+      process.exit(0)
+    }
     say('Stop file found: stopping after the current chunk...')
     stop.abort()
+  }
+  if (onAir && handingAt == null) {
+    handingAt = handoverAt(runDir)
+    if (handingAt != null) say(`Handing over at ${formatNz(handingAt)} (in ${(handingAt - Date.now() / 1000).toFixed(0)} s)`)
   }
 }, 1000)
 const statusTimer = setInterval(() => status(stop.signal.aborted ? 'stopping' : 'live'), 5000)
 
 const clock = (t) => `${nzClock(t)} ${nzZone(t)}`
+// A takeover planned further ahead (a quiet moment) waits, so it renders only shortly before T and
+// says it's ready only then: if it fails meanwhile, the old one never stops.
+if (previous && start - prepare > Date.now() / 1000 + 1) {
+  say(`Waiting until ${formatNz(start - prepare)} to render; pid ${previous.pid} streams until ${formatNz(start)}`)
+  while (Date.now() / 1000 < start - prepare) {
+    if (!alive(previous.pid)) {
+      abandon()
+      console.error(`pid ${previous.pid} stopped before the handover: starting again.`)
+      process.exit(3)
+    }
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+}
+if (fade) say(`Crossfading from the running config over ${fade.seconds} s from ${formatNz(start)}`)
 try {
   const result = await runStream({
-    soundscape: createSoundscape(cfg, files),
+    soundscape,
+    render: fade ? crossfadeRenderer({ old: fade, from: start, to: start + fade.seconds }) : undefined,
     mainConfig: cfg,
     output,
     videoLoop,
@@ -272,7 +386,40 @@ try {
     leadIn: realtime && !aligned ? [2, 4, 8] : null,
     encodeAt: aligned ? start : null,
     signal: stop.signal,
-    onLive: () => status('live'),
+    endAt: () => handingAt,
+    onHandedOver: () => {
+      // The encoder has closed: the new process may connect now.
+      const h = readHandover(runDir)
+      if (h?.from === process.pid) writeHandover(runDir, { ...h, state: 'released' })
+    },
+    onReady: () => {
+      if (!previous) return
+      if (Date.now() / 1000 > start - READY_NOTICE) {
+        abandon()
+        console.error(`Not ready in time to take over at ${formatNz(start)}; pid ${previous.pid} streams on.`)
+        process.exit(3)
+      }
+      writeHandover(runDir, { from: previous.pid, to: process.pid, at: start, state: 'ready' })
+      say(`Ready to take over at ${formatNz(start)}`)
+    },
+    // A takeover connects once the old process has let go (one connection per stream key).
+    beforeEncode: async () => {
+      if (!previous) return
+      if (!(await waitForRelease(previous.pid, RELEASE_WAIT + Math.max(0, start - Date.now() / 1000), { runDir }))) {
+        say(`pid ${previous.pid} still running ${RELEASE_WAIT} s after the handover: stopping it`)
+        try {
+          process.kill(previous.pid, 'SIGTERM')
+        } catch {
+          /* gone */
+        }
+        await waitForRelease(previous.pid, 5)
+      }
+    },
+    onLive: () => {
+      onAir = true
+      if (previous) writeHandover(runDir, { from: previous.pid, to: process.pid, at: start, state: 'done' })
+      status('live')
+    },
     onChunk: (c) => {
       runLog.chunks.push({ i: c.index, from: c.from, to: c.to, took: +c.took.toFixed(3), r0: +c.renderStart.toFixed(3), r1: +c.renderEnd.toFixed(3), due: c.dueAt == null ? null : +c.dueAt.toFixed(3) })
       writeRunLog()
@@ -286,7 +433,9 @@ try {
       )
     },
   })
-  status('stopped')
+  // Handed over: the status is the new process's now.
+  if (result.handedOver == null) status('stopped')
+  else say(`Handed over at ${formatNz(result.handedOver)}.`)
   const took = runLog.chunks.map((c) => c.took)
   runLog.result = {
     writtenSeconds: result.writtenSeconds,

@@ -13,6 +13,7 @@ seed and the time, so a restarted stream picks up exactly where it would be.
 | `npm run stream-bench` | Measure this machine for streaming: chunk render speed, and 15 s video segments (720p15, 1080p30; x264 and QSV) alone and alongside the audio. |
 | `npm run host-bench` | Measure a machine as a stream host (stream-bench, the loop build, 1, 2, 3 … real-time dry runs at once) and write `bench-reports/<label>-<date>.md`. See [LINUX.md](LINUX.md). |
 | `npm run host-bundle` | Pack the audio the layers use, the project's caches and the stream's fonts into one tar for a stream host. |
+| `npm run host-sync -- --host <user@host>` | Update a stream host's audio, cache and fonts: a new library release, sending only what changed (resumes, 100 KB/s by default). Running streams move to it at the next deploy. See [LINUX.md](LINUX.md) step 3. |
 | `npm run youtube-auth` | Sign in to YouTube once per machine (`-- --client <client json>`). This saves a refresh token in `~/.autoamb/`. |
 | `npm run youtube-broadcast -- <ensure, status, end or cleanup> --stream <id>` | Set up the stream's long-lived YouTube broadcast (auto-stop off), or end it. An ended broadcast keeps its video; a public one becomes unlisted. |
 | `npm run egress` | On a host: outbound data this month and the forecast against the cap (`scripts/egress-watch.js`; a systemd timer runs it every 5 min). |
