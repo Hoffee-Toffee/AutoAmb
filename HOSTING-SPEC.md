@@ -194,9 +194,12 @@ process, shows the live state from `status.json` (alive if written within 15 s),
 
 For a host, in steps. Each step works without the next.
 
-1. **By hand (now):** `host-bundle` and `scp` for the audio, `git pull` on the host for the engine and config,
-   the key copied to the host's `~/.autoamb/keys.json` once, `systemctl restart autoamb-stream@main` to apply.
-   The Studio isn't involved.
+1. **Now:**
+   - The engine and config reach the host by a push to `main`. `autoamb-deploy.timer` pulls the push within 10
+     minutes and restarts the streams that need it, rolling back on failure (ORACLE.md, "Deploys").
+   - The audio goes by `host-bundle` and `scp`.
+   - The key is copied once, to the host's `~/.autoamb/keys.json`.
+   - The Studio isn't involved.
 2. **Scripts on the PC (next):** `npm run host -- status|sync|restart <host>` over plain SSH (Windows has
    OpenSSH). `status` copies the host's `status.json` and `runs/` into `out/hosts/<host>/…`. `sync` is
    section 3's manifest sync. `restart` runs systemctl. No server on the host, no open ports.

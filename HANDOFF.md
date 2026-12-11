@@ -64,7 +64,7 @@ and when is in git history and in each spec's status line. This file only holds 
    - read the logs, then end the broadcast;
    - systemd stream-service tests (`autoamb-stream@`): restart, `kill -9` and reboot;
    - then an unlisted live test.
-2. **Auto-deploy.** Pushes to `main` reach the VM (being set up 2026-12-11).
+2. **Auto-deploy.** Pushes to `main` reach the VM within 10 min (`autoamb-deploy.timer`, ORACLE.md "Deploys"); the VM checkout is on `main`.
 3. **CPU plan** (HOSTING-SPEC §4). Profile first, then:
    - an event render cache;
    - sharing chunks between streams;
