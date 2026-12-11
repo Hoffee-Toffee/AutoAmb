@@ -140,6 +140,28 @@ Each step decides whether the next is worth doing. The VM comes from `scripts/or
    rests on.
 6. **More streams:** add streams one at a time up to the outbound-data budget (~6 at 1080p).
 
+**Watching outbound data (built 2026-12-11).** `scripts/egress-watch.js` (logic in `src/host/egress.js`), run
+every 5 minutes by `autoamb-egress.timer`, keeps the calendar month's (UTC) outbound total from the
+interface's counter, carried across reboots. It errs high: it counts traffic inside Oracle's network, which
+Oracle doesn't bill. It forecasts the month's end as the total plus the faster of the last hour's and the last
+day's rate, over a **32-day month**: one day longer than any real month, as room for spikes.
+
+It only measures and notifies so far: a push when the forecast reaches 90 % and 100 % of the 10 TB cap, and when
+actual use reaches 90, 95 and 99 %, each once a month. `node scripts/egress-watch.js status` shows the month.
+
+Acting on it, once there are several streams (not built; 0–1 streams for now):
+
+- **Forecast over the limit:** lower quality one stream at a time, from the lowest priority up, until the
+  forecast fits; still over with every stream lowered, stop streams the same way, lowest priority first.
+- **Actual use at a hard limit (95–99 %):** hold every stream until the month turns over, with a hold flag the
+  stream unit checks so `Restart=always` doesn't bring it back.
+- **A backstop if the watcher itself dies:** a firewall byte quota (`iptables -m quota`) on outbound traffic
+  past ~9.8 TB, leaving SSH open.
+- **A cross-check:** Oracle's usage API once a day (it lags by hours), with a push if the two disagree.
+  It needs the VM to call Oracle's API (an instance principal and a policy).
+
+Streams will need a **priority** and a **lower-quality setting** in their config for the first rule.
+
 **With the trial credit (until 2027-01-09):** the same steps can run first on a paid shape (e.g. AMD
 E5.Flex, usually available), then be deleted before the trial ends. That tests steps 2–5 before the free VM
 exists. Step 1's Arm numbers still need an A1.

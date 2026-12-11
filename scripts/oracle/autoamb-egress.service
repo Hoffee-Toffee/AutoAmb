@@ -1,0 +1,18 @@
+# One sample of the month's outbound data (scripts/egress-watch.js), run every 5 min by autoamb-egress.timer.
+#
+#   sudo cp scripts/oracle/autoamb-egress.service scripts/oracle/autoamb-egress.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now autoamb-egress.timer
+#   node scripts/egress-watch.js status          # the month so far, the rate and the forecast
+#   journalctl -u autoamb-egress -n 20           # the last samples
+#
+# NTFY_TOPIC (for the pushes) goes in ~/.autoamb/egress.env.
+[Unit]
+Description=AutoAmb: sample outbound data for the month
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/AutoAmb
+EnvironmentFile=-/home/ubuntu/.autoamb/egress.env
+ExecStart=/usr/bin/node scripts/egress-watch.js

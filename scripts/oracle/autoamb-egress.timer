@@ -1,0 +1,11 @@
+# Every 5 minutes, from a minute after boot: autoamb-egress.service. Install: see that file.
+[Unit]
+Description=AutoAmb: sample outbound data every 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
