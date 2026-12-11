@@ -78,25 +78,26 @@ scp out/host-bundle-deadspace.tar <user>@<host>:~/
 ```
 
 This makes a pack of only the files the layers use, plus the project's measurement caches, as one tar, so
-the host doesn't measure about 1,400 files again. No SSH from Windows? A USB stick works too.
+the host doesn't measure about 1,400 files again. It also carries the fonts `stream.json` uses that can't
+ship in the repo (now Calibri Light for the bar and Lucida Sans Demibold Italic for the logo's version text),
+copied from this PC; change the font in the Studio and the next bundle carries the new one. No SSH from
+Windows? A USB stick works too.
 
 On the **Linux machine**:
 
 ```bash
-mkdir -p ~/autoamb-library
+mkdir -p ~/autoamb-library ~/.fonts
 tar -xf ~/host-bundle-deadspace.tar -C ~/autoamb-library
 cp -r ~/autoamb-library/cache ~/AutoAmb/projects/deadspace/
+cp ~/autoamb-library/fonts/* ~/.fonts/ 2>/dev/null
 cat > ~/AutoAmb/autoamb.local.json <<EOF
 { "libraries": { "Amb Cats": "$HOME/autoamb-library/audio" } }
 EOF
 ```
 
-`autoamb.local.json` is per machine and gitignored, as on Windows.
-
-**Fonts (optional, looks only).** The bar uses Calibri Light and the logo's version text uses Lucida Sans
-Demibold Italic, which can't ship in the repo. Without them the bar text falls back to the bundled DejaVu Sans
-and the logo keeps its original "(v0.1)". To match the PC, copy `calibril.ttf` and `LSANSDI.TTF` from
-`C:\Windows\Fonts` to `~/.fonts/` on this machine. The cost is the same either way.
+`autoamb.local.json` is per machine and gitignored, as on Windows. The fonts go in `~/.fonts`, never in the
+repo (their licences don't allow publishing them). Without them the bar falls back to the bundled DejaVu Sans
+and the logo keeps its original "(v0.1)"; the cost is the same either way.
 
 ## 4. Check it runs
 
