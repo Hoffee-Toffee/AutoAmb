@@ -5,8 +5,9 @@
  * Both processes share the stream's run folder (out/stream/<project>/<stream>/):
  *   1. The new process finds the old one live (status.json: its pid, alive, written in the last
  *      20 s, and `handover: true`, which says the old one understands this). It picks a time T on
- *      the grid far enough ahead to render its start-up buffer, and writes handover.json
- *      { from, to, at: T, state: "preparing" }.
+ *      the grid far enough ahead to render its start-up buffer, at a quiet moment if one comes
+ *      within stream.json render.handoverWindow (pickHandoverTime), and writes handover.json
+ *      { from, to, at: T, state: "preparing" }. It waits until shortly before T to render.
  *   2. With its buffer rendered, it sets state "ready" if T is still at least READY_NOTICE s away.
  *      If not, it gives up ("abandoned", exit 3); systemd tries again with a new T.
  *   3. The old process sees "ready" (it checks every second) and ends its stream exactly at T, on
@@ -20,6 +21,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'fs'
 import path from 'path'
+import { createGlobalIntensity } from '../director/globalIntensity.js'
 
 /** How far ahead a handover is planned at least (s): no one is off air while it renders. */
 export const HANDOVER_LEAD = 60
@@ -85,4 +87,58 @@ export async function waitForRelease(pid, seconds, { runDir = null, isAlive = al
     await new Promise((r) => setTimeout(r, 50))
   }
   return true
+}
+
+// ── when: a quiet moment ──
+
+/**
+ * What a picker needs from one config's plan (pure functions of T, as the engine is stateless):
+ * the global intensity and its base level (director v2; null otherwise), its highs, and whether
+ * a music layer (tag `music`) plays in [t0, t1).
+ */
+export function quietPlan(soundscape, mainConfig) {
+  const d = mainConfig.director ?? {}
+  const g = d.mode === 'v2' ? createGlobalIntensity(d.global, soundscape.seed) : null
+  const layers = soundscape.layers
+  const music = Object.keys(layers).filter((n) => (layers[n].tags ?? []).includes('music'))
+  const constant = music.some((n) => layers[n].isConstant)
+  return {
+    level: g?.at ?? null,
+    base: g?.baseAt ?? null,
+    highs: g?.highsInRange ?? (() => []),
+    music: (t0, t1) => constant || soundscape.director.activationsInRange(t0, t1).some((a) => music.includes(a.layer) && a.activationTime < t1 && a.retirement > t0),
+  }
+}
+
+/**
+ * Whether [T, T + span) is a quiet moment in a plan: the global intensity stays at its base
+ * level (no high on top) or at or below `threshold` when given, no high is rising or holding,
+ * and no music plays.
+ */
+export function isQuiet(plan, T, span, { threshold = null, step = 5 } = {}) {
+  if (plan.music(T, T + span)) return false
+  if (!plan.level) return true
+  if (plan.highs(T, T + span).some((h) => h.start < T + span && h.holdEnd > T)) return false
+  for (let t = T; t <= T + span + 1e-9; t += step) {
+    if (plan.level(t) > (threshold ?? plan.base(t) + 0.02)) return false
+  }
+  return true
+}
+
+/**
+ * The handover time: the first time on the grid from `earliest` to `earliest + window` that is
+ * quiet in every plan (the new config's first, then the old one's), else quiet in the first
+ * plan alone, else the earliest. { at, quiet, why }.
+ */
+export function pickHandoverTime({ earliest, grid, window = 0, span = 20, plans = [], threshold = null, step = 5 }) {
+  const first = Math.ceil(earliest / grid - 1e-9) * grid
+  if (!(window > 0) || !plans.length) return { at: first, quiet: false, why: 'at once' }
+  const times = []
+  for (let T = first; T <= earliest + window + 1e-9; T += grid) times.push(T)
+  const tries = plans.length > 1 ? [[plans, 'quiet in the old and new plans'], [plans.slice(0, 1), 'quiet in the new plan']] : [[plans, 'quiet']]
+  for (const [need, why] of tries) {
+    const at = times.find((T) => need.every((p) => isQuiet(p, T, span, { threshold, step })))
+    if (at != null) return { at, quiet: true, why }
+  }
+  return { at: first, quiet: false, why: `no quiet moment in the next ${Math.round(window / 60)} min` }
 }

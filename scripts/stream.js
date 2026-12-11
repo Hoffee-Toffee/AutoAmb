@@ -71,7 +71,8 @@ const { ensureLoop, startPhase, rotateLoop } = await import('../src/stream/loop.
 const { maskSecrets, secretPaths, YOUTUBE_INGEST } = await import('../src/stream/secrets.js')
 const { recommend, summarize } = await import('../src/stream/capacity.js')
 const { formatNz, nzClock, nzZone } = await import('./nz-time.js')
-const { HANDOVER_LEAD, READY_NOTICE, RELEASE_WAIT, liveRun, writeHandover, handoverAt, waitForRelease, readHandover } = await import('../src/stream/handover.js')
+const { HANDOVER_LEAD, READY_NOTICE, RELEASE_WAIT, alive, liveRun, writeHandover, handoverAt, waitForRelease, readHandover, pickHandoverTime, quietPlan } = await import('../src/stream/handover.js')
+const { saveSnapshot, loadSnapshot, crossfadeRenderer } = await import('../src/stream/crossfade.js')
 
 // Kept: the streamer mutes console.log while it writes (the chunk processor is chatty).
 const log = console.log.bind(console)
@@ -222,11 +223,46 @@ if (previous && missing.length) {
   console.error(`Not taking over: ${reason}. Send them with npm run host-sync; pid ${previous.pid} streams on.`)
   process.exit(5)
 }
+const workers = parseInt(arg('workers', render.workers ?? 2), 10)
+const bufferChunks = capacity ? Math.max(4, workers * 3) : parseInt(arg('buffer', render.bufferChunks ?? 4), 10)
+const soundscape = createSoundscape(cfg, files)
+// What this run plays from, for a process that later takes over from it (crossfade.js).
+const ownHash = aligned && !preview && !capacity ? saveSnapshot(runDir, { mainConfig: cfg, files, library }) : null
+// A takeover crossfades from the running config over the first handoverFade s, if they differ.
+let fade = null
+const fadeSeconds = Number(render.handoverFade ?? 20)
+if (previous && fadeSeconds > 0) {
+  const old = loadSnapshot(runDir, previous.pid)
+  if (!old) say(`pid ${previous.pid} left no config snapshot (an older version): no crossfade`)
+  else if (old.hash === ownHash) say('Same config and audio as the running stream: no crossfade needed')
+  else if (!existsSync(old.library)) say(`The running stream's library ${old.library} is gone: no crossfade`)
+  else {
+    const oldCfg = { ...old.mainConfig, config: { ...old.mainConfig.config, outDir: config.outDir } }
+    fade = { soundscape: createSoundscape(oldCfg, old.files), mainConfig: oldCfg, seconds: fadeSeconds }
+  }
+}
 const lead = aligned ? Number(arg('lead', render.lead ?? 60)) : 0
-// A takeover plans at least HANDOVER_LEAD ahead, unless --lead says otherwise.
+// A takeover plans at least HANDOVER_LEAD ahead, unless --lead says otherwise, and starts its
+// start-up render that long before T, longer with a crossfade (its chunks are rendered twice).
 const ahead = previous && arg('lead') == null ? Math.max(lead, HANDOVER_LEAD) : lead
-const start = aligned ? Math.ceil((Date.now() / 1000 + ahead) / grid) * grid : resolveStartTime(config)
-if (previous) writeHandover(runDir, { from: previous.pid, to: process.pid, at: start, state: 'preparing' })
+const prepare = fade ? ahead * (1 + Math.min(Math.ceil(fade.seconds / chunk), bufferChunks) / bufferChunks) : ahead
+let start = aligned ? Math.ceil((Date.now() / 1000 + ahead) / grid) * grid : resolveStartTime(config)
+if (previous) {
+  // At a quiet moment in the next handoverWindow s (as the new config plans it, and the old one
+  // if it can), unless it's urgent: a commit with [now] (deploy.sh), --handover-now, or AUTOAMB_HANDOVER_NOW=1.
+  const urgent = flag('handover-now') || process.env.AUTOAMB_HANDOVER_NOW === '1' || existsSync(path.join(os.homedir(), '.autoamb', 'handover-now'))
+  const pick = pickHandoverTime({
+    earliest: Date.now() / 1000 + prepare,
+    grid,
+    window: urgent ? 0 : Number(render.handoverWindow ?? 1200),
+    span: Math.max(fade?.seconds ?? 0, chunk),
+    plans: [quietPlan(soundscape, cfg), ...(fade ? [quietPlan(fade.soundscape, fade.mainConfig)] : [])],
+    threshold: render.handoverQuiet ?? null,
+  })
+  start = pick.at
+  say(`Handover time: ${formatNz(start)}, ${pick.why}`)
+  writeHandover(runDir, { from: previous.pid, to: process.pid, at: start, state: 'preparing' })
+}
 config.startTime = start // one T for the audio and the picture's phase
 const phase = flag('phase0') ? { exact: 0, offset: 0 } : startPhase(start, visuals.loop)
 // The rotated copy is this run's own (another start or a preview can't rewrite it under a running stream).
@@ -238,8 +274,6 @@ if (previous) say(`Taking over from pid ${previous.pid} at ${formatNz(start)} (i
 else if (aligned) say(`Starts at ${formatNz(start)} (in ${(start - Date.now() / 1000).toFixed(0)} s; lead ${lead} s, on the ${grid} s grid)`)
 
 // ── the run's log: every chunk's render and due times, for the Studio (runs/<id>.json) ──
-const workers = parseInt(arg('workers', render.workers ?? 2), 10)
-const bufferChunks = capacity ? Math.max(4, workers * 3) : parseInt(arg('buffer', render.bufferChunks ?? 4), 10)
 const runsDir = path.join(outDir, 'runs')
 mkdirSync(runsDir, { recursive: true })
 const runId = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${kind}${tag ? `-${tag}` : ''}`
@@ -323,9 +357,24 @@ const ticker = setInterval(() => {
 const statusTimer = setInterval(() => status(stop.signal.aborted ? 'stopping' : 'live'), 5000)
 
 const clock = (t) => `${nzClock(t)} ${nzZone(t)}`
+// A takeover planned further ahead (a quiet moment) waits, so it renders only shortly before T and
+// says it's ready only then: if it fails meanwhile, the old one never stops.
+if (previous && start - prepare > Date.now() / 1000 + 1) {
+  say(`Waiting until ${formatNz(start - prepare)} to render; pid ${previous.pid} streams until ${formatNz(start)}`)
+  while (Date.now() / 1000 < start - prepare) {
+    if (!alive(previous.pid)) {
+      abandon()
+      console.error(`pid ${previous.pid} stopped before the handover: starting again.`)
+      process.exit(3)
+    }
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+}
+if (fade) say(`Crossfading from the running config over ${fade.seconds} s from ${formatNz(start)}`)
 try {
   const result = await runStream({
-    soundscape: createSoundscape(cfg, files),
+    soundscape,
+    render: fade ? crossfadeRenderer({ old: fade, from: start, to: start + fade.seconds }) : undefined,
     mainConfig: cfg,
     output,
     videoLoop,

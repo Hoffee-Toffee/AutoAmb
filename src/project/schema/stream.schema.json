@@ -73,6 +73,24 @@
           "minimum": 0,
           "x-unit": "s",
           "description": "Real-time runs start this far ahead (default 60): the run starts at the next grid time after now + lead, so what plays at wall time T is what was generated for T. Measure with npm run stream -- --capacity."
+        },
+        "handoverFade": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "When a new version takes a running stream over with a different config, it crossfades (linearly) from the old config to the new over this long after the handover time (default 20; 0: a straight cut). Anything both render the same passes through unchanged."
+        },
+        "handoverWindow": {
+          "type": "number",
+          "minimum": 0,
+          "x-unit": "s",
+          "description": "A handover waits up to this long for a quiet moment: global intensity at its base level, no high building, no music (default 1200; 0: at once)."
+        },
+        "handoverQuiet": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Global intensity at or below which a moment counts as quiet for a handover (default: the base level, i.e. no high on top)."
         }
       }
     },
