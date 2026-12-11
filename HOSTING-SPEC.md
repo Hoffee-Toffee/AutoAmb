@@ -220,6 +220,7 @@ gives at the current T: it "jumps" to where the new version would be by now.
 
 **The gap:** a plain restart sends nothing for the lead, the wait for the grid and startup (about 1 min). A deploy
 avoids that with a **handover** (built 2026-12-11, `src/stream/handover.js`, ORACLE.md "Deploys"):
+
 - The new version starts in the stream's other systemd slot and renders ahead while the old one keeps streaming.
 - The old one stops exactly at a grid time T, and the new one sends from T. The only gap is YouTube's reconnect.
 - On the VM the new process went on air 1 ms after the old one let go, in a dry run.
