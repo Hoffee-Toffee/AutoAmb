@@ -4,16 +4,17 @@
  *
  *   npm run youtube-broadcast -- ensure  --stream debug [--project projects/deadspace]
  *   npm run youtube-broadcast -- status  --stream debug
- *   npm run youtube-broadcast -- end     --stream debug      end it, and delete the video it leaves
- *   npm run youtube-broadcast -- cleanup --stream debug      delete the videos of ended broadcasts made here
+ *   npm run youtube-broadcast -- end     --stream debug      end it; its saved video stays, unlisted if it was public
+ *   npm run youtube-broadcast -- cleanup --stream debug      the same for any ended broadcast made here (--delete: delete instead)
  *
  * This channel can't turn recording off (YouTube: 403 disableRecordingNotAllowed; only some channels may),
  * so every broadcast is recorded, and a recording becomes a saved video only when the broadcast ends. So:
  *   - auto-stop is off: a dropped connection, a restart or a reboot doesn't end the broadcast; it waits,
  *     and carries on when the encoder sends again (auto-start is on, so sending is all it takes to go live);
- *   - `end` ends it and deletes the video at once (a broadcast's video has the broadcast's id);
- *   - `cleanup` deletes what's left, but only broadcasts this script made (listed in
- *     ~/.autoamb/broadcasts.json), never other videos on the channel.
+ *   - `end` ends it; the saved video stays (the user's choice), made unlisted if it was public, so old
+ *     sessions don't show on the channel (a broadcast's video has the broadcast's id);
+ *   - `cleanup` does the same for any ended broadcast this script made (listed in
+ *     ~/.autoamb/broadcasts.json), never other videos on the channel. --delete deletes instead.
  *
  * Title, description and privacy come from stream.json (streams.<name>.youtube). Needs the sign-in
  * (npm run youtube-auth) and the stream's key in ~/.autoamb/keys.json under "<project folder>/<stream>".
@@ -98,14 +99,26 @@ async function status() {
   console.log(b ? `Broadcast ${b.id}: ${b.status.lifeCycleStatus} (${b.status.privacyStatus}), bound ${b.contentDetails.boundStreamId === s.id ? 'to this key' : 'elsewhere'}` : 'No current broadcast (ensure makes one).')
 }
 
-async function deleteVideo(vid) {
-  try {
-    await yt.call('DELETE', 'videos', { id: vid })
-    return 'deleted'
-  } catch (e) {
-    if (e.status === 404) return 'already gone'
-    throw e
+// What an ended broadcast leaves: the saved video stays (the user, 2026-12-11), but a public one becomes
+// unlisted, so the channel doesn't list old sessions. --delete deletes it instead.
+async function settleVideo(vid) {
+  if (process.argv.includes('--delete')) {
+    try {
+      await yt.call('DELETE', 'videos', { id: vid })
+      return 'deleted'
+    } catch (e) {
+      if (e.status === 404) return 'already gone'
+      throw e
+    }
   }
+  const r = await yt.call('GET', 'videos', { part: 'id,status', id: vid })
+  const v = r.items?.[0]
+  if (!v) return 'not found'
+  if (v.status.privacyStatus !== 'public') return `kept (${v.status.privacyStatus})`
+  // videos.update replaces the whole status part: send back what's there, with the privacy changed.
+  const { privacyStatus, embeddable, license, publicStatsViewable, selfDeclaredMadeForKids } = v.status
+  await yt.call('PUT', 'videos', { part: 'status' }, { id: vid, status: { privacyStatus: 'unlisted', embeddable, license, publicStatsViewable, selfDeclaredMadeForKids } })
+  return `kept, made unlisted (was ${privacyStatus})`
 }
 
 async function end() {
@@ -116,7 +129,7 @@ async function end() {
     await yt.call('POST', 'liveBroadcasts/transition', { id: b.id, broadcastStatus: 'complete', part: 'id,status' })
     console.log(`Ended ${b.id}.`)
   }
-  if (st === 'live' || st === 'testing' || ENDED.has(st)) console.log(`Its video: ${await deleteVideo(b.id)}.`)
+  if (st === 'live' || st === 'testing' || ENDED.has(st)) console.log(`Its video: ${await settleVideo(b.id)}.`)
   else {
     await yt.call('DELETE', 'liveBroadcasts', { id: b.id }) // never went live: nothing recorded
     console.log(`Deleted ${b.id} (it never went live).`)
@@ -131,7 +144,7 @@ async function cleanup() {
     if (m.id === mine.current || m.cleaned) continue
     const b = await broadcast(m.id)
     if (b && !ENDED.has(b.status.lifeCycleStatus)) continue
-    if (b) console.log(`${m.id}: ${await deleteVideo(m.id)}`)
+    if (b) console.log(`${m.id}: ${await settleVideo(m.id)}`)
     m.cleaned = new Date().toISOString()
     n++
   }
