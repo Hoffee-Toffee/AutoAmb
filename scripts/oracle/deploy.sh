@@ -1,29 +1,34 @@
 #!/usr/bin/env bash
-# Deploy: bring this host's checkout up to origin/main and restart the running streams when needed.
-# autoamb-deploy.timer runs it every 10 minutes (:00, :10 …), through autoamb-deploy.service. Pushing to main is the
-# only step: there is nothing to run by hand.
+# Deploy: bring this host's checkout up to origin/main and move the running streams onto it when needed, or onto
+# a new library release (npm run host-sync).
+# autoamb-deploy.timer runs it every 10 minutes (:00, :10 …), through autoamb-deploy.service. Pushing to main (or
+# running host-sync) is the only step: there is nothing to run by hand.
 #
 # What one run does:
-#   1. Fetches main. If nothing is new, or the new commit already failed here, it stops.
+#   1. Fetches main. If nothing is new (or the new commit already failed here), it only checks the library: a stream
+#      whose release (status.json `library`) isn't the one `current` points at now is handed over (step 5).
 #   2. Moves the checkout to it (a hard reset, so a force-push works too). Tracked files edited on the
 #      host stop it: it says so once and touches nothing.
 #   3. Runs `npm ci` when package.json or package-lock.json changed.
 #   4. Copies the systemd units in scripts/oracle/ that are already installed in /etc/systemd/system,
 #      then daemon-reload. This uses sudo -n; without it, it says so and carries on.
 #   5. Moves the running streams onto the new version, but only if something a stream uses changed
-#      (docs, tests and the Studio don't count). Each stream first builds its loop at low priority while
-#      the old one keeps playing. Then, one stream at a time:
+#      (docs, tests and the Studio don't count), or its library release did. Each stream first builds its loop at
+#      low priority while the old one keeps playing. Then, one stream at a time:
 #      - Handover (src/stream/handover.js): each stream has two slots, autoamb-stream@<s> and
-#        autoamb-stream@<s>:b. The idle slot starts on the new version and takes over at a set time;
-#        the old one streams until then. Off air: only YouTube's reconnect, a few seconds. If the new
-#        one fails before it takes over, the old one never stops. Then the new slot is enabled for
+#        autoamb-stream@<s>:b. The idle slot starts on the new version and takes over at a set time: a quiet moment
+#        in the next 20 minutes (stream.json render.handoverWindow), said in the push. The old one streams until
+#        then. Off air: only YouTube's reconnect, a few seconds. If the new one fails before it takes over (say,
+#        audio the config lists isn't in the release), the old one never stops. Then the new slot is enabled for
 #        boot and the old one disabled.
+#        A commit with "[now]" in its message skips the wait for a quiet moment (or by hand:
+#        touch ~/.autoamb/handover-now, then sudo systemctl start autoamb-deploy).
 #      - A plain restart (off air for the lead and the wait for the grid, ~1 min) when the running
 #        process is a version from before handovers.
 #      Each must then stay up for 2 minutes.
 #   6. If any step fails, it goes back to the old commit, restarts what it had touched, marks the new
 #      commit bad (~/.autoamb/deploy-bad, so it isn't retried every 10 minutes) and sends a push. The next
-#      push to main tries again.
+#      push to main tries again. A library release that fails is marked bad the same way (deploy-bad-release).
 #
 # Pushes (ntfy) use NTFY_TOPIC from ~/.autoamb/egress.env, the same topic as the egress alerts.
 # Log: journalctl -u autoamb-deploy -n 50
@@ -53,28 +58,78 @@ notify_once() {
   notify "$msg"
 }
 
+slot_of() { local s=${1#autoamb-stream@}; echo "${s%.service}"; } # autoamb-stream@debug:b.service -> debug:b
+stream_of() { local s; s=$(slot_of "$1"); echo "${s%:b}"; }       # -> debug
+other() {
+  local s; s=$(slot_of "$1")
+  if [[ $s == *:b ]]; then echo "autoamb-stream@${s%:b}.service"; else echo "autoamb-stream@$s:b.service"; fi
+}
+# The status.json written by the process running unit $1 (its pid = the unit's main pid).
+status_file() {
+  local pid f; pid=$(systemctl show -p MainPID --value "$1")
+  for f in out/stream/*/"$(stream_of "$1")"/status.json; do
+    [ -f "$f" ] && node -e 'process.exit(require(process.argv[1]).pid === +process.argv[2] ? 0 : 1)' "$REPO/$f" "$pid" && { echo "$f"; return 0; }
+  done
+  return 1
+}
+# Whether the process running unit $1 can hand over (its status.json says so).
+can_hand_over() {
+  local f; f=$(status_file "$1") || return 1
+  node -e 'process.exit(require(process.argv[1]).handover === true ? 0 : 1)' "$REPO/$f"
+}
+# The library release unit $1 would read if it started now, when that isn't the one it reads (status.json:
+# `libraryPath`, e.g. ~/autoamb-library/current/audio, resolved, against `library`). Nothing if they're the same.
+newer_library() {
+  local f; f=$(status_file "$1") || return 1
+  node -e 'const fs = require("fs"); const s = require(process.argv[1]); let n = null
+    try { n = s.libraryPath && s.library ? fs.realpathSync(s.libraryPath) : null } catch {}
+    if (!n || n === s.library) process.exit(1); console.log(n)' "$REPO/$f"
+}
+
 git fetch -q origin "$BRANCH" || { say "fetch failed (network?), will try again"; exit 0; }
 old=$(git rev-parse HEAD)
 new=$(git rev-parse FETCH_HEAD)
-[ "$old" = "$new" ] && exit 0
 short() { git log -1 --format='%h %s' "$1" | cut -c1-80; }
+running=$(systemctl list-units --type=service --state=running --no-legend --plain 'autoamb-stream@*' | awk '{print $1}')
 
-if [ "$(cat "$STATE/deploy-bad" 2>/dev/null)" = "$new" ]; then
-  say "$(short "$new") failed here before; waiting for a new push"
-  exit 0
-fi
-branch=$(git symbolic-ref --short -q HEAD || echo detached)
-if [ "$branch" != "$BRANCH" ]; then
-  notify_once "branch-$new" "Not deploying: this checkout is on $branch, not $BRANCH (git checkout $BRANCH)."
-  exit 0
-fi
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-  notify_once "dirty-$new" "Not deploying $(short "$new"): tracked files were edited on the host (git status)."
-  exit 0
+# Streams on an older library release than `current` (an audio update: npm run host-sync).
+stale=()
+release=""
+for u in $running; do
+  if n=$(newer_library "$u"); then stale+=("$u"); release=$n; fi
+done
+release_name=$(basename "$(dirname "$release")" 2>/dev/null)
+
+mode=code
+if [ "$old" = "$new" ] || [ "$(cat "$STATE/deploy-bad" 2>/dev/null)" = "$new" ]; then
+  [ ${#stale[@]} -gt 0 ] || {
+    [ "$old" != "$new" ] && say "$(short "$new") failed here before; waiting for a new push"
+    exit 0
+  }
+  if [ "$(cat "$STATE/deploy-bad-release" 2>/dev/null)" = "$release" ]; then
+    say "library release $release_name failed here before; waiting for a new one"
+    exit 0
+  fi
+  mode=audio
+  new=$old
+  say "library release $release_name: moving ${stale[*]}"
+else
+  branch=$(git symbolic-ref --short -q HEAD || echo detached)
+  if [ "$branch" != "$BRANCH" ]; then
+    notify_once "branch-$new" "Not deploying: this checkout is on $branch, not $BRANCH (git checkout $BRANCH)."
+    exit 0
+  fi
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    notify_once "dirty-$new" "Not deploying $(short "$new"): tracked files were edited on the host (git status)."
+    exit 0
+  fi
 fi
 
 changed=$(git diff --name-only "$old" "$new")
-say "$(short "$old") -> $(short "$new")"
+# "[now]" in a commit message: hand over at once, not at the next quiet moment (stream.js reads the file).
+trap 'rm -f "$STATE/handover-now"' EXIT
+git log --format=%B "$old..$new" | grep -qF '[now]' && touch "$STATE/handover-now"
+[ $mode = code ] && say "$(short "$old") -> $(short "$new")"
 git reset -q --hard "$new"
 
 # Anything not listed here may affect a running stream, so an unknown file means a restart.
@@ -87,6 +142,12 @@ touched=()
 rollback() {
   local why=$1
   say "rolling back: $why"
+  if [ $mode = audio ]; then
+    for u in "${touched[@]}"; do sudo -n systemctl restart "$u" || true; done
+    echo "$release" >"$STATE/deploy-bad-release"
+    notify "Library release $release_name not taken up: $why."
+    exit 1
+  fi
   git reset -q --hard "$old"
   deps_changed && npm ci --no-audit --no-fund >/dev/null 2>&1
   for u in "${touched[@]}"; do sudo -n systemctl restart "$u" || true; done
@@ -109,41 +170,58 @@ for f in $(grep -E '^scripts/oracle/[^/]+\.(service|timer)$' <<<"$changed"); do
 done
 [ $reload = 1 ] && sudo -n systemctl daemon-reload
 
-running=$(systemctl list-units --type=service --state=running --no-legend --plain 'autoamb-stream@*' | awk '{print $1}')
-if [ -z "$running" ] || ! needs_restart; then
+# Which streams move: all of them for a change they use, else those on an older library release.
+if [ $mode = code ] && [ -n "$running" ] && needs_restart; then targets=$running; else targets="${stale[*]}"; fi
+if [ -z "$targets" ]; then
   notify "Deployed $(short "$new"). No stream restarted ($([ -z "$running" ] && echo 'none running' || echo 'nothing they use changed'))."
   exit 0
 fi
+why=$([ $mode = audio ] && echo "library $release_name" || echo "$(short "$new" | cut -c1-40)")
 
 # The new loop first, while the old stream keeps playing (no change: the cached loop is found at once).
-for u in $running; do
-  s=${u#autoamb-stream@}; s=${s%.service}
-  say "building the loop for $s"
-  nice -n 19 node scripts/stream.js --stream "$s" --build-only || rollback "the loop for $s didn't build"
-done
-
-HANDOVER_SECONDS=${AUTOAMB_HANDOVER_SECONDS:-300}
-slot_of() { local s=${1#autoamb-stream@}; echo "${s%.service}"; } # autoamb-stream@debug:b.service -> debug:b
-other() {
-  local s; s=$(slot_of "$1")
-  if [[ $s == *:b ]]; then echo "autoamb-stream@${s%:b}.service"; else echo "autoamb-stream@$s:b.service"; fi
-}
-# Whether the process running unit $1 can hand over: its status.json (pid = the unit's main pid) says so.
-can_hand_over() {
-  local pid s f; pid=$(systemctl show -p MainPID --value "$1"); s=$(slot_of "$1"); s=${s%:b}
-  for f in out/stream/*/"$s"/status.json; do
-    [ -f "$f" ] && node -e 'const s=require(process.argv[1]); process.exit(s.pid===+process.argv[2] && s.handover===true ? 0 : 1)' "$REPO/$f" "$pid" && return 0
+if [ $mode = code ]; then
+  for u in $targets; do
+    s=$(slot_of "$u")
+    say "building the loop for $s"
+    nice -n 19 node scripts/stream.js --stream "$s" --build-only || rollback "the loop for $s didn't build"
   done
-  return 1
+fi
+
+# Until the new process has planned its handover time (handover.json `at`), then until a little after it.
+PLAN_SECONDS=${AUTOAMB_HANDOVER_PLAN_SECONDS:-300}
+AFTER_SECONDS=${AUTOAMB_HANDOVER_AFTER_SECONDS:-180}
+# handover.json of stream $1 if written since epoch $2: "<state> <at> <reason>".
+handover_of() {
+  local f
+  for f in out/stream/*/"$1"/handover.json; do
+    [ -f "$f" ] && node -e 'const h = require(process.argv[1]); if (h.updated >= +process.argv[2]) console.log(h.state, h.at ?? "-", h.reason ?? "")' "$REPO/$f" "$2"
+  done
 }
+reason=""
 # The idle slot $2 takes over from $1. 0: done. 1: it never took over ($1 streams on). 2: $1 stopped
 # but $2 isn't running.
 hand_over() {
-  local u=$1 v=$2 deadline=$((SECONDS + HANDOVER_SECONDS)) st
+  local u=$1 v=$2 s; s=$(stream_of "$1")
+  local deadline=$((SECONDS + PLAN_SECONDS)) since st h at="" told=""
+  reason=""
+  since=$(date +%s)
   sudo -n systemctl reset-failed "$v" 2>/dev/null
   sudo -n systemctl start "$v" || return 1
   while systemctl is-active -q "$u"; do
     st=$(systemctl show -p ActiveState --value "$v")
+    h=$(handover_of "$s" "$since")
+    if [ -n "$h" ]; then
+      read -r hstate hat hreason <<<"$h"
+      [ "$hstate" = failed ] && reason=$hreason
+      if [ "$hat" != - ] && [ "$hat" != "$at" ]; then
+        at=$hat
+        deadline=$((SECONDS + ${at%.*} - $(date +%s) + AFTER_SECONDS))
+        if [ -z "$told" ]; then
+          told=1
+          notify "Handing $s over to $(slot_of "$v") ($why) at $(TZ=Pacific/Auckland date -d "@${at%.*}" '+%H:%M %Z'), in $(( (${at%.*} - $(date +%s) + 59) / 60 )) min."
+        fi
+      fi
+    fi
     # failed or inactive: it gave up for good; activating: a too-late try being retried (to the deadline)
     if [ "$st" = failed ] || [ "$st" = inactive ] || [ $SECONDS -gt $deadline ]; then return 1; fi
     sleep 2
@@ -153,7 +231,7 @@ hand_over() {
 }
 
 moved=()
-for u in $running; do
+for u in $targets; do
   s=$(slot_of "$u")
   if can_hand_over "$u"; then
     v=$(other "$u")
@@ -161,7 +239,7 @@ for u in $running; do
     hand_over "$u" "$v"
     case $? in
       1) sudo -n systemctl stop "$v"
-         rollback "$(slot_of "$v") didn't take over from $s ($s kept streaming; journalctl -u $v)" ;;
+         rollback "$(slot_of "$v") didn't take over from $s ($s kept streaming; ${reason:-journalctl -u $v})" ;;
       2) touched+=("$u" "$v")
          rollback "$s handed over, but $(slot_of "$v") isn't running" ;;
     esac
@@ -180,5 +258,10 @@ for u in $running; do
   [ "$(systemctl show -p NRestarts --value "$u")" = "$before" ] || rollback "$u crashed and restarted after the update"
 done
 
-rm -f "$STATE/deploy-bad"
-notify "Deployed $(short "$new"). Now streaming on it: ${moved[*]}."
+if [ $mode = audio ]; then
+  rm -f "$STATE/deploy-bad-release"
+  notify "Library release $release_name is live: ${moved[*]}."
+else
+  rm -f "$STATE/deploy-bad"
+  notify "Deployed $(short "$new"). Now streaming on it: ${moved[*]}."
+fi

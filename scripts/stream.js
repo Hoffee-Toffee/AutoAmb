@@ -28,7 +28,9 @@
  *   folder) takes it over instead of competing: it renders ahead while the old one keeps
  *   streaming, the old one stops exactly at the handover time and this one carries on from it
  *   (src/stream/handover.js). Exit 3: too late to be ready (try again); 4: the running one can't
- *   hand over (an older version).
+ *   hand over (an older version); 5: audio the config lists isn't in the library (the running
+ *   one carries on). The library path is resolved once (a host's `current` release link), so a
+ *   run keeps reading the release it started with; status.json says which (`library`).
  *   --stream <name>:<slot>  a systemd slot (autoamb-stream@debug:b): the slot is ignored here
  *
  *   --now             real time the old way: from the chunk boundary before now (behind the clock)
@@ -46,7 +48,7 @@
  * While running it writes out/stream/<project>/<stream>/status.json every 5 s
  * and stops cleanly when a file named `stop` appears there (or on Ctrl+C).
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -178,11 +180,23 @@ say(loop.cached ? `Loop cached: ${path.relative(ROOT, loop.file)}` : `Loop built
 if (flag('build-only')) process.exit(0)
 
 const config = { ...mainConfig.config, startTime: 'now', outDir: path.join(ROOT, 'out/stream/_chunks') }
+// The library as it is now: on a host, <root>/current/audio is a link to a release
+// (scripts/host-release.js). This run keeps reading that release, whatever `current` becomes.
+const libraryPath = config.audioDir
+let library = libraryPath
+try {
+  library = realpathSync(libraryPath)
+} catch {
+  /* not on this machine: the files report missing */
+}
+config.audioDir = library
 const cfg = { ...mainConfig, config }
 const files = {}
+const missing = []
 for (const [layerName, layer] of Object.entries(cfg.layers)) {
   layer.sets = normalizeSets(layer.sets)
   files[layerName] = await loadAudioFiles(layerName, layer, config)
+  for (const p of files[layerName].missing ?? []) missing.push(p)
 }
 
 // ── when: what plays at wall time T is what was generated for T ──
@@ -200,6 +214,13 @@ const previous = aligned && !preview && !capacity ? liveRun(runDir) : null
 if (previous && !previous.handover) {
   console.error(`${path.basename(dir)}/${name} is already streaming (pid ${previous.pid}) from a version that can't hand over: restart it instead.`)
   process.exit(4)
+}
+// A takeover that would lose sounds doesn't happen: the running stream carries on (exit 5, no retry).
+if (previous && missing.length) {
+  const reason = `${missing.length} audio file(s) the config lists aren't in ${library}: ${[...new Set(missing)].slice(0, 8).join(', ')}${missing.length > 8 ? ', …' : ''}`
+  writeHandover(runDir, { from: previous.pid, to: process.pid, state: 'failed', reason })
+  console.error(`Not taking over: ${reason}. Send them with npm run host-sync; pid ${previous.pid} streams on.`)
+  process.exit(5)
 }
 const lead = aligned ? Number(arg('lead', render.lead ?? 60)) : 0
 // A takeover plans at least HANDOVER_LEAD ahead, unless --lead says otherwise.
@@ -274,7 +295,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
 let last = null
 const status = (state) => {
   if (previous && !onAir) return // the stream's status is still the old process's
-  const s = { handover: true, pid: process.pid, stream: `${path.basename(dir)}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
+  const s = { handover: true, pid: process.pid, stream: `${path.basename(dir)}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, library, libraryPath, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
   try {
     writeFileSync(path.join(runDir, 'status.json'), JSON.stringify(s, null, 2))
   } catch {

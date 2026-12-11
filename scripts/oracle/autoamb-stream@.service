@@ -37,9 +37,10 @@ KillMode=mixed
 TimeoutStopSec=60
 # Exit 0 is a finished stop or a handover (the other slot streams now): stay down. Anything else
 # (a dropped connection, a crash, a takeover not ready in time: exit 3) tries again in 15 s, except
-# exit 4: this stream is already running from a version that can't hand over.
+# exit 4: this stream is already running from a version that can't hand over, and exit 5: a takeover refused
+# because audio the config lists isn't in the library release (the running stream carries on).
 Restart=on-failure
-RestartPreventExitStatus=4
+RestartPreventExitStatus=4 5
 RestartSec=15
 
 [Install]
