@@ -21,6 +21,9 @@ User=ubuntu
 WorkingDirectory=/home/ubuntu/AutoAmb
 Environment=FFMPEG_PATH=/home/ubuntu/opt/ffmpeg/bin/ffmpeg
 Environment=FFPROBE_PATH=/home/ubuntu/opt/ffmpeg/bin/ffprobe
+# Make sure the stream's YouTube broadcast exists (reused while it's live; a new one only if it was ended).
+# The "-" lets a stream with no YouTube setup start anyway.
+ExecStartPre=-/usr/bin/node scripts/youtube-broadcast.js ensure --stream %i
 ExecStart=/usr/bin/node scripts/stream.js --stream %i --live
 # A clean stop finishes the current 15 s chunk and closes the encoder.
 KillSignal=SIGTERM

@@ -349,13 +349,8 @@ export async function processChunk(
         )
       }
 
-      const stats = await fs.stat(tempFile)
-      console.log(
-        `Chunk ${chunkIndex} processed: ${tempFile}, size: ${stats.size} bytes`,
-      )
       return { tempFile, timelineLog: finalTimelineLog, nextChunkEvents }
     } else {
-      console.log(`Generating empty chunk ${chunkIndex} (no initial events)`)
       const silentInput = [
         { path: 'anullsrc=r=44100:cl=stereo', options: ['-f', 'lavfi'] },
       ]
@@ -366,10 +361,6 @@ export async function processChunk(
         actualChunkDuration,
         [],
         ['-ar', '44100', '-ac', '2', '-c:a', 'pcm_f32le'],
-      )
-      const stats = await fs.stat(tempFile)
-      console.log(
-        `Empty chunk ${chunkIndex} generated: ${tempFile}, size: ${stats.size} bytes`,
       )
       return { tempFile, timelineLog: [], nextChunkEvents: [] }
     }
