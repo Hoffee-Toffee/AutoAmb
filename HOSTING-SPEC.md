@@ -216,8 +216,16 @@ release each host is on ("host on X, you're on Y").
 
 **Today:** the streamer reads the config once, at start. A change reaches a running stream only through a
 restart. Because the output is a function of (config, T), the restarted stream plays what the *new* config
-gives at the current T: it "jumps" to where the new version would be by now. A restart also leaves a gap
-of about lead + startup (60 s+) with nothing sent. Agreed (2026-12-11) that this is fine for now.
+gives at the current T: it "jumps" to where the new version would be by now.
+
+**The gap:** a plain restart sends nothing for the lead, the wait for the grid and startup (about 1 min). A deploy
+avoids that with a **handover** (built 2026-12-11, `src/stream/handover.js`, ORACLE.md "Deploys"):
+- The new version starts in the stream's other systemd slot and renders ahead while the old one keeps streaming.
+- The old one stops exactly at a grid time T, and the new one sends from T. The only gap is YouTube's reconnect.
+- On the VM the new process went on air 1 ms after the old one let go, in a dry run.
+
+The one-connection-per-key limit is why the two don't overlap. Later, if even that matters: a long-lived sender that
+keeps the connection, fed by a renderer that can restart freely.
 
 **How big the jump is depends on what changed.** The engine already separates these
 (`DIRECTOR_FIELDS` in `src/director/stateless.js`; the plan cache key in `soundscape.js`):

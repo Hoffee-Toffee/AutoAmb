@@ -180,10 +180,18 @@ as sizing for our own load ("one stream fits in N % of the VM"), not as a publis
 - **What it does:**
   - updates the checkout and runs `npm ci` if dependencies changed;
   - refreshes the installed units;
-  - restarts running `autoamb-stream@` units one at a time, and only for changes a stream uses (the loop is built
-    first).
-- **If something fails** (`npm ci`, the loop build, or a stream that won't stay up for 2 minutes): it rolls back and
-  marks the commit bad. Either way it pushes the result to the egress ntfy topic.
+  - moves running streams onto the new version one at a time, and only for changes a stream uses (the loop is
+    built first).
+- **Handover:** each stream has two slots, `autoamb-stream@<s>` and `autoamb-stream@<s>:b`.
+  - The deploy starts the idle slot on the new version.
+  - It renders ahead while the old one keeps streaming, then takes over at a set time (`src/stream/handover.js`).
+  - Viewers lose only YouTube's reconnect, a few seconds. On the VM the new process went on air 1 ms after the old
+    one stopped.
+  - The new slot is then enabled for boot. To see which slot is streaming: `systemctl list-units 'autoamb-stream@*'`.
+  - A stream still running a version from before handovers gets a plain restart instead (~1 min off air).
+- **If something fails** (`npm ci`, the loop build, a new slot that never takes over, or a stream that won't stay up
+  for 2 minutes): it rolls back and marks the commit bad. If the new slot fails before taking over, the old stream
+  never stopped. Either way it pushes the result to the egress ntfy topic.
 - **To deploy right away:** `sudo systemctl start autoamb-deploy`.
 - **Audio:** the library isn't in git. A push that needs new audio files also needs `host-bundle` copied over.
 - **One-time install** (the checkout on `main`):
