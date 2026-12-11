@@ -31,7 +31,7 @@ export const THRESHOLDS = {
   measureMin: -60, // loudness at or under this (or none): too short to measure, never evened
   cutDb: 10, // a file still within this of its median level 100–150 ms before its end is cut off (natural decays take longer)
   fadeCovers: 0.03, // a fade at least this long covers a loud end (s)
-  startMinLength: 5, // only files at least this long are checked for hard starts (s): short hits start hard on purpose
+  startMinLength: 20, // only files at least this long (beds, music, ambiences) are checked for hard starts (s): hits start hard on purpose
   startDb: 6, // …whose first 50 ms is within this of their median level
   dipS: 1, // a loop seam whose quiet ends outlast the crossfade by this much dips (s)
   jumpDb: 12, // a plain loop join (no crossfade) whose end and start levels differ by this much

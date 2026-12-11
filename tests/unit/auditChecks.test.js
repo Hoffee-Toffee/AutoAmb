@@ -93,9 +93,9 @@ describe('audit checks: ends and joins', () => {
   })
 
   test('hard starts only on long files', () => {
-    expect(checkLayer(layer('l', { s: [file({ startDb: -24, duration: 2 })] }, { tags: [] }))).toEqual([])
-    expect(checkLayer(layer('l', { s: [file({ startDb: -24, duration: 30 })] }, { tags: [] }))[0].text).toMatch(/hard start/)
-    expect(checkLayer(layer('l', { s: [file({ startDb: -24, duration: 30, fadeIn: 1 })] }, { tags: [] }))).toEqual([])
+    expect(checkLayer(layer('l', { s: [file({ startDb: -24, duration: 10 })] }, { tags: [] }))).toEqual([])
+    expect(checkLayer(layer('l', { s: [file({ startDb: -24, duration: 40 })] }, { tags: [] }))[0].text).toMatch(/hard start/)
+    expect(checkLayer(layer('l', { s: [file({ startDb: -24, duration: 40, fadeIn: 1 })] }, { tags: [] }))).toEqual([])
   })
 
   test('loop seams that dip (quiet ends outlasting the crossfade) or jump in level, only where the layer loops', () => {

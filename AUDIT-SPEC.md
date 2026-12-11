@@ -58,7 +58,7 @@ per-file settings, project paths). In short:
 | (no audit) | `tags`, `pickWeight`, `pickRange`, `stay`, `status`, `notes` | director and relational: phone and streams |
 
 `preset` resets every audit (its defaults reach every part). The reference layer for Level isn't in the
-fingerprint yet (it comes with the Level reel).
+fingerprint (it's kept as `references` in `audits.json`; changing it resets nothing).
 
 - **Every layer field has to be in this table**, or in the "no audit" row. A unit test fails when a field is
   added to the layer schema without being placed, in the same way `DIRECTOR_FIELDS` is kept honest. Otherwise a
@@ -67,7 +67,7 @@ fingerprint yet (it comes with the Level reel).
   engine alters what that audit hears (for example the crossfade code for Joins). That resets the audit on
   every layer that has it, with "engine changed" as the reason.
 - **A file edited on disk** changes its fingerprint, so it resets every audit that plays it.
-- **The reference layer** changing only marks Level as "reference changed", worth a look but not reset.
+- **The reference layer** changing doesn't reset Level. (A "reference changed" note on it isn't built.)
 
 ## 3. Where it's kept
 
@@ -103,10 +103,17 @@ passed, changed since passed, waived (with a reason).
    the Studio, the dots in the layer header, the layer's Audits tab (live against the draft: an unsaved
    edit shows which audits it will reset), the Soundscape place's Audits view, and the warnings. Audits are
    ticked by hand at this stage, listening with the existing tools.
-2. **Reels for Ends, Joins and Set evenness:** they reuse `/api/seam`, `/api/waveform` and file playback,
-   with the automatic flags from the 2026-12-11 audit.
-3. **Reels for Level, Across energy, and Coming and going:** they need renders with the energy forced, and the
-   reference layer per tag.
+2. **Reels and automatic warnings (built 2026-12-11)** for Ends, Joins, Set evenness, Level and Across
+   energy (`src/studio/reels.js`, routes `/api/audits/reel`, `…/clip`, `…/checks`, `…/reference`). Clips
+   are rendered by the engine's chunk renderer from the engine's own gains, volumes, fades, trims and loop
+   overlaps, and cached in `out/studio/audits/`. Ends: last 1.5 s, a 0.4 s breath, first 0.5 s. Joins: each
+   seam of a file that runs into itself, plus three epoch handovers for always-on layers. Set evenness: 3 s
+   of each file at its level as played (at its set's loudest). Level: the layer, its tag's reference and the
+   bed (published always-on loops), 6 s each at energy 0, 1, 2, measured. Across energy: a 90 s and a 3 min
+   sweep 0 → 2 → 0. The checks (`src/project/auditChecks.js`, thresholds in `THRESHOLDS`) warn in orange on
+   the cards and count on the dots and the matrix; they never block or pass anything. The default reference
+   is the tag's published layer closest to the tag's median level.
+3. **Coming and going:** not built; ticked by hand (listen with the transport).
 4. **The phone-mark link** and the pairs audit, if wanted.
 
 ## 6. Naming (open)

@@ -68,6 +68,21 @@ export function soloLayer(base, { rhythm = false } = {}) {
   return layer
 }
 
+/**
+ * Whether a set's files run into themselves end to start, so their loop seams
+ * are heard: a held file, a bed or stems, a crossfade, or no spacing (in a
+ * layer the Joins audit applies to). Spaced one-shots of an always-on layer
+ * don't: only its epoch handovers are joins.
+ */
+export function loopsFiles(src, set) {
+  const s = src?.sets?.[set] ?? {}
+  if (!appliesTo('joins', src ?? {})) return false
+  return Boolean(
+    [src.hold].flat().includes('file') || src.preset === 'bed' || src.preset === 'stems' ||
+      src.crossfade != null || s.crossfade != null || src.spacing === 0 || s.spacing === 0,
+  )
+}
+
 /** Convert a rendered WAV (32-bit float) to 16-bit PCM at `out`. */
 function toPcm16(src, out) {
   return new Promise((resolve, reject) => {
@@ -112,11 +127,11 @@ export function createReels(deps) {
     const evening = normalizeGains(layerData, files, s.compiled.config.normalize)
     const master = s.compiled.config.volume ?? 1
     const src = s.read.layers[name] ?? {}
-    const loops = appliesTo('joins', src)
     const ld = own.fades && usesAutoCrossfade(layerData) ? { ...layerData, fileFades: own.fades } : layerData
     const sets = {}
     const making = {} // set → [{ abs, filename, trimStart, duration, gain, fadeIn, fadeOut, crossfade }]
     for (const [set, list] of Object.entries(files.validFiles ?? {})) {
+      const loops = loopsFiles(src, set)
       const volumes = ENERGIES.map((g) => {
         const i = clamp2(followIntensity(layerData, g))
         return weightAt(layerData, set, i) > 0 ? volumeAt(layerData, set, i) : 0
@@ -264,6 +279,7 @@ export function createReels(deps) {
         const epoch = s.compiled.config.constantEpoch ?? 300
         for (let i = 1; i <= 3; i++) clips.push({ id: `epoch:${i}`, label: `Always-on join ${i}`, what: `every ${Math.round(epoch / 60)} min`, detail: 'the mix with only this layer, 3 s each side of an epoch handover', set: null, file: null, seconds: 6 })
       }
+      if (!clips.length) text = 'No file here runs into itself, so there are no loop seams to play: listen to sounds back to back with the transport, and tick it by hand.'
     } else if (kind === 'evenness') {
       each((set, f, m) => {
         const lufs = typeof f.loudness === 'number' && f.loudness > -60 ? `${(f.loudness + f.gainDb + dbOf(m.vmax) + dbOf(facts.master)).toFixed(1)} LUFS as played` : 'not measured'
