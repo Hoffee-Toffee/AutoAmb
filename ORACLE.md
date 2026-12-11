@@ -175,6 +175,15 @@ git add bench-reports/ && git commit -m "Host bench: oracle-a1" && git push
   past 10 TB a month (6 streams at 1080p is about 9 TB). Some people report a temporary card hold when
   upgrading.
 - **Budget alert:** Billing → Budgets → a $1 budget with an email alert catches anything that isn't free.
+- **Terms (Cloud Services Agreement, online, SG, v040119):** two clauses matter here.
+  - §1.3(b) forbids performing *or disclosing* "any benchmarking or availability testing of the Services".
+    Sizing our own stream's load is fine to do; keep the `oracle-a1` bench reports private (a private repo is
+    fine), and don't post the numbers publicly as an Oracle benchmark.
+  - §3.3, §8.1 and §10.1: the stream's content, and the rights to it, are entirely ours. Sending it to YouTube
+    is "a distribution by You and not by Oracle", we'd have to defend Oracle against any infringement claim,
+    and infringement breaks the acceptable use policy, which §9.3 lets Oracle suspend for.
+  - Otherwise: Singapore law and courts; Oracle's liability is capped at what was paid in the last 12 months
+    (about nothing on the free tier), so the VM is never the only copy of anything; notices can come by email.
 - **Updates:** `sudo apt upgrade` now and then; reboots don't lose anything (the disk persists).
 - **Leaving it idle:** after the bench nothing runs, and an idle Always Free VM (under 20 % for 7 days, above)
   may be reclaimed and deleted. Keep anything you need from it in git. Community reports (not Oracle's docs)
