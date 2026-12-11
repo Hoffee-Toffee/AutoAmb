@@ -28,6 +28,7 @@ import { createSoundscape, normalizeLayers, directorKeyOf } from '../engine/soun
 import { loadAudioFiles, normalizeSets, measurementStore } from '../utils/audio.js'
 import { libraryIndex, indexOfRoot, dropIndex, searchLibrary, libraryFolders, resolveListed, fingerprint, toLibPath, isHidden, HIDDEN_FOLDERS, AUDIO_EXT } from '../utils/library.js'
 import { runStream } from '../stream/streamer.js'
+import { boxHost, setBoxHost, boxStatus, boxStream, boxLog, deployLog, deployNow, localGit } from './box.js'
 import { renderChunk } from '../engine/renderChunk.js'
 import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
 import { readFile, unlink } from 'fs/promises'
@@ -229,13 +230,13 @@ function rescanCopies() {
 // ── jobs: long tasks in their own process (pack builds, pushes, As-heard renders) ──
 const jobs = new Map() // id → { id, kind, label, started, done, error, log, result }
 let jobCounter = 0
-function runJob(kind, label, args, { result = null, onDone = () => {} } = {}) {
+function runJob(kind, label, args, { result = null, onDone = () => {}, keep = () => true } = {}) {
   const id = `${kind}-${++jobCounter}`
   const job = { id, kind, label, started: Date.now(), done: false, error: null, log: [], result }
   jobs.set(id, job)
   const p = spawn(process.execPath, args, { cwd: REPO, env: { ...process.env, AUTOAMB_PROJECT: DIR } })
   const take = (b) => {
-    for (const line of String(b).split(/\r?\n/)) if (line.trim()) job.log.push(line.slice(0, 300))
+    for (const line of String(b).split(/\r?\n/)) if (line.trim() && keep(line)) job.log.push(line.slice(0, 300))
     if (job.log.length > 200) job.log.splice(0, job.log.length - 200)
   }
   p.stdout.on('data', take)
@@ -1819,6 +1820,37 @@ api['POST /api/streams/stop'] = async (q, body) => {
   writeFileSync(path.join(streamOutDir(DIR, name), 'stop'), '')
   return { stopping: true }
 }
+// ── the box (the stream host, over ssh: src/studio/box.js) ──
+api['GET /api/box'] = async () => ({ host: boxHost(), local: localGit() })
+api['POST /api/box/host'] = async (q, body) => {
+  const host = String(body?.host ?? '').trim()
+  if (host && !/^[A-Za-z0-9._-]+@[A-Za-z0-9.:-]+$|^[A-Za-z0-9._-]+$/.test(host)) throw httpError(400, 'the box: user@host (or an ssh alias)')
+  setBoxHost(host || null)
+  return { host: boxHost() }
+}
+api['GET /api/box/status'] = async () => boxStatus()
+/** Send the library to the box (scripts/host-sync.js): only what changed; `dryRun` says what would go. */
+api['POST /api/box/sync'] = async (q, body) => {
+  const host = boxHost()
+  if (!host) throw httpError(400, 'no box set')
+  const busy = [...jobs.values()].find((j) => j.kind === 'box-sync' && !j.done)
+  if (busy) return busy
+  const dry = Boolean(body?.dryRun)
+  const args = [path.join(REPO, 'scripts/host-sync.js'), '--host', host, '--project', DIR]
+  if (dry) args.push('--dry-run')
+  if (body?.limit !== undefined) args.push('--limit', String(Math.max(0, Number(body.limit) || 0)))
+  // Its per-file list (indented) would push the summary out of the job's last 200 lines.
+  return runJob('box-sync', dry ? 'Check what the box needs' : 'Send audio to the box', args, { keep: (l) => !l.startsWith('  ') })
+}
+/** A stream on the box: start (gated by audits, like going live here), stop, restart. */
+api['POST /api/box/stream'] = async (q, body) => {
+  const name = streamNamed(body)
+  const action = String(body?.action ?? '')
+  if (action === 'start') auditGate('live', body)
+  return boxStream(name, action)
+}
+api['GET /api/box/log'] = async (q) => (q.stream ? boxLog(streamNamed(q), q.lines) : deployLog(q.lines))
+api['POST /api/box/deploy'] = async () => deployNow()
 /** The last lines of a stream's live log (keys already masked by stream.js). */
 api['GET /api/streams/log'] = async (q) => {
   const file = liveLog(streamNamed(q))

@@ -201,6 +201,10 @@ as sizing for our own load ("one stream fits in N % of the VM"), not as a publis
   new library release (LINUX.md step 3). The next deploy check hands each stream over to it, with no push needed.
   Send audio before pushing a config that needs it: a new slot that can't find a listed file doesn't take over
   (the old one streams on), and the push names the files.
+- **From the Studio:** the Streams panel has the box's card (`src/studio/box.js`, the address in `autoamb.local.json`
+  as `box.host`). It shows what the box runs against origin/main, its library release, and its last and next deploy.
+  Its buttons are Check audio / Send audio (host-sync), Deploy check now, and per stream Start / Stop / Restart / Log
+  (`sudo -n systemctl` over ssh). Test streams run there, not on the PC.
 - **One-time install** (the checkout on `main`):
 
   ```bash

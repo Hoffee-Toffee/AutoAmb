@@ -1,15 +1,14 @@
 // A stream's panel (STREAM-SPEC.md 5.1) in the Soundscape place's right sidebar
 // (SOUNDSCAPE-SPEC.md 2): its settings, the YouTube copy, Preview 30 s, and the
-// shared visuals. Start / Stop stay off in the Studio: going live is
-// npm run stream -- --live, run by hand. The visuals are read-only (edit
-// stream.json); the YouTube fields are copied by hand into YouTube Studio (6.1).
+// shared visuals. Test streams run on the box (BoxPanel.tsx: start, stop, its
+// log), not this PC; Preview 30 s renders here. The YouTube fields are copied by
+// hand into YouTube Studio (6.1).
 import { useEffect, useState } from 'react'
-import { Alert, Badge, Button, Card, Code, CopyButton, Group, Loader, Modal, PasswordInput, Stack, Table, Text, Textarea, TextInput, Tooltip } from '@mantine/core'
+import { Alert, Badge, Button, Card, Code, CopyButton, Group, Loader, Stack, Text, Textarea, TextInput, Tooltip } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
-import { api, errorData } from '../api'
+import { api } from '../api'
 import { VisualsEditor, type Visuals } from './VisualsEditor'
-import { useAuditGate } from './AuditViews'
-import type { Gaps } from '../state/audits'
+import { BoxCard, BoxStreamControls } from './BoxPanel'
 
 interface Motion { period: number; [k: string]: unknown }
 interface VisualLayer { file: string; pan?: Motion; zoom?: Motion; drift?: Motion; breathe?: Motion; opacity?: number }
@@ -44,8 +43,6 @@ interface StreamsResponse {
 }
 interface Job { id: string; label: string; done: boolean; error: string | null; log: string[]; result: { url?: string } | null }
 
-const NO_KEY = 'No stream key for this stream in the secrets folder (keys.json), so it can only run dry: see Runs for rehearsals.'
-
 function motionText(l: VisualLayer): string {
   const out: string[] = []
   if (l.pan) out.push(`pan ${l.pan.x ?? 0}×${l.pan.y ?? 0} px / ${l.pan.period} s`)
@@ -54,30 +51,6 @@ function motionText(l: VisualLayer): string {
   if (l.breathe) out.push(`breathe ${(l.breathe.opacity as number[]).join('–')} / ${l.breathe.period} s`)
   if (l.opacity != null) out.push(`opacity ${l.opacity}`)
   return out.join(' · ') || 'still'
-}
-
-/** Paste a stream key from YouTube Studio: saved to the secrets folder, never shown or sent back. */
-function KeyField({ stream, hasKey, onSet }: { stream: string; hasKey: boolean; onSet: () => unknown }) {
-  const [key, setKey] = useState('')
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const save = async () => {
-    try {
-      await api('/api/streams/key', { method: 'POST', body: { stream, key } })
-      setKey('')
-      setMsg({ ok: true, text: 'Key saved.' })
-      onSet()
-    } catch (err) {
-      setMsg({ ok: false, text: String((err as Error).message ?? err) })
-    }
-  }
-  return (
-    <Group gap={6} mb="sm" align="flex-end" wrap="nowrap">
-      <PasswordInput size="xs" style={{ flex: 1 }} label={hasKey ? 'Stream key (set; paste a new one to replace it)' : 'Stream key (from YouTube Studio)'}
-        placeholder="xxxx-xxxx-xxxx-xxxx-xxxx" value={key} onChange={(e) => setKey(e.currentTarget.value)} autoComplete="off" />
-      <Button size="xs" variant="light" disabled={!key.trim()} onClick={save}>Save key</Button>
-      {msg && <Text size="xs" c={msg.ok ? 'teal' : 'red'} maw={180}>{msg.text}</Text>}
-    </Group>
-  )
 }
 
 function CopyField({ label, value, multiline = false }: { label: string; value?: string; multiline?: boolean }) {
@@ -101,7 +74,6 @@ function CopyField({ label, value, multiline = false }: { label: string; value?:
 }
 
 function StreamCard({ s, onPreviewed }: { s: Stream; onPreviewed: () => unknown }) {
-  const gate = useAuditGate()
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -124,60 +96,8 @@ function StreamCard({ s, onPreviewed }: { s: Stream; onPreviewed: () => unknown 
   }
   const segments = s.mode === 'segments'
   const running = job && !job.done
-  const [confirm, setConfirm] = useState(false)
-  const [starting, setStarting] = useState<'starting' | 'stopping' | null>(null)
-  const [log, setLog] = useState<string[]>([])
-  const start = async () => {
-    setConfirm(false)
-    setStarting('starting')
-    setError(null)
-    try {
-      await api('/api/streams/start', { method: 'POST', body: { stream: s.name } })
-    } catch (err) {
-      // Audits not passed: warn, and go live with the reason to go ahead.
-      const audits = errorData(err).data?.audits as { gaps: Gaps } | undefined
-      const reason = audits ? await gate.ask(audits.gaps, 'live') : null
-      if (audits && reason) {
-        try {
-          await api('/api/streams/start', { method: 'POST', body: { stream: s.name, waive: { reason } } })
-        } catch (e2) {
-          setError(String((e2 as Error).message ?? e2))
-        }
-      } else if (!audits) setError(String((err as Error).message ?? err))
-    } finally {
-      setStarting(null)
-      onPreviewed()
-    }
-  }
-  const stop = async () => {
-    setStarting('stopping')
-    try {
-      await api('/api/streams/stop', { method: 'POST', body: { stream: s.name } })
-    } catch (err) {
-      setError(String((err as Error).message ?? err))
-    } finally {
-      setStarting(null)
-      onPreviewed()
-    }
-  }
-  // The live log, while it runs (and once after, to show how it ended).
-  useEffect(() => {
-    let alive = true
-    const read = async () => {
-      const r = await api<{ lines: string[] }>(`/api/streams/log?stream=${encodeURIComponent(s.name)}`).catch(() => ({ lines: [] }))
-      if (alive) setLog(r.lines)
-    }
-    void read()
-    if (!s.running) return () => { alive = false }
-    const t = setInterval(read, 4000)
-    return () => {
-      alive = false
-      clearInterval(t)
-    }
-  }, [s.name, s.running])
   return (
     <Card withBorder padding="md">
-      {gate.element}
       <Group justify="space-between" mb="xs">
         <Group gap="xs">
           <Text fw={600}>{s.id}</Text>
@@ -193,31 +113,16 @@ function StreamCard({ s, onPreviewed }: { s: Stream; onPreviewed: () => unknown 
         {segments ? ` · step ${s.step} s · ${s.background} background` : ''}
       </Text>
       <Text size="xs" c="dimmed" mb={4}>Destination: {s.destination}</Text>
-      <KeyField stream={s.name} hasKey={s.canStart} onSet={onPreviewed} />
+      <BoxStreamControls name={s.name} id={s.id} privacy={s.youtube.privacy} />
       {segments && <Alert color="orange" py={6} mb="sm">Segment mode and the debug panel are not built yet (STREAM-SPEC step 7): this stream can't start or preview.</Alert>}
       <Group gap="xs" mb="sm">
-        <Tooltip label={s.canStart ? "Goes live on YouTube with this stream's key. It runs on its own: closing the Studio doesn't stop it." : NO_KEY} multiline w={280}>
-          <span><Button size="xs" color="red" disabled={!s.canStart || s.running || Boolean(starting)} loading={starting === 'starting'} onClick={() => setConfirm(true)}>Start test stream</Button></span>
-        </Tooltip>
-        <Button size="xs" variant="default" disabled={!s.running} loading={starting === 'stopping'} onClick={stop}>Stop</Button>
         <Tooltip label="30 s at full speed, from now's start phase. The first time builds the loop (a few minutes at 1080p); after that it's cached." multiline w={280}>
           <span>
             <Button size="xs" variant="light" onClick={preview} loading={Boolean(running)} disabled={segments}>Preview 30 s</Button>
           </span>
         </Tooltip>
       </Group>
-      <Modal opened={confirm} onClose={() => setConfirm(false)} title="Start a test stream?" size="md">
-        <Text size="sm" mb="xs">This sends <b>{s.id}</b> to YouTube with its stream key, live. Privacy is set in YouTube Studio (this stream's copy says <b>{s.youtube.privacy ?? 'not set'}</b>).</Text>
-        <Text size="sm" mb="xs">It starts on the next 30 s grid time at least a minute from now (what plays at a time is what was generated for it), keeps going if the Studio closes, and stops with Stop.</Text>
-        <Group justify="flex-end" gap="xs"><Button size="xs" variant="default" onClick={() => setConfirm(false)}>Cancel</Button><Button size="xs" color="red" onClick={start}>Go live</Button></Group>
-      </Modal>
       {error && <Alert color="red" py={6} mb="sm">{error}</Alert>}
-      {(s.running || log.length > 0) && (
-        <Stack gap={2} mb="sm">
-          <Text size="xs" fw={600}>{s.running ? 'Live log' : "Last run's log"}</Text>
-          <Code block style={{ maxHeight: 160, overflow: 'auto', fontSize: 11 }}>{log.slice(-12).join('\n') || '…'}</Code>
-        </Stack>
-      )}
       {job && (running || job.error) && (
         <Alert color={job.error ? 'red' : 'blue'} py={6} mb="sm" title={job.error ? 'Preview failed' : 'Rendering the preview…'}>
           {running && <Loader size="xs" mb={4} />}
@@ -261,10 +166,11 @@ export function StreamPanel({ stream }: { stream: string }) {
           {mine.map((p, i) => <Text key={i} size="xs">{p.level === 'error' ? '✖' : '•'} {p.where}: {p.message}</Text>)}
         </Alert>
       )}
+      <BoxCard />
       {s ? <StreamCard s={s} onPreviewed={q.refetch} /> : <Text size="sm" c="dimmed">No stream named {stream} in stream.json.</Text>}
       <Card withBorder padding="sm">
         <VisualsEditor visuals={d.visuals as Visuals} render={d.render} onSaved={q.refetch} />
-        <Text size="xs" c="dimmed" mt="xs">Stream keys live outside the repo in {d.secretsDir}; the Studio only checks whether one is set.</Text>
+        <Text size="xs" c="dimmed" mt="xs">Stream keys live on the box, in ~/.autoamb/keys.json (never in the repo).</Text>
       </Card>
     </Stack>
   )
