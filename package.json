@@ -30,7 +30,10 @@
     "migrate-stream": "node scripts/migrate-stream.js",
     "stream-bench": "node scripts/stream-bench.js",
     "host-bench": "node scripts/host-bench.js",
-    "host-bundle": "node scripts/host-bundle.js"
+    "host-bundle": "node scripts/host-bundle.js",
+    "youtube-auth": "node scripts/youtube-auth.js",
+    "youtube-broadcast": "node scripts/youtube-broadcast.js",
+    "egress": "node scripts/egress-watch.js status"
   },
   "author": "",
   "license": "ISC",
