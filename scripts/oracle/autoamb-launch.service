@@ -1,0 +1,33 @@
+# The Oracle VM launcher (launch-a1.sh) as a systemd user service on the home box: it starts at boot (with
+# linger on), restarts after errors that may pass, and stops for good once the VM is 2 OCPU / 12 GB.
+#
+# Install (ORACLE.md, "Keeping it going through reboots"):
+#   mkdir -p ~/.config/systemd/user
+#   cp scripts/oracle/autoamb-launch.service ~/.config/systemd/user/
+#   echo 'NTFY_TOPIC=<your topic>' > ~/.config/autoamb-launch.env
+#   systemctl --user daemon-reload && systemctl --user enable --now autoamb-launch
+#   sudo loginctl enable-linger $USER          (once: run user services from boot, without logging in)
+# Watch:  journalctl --user -u autoamb-launch -f
+
+[Unit]
+Description=AutoAmb: get the Oracle A1 VM (retry until 2 OCPU / 12 GB)
+# Finished (the script writes this file): never start again, at boot or otherwise.
+ConditionPathExists=!%h/.autoamb-launch-done
+# Errors that may pass are retried every 5 min; 12 of them within 2 hours and it gives up (a push says each).
+StartLimitIntervalSec=7200
+StartLimitBurst=12
+
+[Service]
+Type=simple
+WorkingDirectory=%h/AutoAmb
+# Homebrew's oci and the topic (and any other setting, e.g. WAIT=90) in the env file.
+Environment=PATH=/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=-%h/.config/autoamb-launch.env
+ExecStart=/bin/bash %h/AutoAmb/scripts/oracle/launch-a1.sh
+# 0 = done, 2 = stopped for a reason a retry won't fix: neither restarts. Anything else (1, a crash) does.
+Restart=on-failure
+RestartPreventExitStatus=2
+RestartSec=300
+
+[Install]
+WantedBy=default.target

@@ -54,6 +54,32 @@ stopped, the script starts it again and tells you. `UPGRADE=0` stops at 1 / 6. R
 later picks up the upgrade where it left off. Other settings are at the top of the
 script (`FALLBACK=0` for 2 / 12 only, `UBUNTU`, `WAIT`).
 
+**Keeping it going through reboots (instead of tmux).** In tmux it ends if the home box restarts. As a
+systemd user service (`scripts/oracle/autoamb-launch.service`) it starts again at boot and keeps going until
+the VM is 2 OCPU / 12 GB, then stops for good:
+
+```bash
+tmux kill-session -t launch              # never two launchers at once
+mkdir -p ~/.config/systemd/user
+cp scripts/oracle/autoamb-launch.service ~/.config/systemd/user/
+echo 'NTFY_TOPIC=<your-topic>' > ~/.config/autoamb-launch.env
+systemctl --user daemon-reload && systemctl --user enable --now autoamb-launch
+sudo loginctl enable-linger $USER        # once: user services run from boot, without logging in
+journalctl --user -u autoamb-launch -f   # watch it (Ctrl+C stops watching, not the launcher)
+```
+
+- **Finished:** when the VM reaches 2 / 12 (or 1 / 6 with `UPGRADE=0`) the script writes
+  `~/.autoamb-launch-done`. The unit won't start while that file exists, at boot or otherwise. Delete it to
+  run the launcher again.
+- **Errors that may pass** (network down after a reboot, an unknown API error) exit 1: it starts again 5
+  minutes later, with a push each time. Twelve of those within 2 hours and systemd gives up
+  (`systemctl --user reset-failed autoamb-launch && systemctl --user start autoamb-launch` to go again).
+- **Errors a retry won't fix** (a limit or quota, a missing key, more than one subnet) exit 2: no restart,
+  and a push says why.
+- **Stop it by hand:** `systemctl --user disable --now autoamb-launch`.
+- After a restart it carries on from Oracle's state, not its own: it finds the VM by name, and the 30-minute
+  wait before resizing counts from the VM's creation. A restart doesn't send "the VM is up" again.
+
 **Pay As You Go makes this much likelier to work** (reportedly, trial and free accounts come last for Arm
 capacity). See Housekeeping before upgrading.
 
