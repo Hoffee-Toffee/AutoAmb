@@ -8,11 +8,14 @@ seed and the time, so a restarted stream picks up exactly where it would be.
 
 | Command | What it does |
 |---|---|
-| `npm run stream` | Stream the project's `main` stream until stopped (Ctrl+C). With `AUTOAMB_STREAM_URL` it goes to YouTube; without, it's a dry run (real time, discarded). `--project`, `--stream` pick another. |
+| `npm run stream` | Stream the project's `main` stream until stopped (Ctrl+C). It is a dry run (real time, output discarded) unless `--live` is given; `--live` sends it to YouTube with the key from `~/.autoamb/keys.json`. `--project` and `--stream` pick another stream. `--capacity` measures lead and buffer. |
 | `npm run stream -- --out out/stream/test.mp4 --minutes 10` | Record the stream to a file instead. Add `--realtime` to pace it like a live stream. `--preview 30`: 30 s at full speed into `out/stream/<project>/<stream>/preview.mp4`. |
 | `npm run stream-bench` | Measure this machine for streaming: chunk render speed, and 15 s video segments (720p15, 1080p30; x264 and QSV) alone and alongside the audio. |
-| `npm run host-bench` | Measure a machine as a stream host (stream-bench, the loop build, 1, 2, 3 … real-time dry runs at once) and write `bench-reports/<label>-<date>.md` to commit. See [LINUX.md](LINUX.md). |
-| `npm run host-bundle` | The audio the layers use and the project's caches, as one tar to copy to a stream host. |
+| `npm run host-bench` | Measure a machine as a stream host (stream-bench, the loop build, 1, 2, 3 … real-time dry runs at once) and write `bench-reports/<label>-<date>.md`. See [LINUX.md](LINUX.md). |
+| `npm run host-bundle` | Pack the audio the layers use, the project's caches and the stream's fonts into one tar for a stream host. |
+| `npm run youtube-auth` | Sign in to YouTube once per machine (`-- --client <client json>`). This saves a refresh token in `~/.autoamb/`. |
+| `npm run youtube-broadcast -- <ensure, status, end or cleanup> --stream <id>` | Set up the stream's long-lived YouTube broadcast (auto-stop off), or end it. An ended broadcast keeps its video; a public one becomes unlisted. |
+| `npm run egress` | On a host: outbound data this month and the forecast against the cap (`scripts/egress-watch.js`; a systemd timer runs it every 5 min). |
 | `npm run migrate-stream` | Move an old `project.json` `stream` block into `stream.json` (done for deadspace). |
 | `npm run review` | Render the listening cases into `out/review/`. `npm run review -- 40` renders one. |
 | `npm run stream-test` | Measure render speed against real time and the buffer's startup time. |
@@ -38,8 +41,8 @@ A soundscape is a **project folder** of JSON files, e.g. `projects/deadspace/`:
 Edit the JSON directly (the Studio will edit the same files). Every file is
 checked against `src/project/schema/*.json` when loaded, and problems name the
 file and field. The schema's descriptions are also the documentation for each
-option. See STUDIO.md for the format and the presets (`bed`, `stems`,
-`heartbeat`).
+option. Presets (`bed`, `stems`, `heartbeat`) are expanded in
+`src/project/compile.js`. The Studio's design is STUDIO-SPEC.md.
 
 The folder holds no machine paths, so it can be zipped and moved. Where the
 audio library lives on this machine goes in `autoamb.local.json` at the repo
@@ -55,16 +58,12 @@ A project's own `audio/` folder, or `AUTOAMB_LIBRARY`, takes precedence.
 
 ## Streaming
 
-The stream URL contains your stream key, so it lives in the environment, not
-in config:
+Streams run on a host machine: the Oracle VM (ORACLE.md), set up by LINUX.md. Sizing and running costs are in
+HOSTING-SPEC.md; the design is in STREAM-SPEC.md. Secrets never go in the repo or a project. Each machine keeps them in
+`~/.autoamb/` (chmod 600):
 
-```sh
-AUTOAMB_STREAM_URL=rtmp://a.rtmp.youtube.com/live2/<stream key> npm run stream
-```
-
-Stream keys never go in the repo or a project: they belong in
-`%USERPROFILE%\.autoamb\` (reading them from there isn't built yet; see
-STREAM-SPEC.md).
+- `keys.json`: stream keys by `<project folder>/<stream>`, e.g. `deadspace/debug`;
+- the YouTube client and token files.
 
 How it works (`src/stream/streamer.js`, `src/stream/loop.js`, STREAM-SPEC.md):
 
@@ -78,9 +77,9 @@ How it works (`src/stream/streamer.js`, `src/stream/loop.js`, STREAM-SPEC.md):
   the AutoAmb bar and its text, cached under `out/stream/<project>/`, entered
   at phase T mod L and repeated with stream copy, so there's no ongoing video
   encoding.
-- In real time, audio goes to the encoder in half-second slices, about a
-  second ahead of the clock. A chunk that isn't ready when it's due counts
-  as an underrun, and the stream would stall. The status line reports these.
+- In real time, a run starts at a future T on the 30 s grid and renders from T − `render.lead`, so
+  what plays at wall time T is what was generated for T. A chunk that isn't ready when it's due counts as an
+  underrun. The status line and `status.json` report these.
 
 ## On the phone (MLAP test screen)
 

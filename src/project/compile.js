@@ -1,5 +1,5 @@
 /**
- * Project JSON (the friendly, editable format; see STUDIO.md and
+ * Project JSON (the friendly, editable format; see STUDIO-SPEC.md and
  * schema/*.json) ⇄ the engine's config shape (what the engine has always
  * read: `<set>_frequency`, rates as 1 / seconds, intensity keys as an object).
  *
