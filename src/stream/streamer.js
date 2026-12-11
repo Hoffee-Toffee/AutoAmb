@@ -173,6 +173,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)))
  *                                  with the chunk before it, and the encoder is closed right after
  *                                  that audio has gone out (result: handedOver); onHandedOver()
  *                                  is called as soon as the encoder has closed
+ * @param {Function} [o.render]     renders one chunk, as renderChunk (the default); a handover's
+ *                                  crossfade passes one that mixes in the old config (crossfade.js)
  * @returns {Promise<object>} final stats
  */
 export async function runStream({
@@ -196,6 +198,7 @@ export async function runStream({
   onReady = () => {},
   endAt = () => null,
   onHandedOver = () => {},
+  render = renderChunk,
   signal,
 }) {
   const { config } = mainConfig
@@ -252,7 +255,7 @@ export async function runStream({
       inFlight++
       const t0 = performance.now()
       const renderStart = Date.now() / 1000
-      const p = renderChunk(soundscape, mainConfig, `stream_${process.pid}_${runId}_${tempIndex++}`, s, e).then(
+      const p = render(soundscape, mainConfig, `stream_${process.pid}_${runId}_${tempIndex++}`, s, e).then(
         (r) => {
           const took = (performance.now() - t0) / 1000
           renderSeconds += took
