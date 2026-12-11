@@ -353,6 +353,7 @@ export async function buildLoop({
   preset = 'medium',
   encoder = 'x264',
   assets = assetsFor(visuals, dir),
+  keyframe = KEYFRAME_SECONDS, // seconds between keyframes; splicing 15 s segments wants one that divides 15
 }) {
   const [W, H] = size
   const loop = visuals.loop
@@ -423,7 +424,7 @@ export async function buildLoop({
         : [
           ...videoEncoder(encoder, { preset, videoBitrate }),
           '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
-          '-g', String(fps * KEYFRAME_SECONDS), '-keyint_min', String(fps * KEYFRAME_SECONDS), '-sc_threshold', '0', '-bf', '0',
+          '-g', String(Math.round(fps * keyframe)), '-keyint_min', String(Math.round(fps * keyframe)), '-sc_threshold', '0', '-bf', '0',
           '-an', '-movflags', '+faststart',
           '-f', 'mp4', part,
         ]
