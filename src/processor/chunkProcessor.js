@@ -13,6 +13,7 @@ const defaultOutputDir = path.join(__dirname, '../../out')
 // sound a sample early or late, which breaks sample-exact resumes.
 const SAMPLE_RATE = 44100
 const samples = (seconds) => Math.max(0, Math.round(seconds * SAMPLE_RATE))
+const FRAME = 441 // 10 ms: the volume envelope's step (see below)
 
 export function resolveOutputDir(config) {
   return config?.outDir ?? defaultOutputDir
@@ -91,6 +92,22 @@ export function volumeExpression(
   return [n(segments[0][0].v), ...terms].join('+')
 }
 
+/** Whether a volume expression is a constant (no `t`), and its value. */
+const constantOf = (expr) => (/^[0-9.]+$/.test(expr) ? Number(expr) : null)
+
+/**
+ * Whether an event is silent for the whole chunk (its volume expression is a
+ * constant 0, as rendered): such a sound adds exactly nothing, so it's left out.
+ */
+export function silentInChunk(event, chunkStartTime, chunkDuration) {
+  const duration = event.duration
+  if (duration == null) return false
+  const delay = event.isCarryOver ? 0 : event.start - chunkStartTime
+  const remaining = Math.max(0, duration - (event.offset || 0))
+  const t_start = event.isCarryOver ? 0 : delay
+  return constantOf(volumeExpression(event, chunkStartTime, chunkDuration, t_start, remaining)) === 0
+}
+
 export async function generateFilterComplex(
   allEvents,
   chunkStartTime,
@@ -155,18 +172,15 @@ export async function generateFilterComplex(
               3,
             )}*c1[a${index}_pan]`
           : ''
+      // The whole delay goes before the volume. (Splitting it so the volume
+      // skips the leading silence, frames kept on the grid, broke chunked ==
+      // continuous in tests/render: left out.)
+      const delaySamples = samples(delay)
       // eval=frame is required: FFmpeg's default (once) evaluates at init
       // where t is NaN, which silently ignored every per-event volume.
-      const volumeFilter = `volume='${volumeExpression(
-        event,
-        chunkStartTime,
-        actualChunkDuration,
-        t_start,
-        remaining,
-      )}':eval=frame[a${index}]`
-      const delaySamples = samples(delay)
-      const delayFilter = `adelay=${delaySamples}S|${delaySamples}S[a${index}_delay]`
-      const padFilter = `apad=whole_len=${samples(actualChunkDuration)}[a${index}_pad]`
+      const expr = volumeExpression(event, chunkStartTime, actualChunkDuration, t_start, remaining)
+      // A constant volume needs no framing (the same gain on every sample).
+      const volumeFilter = constantOf(expr) !== null ? `volume=${expr}` : `asetnsamples=n=${FRAME}:p=0,volume='${expr}':eval=frame`
 
       let currentInputLabel
       const chainParts = []
@@ -228,11 +242,8 @@ export async function generateFilterComplex(
         currentInputLabel = `a${index}_trim`
       }
 
-      chainParts.push(`[${currentInputLabel}]${delayFilter}`)
+      chainParts.push(`[${currentInputLabel}]adelay=${delaySamples}S|${delaySamples}S[a${index}_delay]`)
       currentInputLabel = `a${index}_delay`
-
-      chainParts.push(`[${currentInputLabel}]${padFilter}`)
-      currentInputLabel = `a${index}_pad`
 
       if (panFilter) {
         chainParts.push(`[${currentInputLabel}]${panFilter}`)
@@ -242,7 +253,9 @@ export async function generateFilterComplex(
       // 10 ms frames: the volume expression updates once per frame, and with
       // chunk starts on a 10 ms grid every render steps the gain at the same
       // absolute moments (and more smoothly than the default ~23 ms).
-      chainParts.push(`[${currentInputLabel}]asetnsamples=n=441:p=0,${volumeFilter}`)
+      // No padding per sound: the mix is padded once (an input that has ended
+      // adds nothing, as its padding did).
+      chainParts.push(`[${currentInputLabel}]${volumeFilter}[a${index}]`)
 
       return chainParts.filter(Boolean).join(';')
     }),
@@ -251,7 +264,8 @@ export async function generateFilterComplex(
   const filterChainString = filters.join(';')
   const mixInputs = eventTimes.map((_, index) => `[a${index}]`).join('')
   const mixFilter = `${mixInputs}amix=inputs=${eventTimes.length}:duration=longest:normalize=0[amixed]`
-  const finalVolumeFilter = `[amixed]volume=${config.config.volume}[a]`
+  // Padded to the chunk, and cut there to the sample (the inputs no longer all come in 10 ms frames).
+  const finalVolumeFilter = `[amixed]volume=${config.config.volume},apad=whole_len=${samples(actualChunkDuration)},atrim=end_sample=${samples(actualChunkDuration)}[a]`
 
   const fullFilterComplex = [filterChainString, mixFilter, finalVolumeFilter]
     .filter(Boolean)
@@ -308,14 +322,14 @@ export async function processChunk(
             isCarryOver: true,
           })
         }
-
-        const inputEntry = { path: event.file, options: [] }
-        inputs.push(inputEntry)
       }
+      // Sounds silent for the whole chunk add nothing: left out of the render.
+      const audible = allEvents.filter((e) => !silentInChunk(e, chunkStartTime, actualChunkDuration))
+      for (const event of audible) inputs.push({ path: event.file, options: [] })
 
       const { filterComplexString, eventTimes, timelineLogEntries } =
         await generateFilterComplex(
-          allEvents,
+          audible,
           chunkStartTime,
           config,
           chunkIndex,
