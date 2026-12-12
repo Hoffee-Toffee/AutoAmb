@@ -68,6 +68,11 @@
           "minimum": 1,
           "description": "Chunks rendered at once (default 2)."
         },
+        "hostSlots": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Chunk renders at once across every stream on this machine (default: one per core)."
+        },
         "lead": {
           "type": "number",
           "minimum": 0,

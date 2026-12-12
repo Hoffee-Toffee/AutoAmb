@@ -73,6 +73,7 @@ const { recommend, summarize } = await import('../src/stream/capacity.js')
 const { formatNz, nzClock, nzZone } = await import('./nz-time.js')
 const { HANDOVER_LEAD, READY_NOTICE, RELEASE_WAIT, alive, liveRun, writeHandover, handoverAt, waitForRelease, readHandover, pickHandoverTime, quietPlan } = await import('../src/stream/handover.js')
 const { saveSnapshot, loadSnapshot, crossfadeRenderer } = await import('../src/stream/crossfade.js')
+const { renderSlots } = await import('../src/stream/renderSlots.js')
 
 // Kept: the streamer mutes console.log while it writes (the chunk processor is chatty).
 const log = console.log.bind(console)
@@ -226,6 +227,9 @@ if (previous && missing.length) {
 const workers = parseInt(arg('workers', render.workers ?? 2), 10)
 const bufferChunks = capacity ? Math.max(4, workers * 3) : parseInt(arg('buffer', render.bufferChunks ?? 4), 10)
 const soundscape = createSoundscape(cfg, files)
+// Chunk renders shared by every stream on this machine: at most hostSlots at once (default: one per core),
+// so streams that render at the same moment queue instead of fighting for the cores. Not for capacity runs.
+const slots = capacity ? null : renderSlots({ dir: path.join(ROOT, 'out', 'render-slots'), slots: render.hostSlots ?? os.availableParallelism?.() ?? os.cpus().length })
 // What this run plays from, for a process that later takes over from it (crossfade.js).
 const ownHash = aligned && !preview && !capacity ? saveSnapshot(runDir, { mainConfig: cfg, files, library }) : null
 // A takeover crossfades from the running config over the first handoverFade s, if they differ.
@@ -382,6 +386,7 @@ try {
     realtime,
     bufferChunks,
     workers,
+    slots,
     audioBitrate: stream.audioBitrate,
     leadIn: realtime && !aligned ? [2, 4, 8] : null,
     encodeAt: aligned ? start : null,

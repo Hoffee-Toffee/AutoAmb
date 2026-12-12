@@ -175,6 +175,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)))
  *                                  is called as soon as the encoder has closed
  * @param {Function} [o.render]     renders one chunk, as renderChunk (the default); a handover's
  *                                  crossfade passes one that mixes in the old config (crossfade.js)
+ * @param {{ acquire: () => Promise<() => void> }} [o.slots]
+ *                                  render slots shared by the host's streams (renderSlots.js): each
+ *                                  chunk waits for one, so streams in step don't pile up on the cores
  * @returns {Promise<object>} final stats
  */
 export async function runStream({
@@ -199,6 +202,7 @@ export async function runStream({
   endAt = () => null,
   onHandedOver = () => {},
   render = renderChunk,
+  slots = null,
   signal,
 }) {
   const { config } = mainConfig
@@ -253,9 +257,14 @@ export async function runStream({
       const i = nextRender++
       const [s, e] = windowOf(i)
       inFlight++
-      const t0 = performance.now()
-      const renderStart = Date.now() / 1000
-      const p = render(soundscape, mainConfig, `stream_${process.pid}_${runId}_${tempIndex++}`, s, e).then(
+      const name = `stream_${process.pid}_${runId}_${tempIndex++}`
+      let t0, renderStart
+      // A host slot first (if shared), then the render; the times count from the slot.
+      const p = (slots ? slots.acquire() : Promise.resolve(null)).then((release) => {
+        t0 = performance.now()
+        renderStart = Date.now() / 1000
+        return Promise.resolve(render(soundscape, mainConfig, name, s, e)).finally(() => release?.())
+      }).then(
         (r) => {
           const took = (performance.now() - t0) / 1000
           renderSeconds += took
