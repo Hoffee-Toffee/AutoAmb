@@ -145,6 +145,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     let chain = chains.get(k)
     if (!chain) {
       chain = createChain(layerName, start, end, key, isEpoch, heldSet)
+      chain.layer = layerName
       chains.set(k, chain)
       if (chains.size > memoLimit) chains.delete(chains.keys().next().value)
     }
@@ -541,9 +542,27 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
         return out
       },
     }
+    epoch.layer = layerName
+    epoch.end = S + constantEpoch
     rhythmMemo.set(key, epoch)
     if (rhythmMemo.size > memoLimit) rhythmMemo.delete(rhythmMemo.keys().next().value)
     return epoch
+  }
+
+  // A stream only moves forward, and a chain holds every sound of its span
+  // (with their volume envelopes): left in the memo until 1024 newer ones push
+  // it out, they grew the heap ~18 MB an hour for more than a day. So what
+  // ended well before the window asked for is dropped as well. Not for a
+  // shared plan cache (the Studio looks anywhere). Something dropped and asked
+  // for again is recomputed, identically: the plan is stateless.
+  const FORGET_AFTER = 600
+  let swept = -Infinity
+  function forgetBefore(t0) {
+    if (shared || Math.abs(t0 - swept) < 60) return
+    swept = t0
+    const gone = (layer, end) => end + epochTail(layer) + longestFile[layer] + FORGET_AFTER < t0
+    for (const [k, c] of chains) if (gone(c.layer, c.end)) chains.delete(k)
+    for (const [k, e] of rhythmMemo) if (gone(e.layer, e.end)) rhythmMemo.delete(k)
   }
 
   /** Chains that can hold sounds playing during [t0, t1). */
@@ -577,6 +596,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
    * renderer can resume them mid-file.
    */
   function eventsInWindow(t0, t1, { includeEarlier = true } = {}) {
+    forgetBefore(t0)
     const out = []
     for (const layerName of Object.keys(layers)) {
       for (const chain of chainsFor(layerName, t0, t1, includeEarlier)) {
