@@ -73,6 +73,10 @@
           "minimum": 1,
           "description": "Chunk renders at once across every stream on this machine (default: one per core)."
         },
+        "mixer": {
+          "enum": ["node", "ffmpeg"],
+          "description": "Where a chunk is mixed: node (default; FFmpeg only prepares each sound, once) or ffmpeg (one graph per chunk)."
+        },
         "decodeCacheMB": {
           "type": "integer",
           "minimum": 0,

@@ -196,6 +196,8 @@ config.audioDir = library
 // by every stream here and kept under render.decodeCacheMB (default 4096; 0 turns it off).
 const decodeCacheMB = render.decodeCacheMB ?? 4096
 if (decodeCacheMB > 0) config.decodeCache = { dir: path.join(ROOT, 'out', 'decoded'), mb: decodeCacheMB }
+// Chunks are mixed in Node (src/processor/nodeMixer.js); render.mixer "ffmpeg" mixes in one FFmpeg graph instead.
+if (render.mixer) config.mixer = render.mixer
 const cfg = { ...mainConfig, config }
 const files = {}
 const missing = []

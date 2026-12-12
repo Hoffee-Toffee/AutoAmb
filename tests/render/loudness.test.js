@@ -12,10 +12,10 @@ import { LoudnessMeter } from '../../studio/src/transport/loudness.ts'
 // 6 s of quiet pink noise, 8 s of louder brown noise with a 200 Hz tone, then
 // 4 s of near-silence: the gates must drop the silence and the quiet start.
 const SOURCE =
-  'anoisesrc=c=pink:a=0.03:d=6:r=44100,aformat=channel_layouts=stereo[a];' +
-  'anoisesrc=c=brown:a=0.3:d=8:r=44100,aformat=channel_layouts=stereo[b0];' +
+  'anoisesrc=c=pink:a=0.03:d=6:r=44100:seed=1,aformat=channel_layouts=stereo[a];' +
+  'anoisesrc=c=brown:a=0.3:d=8:r=44100:seed=2,aformat=channel_layouts=stereo[b0];' +
   'sine=f=200:d=8:r=44100,volume=0.1,aformat=channel_layouts=stereo[t];[b0][t]amix=inputs=2,volume=2[b];' +
-  'anoisesrc=c=white:a=0.0001:d=4:r=44100,aformat=channel_layouts=stereo[c];' +
+  'anoisesrc=c=white:a=0.0001:d=4:r=44100:seed=3,aformat=channel_layouts=stereo[c];' +
   '[a][b][c]concat=n=3:v=0:a=1'
 
 function pcm() {

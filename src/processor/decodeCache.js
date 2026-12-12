@@ -31,7 +31,7 @@ export function cacheKey(file, chain) {
   return createHash('sha1').update(`${path.resolve(file)}\n${stat}\n${chain}`).digest('hex').slice(0, 20)
 }
 
-const entry = (dir, key) => path.join(dir, `${key}.f32`)
+export const entry = (dir, key) => path.join(dir, `${key}.f32`)
 
 /** The entry's path if it is there (and marks it used), else null. */
 export function lookup(dir, key) {

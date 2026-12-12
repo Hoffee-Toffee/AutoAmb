@@ -103,6 +103,16 @@ describe.skipIf(!hasFfmpeg)('render — resume equivalence', () => {
     expect(differenceDb(trim(continuous, 9.3), resumed)).toBeLessThan(-80)
   })
 
+  test('the Node mix matches the FFmpeg mix', { timeout: 180_000 }, async () => {
+    const ffmpeg = { ...mainConfig, config: { ...mainConfig.config, mixer: 'ffmpeg' } }
+    const node = { ...mainConfig, config: { ...mainConfig.config, mixer: 'node' } }
+    const a = await render(ffmpeg, filesData, T + 9.3, T + 30, 4)
+    const b = await render(node, filesData, T + 9.3, T + 30, 4)
+    expect(levelDb(b)).toBeGreaterThan(-40)
+    // The joined file is 16-bit: float differences of ~1e-8 can flip its last bit (-91 dB), as in the tests above.
+    expect(differenceDb(a, b)).toBeLessThan(-80)
+  })
+
   test('chunk length does not change the audio', { timeout: 180_000 }, async () => {
     const a = await render(mainConfig, filesData, T, T + 20, 4)
     const b = await render(mainConfig, filesData, T, T + 20, 7)

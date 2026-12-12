@@ -4,7 +4,8 @@ import { fileURLToPath } from 'url'
 import { getAudioDuration, getAudioChannels } from '../utils/audio.js'
 import { distanceFilters } from './distance.js'
 import { processAudioChunk as processAudioChunkCli } from '../utils/ffmpeg.js'
-import { BYTES_PER_SAMPLE, MIN_SECONDS, build, cacheKey, lookup } from './decodeCache.js'
+import { BYTES_PER_SAMPLE, MIN_SECONDS, build, cacheKey, entry, lookup } from './decodeCache.js'
+import { evictSometimes, gainFunction, mix, readFrames, renderSources, wavFile } from './nodeMixer.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const defaultOutputDir = path.join(__dirname, '../../out')
@@ -224,7 +225,11 @@ export async function generateFilterComplex(
       // where t is NaN, which silently ignored every per-event volume.
       const expr = volumeExpression(event, chunkStartTime, actualChunkDuration, t_start, remaining)
       // A constant volume needs no framing (the same gain on every sample).
-      const volumeFilter = constantOf(expr) !== null ? `volume=${expr}` : `asetnsamples=n=${FRAME}:p=0,volume='${expr}':eval=frame`
+      // Timestamps restamped from the sample count first: after resampling
+      // (a 24 kHz source, say) a frame's pts can be a sample off, and the
+      // envelope would be read at the wrong moment (nodeMixer.js reads it
+      // at the exact one).
+      const volumeFilter = constantOf(expr) !== null ? `volume=${expr}` : `asetpts=N/SR/TB,asetnsamples=n=${FRAME}:p=0,volume='${expr}':eval=frame`
 
       const chainParts = []
       let currentInputLabel = `${index}:a`
@@ -279,6 +284,61 @@ export async function generateFilterComplex(
   }
 }
 
+/**
+ * The chunk mixed in Node (nodeMixer.js): each sound's source comes from the
+ * decode cache (rendered into it in one FFmpeg run when missing; without a
+ * cache, just the slice this chunk needs), then delay, pan, volume and the sum
+ * are done here. Writes the same WAV the FFmpeg graph would.
+ */
+async function mixInNode(events, chunkStartTime, chunkDuration, config, tempFile, chunkIndex) {
+  const frames = samples(chunkDuration)
+  const cache = config.config?.decodeCache
+  const cacheDir = cache?.dir ?? null
+  const sounds = await Promise.all(
+    events.map(async (event) => {
+      const duration = event.duration ?? (await getAudioDuration(event.file))
+      const channels = await getAudioChannels(event.file)
+      const delay = event.isCarryOver ? 0 : event.start - chunkStartTime
+      const remaining = Math.max(0, duration - (event.offset || 0))
+      const t_start = event.isCarryOver ? 0 : delay
+      const expr = volumeExpression(event, chunkStartTime, chunkDuration, t_start, remaining)
+      const pan = event.pan !== undefined
+        ? [Number(Math.min(1, 1 - event.pan).toFixed(3)), Number(Math.min(1, 1 + event.pan).toFixed(3))]
+        : null
+      const delayFrames = samples(delay)
+      const from = samples(event.offset || 0)
+      const need = Math.max(0, frames - delayFrames)
+      const key = cacheKey(event.file, sourceChain(event, duration, channels, 0).parts.join(';'))
+      return { event, duration, channels, gain: gainFunction(expr), pan, delay: delayFrames, from, need, key }
+    }),
+  )
+  const jobs = []
+  const temps = []
+  for (const [i, s] of sounds.entries()) {
+    if (s.need === 0) continue
+    const job = (out, trim) =>
+      jobs.push({ file: s.event.file, chainAt: (k) => sourceChain(s.event, s.duration, s.channels, k), out, trim })
+    if (cacheDir) {
+      s.src = entry(cacheDir, s.key)
+      if (!lookup(cacheDir, s.key) && !jobs.some((j) => j.out === s.src)) job(s.src, null)
+    } else {
+      s.src = path.join(path.dirname(tempFile), `src_${process.pid}_${chunkIndex}_${i}.f32`)
+      s.at = 0
+      temps.push(s.src)
+      job(s.src, [s.from, s.from + s.need])
+    }
+  }
+  if (cacheDir) await fs.mkdir(cacheDir, { recursive: true })
+  try {
+    await renderSources(jobs)
+    for (const s of sounds) s.pcm = s.need ? await readFrames(s.src, s.at ?? s.from, s.need) : new Float32Array(0)
+  } finally {
+    await Promise.all(temps.map((f) => fs.rm(f, { force: true })))
+  }
+  await fs.writeFile(tempFile, wavFile(mix(sounds, frames, config.config.volume ?? 1)))
+  if (cacheDir && jobs.length) await evictSometimes(cacheDir, (cache.mb ?? 4096) * 2 ** 20)
+}
+
 export async function processChunk(
   chunkIndex,
   chunkEvents,
@@ -327,6 +387,11 @@ export async function processChunk(
       }
       // Sounds silent for the whole chunk add nothing: left out of the render.
       const audible = allEvents.filter((e) => !silentInChunk(e, chunkStartTime, actualChunkDuration))
+      if ((config.config?.mixer ?? 'node') === 'node') {
+        const { timelineLogEntries } = await generateFilterComplex(audible, chunkStartTime, config, chunkIndex, actualChunkDuration)
+        await mixInNode(audible, chunkStartTime, actualChunkDuration, config, tempFile, chunkIndex)
+        return { tempFile, timelineLog: timelineLogEntries, nextChunkEvents }
+      }
       // Resumed sounds read from the decode cache when it has them; sounds
       // that carry on into the next chunk are put in it, in the background.
       const cache = config.config?.decodeCache
