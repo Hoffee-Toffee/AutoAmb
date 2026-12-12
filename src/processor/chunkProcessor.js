@@ -331,7 +331,22 @@ async function mixInNode(events, chunkStartTime, chunkDuration, config, tempFile
   if (cacheDir) await fs.mkdir(cacheDir, { recursive: true })
   try {
     await renderSources(jobs)
-    for (const s of sounds) s.pcm = s.need ? await readFrames(s.src, s.at ?? s.from, s.need) : new Float32Array(0)
+    const read = (s) => (s.need ? readFrames(s.src, s.at ?? s.from, s.need) : new Float32Array(0))
+    const gone = []
+    for (const s of sounds) {
+      try {
+        s.pcm = await read(s)
+      } catch (err) {
+        // The decode cache evicted it (another chunk or stream keeping it under its size) between the
+        // lookup and this read: render it again.
+        if (err.code !== 'ENOENT' || !cacheDir) throw err
+        gone.push(s)
+      }
+    }
+    if (gone.length) {
+      await renderSources(gone.map((s) => ({ file: s.event.file, chainAt: (k) => sourceChain(s.event, s.duration, s.channels, k), out: s.src, trim: null })))
+      for (const s of gone) s.pcm = await read(s)
+    }
   } finally {
     await Promise.all(temps.map((f) => fs.rm(f, { force: true })))
   }

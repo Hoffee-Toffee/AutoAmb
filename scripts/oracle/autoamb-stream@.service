@@ -26,6 +26,9 @@ User=ubuntu
 WorkingDirectory=/home/ubuntu/AutoAmb
 Environment=FFMPEG_PATH=/home/ubuntu/opt/ffmpeg/bin/ffmpeg
 Environment=FFPROBE_PATH=/home/ubuntu/opt/ffmpeg/bin/ffprobe
+# Two malloc arenas, not one per thread: the Node mixer's large chunk buffers, freed on libuv's threads, otherwise stay
+# held in each thread's arena (RSS ~420 MB; ~240-290 MB with two, same render speed, over 12 simulated hours).
+Environment=MALLOC_ARENA_MAX=2
 # Make sure the stream's YouTube broadcast exists (reused while it's live; a new one only if it was ended).
 # The "-" lets a stream with no YouTube setup start anyway.
 ExecStartPre=-/usr/bin/node scripts/youtube-broadcast.js ensure --stream %i
