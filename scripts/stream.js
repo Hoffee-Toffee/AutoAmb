@@ -284,9 +284,12 @@ else if (aligned) say(`Starts at ${formatNz(start)} (in ${(start - Date.now() / 
 // ── the run's log: every chunk's render and due times, for the Studio (runs/<id>.json) ──
 const runsDir = path.join(outDir, 'runs')
 mkdirSync(runsDir, { recursive: true })
-const runId = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${kind}${tag ? `-${tag}` : ''}`
+const newRunId = () => `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${kind}${tag ? `-${tag}` : ''}`
+const runId = newRunId()
 const cpus = os.cpus()
-const runLog = {
+// A run that goes on past NZ midnight starts a new file each day (state 'continued', next / continues
+// link them), so no file grows without end; host-tidy.js zips and deletes the old ones.
+let runLog = {
   id: runId,
   kind,
   stream: `${path.basename(dir)}/${name}`,
@@ -301,7 +304,7 @@ const runLog = {
 const writeRunLog = () => {
   if (preview) return // a preview's render times say nothing about keeping up
   try {
-    writeFileSync(path.join(runsDir, `${runId}.json`), JSON.stringify(runLog))
+    writeFileSync(path.join(runsDir, `${runLog.id}.json`), JSON.stringify(runLog))
   } catch {
     /* best effort */
   }
@@ -430,6 +433,13 @@ try {
       status('live')
     },
     onChunk: (c) => {
+      const day = formatNz(c.from).slice(0, 10)
+      if (runLog.chunks.length && day !== (runLog.day ??= formatNz(runLog.chunks[0].from).slice(0, 10))) {
+        const next = newRunId()
+        Object.assign(runLog, { state: 'continued', next })
+        writeRunLog()
+        runLog = { ...runLog, id: next, created: Date.now() / 1000, continues: runLog.id, next: undefined, day, state: 'running', chunks: [], result: null }
+      }
       runLog.chunks.push({ i: c.index, from: c.from, to: c.to, took: +c.took.toFixed(3), r0: +c.renderStart.toFixed(3), r1: +c.renderEnd.toFixed(3), due: c.dueAt == null ? null : +c.dueAt.toFixed(3) })
       writeRunLog()
     },

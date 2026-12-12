@@ -58,6 +58,18 @@ notify_once() {
   notify "$msg"
 }
 
+# Once a day, the logs: run logs zipped after a day and deleted after a week (scripts/host-tidy.js); journald's
+# own (a file per day, a week kept) from scripts/oracle/journald-autoamb.conf, installed when it changes.
+if [ "$(cat "$STATE/tidied" 2>/dev/null)" != "$(date +%F)" ]; then
+  date +%F >"$STATE/tidied"
+  node scripts/host-tidy.js || say "tidy failed"
+fi
+jconf=scripts/oracle/journald-autoamb.conf jdest=/etc/systemd/journald.conf.d/autoamb.conf
+if [ -f "$jconf" ] && ! cmp -s "$jconf" "$jdest"; then
+  if sudo -n install -D -m 644 "$jconf" "$jdest" && sudo -n systemctl restart systemd-journald; then say "journald settings updated: $jdest"
+  else notify_once "journald-$(git rev-parse --short HEAD)" "Couldn't install $jdest (no sudo); install it by hand."; fi
+fi
+
 slot_of() { local s=${1#autoamb-stream@}; echo "${s%.service}"; } # autoamb-stream@debug:b.service -> debug:b
 stream_of() { local s; s=$(slot_of "$1"); echo "${s%:b}"; }       # -> debug
 other() {
@@ -141,7 +153,7 @@ git reset -q --hard "$new"
 
 # Anything not listed here may affect a running stream, so an unknown file means a restart.
 needs_restart() {
-  grep -vE '\.md$|^(tests|studio|audits|bench-reports)/|^\.github/|^\.gitignore$|^scripts/(_|legacy/|youtube-|egress-|host-|make-)|^scripts/oracle/(deploy\.sh|launch-a1\.sh|cloud-init\.yaml|quota-[^/]*\.json|autoamb-(deploy|egress|launch)\.(service|timer))$' <<<"$changed" | grep -q .
+  grep -vE '\.md$|^(tests|studio|audits|bench-reports)/|^\.github/|^\.gitignore$|^scripts/(_|legacy/|youtube-|egress-|host-|make-)|^scripts/oracle/(deploy\.sh|launch-a1\.sh|cloud-init\.yaml|quota-[^/]*\.json|journald-[^/]*\.conf|autoamb-(deploy|egress|launch)\.(service|timer))$' <<<"$changed" | grep -q .
 }
 deps_changed() { grep -qE '^package(-lock)?\.json$' <<<"$changed"; }
 
