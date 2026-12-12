@@ -337,6 +337,12 @@ async function mixInNode(events, chunkStartTime, chunkDuration, config, tempFile
   }
   await fs.writeFile(tempFile, wavFile(mix(sounds, frames, config.config.volume ?? 1)))
   if (cacheDir && jobs.length) await evictSometimes(cacheDir, (cache.mb ?? 4096) * 2 ** 20)
+  // The timeline log (src/cli.js), as generateFilterComplex gives it.
+  return sounds.map(({ event, duration, delay }) => ({
+    chunk: chunkIndex, startTime: event.start, volume: `${event.startVolume} to ${event.endVolume}`, filename: event.filename,
+    playCount: event.playCount, delay: (delay / SAMPLE_RATE) * 1000, set: event.set, layer: event.layer, pan: event.pan,
+    dist: event.dist, distance: event.distance, offset: event.offset || 0, duration, processingTime: 0,
+  }))
 }
 
 export async function processChunk(
@@ -388,9 +394,8 @@ export async function processChunk(
       // Sounds silent for the whole chunk add nothing: left out of the render.
       const audible = allEvents.filter((e) => !silentInChunk(e, chunkStartTime, actualChunkDuration))
       if ((config.config?.mixer ?? 'node') === 'node') {
-        const { timelineLogEntries } = await generateFilterComplex(audible, chunkStartTime, config, chunkIndex, actualChunkDuration)
-        await mixInNode(audible, chunkStartTime, actualChunkDuration, config, tempFile, chunkIndex)
-        return { tempFile, timelineLog: timelineLogEntries, nextChunkEvents }
+        const timelineLog = await mixInNode(audible, chunkStartTime, actualChunkDuration, config, tempFile, chunkIndex)
+        return { tempFile, timelineLog, nextChunkEvents }
       }
       // Resumed sounds read from the decode cache when it has them; sounds
       // that carry on into the next chunk are put in it, in the background.

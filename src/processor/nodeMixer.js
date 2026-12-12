@@ -37,28 +37,37 @@ export function gainFunction(expr) {
 export function mix(sounds, frames, masterVolume = 1) {
   const out = new Float32Array(frames * CHANNELS)
   const fr = Math.fround
-  const nFrames = Math.ceil(frames / FRAME)
-  const gains = new Float32Array(nFrames)
   for (const s of sounds) {
     const len = Math.min(s.pcm.length / CHANNELS, frames - s.delay)
     if (len <= 0) continue
-    const first = Math.floor(s.delay / FRAME)
-    const last = Math.floor((s.delay + len - 1) / FRAME)
-    // FFmpeg evaluates the expression at each frame's start (pts · 1/44100), in double, then uses it as a float.
-    for (let k = first; k <= last; k++) gains[k] = s.gain(FRAME * k * (1 / SAMPLE_RATE))
     const pl = s.pan ? fr(s.pan[0]) : 1
     const pr = s.pan ? fr(s.pan[1]) : 1
     const src = s.pcm
-    for (let n = 0, pos = s.delay; n < len; n++, pos++) {
-      const g = gains[(pos / FRAME) | 0]
-      let l = src[2 * n]
-      let r = src[2 * n + 1]
+    const end = s.delay + len
+    // A 10 ms frame at a time: one gain for the frame.
+    for (let pos = s.delay; pos < end; ) {
+      const k = (pos / FRAME) | 0
+      const stop = Math.min(end, (k + 1) * FRAME)
+      // FFmpeg evaluates the expression at the frame's start (pts · 1/44100), in double, then uses it as a float.
+      const g = fr(s.gain(FRAME * k * (1 / SAMPLE_RATE)))
+      let i = 2 * (pos - s.delay)
+      let o = 2 * pos
       if (s.pan) {
-        l = fr(l * pl)
-        r = fr(r * pr)
+        for (; pos < stop; pos++, i += 2, o += 2) {
+          out[o] += fr(fr(src[i] * pl) * g)
+          out[o + 1] += fr(fr(src[i + 1] * pr) * g)
+        }
+      } else if (g === 1) {
+        for (; pos < stop; pos++, i += 2, o += 2) {
+          out[o] += src[i]
+          out[o + 1] += src[i + 1]
+        }
+      } else {
+        for (; pos < stop; pos++, i += 2, o += 2) {
+          out[o] += fr(src[i] * g)
+          out[o + 1] += fr(src[i + 1] * g)
+        }
       }
-      out[2 * pos] += fr(l * g)
-      out[2 * pos + 1] += fr(r * g)
     }
   }
   if (masterVolume !== 1) {
