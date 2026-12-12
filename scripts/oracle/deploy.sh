@@ -221,7 +221,7 @@ reason=""
 # but $2 isn't running.
 hand_over() {
   local u=$1 v=$2 s; s=$(stream_of "$1")
-  local deadline=$((SECONDS + PLAN_SECONDS)) since st h at="" told=""
+  local deadline=$((SECONDS + PLAN_SECONDS)) since st h at="" told="" stopping=""
   reason=""
   since=$(date +%s)
   sudo -n systemctl reset-failed "$v" 2>/dev/null
@@ -239,6 +239,13 @@ hand_over() {
           told=1
           notify "Handing $s over to $(slot_of "$v") ($why) at $(TZ=Pacific/Auckland date -d "@${at%.*}" '+%H:%M %Z'), in $(( (${at%.*} - $(date +%s) + 59) / 60 )) min."
         fi
+      fi
+      # The new one is on air (done) but the old process hasn't exited 30 s on (say, something holds it
+      # open, like an attached debugger): it streams nothing now, so it is stopped, not waited for.
+      if [ "$hstate" = done ] && [ "$hat" != - ] && [ "$(date +%s)" -gt $((${hat%.*} + 30)) ] && [ -z "$stopping" ]; then
+        stopping=1
+        say "$s handed over but its process is still running: stopping it"
+        sudo -n systemctl stop --no-block "$u"
       fi
     fi
     # failed or inactive: it gave up for good; activating: a too-late try being retried (to the deadline)
