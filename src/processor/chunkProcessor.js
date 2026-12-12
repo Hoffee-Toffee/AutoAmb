@@ -5,7 +5,7 @@ import { getAudioDuration, getAudioChannels } from '../utils/audio.js'
 import { distanceFilters } from './distance.js'
 import { processAudioChunk as processAudioChunkCli } from '../utils/ffmpeg.js'
 import { BYTES_PER_SAMPLE, MIN_SECONDS, build, cacheKey, entry, lookup } from './decodeCache.js'
-import { evictSometimes, gainFunction, mix, readFrames, renderSources, wavFile } from './nodeMixer.js'
+import { evictSometimes, gainFunction, mix, readFrames, renderSources, writeWav } from './nodeMixer.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const defaultOutputDir = path.join(__dirname, '../../out')
@@ -335,7 +335,7 @@ async function mixInNode(events, chunkStartTime, chunkDuration, config, tempFile
   } finally {
     await Promise.all(temps.map((f) => fs.rm(f, { force: true })))
   }
-  await fs.writeFile(tempFile, wavFile(mix(sounds, frames, config.config.volume ?? 1)))
+  await writeWav(tempFile, mix(sounds, frames, config.config.volume ?? 1))
   if (cacheDir && jobs.length) await evictSometimes(cacheDir, (cache.mb ?? 4096) * 2 ** 20)
   // The timeline log (src/cli.js), as generateFilterComplex gives it.
   return sounds.map(({ event, duration, delay }) => ({

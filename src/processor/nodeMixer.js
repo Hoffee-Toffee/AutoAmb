@@ -80,9 +80,23 @@ export function mix(sounds, frames, masterVolume = 1) {
 /** A 32-bit float stereo 44.1 kHz WAV of interleaved samples. */
 export function wavFile(samples) {
   const data = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)
+  return Buffer.concat([wavHeader(data.length), data])
+}
+
+/** Writes wavFile(samples) without copying the samples. */
+export async function writeWav(file, samples) {
+  const fh = await fs.open(file, 'w')
+  try {
+    await fh.writev([wavHeader(samples.byteLength), Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)])
+  } finally {
+    await fh.close()
+  }
+}
+
+function wavHeader(dataBytes) {
   const h = Buffer.alloc(44)
   h.write('RIFF', 0, 'ascii')
-  h.writeUInt32LE(36 + data.length, 4)
+  h.writeUInt32LE(36 + dataBytes, 4)
   h.write('WAVE', 8, 'ascii')
   h.write('fmt ', 12, 'ascii')
   h.writeUInt32LE(16, 16)
@@ -93,15 +107,16 @@ export function wavFile(samples) {
   h.writeUInt16LE(CHANNELS * 4, 32)
   h.writeUInt16LE(32, 34)
   h.write('data', 36, 'ascii')
-  h.writeUInt32LE(data.length, 40)
-  return Buffer.concat([h, data])
+  h.writeUInt32LE(dataBytes, 40)
+  return h
 }
 
 /** `frames` stereo frames of a raw f32 file from frame `from` (fewer at its end). */
 export async function readFrames(file, from, frames) {
   const fh = await fs.open(file, 'r')
   try {
-    const bytes = Buffer.alloc(Math.max(0, frames) * BYTES_PER_SAMPLE)
+    // Not zero-filled (only what is read is used); its own memory, so the samples are aligned.
+    const bytes = Buffer.allocUnsafeSlow(Math.max(0, frames) * BYTES_PER_SAMPLE)
     const { bytesRead } = await fh.read(bytes, 0, bytes.length, from * BYTES_PER_SAMPLE)
     return new Float32Array(bytes.buffer, bytes.byteOffset, Math.floor(bytesRead / 4) & ~1)
   } finally {
