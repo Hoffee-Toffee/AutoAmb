@@ -73,6 +73,11 @@
           "minimum": 1,
           "description": "Chunk renders at once across every stream on this machine (default: one per core)."
         },
+        "decodeCacheMB": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Disk for decoded copies of long sounds, so a resumed sound is not decoded from its start in every chunk (MB, default 4096; 0 turns it off)."
+        },
         "lead": {
           "type": "number",
           "minimum": 0,

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url'
 import { getAudioDuration, getAudioChannels } from '../utils/audio.js'
 import { distanceFilters } from './distance.js'
 import { processAudioChunk as processAudioChunkCli } from '../utils/ffmpeg.js'
+import { BYTES_PER_SAMPLE, MIN_SECONDS, build, cacheKey, lookup } from './decodeCache.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const defaultOutputDir = path.join(__dirname, '../../out')
@@ -108,12 +109,66 @@ export function silentInChunk(event, chunkStartTime, chunkDuration) {
   return constantOf(volumeExpression(event, chunkStartTime, chunkDuration, t_start, remaining)) === 0
 }
 
+/**
+ * A sound's source chain: everything before the resume trim, on input
+ * `${index}:a`. It runs on the whole sound from its first sample, identically
+ * in every chunk. That makes a sound resumed mid-way (stateless chunks,
+ * restarts) sample-identical to a continuous render: resampling and
+ * pitch/tempo processing depend on where they start. It is also what the
+ * decode cache stores (decodeCache.js). Returns { parts, label }.
+ */
+export function sourceChain(event, duration, channels, index) {
+  const parts = []
+  let label = `${index}:a`
+  let preprocessFilter = ''
+  if (channels === 'quad') {
+    preprocessFilter = `pan=stereo|c0=c0+c2|c1=c1+c3[a${index}_pre]`
+  } else if (channels !== 'stereo') {
+    preprocessFilter = `aformat=channel_layouts=stereo[a${index}_pre]`
+  }
+  // A known rate first (sources may be 48 kHz; asetrate assumes 44.1k).
+  // Then shape: end at the event's duration (sounds can be cut short,
+  // e.g. at a constant layer's epoch handover), then fades. A sound that
+  // joins its file part-way (startAt 'anywhere') starts fileOffset
+  // seconds in, and is shaped from there like any sound of its duration.
+  // A distant sound (event.distance, see distance.js) is filtered before
+  // the fades, so its echo ends inside the sound's own fade-out.
+  const far = distanceFilters(event.distance, `a${index}_cut`, `a${index}_far`, `a${index}_dist`)
+  const cut = [
+    'aresample=44100',
+    event.fileOffset > 0 ? `atrim=start_sample=${samples(event.fileOffset)},asetpts=PTS-STARTPTS` : '',
+    `atrim=end_sample=${samples(duration)}`,
+  ].filter(Boolean)
+  const fades = fadeFilters(event, duration)
+  if (far.length) {
+    parts.push(`[${label}]${cut.join(',')}[a${index}_cut]`, ...far)
+    parts.push(`[a${index}_far]${fades || 'anull'}[a${index}_fade]`)
+  } else {
+    parts.push(`[${label}]${[...cut, fades].filter(Boolean).join(',')}[a${index}_fade]`)
+  }
+  label = `a${index}_fade`
+  if (preprocessFilter) {
+    parts.push(`[${label}]${preprocessFilter}`)
+    label = `a${index}_pre`
+  }
+  parts.push(`[${label}]aformat=channel_layouts=stereo[a${index}_fmt]`)
+  label = `a${index}_fmt`
+  // Pitch before the delay so the delay is not stretched.
+  if (event.pitchSpeedFactor && event.pitchSpeedFactor !== 1) {
+    const f = event.pitchSpeedFactor
+    parts.push(`[${label}]asetrate=${Math.round(44100 * f)},aresample=44100,atempo=${(1 / f).toFixed(6)}[a${index}_pitch]`)
+    label = `a${index}_pitch`
+  }
+  return { parts, label }
+}
+
 export async function generateFilterComplex(
   allEvents,
   chunkStartTime,
   config,
   chunkIndex,
   actualChunkDuration,
+  cached = null,
 ) {
   const eventTimes = []
   const timelineLogEntries = []
@@ -155,17 +210,6 @@ export async function generateFilterComplex(
       // unpanned events are equally loud; ±1 silences the opposite side.
       const leftGain = event.pan !== undefined ? Math.min(1, 1 - event.pan) : 1
       const rightGain = event.pan !== undefined ? Math.min(1, 1 + event.pan) : 1
-      let preprocessFilter = ''
-
-      if (channels === 'quad') {
-        preprocessFilter = `pan=stereo|c0=c0+c2|c1=c1+c3[a${index}_pre]`
-      } else if (channels === 'mono') {
-        preprocessFilter = `aformat=channel_layouts=stereo[a${index}_pre]`
-      } else if (channels !== 'stereo') {
-        preprocessFilter = `aformat=channel_layouts=stereo[a${index}_pre]`
-      }
-
-      const formatFilter = `aformat=channel_layouts=stereo[a${index}_fmt]`
       const panFilter =
         event.pan !== undefined
           ? `pan=stereo|c0=${leftGain.toFixed(3)}*c0|c1=${rightGain.toFixed(
@@ -182,64 +226,22 @@ export async function generateFilterComplex(
       // A constant volume needs no framing (the same gain on every sample).
       const volumeFilter = constantOf(expr) !== null ? `volume=${expr}` : `asetnsamples=n=${FRAME}:p=0,volume='${expr}':eval=frame`
 
-      let currentInputLabel
       const chainParts = []
-
-      currentInputLabel = `${index}:a`
-
-      // Everything up to the resume trim below runs on the whole sound from
-      // its first sample, identically in every chunk. That makes a sound
-      // resumed mid-way (stateless chunks, restarts) sample-identical to a
-      // continuous render: resampling and pitch/tempo processing depend on
-      // where they start.
-
-      // A known rate first (sources may be 48 kHz; asetrate assumes 44.1k).
-      // Then shape: end at the event's duration (sounds can be cut short,
-      // e.g. at a constant layer's epoch handover), then fades. A sound that
-      // joins its file part-way (startAt 'anywhere') starts fileOffset
-      // seconds in, and is shaped from there like any sound of its duration.
-      // A distant sound (event.distance, see distance.js) is filtered before
-      // the fades, so its echo ends inside the sound's own fade-out.
-      const far = distanceFilters(event.distance, `a${index}_cut`, `a${index}_far`, `a${index}_dist`)
-      const cut = [
-        'aresample=44100',
-        event.fileOffset > 0 ? `atrim=start_sample=${samples(event.fileOffset)},asetpts=PTS-STARTPTS` : '',
-        `atrim=end_sample=${samples(duration)}`,
-      ].filter(Boolean)
-      const fades = fadeFilters(event, duration)
-      if (far.length) {
-        chainParts.push(`[${currentInputLabel}]${cut.join(',')}[a${index}_cut]`, ...far)
-        chainParts.push(`[a${index}_far]${fades || 'anull'}[a${index}_fade]`)
-      } else {
-        chainParts.push(`[${currentInputLabel}]${[...cut, fades].filter(Boolean).join(',')}[a${index}_fade]`)
-      }
-      currentInputLabel = `a${index}_fade`
-
-      if (preprocessFilter) {
-        chainParts.push(`[${currentInputLabel}]${preprocessFilter}`)
-        currentInputLabel = `a${index}_pre`
-      }
-
-      chainParts.push(`[${currentInputLabel}]${formatFilter}`)
-      currentInputLabel = `a${index}_fmt`
-
-      // Pitch before the delay so the delay is not stretched.
-      if (event.pitchSpeedFactor && event.pitchSpeedFactor !== 1) {
-        const f = event.pitchSpeedFactor
-        chainParts.push(
-          `[${currentInputLabel}]asetrate=${Math.round(44100 * f)},aresample=44100,atempo=${(1 / f).toFixed(6)}[a${index}_pitch]`,
-        )
-        currentInputLabel = `a${index}_pitch`
-      }
-
-      // Resume by decoding and trimming, not input seeking: `-ss` can land
-      // off by a frame or more on MP3/OGG, which would pull aligned stems
-      // apart.
-      if (event.offset) {
-        chainParts.push(
-          `[${currentInputLabel}]atrim=start_sample=${samples(event.offset)},asetpts=PTS-STARTPTS[a${index}_trim]`,
-        )
-        currentInputLabel = `a${index}_trim`
+      let currentInputLabel = `${index}:a`
+      const fromCache = cached?.get(event)
+      if (!fromCache) {
+        const src = sourceChain(event, duration, channels, index)
+        chainParts.push(...src.parts)
+        currentInputLabel = src.label
+        // Resume by decoding and trimming, not input seeking: `-ss` can land
+        // off by a frame or more on MP3/OGG, which would pull aligned stems
+        // apart. (A cached sound is read from the exact sample instead.)
+        if (event.offset) {
+          chainParts.push(
+            `[${currentInputLabel}]atrim=start_sample=${samples(event.offset)},asetpts=PTS-STARTPTS[a${index}_trim]`,
+          )
+          currentInputLabel = `a${index}_trim`
+        }
       }
 
       chainParts.push(`[${currentInputLabel}]adelay=${delaySamples}S|${delaySamples}S[a${index}_delay]`)
@@ -325,7 +327,35 @@ export async function processChunk(
       }
       // Sounds silent for the whole chunk add nothing: left out of the render.
       const audible = allEvents.filter((e) => !silentInChunk(e, chunkStartTime, actualChunkDuration))
-      for (const event of audible) inputs.push({ path: event.file, options: [] })
+      // Resumed sounds read from the decode cache when it has them; sounds
+      // that carry on into the next chunk are put in it, in the background.
+      const cache = config.config?.decodeCache
+      const cached = new Map()
+      if (cache?.dir) {
+        const keyOf = async (e) => {
+          const duration = e.duration ?? (await getAudioDuration(e.file))
+          const { parts, label } = sourceChain(e, duration, await getAudioChannels(e.file), 0)
+          const chain = parts.join(';')
+          return { key: cacheKey(e.file, chain), chain, label, duration }
+        }
+        for (const e of audible) {
+          if (!(e.offset > 0)) continue
+          const { key } = await keyOf(e)
+          const f = lookup(cache.dir, key)
+          if (f) cached.set(e, f)
+        }
+        for (const e of nextChunkEvents) {
+          const k = await keyOf(e)
+          if (k.duration < (cache.minSeconds ?? MIN_SECONDS)) continue
+          build(cache.dir, k.key, e.file, k.chain, k.label, { maxBytes: (cache.mb ?? 4096) * 2 ** 20 })
+        }
+      }
+      for (const event of audible) {
+        const f = cached.get(event)
+        inputs.push(f
+          ? { path: f, options: ['-f', 'f32le', '-ar', '44100', '-ch_layout', 'stereo', '-skip_initial_bytes', String(samples(event.offset) * BYTES_PER_SAMPLE)] }
+          : { path: event.file, options: [] })
+      }
 
       const { filterComplexString, eventTimes, timelineLogEntries } =
         await generateFilterComplex(
@@ -334,6 +364,7 @@ export async function processChunk(
           config,
           chunkIndex,
           actualChunkDuration,
+          cached,
         )
       finalTimelineLog = timelineLogEntries
 

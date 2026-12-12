@@ -5,13 +5,14 @@
  * subtracting one render from the other (the difference must be silent).
  */
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
-import { rmSync } from 'fs'
+import { readdirSync, rmSync } from 'fs'
 import path from 'path'
 import { spawnSync } from 'child_process'
 import { createSoundscape } from '../../src/engine/soundscape.js'
 import { renderChunk } from '../../src/engine/renderChunk.js'
 import { concatenateChunks } from '../../src/processor/chunkJoiner.js'
 import { getAudioDuration, ffmpegPath } from '../../src/utils/ffmpeg.js'
+import { settled } from '../../src/processor/decodeCache.js'
 import { hasFfmpeg, makeTempDir, makeTone, levelDb, differenceDb } from '../helpers/audioProbe.js'
 
 const T = 1_764_000_000 // absolute (UTC) seconds, on the chunk grid
@@ -90,6 +91,16 @@ describe.skipIf(!hasFfmpeg)('render — resume equivalence', () => {
     const sameSpan = trim(continuous, 9.3)
     expect(levelDb(resumed)).toBeGreaterThan(-40) // there is audio to compare
     expect(differenceDb(sameSpan, resumed)).toBeLessThan(-80)
+  })
+
+  test('resumed sounds read from the decode cache render the same audio', { timeout: 180_000 }, async () => {
+    const continuous = await render(mainConfig, filesData, T, T + 30, 4)
+    const cached = { ...mainConfig, config: { ...mainConfig.config, decodeCache: { dir: path.join(dir, 'decoded'), mb: 64, minSeconds: 0 } } }
+    await render(cached, filesData, T + 9.3, T + 30, 4) // fills the cache
+    await settled()
+    const resumed = await render(cached, filesData, T + 9.3, T + 30, 4)
+    expect(readdirSync(path.join(dir, 'decoded')).filter((n) => n.endsWith('.f32')).length).toBeGreaterThan(0)
+    expect(differenceDb(trim(continuous, 9.3), resumed)).toBeLessThan(-80)
   })
 
   test('chunk length does not change the audio', { timeout: 180_000 }, async () => {

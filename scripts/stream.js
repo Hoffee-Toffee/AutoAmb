@@ -192,6 +192,10 @@ try {
   /* not on this machine: the files report missing */
 }
 config.audioDir = library
+// Sounds resumed in a later chunk are read from decoded copies (src/processor/decodeCache.js), shared
+// by every stream here and kept under render.decodeCacheMB (default 4096; 0 turns it off).
+const decodeCacheMB = render.decodeCacheMB ?? 4096
+if (decodeCacheMB > 0) config.decodeCache = { dir: path.join(ROOT, 'out', 'decoded'), mb: decodeCacheMB }
 const cfg = { ...mainConfig, config }
 const files = {}
 const missing = []
