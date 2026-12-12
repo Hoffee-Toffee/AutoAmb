@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { gainFunction, mix, wavFile } from '../../src/processor/nodeMixer.js'
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs'
+import os from 'os'
+import path from 'path'
+import { gainFunction, mix, renderSources, wavFile } from '../../src/processor/nodeMixer.js'
 import { wavPcm } from '../../src/stream/streamer.js'
 
 describe('nodeMixer', () => {
@@ -29,6 +32,25 @@ describe('nodeMixer', () => {
     const out = mix([{ pcm, delay: 5, pan: null, gain: () => 1 }], 8, 0.5)
     expect(Array.from(out.slice(0, 10))).toEqual(new Array(10).fill(0))
     expect(Array.from(out.slice(10))).toEqual(new Array(6).fill(0.5))
+  })
+
+  it('renders a source two chunks need at once only once, and both get it', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'sources-'))
+    try {
+      const wav = path.join(dir, 'in.wav')
+      writeFileSync(wav, wavFile(new Float32Array(4410 * 2).fill(0.25)))
+      const job = (name, trim = null) => ({ file: wav, out: path.join(dir, `${name}.f32`), trim, chainAt: (k) => ({ parts: [`[${k}:a]anull[c${k}]`], label: `c${k}` }) })
+      // Same first source in both (the live stream's two workers): they once shared a graph script and temp names.
+      const a = [job('x'), job('y', [0, 441])]
+      const b = [job('x'), job('z', [441, 882])]
+      await Promise.all([renderSources(a), renderSources(b), renderSources([job('x')])])
+      expect(statSync(path.join(dir, 'x.f32')).size).toBe(4410 * 8)
+      expect(statSync(path.join(dir, 'y.f32')).size).toBe(441 * 8)
+      expect(statSync(path.join(dir, 'z.f32')).size).toBe(441 * 8)
+      expect(readdirSync(dir).sort()).toEqual(['in.wav', 'x.f32', 'y.f32', 'z.f32'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('writes a WAV the streamer reads back', () => {

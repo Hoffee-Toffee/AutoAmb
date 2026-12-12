@@ -133,21 +133,46 @@ const BATCH = 32 // sources per FFmpeg run (Windows caps a command line at 32 76
  * not at all.
  */
 export async function renderSources(jobs) {
-  for (let i = 0; i < jobs.length; i += BATCH) await renderBatch(jobs.slice(i, i + BATCH))
+  // A stream renders chunks in parallel (render.workers): two chunks needing the same uncached source
+  // share one render of it, and wait for it, rather than each writing it.
+  const waits = []
+  const own = []
+  for (const j of jobs) {
+    if (inFlight.has(j.out)) waits.push(inFlight.get(j.out))
+    else if (!own.some((o) => o.out === j.out)) own.push(j)
+  }
+  const batches = []
+  for (let i = 0; i < own.length; i += BATCH) {
+    const batch = own.slice(i, i + BATCH)
+    const p = (batches.at(-1) ?? Promise.resolve()).catch(() => {}).then(() => renderBatch(batch))
+    for (const j of batch) inFlight.set(j.out, p)
+    batches.push(p)
+  }
+  try {
+    await Promise.all([...batches, ...waits])
+  } finally {
+    for (const j of own) inFlight.delete(j.out)
+  }
 }
+
+/** Sources being rendered in this process: out file → the render's promise. */
+const inFlight = new Map()
+// Each FFmpeg run's own temp names: renders in parallel (in this process or another) never share one.
+let runs = 0
 
 async function renderBatch(jobs) {
   if (!jobs.length) return
+  const run = `${process.pid}_${++runs}`
   const args = ['-v', 'error']
   for (const j of jobs) args.push('-guess_layout_max', '0', '-i', j.file)
   const graph = jobs
     .map((j, i) => [j, j.chainAt(i)])
     .map(([j, c], i) => `${c.parts.join(';')};[${c.label}]${j.trim ? `atrim=start_sample=${j.trim[0]}:end_sample=${j.trim[1]}` : 'anull'}[o${i}]`)
     .join(';')
-  const script = `${jobs[0].out}.${process.pid}.graph.txt`
+  const script = `${jobs[0].out}.${run}.graph.txt`
   await fs.writeFile(script, graph)
   args.push('-filter_complex_script', script)
-  const tmp = jobs.map((j) => `${j.out}.${process.pid}.tmp`)
+  const tmp = jobs.map((j) => `${j.out}.${run}.tmp`)
   jobs.forEach((j, i) => args.push('-map', `[o${i}]`, '-ar', String(SAMPLE_RATE), '-ac', '2', '-f', 'f32le', '-y', tmp[i]))
   try {
     await new Promise((resolve, reject) => {
