@@ -526,7 +526,10 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     }
     const shifted = new Map() // index → event
     const epoch = {
-      ensure: (until) => own.ensure(Math.min(until, S + constantEpoch)),
+      // The splice moves sounds by up to RHYTHM_LEAD (|delta|), earlier too: a sound planned past
+      // `until` can land before it, so the chain is planned that much further (else a window
+      // asked for first would miss a sound that the same window asked for later has).
+      ensure: (until) => own.ensure(Math.min(until + RHYTHM_LEAD, S + constantEpoch)),
       eventsFor: () => {
         const { from, at, delta } = spliceOf()
         const out = []
