@@ -5,6 +5,7 @@
 // (workers, buffer, lead). Edits show at once in the Picture view (drawn,
 // approximate) and are saved to stream.json with the stream checks; a saved
 // change needs its loop built before a stream (or the Picture) shows it exactly.
+import { scopedKey } from '../state/scope'
 import { useEffect, useMemo, useState } from 'react'
 import { ActionIcon, Alert, Badge, Button, Checkbox, Group, NumberInput, Paper, SegmentedControl, Select, Stack, Text, Textarea, TextInput, Tooltip } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -27,7 +28,7 @@ const MOTIONS = {
 type MotionKey = keyof typeof MOTIONS
 
 const clean = (v: Visuals): Visuals => JSON.parse(JSON.stringify(v))
-const DRAFT_KEY = `autoamb.visualsDraft:${location.host}`
+const DRAFT_KEY = scopedKey('visualsDraft')
 
 export function VisualsEditor({ visuals, render, onSaved }: { visuals: Visuals; render: Render; onSaved: () => unknown }) {
   const qc = useQueryClient()

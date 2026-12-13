@@ -10,7 +10,7 @@ A design for the stream's picture, for running several projects, and for going l
   - keys are read from `~/.autoamb/keys.json` (`--live`);
   - `youtube-broadcast` handles 6.2's broadcast settings, because recording can't be turned off (HANDOFF);
   - a 24 h soak is running.
-- **Steps 5–6:** the scaffolding is in place. The Streams place has Preview, the visuals editor, and "Start test stream" for a detached run. Project switching is not built.
+- **Steps 5–6:** the scaffolding is in place. The Streams place has Preview, the visuals editor, and "Start test stream" for a detached run. Project switching works through the launcher (`npm run studio` runs `src/studio/main.js`, which starts the server again on the chosen project; the page reloads, and drafts are kept per project).
 - **Step 7, segment mode:**
   - not built;
   - the live-text prototype measured the cost (HOSTING-SPEC §4).

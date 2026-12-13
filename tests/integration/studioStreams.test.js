@@ -96,11 +96,16 @@ describe('Studio: streams and projects', () => {
     expect(Array.isArray(r.data.runs)).toBe(true)
   })
 
-  test('GET /api/projects lists the projects folder and says switching is not built', async () => {
+  test('GET /api/projects lists the projects folder; without the launcher it cannot switch', async () => {
     const r = await studio.get('/api/projects')
     expect(r.status).toBe(200)
     expect(r.data.projects.map((p) => p.name)).toContain('deadspace')
-    expect(r.data.switching).toMatch(/not built/)
+    expect(r.data.canSwitch).toBe(false)
+    expect((await studio.post('/api/projects/switch', { name: 'no-such-project' })).status).toBe(404)
+    const s = await studio.post('/api/projects/switch', { name: 'deadspace' })
+    expect(s.status).toBe(409)
+    expect(s.data.error).toMatch(/launcher/)
+    expect((await studio.get('/api/projects')).status).toBe(200) // still up
   })
 
   test('only preview files are served from out/stream', async () => {

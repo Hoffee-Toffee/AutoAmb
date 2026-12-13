@@ -1,7 +1,10 @@
 /**
  * AutoAmb Studio: a local web UI over a project folder.
  *
- *   npm run studio [-- --port 5177] [--project projects/deadspace]
+ *   node src/studio/server.js [--port 5177] [--project projects/deadspace]
+ *
+ * Usually started through its launcher (npm run studio, src/studio/main.js),
+ * which can start it again on another project when the Studio switches.
  *
  * Reads the project's JSON on every request (so edits in an editor show up
  * at once), and writes layer files back in the canonical format, after
@@ -1532,9 +1535,8 @@ api['POST /api/preview-levels'] = async (q, body) => {
 
 // ── streams and projects (STREAM-SPEC.md sections 4-5; scaffolding) ──
 // Read-only views of stream.json and the projects folder, a 30 s preview (a
-// job running scripts/stream.js --preview), and New project. NOT BUILT:
-// starting and stopping streams (501), switching projects (restart the
-// Studio with --project), keys (never read here).
+// job running scripts/stream.js --preview), New project and switching
+// projects (through the launcher, src/studio/main.js). Keys are never read here.
 const { readStreamConfig, streamSettings, checkStreamConfig, streamOutDir } = await import('../stream/config.js')
 const { secretPaths } = await import('../stream/secrets.js')
 const { createProject, listProjects } = await import('../project/create.js')
@@ -1871,13 +1873,33 @@ api['GET /api/projects'] = async () => ({
     return { name, title, current: path.resolve(PROJECTS, name) === path.resolve(DIR) }
   }),
   libraries: Object.keys(localSettings().libraries ?? {}),
-  switching: 'not built yet: restart the Studio with --project projects/<name>',
+  // Switching needs the launcher (npm run studio); a bare server.js can't.
+  canSwitch: Boolean(process.send),
 })
+/**
+ * Switch to another project: the server holds one project from boot, so it
+ * tells the launcher (src/studio/main.js, over IPC) which to open next and
+ * exits; the launcher starts it again on the same port. Refused while a job
+ * (pack build, push, render) is running, since it would be cut off; local
+ * test streams run detached and carry on.
+ */
+api['POST /api/projects/switch'] = async (q, body) => {
+  const name = String(body?.name ?? '')
+  if (!listProjects(PROJECTS).includes(name)) throw httpError(404, `no project named ${name} under projects/`)
+  if (path.resolve(PROJECTS, name) === path.resolve(DIR)) return { switching: false, current: name }
+  if (!process.send) throw httpError(409, `the Studio was started without its launcher: restart it with npm run studio -- --project projects/${name}`)
+  const busy = [...jobs.values()].filter((j) => !j.done)
+  if (busy.length && !body?.force) throw Object.assign(httpError(409, `wait for ${busy.map((j) => j.label).join(', ')} to finish first`), { data: { busy: busy.map((j) => j.label) } })
+  process.send({ switchTo: `projects/${name}` })
+  // Exit once this answer is on its way; the launcher starts the next server.
+  setTimeout(() => process.exit(0), 200)
+  return { switching: true, to: name }
+}
 /** New project from the template (src/project/create.js). It doesn't switch to it. */
 api['POST /api/projects/new'] = async (q, body) => {
   try {
     const { slug } = createProject(PROJECTS, { name: body?.name, library: body?.library, ownAudio: Boolean(body?.ownAudio) })
-    return { created: slug, dir: `projects/${slug}`, open: `npm run studio -- --project projects/${slug}` }
+    return { created: slug, dir: `projects/${slug}` }
   } catch (err) {
     throw httpError(400, err.message)
   }
@@ -1996,6 +2018,12 @@ const server = http.createServer(async (req, res) => {
     // The Studio (studio/, built to studio/dist by npm run studio:build).
     if (!existsSync(path.join(WEB, 'index.html'))) return res.writeHead(503, { 'Content-Type': 'text/plain' }).end('The Studio is not built yet: run npm run studio:build')
     const file = under(WEB, p === '/' ? 'index.html' : p.slice(1))
+    if (file && path.basename(file) === 'index.html' && existsSync(file)) {
+      // The page says which project it is, so the browser keeps each project's drafts and places apart.
+      const tag = `<meta name="autoamb-project" content="${path.basename(DIR).replace(/[^\w.-]/g, '')}">`
+      const html = readFileSync(file, 'utf8').replace('<head>', `<head>\n    ${tag}`)
+      return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }).end(html)
+    }
     return file ? sendFile(req, res, file) : res.writeHead(404).end()
   } catch (err) {
     res.writeHead(err.status ?? 500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: err.message, ...(err.data ?? {}) }))

@@ -1,6 +1,7 @@
 // The Soundscape place (SOUNDSCAPE-SPEC.md): Listen, Rules and Streams in one.
 // What the middle shows, what is selected (its editor is in the right
 // sidebar), the stream the Picture shows, and the Picture's view settings.
+import { scopedKey } from './scope'
 import { create } from 'zustand'
 
 export type View = 'timeline' | 'forecast' | 'picture' | 'runs' | 'audits'
@@ -29,7 +30,7 @@ interface SoundscapeState {
   set: (patch: Partial<Pick<SoundscapeState, 'stream' | 'overlay' | 'player' | 'safeArea' | 'zoom' | 'draftVisuals'>>) => void
 }
 
-const KEY = `autoamb.soundscape:${location.host}`
+const KEY = scopedKey('soundscape')
 const kept = (() => {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}')

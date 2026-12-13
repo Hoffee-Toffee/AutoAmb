@@ -1,6 +1,7 @@
 // The Studio shell (STUDIO-SPEC.md section 2): two places, Layer and
 // Soundscape (Listen, Rules and Streams in one: SOUNDSCAPE-SPEC.md), the
 // Library and Changes drawers, the project menu and one transport bar.
+import { scopedKey } from './state/scope'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AppShell, Badge, Button, Group, Loader, NavLink, ScrollArea, SegmentedControl, Text, TextInput } from '@mantine/core'
 import { useProject } from './api'
@@ -25,7 +26,7 @@ import { saveDraft, whyNotSave } from './state/save'
 type Place = 'layer' | 'soundscape'
 const KIND_ORDER: Kind[] = ['oneshots', 'sequence', 'playlist', 'bed', 'stems', 'pulse']
 // The open layer and place survive a reload (per Studio address, like the draft).
-const OPEN_KEY = `autoamb.open:${location.host}`
+const OPEN_KEY = scopedKey('open')
 function readOpen(): { layer?: unknown; place?: unknown } {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}')

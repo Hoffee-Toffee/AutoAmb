@@ -20,7 +20,7 @@
     "device": "node scripts/device.js",
     "replay": "node scripts/replay.js",
     "coverage": "node scripts/coverage.js",
-    "studio": "node src/studio/server.js",
+    "studio": "node src/studio/main.js",
     "duplicates": "node scripts/duplicates.js",
     "exclude-duplicates": "node scripts/exclude-duplicates.js",
     "studio:dev": "vite --config studio/vite.config.ts",
