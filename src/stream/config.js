@@ -14,6 +14,7 @@
 import { existsSync, readFileSync, readdirSync } from 'fs'
 import path from 'path'
 import { REPO, checkStreamJson } from '../project/load.js'
+import { projectId } from './slot.js'
 
 export const DEFAULT_LOOP = 120
 /** The logo's own period (visuals.js LOOP_SECONDS): a loop must be a multiple of it. */
@@ -205,7 +206,7 @@ export function findFont(font, dir) {
 }
 
 /** The folder for one stream's files (status, previews, dry runs): out/stream/<project>/<stream>/. */
-export const streamOutDir = (dir, name, root = REPO) => path.join(root, 'out', 'stream', path.basename(dir), name)
+export const streamOutDir = (dir, name, root = REPO) => path.join(root, 'out', 'stream', projectId(dir), name)
 
 /**
  * The old project.json "stream" block as a stream.json: its background

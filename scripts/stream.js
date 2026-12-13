@@ -59,8 +59,23 @@ const arg = (name, fallback) => {
   return i >= 0 ? process.argv[i + 1] : fallback
 }
 const flag = (name) => process.argv.includes(`--${name}`)
-// The project is chosen before the config loads (src/config.js reads it at import).
+// The project is chosen before the config loads (src/config.js reads it at import): --project, else a
+// slot that names one ("new-zealand.main": its content release on a host, src/stream/slot.js).
+const { parseSlot, projectDirFor, projectId, contentRelease } = await import('../src/stream/slot.js')
+const slot = parseSlot(arg('stream', 'main'))
+if (!slot) {
+  console.error(`--stream ${arg('stream')}: a stream name, or <project>.<stream>`)
+  process.exit(1)
+}
 if (arg('project')) process.env.AUTOAMB_PROJECT = path.resolve(ROOT, arg('project'))
+else if (slot.project) {
+  const d = projectDirFor(slot.project, ROOT)
+  if (!d) {
+    console.error(`no project ${slot.project} here (no content release, no projects/${slot.project})`)
+    process.exit(1)
+  }
+  process.env.AUTOAMB_PROJECT = d
+}
 
 const { default: mainConfig } = await import('../src/config.js')
 const { loadAudioFiles, normalizeSets } = await import('../src/utils/audio.js')
@@ -73,6 +88,7 @@ const { recommend, summarize } = await import('../src/stream/capacity.js')
 const { formatNz, nzClock, nzZone } = await import('./nz-time.js')
 const { HANDOVER_LEAD, READY_NOTICE, RELEASE_WAIT, alive, liveRun, writeHandover, handoverAt, waitForRelease, readHandover, pickHandoverTime, quietPlan } = await import('../src/stream/handover.js')
 const { saveSnapshot, loadSnapshot, crossfadeRenderer } = await import('../src/stream/crossfade.js')
+const { renderSlots } = await import('../src/stream/renderSlots.js')
 
 // Kept: the streamer mutes console.log while it writes (the chunk processor is chatty).
 const log = console.log.bind(console)
@@ -85,7 +101,9 @@ const fail = (msg) => {
 const dir = mainConfig.project.dir
 const projectName = mainConfig.project.name
 // "debug:b" is the second systemd slot of stream "debug" (a handover starts the other slot).
-const name = arg('stream', 'main').replace(/:[a-z0-9_-]+$/i, '')
+const name = slot.stream
+const projectKey = projectId(dir) // keys.json, out/stream/<projectKey>/ and the Studio know the project by this
+const content = contentRelease(dir)
 const read = readStreamConfig(dir)
 for (const p of read.problems) say(`${p.level}: ${p.where}: ${p.message}`)
 if (read.problems.some((p) => p.level === 'error')) fail('stream.json has problems')
@@ -100,7 +118,7 @@ const mine = (p) => p.where.startsWith('visuals') || p.where === `streams.${name
 const checks = checkStreamConfig(read.config, { dir, project: projectName }).filter(mine)
 for (const p of checks) say(`${p.level}: ${p.where}: ${p.message}`)
 if (checks.some((p) => p.level === 'error')) fail('fix stream.json first')
-if (stream.mode === 'segments') fail(`${path.basename(dir)}/${name} uses segment mode, which is not built yet (STREAM-SPEC step 7). Use "mode": "loop".`)
+if (stream.mode === 'segments') fail(`${projectKey}/${name} uses segment mode, which is not built yet (STREAM-SPEC step 7). Use "mode": "loop".`)
 
 const outDir = streamOutDir(dir, name)
 mkdirSync(outDir, { recursive: true })
@@ -143,7 +161,7 @@ if (capacity) {
   what = `recording to ${path.relative(ROOT, output)}`
 } else if (flag('live')) {
   // Going live needs this flag: the key comes from the secrets folder (keys.json, "<project>/<stream>").
-  const id = `${path.basename(dir)}/${name}` // the folder name, as keys.json and the Studio use
+  const id = `${projectKey}/${name}` // as keys.json and the Studio know it
   const { keys } = secretPaths()
   let key = null
   try {
@@ -191,6 +209,12 @@ try {
   /* not on this machine: the files report missing */
 }
 config.audioDir = library
+// Sounds resumed in a later chunk are read from decoded copies (src/processor/decodeCache.js), shared
+// by every stream here and kept under render.decodeCacheMB (default 4096; 0 turns it off).
+const decodeCacheMB = render.decodeCacheMB ?? 4096
+if (decodeCacheMB > 0) config.decodeCache = { dir: path.join(ROOT, 'out', 'decoded'), mb: decodeCacheMB }
+// Chunks are mixed in Node (src/processor/nodeMixer.js); render.mixer "ffmpeg" mixes in one FFmpeg graph instead.
+if (render.mixer) config.mixer = render.mixer
 const cfg = { ...mainConfig, config }
 const files = {}
 const missing = []
@@ -213,7 +237,7 @@ const aligned = realtime && !flag('now')
 // they stay on air while this renders, so a longer lead costs nothing.
 const previous = aligned && !preview && !capacity ? liveRun(runDir) : null
 if (previous && !previous.handover) {
-  console.error(`${path.basename(dir)}/${name} is already streaming (pid ${previous.pid}) from a version that can't hand over: restart it instead.`)
+  console.error(`${projectKey}/${name} is already streaming (pid ${previous.pid}) from a version that can't hand over: restart it instead.`)
   process.exit(4)
 }
 // A takeover that would lose sounds doesn't happen: the running stream carries on (exit 5, no retry).
@@ -226,6 +250,9 @@ if (previous && missing.length) {
 const workers = parseInt(arg('workers', render.workers ?? 2), 10)
 const bufferChunks = capacity ? Math.max(4, workers * 3) : parseInt(arg('buffer', render.bufferChunks ?? 4), 10)
 const soundscape = createSoundscape(cfg, files)
+// Chunk renders shared by every stream on this machine: at most hostSlots at once (default: one per core),
+// so streams that render at the same moment queue instead of fighting for the cores. Not for capacity runs.
+const slots = capacity ? null : renderSlots({ dir: path.join(ROOT, 'out', 'render-slots'), slots: render.hostSlots ?? os.availableParallelism?.() ?? os.cpus().length })
 // What this run plays from, for a process that later takes over from it (crossfade.js).
 const ownHash = aligned && !preview && !capacity ? saveSnapshot(runDir, { mainConfig: cfg, files, library }) : null
 // A takeover crossfades from the running config over the first handoverFade s, if they differ.
@@ -276,12 +303,15 @@ else if (aligned) say(`Starts at ${formatNz(start)} (in ${(start - Date.now() / 
 // ── the run's log: every chunk's render and due times, for the Studio (runs/<id>.json) ──
 const runsDir = path.join(outDir, 'runs')
 mkdirSync(runsDir, { recursive: true })
-const runId = `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${kind}${tag ? `-${tag}` : ''}`
+const newRunId = () => `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${kind}${tag ? `-${tag}` : ''}`
+const runId = newRunId()
 const cpus = os.cpus()
-const runLog = {
+// A run that goes on past NZ midnight starts a new file each day (state 'continued', next / continues
+// link them), so no file grows without end; host-tidy.js zips and deletes the old ones.
+let runLog = {
   id: runId,
   kind,
-  stream: `${path.basename(dir)}/${name}`,
+  stream: `${projectKey}/${name}`,
   created: Date.now() / 1000,
   machine: { host: os.hostname(), cpu: cpus[0]?.model?.trim(), threads: cpus.length, memoryGb: +(os.totalmem() / 2 ** 30).toFixed(1) },
   settings: { chunk, workers, buffer: capacity ? null : bufferChunks, lead: aligned ? lead : null, aligned, realtime, minutes: Number.isFinite(minutes) ? minutes : null },
@@ -293,7 +323,7 @@ const runLog = {
 const writeRunLog = () => {
   if (preview) return // a preview's render times say nothing about keeping up
   try {
-    writeFileSync(path.join(runsDir, `${runId}.json`), JSON.stringify(runLog))
+    writeFileSync(path.join(runsDir, `${runLog.id}.json`), JSON.stringify(runLog))
   } catch {
     /* best effort */
   }
@@ -301,7 +331,7 @@ const writeRunLog = () => {
 writeRunLog()
 
 say(
-  `Streaming ${path.basename(dir)}/${name} '${config.seed ?? 'autoamb'}' from ${formatNz(start)}: ${what}` +
+  `Streaming ${projectKey}/${name} '${config.seed ?? 'autoamb'}' from ${formatNz(start)}: ${what}` +
     `${Number.isFinite(minutes) ? ` for ${+minutes.toFixed(2)} min` : ''}${realtime ? ' (real time)' : ' (as fast as possible)'}`,
 )
 
@@ -329,7 +359,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
 let last = null
 const status = (state) => {
   if (previous && !onAir) return // the stream's status is still the old process's
-  const s = { handover: true, pid: process.pid, stream: `${path.basename(dir)}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, project: dir, library, libraryPath, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
+  const s = { handover: true, pid: process.pid, stream: `${projectKey}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, project: dir, ...(content ? { content: content.root, release: content.release } : {}), library, libraryPath, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
   try {
     writeFileSync(path.join(runDir, 'status.json'), JSON.stringify(s, null, 2))
   } catch {
@@ -382,6 +412,7 @@ try {
     realtime,
     bufferChunks,
     workers,
+    slots,
     audioBitrate: stream.audioBitrate,
     leadIn: realtime && !aligned ? [2, 4, 8] : null,
     encodeAt: aligned ? start : null,
@@ -421,6 +452,13 @@ try {
       status('live')
     },
     onChunk: (c) => {
+      const day = formatNz(c.from).slice(0, 10)
+      if (runLog.chunks.length && day !== (runLog.day ??= formatNz(runLog.chunks[0].from).slice(0, 10))) {
+        const next = newRunId()
+        Object.assign(runLog, { state: 'continued', next })
+        writeRunLog()
+        runLog = { ...runLog, id: next, created: Date.now() / 1000, continues: runLog.id, next: undefined, day, state: 'running', chunks: [], result: null }
+      }
       runLog.chunks.push({ i: c.index, from: c.from, to: c.to, took: +c.took.toFixed(3), r0: +c.renderStart.toFixed(3), r1: +c.renderEnd.toFixed(3), due: c.dueAt == null ? null : +c.dueAt.toFixed(3) })
       writeRunLog()
     },

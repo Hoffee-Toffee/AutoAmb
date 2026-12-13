@@ -1,9 +1,10 @@
 /**
- * Update a stream host's audio library: only what changed is sent, slowly enough that the
- * connection stays usable, and a dropped connection resumes where it stopped. The host gets a
- * new library release next to the one its streams are playing (scripts/host-release.js), and
- * switches to it once every file is checked. A running stream keeps the release it started with;
- * the next deploy run (within 10 minutes) hands it over to the new one (ORACLE.md "Deploys").
+ * Publish a project to a stream host: its content release, the project's config, cache and the audio
+ * its layers use (HOSTING-SPEC §10). Only what changed is sent, slowly enough that the connection
+ * stays usable, and a dropped connection resumes where it stopped. The host gets a new release next
+ * to the one its streams are playing (scripts/host-release.js), and switches to it once every file is
+ * checked. A running stream keeps the release it started with; the next deploy run (within 10
+ * minutes) hands it over to the new one (ORACLE.md "Deploys"). A stream started after it plays it.
  *
  *   npm run host-sync -- --host ubuntu@168.138.11.219 [--limit 100] [--dry-run]
  *
@@ -11,13 +12,18 @@
  *   --limit <KB/s>      upload cap (default 100, about 0.8 Mbit/s; 0: none)
  *   --dry-run           say what would be sent, send nothing
  *   --project <dir>     the project (default: as everywhere else)
- *   --root <dir>        the host's library folder (default ~/autoamb-library)
- *   --repo <dir>        the host's checkout (default ~/AutoAmb): the cache goes into its project
+ *   --root <dir>        the host's folder for this project (default ~/autoamb-content/<project>;
+ *                       with --library, ~/autoamb-library)
+ *   --library           the old library release: audio, cache and fonts only, for a project the host
+ *                       runs from its checkout (the cache goes into the checkout's project)
+ *   --repo <dir>        the host's checkout (default ~/AutoAmb)
  *   --keep <n>          releases kept on the host (default 3; never one a running stream reads)
  *   --local <dir>       a folder on this machine plays the host's library folder (to try it out)
  *
- * What it sends: the files the layers use (as host-bundle), <project>/cache, and the fonts
- * stream.json uses that can't be in git (to ~/.fonts on the host, never into the repo).
+ * What it sends: the project's config (content releases), the files the layers use (as host-bundle),
+ * <project>/cache, and the fonts stream.json uses that can't be in git (to ~/.fonts on the host,
+ * never into the repo). The first content release of a project links what the host already has at
+ * the same paths in ~/autoamb-library/current (or ~/autoamb-library), so moving a project costs nothing.
  * How: a manifest (path, size, id) goes first; the host hard-links every file it already has
  * into the new release and answers with what's missing; those go as one tar, made on the fly
  * (the same bytes every time), appended to the host's copy, so a retry carries on from the byte
@@ -30,7 +36,7 @@ import path from 'path'
 import { Readable } from 'stream'
 import { pipeline } from 'stream/promises'
 import { fileURLToPath } from 'url'
-import { fileId, manifestHash, tarStream, MANIFEST_VERSION } from './host-release.js'
+import { fileId, manifestHash, tarStream, MANIFEST_VERSION, CONFIG_FILES, CONFIG_DIRS } from './host-release.js'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const RELEASE_SCRIPT = path.join(ROOT, 'scripts', 'host-release.js')
@@ -126,7 +132,7 @@ export async function* throttle(gen, bytesPerSecond, progress = { sent: 0 }) {
 }
 
 /** The files to send for a project: [{ rel, file, size, mtimeMs, id }] (sorted), and problems. */
-export async function hostManifest(projectDir) {
+export async function hostManifest(projectDir, { content = true } = {}) {
   const { loadProject } = await import('../src/project/load.js')
   const { hostFonts, usedAudio, filesUnder } = await import('./host-files.js')
   const mainConfig = loadProject(projectDir)
@@ -138,6 +144,11 @@ export async function hostManifest(projectDir) {
   const fonts = hostFonts(projectDir)
   for (const name of fonts.missing) problems.push(`font ${name} isn't on this machine: the host falls back, as here`)
   for (const file of fonts.files) items.push({ rel: `fonts/${path.basename(file)}`, file })
+  if (content) {
+    for (const name of CONFIG_FILES) if (fs.existsSync(path.join(projectDir, name))) items.push({ rel: name, file: path.join(projectDir, name) })
+    for (const d of CONFIG_DIRS) for (const rel of filesUnder(path.join(projectDir, d))) items.push({ rel: `${d}/${rel}`, file: path.join(projectDir, d, ...rel.split('/')) })
+    if (!fs.existsSync(path.join(projectDir, 'project.json'))) problems.push('no project.json: not a project folder')
+  }
   for (const it of items) {
     const st = fs.statSync(it.file)
     it.size = st.size
@@ -152,7 +163,7 @@ export async function hostManifest(projectDir) {
  * Sync: plan on the host, send what's missing (resuming, capped, retried), commit.
  * Returns the host's commit answer (or the plan, with --dry-run / when up to date).
  */
-export async function sync({ items, project, host, local, root = '~/autoamb-library', repo = '~/AutoAmb', limit = 100, keep = 3, dryRun = false, retryWait = 15_000, maxFailures = 20, log = console.log }) {
+export async function sync({ items, project, host, local, root = '~/autoamb-library', content = false, seeds = [], repo = '~/AutoAmb', limit = 100, keep = 3, dryRun = false, retryWait = 15_000, maxFailures = 20, log = console.log }) {
   const t = transport({ host, local, root })
   const manifest = { version: MANIFEST_VERSION, project, files: Object.fromEntries(items.map((it) => [it.rel, { size: it.size, id: it.id }])) }
   const hash = manifestHash(manifest)
@@ -162,7 +173,8 @@ export async function sync({ items, project, host, local, root = '~/autoamb-libr
   const manifestRel = `incoming/${hash}.json`
   await t.write(manifestRel, Buffer.from(JSON.stringify(manifest)))
 
-  let plan = await t.release(['plan', '--manifest', manifestRel])
+  const planArgs = ['plan', '--manifest', manifestRel, ...seeds.flatMap((s) => ['--seed', s])]
+  let plan = await t.release(planArgs)
   if (plan.upToDate) {
     log(`Up to date: the host's current release (${plan.release}) has these files.`)
     return plan
@@ -205,7 +217,7 @@ export async function sync({ items, project, host, local, root = '~/autoamb-libr
         clearInterval(shown)
       }
       failures = progress.sent > 0 ? 0 : failures + 1
-      plan = await t.release(['plan', '--manifest', manifestRel]).catch((err) => {
+      plan = await t.release(planArgs).catch((err) => {
         log(`  ${err.message}`)
         return plan
       })
@@ -219,7 +231,7 @@ export async function sync({ items, project, host, local, root = '~/autoamb-libr
   const projectDir = `${repo.replace(/\/+$/, '')}/projects/${project}`
   const res = await t.release([
     'commit', '--manifest', manifestRel, ...(needed.length ? ['--tar', tarRel] : []),
-    ...(local ? [] : ['--cache', `${projectDir}/cache`, '--fonts', '~/.fonts', '--runs', `${repo.replace(/\/+$/, '')}/out/stream`]),
+    ...(local ? [] : [...(content ? [] : ['--cache', `${projectDir}/cache`]), '--fonts', '~/.fonts', '--runs', `${repo.replace(/\/+$/, '')}/out/stream`]),
     '--keep', String(keep),
   ])
   log(`Release ${res.release} is current: ${res.files} files, ${mb(res.bytes)}${res.pruned.length ? `; removed ${res.pruned.join(', ')}` : ''}`)
@@ -241,20 +253,24 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
   const { defaultProjectDir } = await import('../src/project/load.js')
   const projectDir = path.resolve(ROOT, arg('project', defaultProjectDir()))
   const project = path.basename(projectDir)
-  console.log(`Reading ${project}: the files its layers use, its cache and fonts…`)
-  const { items, problems } = await hostManifest(projectDir)
+  const content = !process.argv.includes('--library')
+  const root = arg('root', content ? `~/autoamb-content/${project}` : '~/autoamb-library')
+  console.log(`Reading ${project}: ${content ? 'its config, ' : ''}the files its layers use, its cache and fonts…`)
+  const { items, problems } = await hostManifest(projectDir, { content })
   for (const p of problems) console.log(`  note: ${p}`)
   try {
     const res = await sync({
-      items, project, host, local,
-      root: arg('root', '~/autoamb-library'),
+      items, project, host, local, content, root,
+      seeds: content && !local ? ['~/autoamb-library/current', '~/autoamb-library'] : [],
       repo: arg('repo', '~/AutoAmb'),
       limit: Number(arg('limit', 100)),
       keep: parseInt(arg('keep', '3'), 10),
       dryRun: process.argv.includes('--dry-run'),
     })
     if (res.release && !res.upToDate && !process.argv.includes('--dry-run')) {
-      console.log(`Streams move to it at the next deploy check (every 10 min), if the host's autoamb.local.json points at ${arg('root', '~/autoamb-library')}/current/audio (LINUX.md step 3).`)
+      console.log(content
+        ? `Its running streams move to it at the next deploy check (every 10 min); a stream started now plays it (autoamb-stream@${project}.<stream>).`
+        : `Streams move to it at the next deploy check (every 10 min), if the host's autoamb.local.json points at ${root}/current/audio (LINUX.md step 3).`)
     }
   } catch (err) {
     console.error(`host-sync: ${err.message}`)

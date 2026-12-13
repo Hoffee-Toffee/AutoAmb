@@ -5,15 +5,17 @@
 # running host-sync) is the only step: there is nothing to run by hand.
 #
 # What one run does:
-#   1. Fetches main. If nothing is new (or the new commit already failed here), it only checks the library: a stream
-#      whose release (status.json `library`) isn't the one `current` points at now is handed over (step 5).
+#   1. Fetches main. If nothing is new (or the new commit already failed here), it only checks content: a stream
+#      whose release isn't the one `current` points at now is handed over (step 5). That is a project's content
+#      release (~/autoamb-content/<project>/current: config and audio, npm run host-sync), or for a project still in
+#      the checkout its library release (status.json `library`).
 #   2. Moves the checkout to it (a hard reset, so a force-push works too). Tracked files edited on the
 #      host stop it: it says so once and touches nothing.
 #   3. Runs `npm ci` when package.json or package-lock.json changed.
 #   4. Copies the systemd units in scripts/oracle/ that are already installed in /etc/systemd/system,
 #      then daemon-reload. This uses sudo -n; without it, it says so and carries on.
 #   5. Moves the running streams onto the new version, but only if something a stream uses changed
-#      (docs, tests and the Studio don't count), or its library release did. Each stream first builds its loop at
+#      (docs, tests and the Studio don't count), or its release did. Each stream first builds its loop at
 #      low priority while the old one keeps playing. Then, one stream at a time:
 #      - Handover (src/stream/handover.js): each stream has two slots, autoamb-stream@<s> and
 #        autoamb-stream@<s>:b. The idle slot starts on the new version and takes over at a set time: a quiet moment
@@ -28,7 +30,10 @@
 #      Each must then stay up for 2 minutes.
 #   6. If any step fails, it goes back to the old commit, restarts what it had touched, marks the new
 #      commit bad (~/.autoamb/deploy-bad, so it isn't retried every 10 minutes) and sends a push. The next
-#      push to main tries again. A library release that fails is marked bad the same way (deploy-bad-release).
+#      push to main tries again. A release that fails is marked bad the same way (deploy-bad-release).
+#
+# Units: autoamb-stream@<slot>. "debug" is a stream of the host's default project; "new-zealand.main" one of project
+# new-zealand (src/stream/slot.js). Its files are under out/stream/<project>/<stream>/.
 #
 # Pushes (ntfy) use NTFY_TOPIC from ~/.autoamb/egress.env, the same topic as the egress alerts.
 # Log: journalctl -u autoamb-deploy -n 50
@@ -58,8 +63,25 @@ notify_once() {
   notify "$msg"
 }
 
+# Once a day, the logs: run logs zipped after a day and deleted after a week (scripts/host-tidy.js); journald's
+# own (a file per day, a week kept) from scripts/oracle/journald-autoamb.conf, installed when it changes.
+if [ "$(cat "$STATE/tidied" 2>/dev/null)" != "$(date +%F)" ]; then
+  date +%F >"$STATE/tidied"
+  node scripts/host-tidy.js || say "tidy failed"
+fi
+jconf=scripts/oracle/journald-autoamb.conf jdest=/etc/systemd/journald.conf.d/autoamb.conf
+if [ -f "$jconf" ] && ! cmp -s "$jconf" "$jdest"; then
+  if sudo -n install -D -m 644 "$jconf" "$jdest" && sudo -n systemctl restart systemd-journald; then say "journald settings updated: $jdest"
+  else notify_once "journald-$(git rev-parse --short HEAD)" "Couldn't install $jdest (no sudo); install it by hand."; fi
+fi
+
 slot_of() { local s=${1#autoamb-stream@}; echo "${s%.service}"; } # autoamb-stream@debug:b.service -> debug:b
-stream_of() { local s; s=$(slot_of "$1"); echo "${s%:b}"; }       # -> debug
+stream_of() { local s; s=$(slot_of "$1"); echo "${s%:b}"; }       # -> debug (or new-zealand.main)
+# The run folder of a stream (as stream_of gives it): out/stream/<project>/<stream>.
+DEFAULT_PROJECT=$(node --input-type=module -e 'import path from "path"; const { defaultProjectDir } = await import(path.resolve("src/project/load.js")); console.log(path.basename(defaultProjectDir()))' 2>/dev/null)
+run_dir() {
+  if [[ $1 == *.* ]]; then echo "out/stream/${1%%.*}/${1#*.}"; else echo "out/stream/${DEFAULT_PROJECT:-*}/$1"; fi
+}
 other() {
   local s; s=$(slot_of "$1")
   if [[ $s == *:b ]]; then echo "autoamb-stream@${s%:b}.service"; else echo "autoamb-stream@$s:b.service"; fi
@@ -67,7 +89,7 @@ other() {
 # The status.json written by the process running unit $1 (its pid = the unit's main pid).
 status_file() {
   local pid f; pid=$(systemctl show -p MainPID --value "$1")
-  for f in out/stream/*/"$(stream_of "$1")"/status.json; do
+  for f in $(run_dir "$(stream_of "$1")")/status.json; do
     [ -f "$f" ] && node -e 'process.exit(require(process.argv[1]).pid === +process.argv[2] ? 0 : 1)' "$REPO/$f" "$pid" && { echo "$f"; return 0; }
   done
   return 1
@@ -77,21 +99,29 @@ can_hand_over() {
   local f; f=$(status_file "$1") || return 1
   node -e 'process.exit(require(process.argv[1]).handover === true ? 0 : 1)' "$REPO/$f"
 }
-# The library release unit $1 would read if it started now, when that isn't the one it reads (status.json
-# `library`): the project's library as autoamb.local.json gives it now (e.g. ~/autoamb-library/current/audio),
-# resolved. Nothing if they're the same, or for a version that doesn't say.
+# The release unit $1 would read if it started now, when that isn't the one it reads: for a content release
+# (status.json `content`), the project's `current` now against the release it runs (`project`); else the library
+# as autoamb.local.json gives it now (e.g. ~/autoamb-library/current/audio) against `library`, resolved.
+# Nothing if they're the same, or for a version that doesn't say.
 newer_library() {
   local f; f=$(status_file "$1") || return 1
   node --input-type=module -e '
     import fs from "fs"; import path from "path"; import { pathToFileURL } from "url"
-    const s = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); let n = null
+    const s = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); let n = null, had = s.library
     try {
-      const { resolveLibrary } = await import(pathToFileURL(path.resolve("src/project/load.js")))
-      const p = s.project ? resolveLibrary(s.project, JSON.parse(fs.readFileSync(path.join(s.project, "project.json"), "utf8")).library) : s.libraryPath
-      n = p && s.library ? fs.realpathSync(p) : null
+      if (s.content) {
+        n = fs.realpathSync(path.join(s.content, "current"))
+        had = fs.realpathSync(s.project)
+      } else {
+        const { resolveLibrary } = await import(pathToFileURL(path.resolve("src/project/load.js")))
+        const p = s.project ? resolveLibrary(s.project, JSON.parse(fs.readFileSync(path.join(s.project, "project.json"), "utf8")).library) : s.libraryPath
+        n = p && s.library ? fs.realpathSync(p) : null
+      }
     } catch {}
-    if (!n || n === s.library) process.exit(1); console.log(n)' "$REPO/$f"
+    if (!n || n === had) process.exit(1); console.log(n)' "$REPO/$f"
 }
+# A release's name: releases/<name> for a content release, releases/<name>/audio for a library release.
+release_name_of() { [[ $(basename "$1") == audio ]] && basename "$(dirname "$1")" || basename "$1"; }
 
 git fetch -q origin "$BRANCH" || { say "fetch failed (network?), will try again"; exit 0; }
 old=$(git rev-parse HEAD)
@@ -105,7 +135,7 @@ release=""
 for u in $running; do
   if n=$(newer_library "$u"); then stale+=("$u"); release=$n; fi
 done
-release_name=$(basename "$(dirname "$release")" 2>/dev/null)
+release_name=$(release_name_of "$release" 2>/dev/null)
 
 mode=code
 if [ "$old" = "$new" ] || [ "$(cat "$STATE/deploy-bad" 2>/dev/null)" = "$new" ]; then
@@ -114,12 +144,12 @@ if [ "$old" = "$new" ] || [ "$(cat "$STATE/deploy-bad" 2>/dev/null)" = "$new" ];
     exit 0
   }
   if [ "$(cat "$STATE/deploy-bad-release" 2>/dev/null)" = "$release" ]; then
-    say "library release $release_name failed here before; waiting for a new one"
+    say "release $release_name failed here before; waiting for a new one"
     exit 0
   fi
   mode=audio
   new=$old
-  say "library release $release_name: moving ${stale[*]}"
+  say "release $release_name: moving ${stale[*]}"
 else
   branch=$(git symbolic-ref --short -q HEAD || echo detached)
   if [ "$branch" != "$BRANCH" ]; then
@@ -141,7 +171,7 @@ git reset -q --hard "$new"
 
 # Anything not listed here may affect a running stream, so an unknown file means a restart.
 needs_restart() {
-  grep -vE '\.md$|^(tests|studio|audits|bench-reports)/|^\.github/|^\.gitignore$|^scripts/(_|legacy/|youtube-|egress-|host-|make-)|^scripts/oracle/(deploy\.sh|launch-a1\.sh|cloud-init\.yaml|quota-[^/]*\.json|autoamb-(deploy|egress|launch)\.(service|timer))$' <<<"$changed" | grep -q .
+  grep -vE '\.md$|^(tests|studio|audits|bench-reports)/|^\.github/|^\.gitignore$|^scripts/(_|legacy/|youtube-|egress-|host-|make-)|^scripts/oracle/(deploy\.sh|launch-a1\.sh|cloud-init\.yaml|quota-[^/]*\.json|journald-[^/]*\.conf|autoamb-(deploy|egress|launch)\.(service|timer))$' <<<"$changed" | grep -q .
 }
 deps_changed() { grep -qE '^package(-lock)?\.json$' <<<"$changed"; }
 
@@ -152,7 +182,7 @@ rollback() {
   if [ $mode = audio ]; then
     for u in "${touched[@]}"; do sudo -n systemctl restart "$u" || true; done
     echo "$release" >"$STATE/deploy-bad-release"
-    notify "Library release $release_name not taken up: $why."
+    notify "Release $release_name not taken up: $why."
     exit 1
   fi
   git reset -q --hard "$old"
@@ -183,16 +213,15 @@ if [ -z "$targets" ]; then
   notify "Deployed $(short "$new"). No stream restarted ($([ -z "$running" ] && echo 'none running' || echo 'nothing they use changed'))."
   exit 0
 fi
-why=$([ $mode = audio ] && echo "library $release_name" || echo "$(short "$new" | cut -c1-40)")
+why=$([ $mode = audio ] && echo "release $release_name" || echo "$(short "$new" | cut -c1-40)")
 
-# The new loop first, while the old stream keeps playing (no change: the cached loop is found at once).
-if [ $mode = code ]; then
-  for u in $targets; do
-    s=$(slot_of "$u")
-    say "building the loop for $s"
-    nice -n 19 node scripts/stream.js --stream "$s" --build-only || rollback "the loop for $s didn't build"
-  done
-fi
+# The new loop first, while the old stream keeps playing (no change: the cached loop is found at once). A content
+# release can change the picture too.
+for u in $targets; do
+  s=$(slot_of "$u")
+  say "building the loop for $s"
+  nice -n 19 node scripts/stream.js --stream "$s" --build-only || rollback "the loop for $s didn't build"
+done
 
 # Until the new process has planned its handover time (handover.json `at`), then until a little after it.
 PLAN_SECONDS=${AUTOAMB_HANDOVER_PLAN_SECONDS:-300}
@@ -200,7 +229,7 @@ AFTER_SECONDS=${AUTOAMB_HANDOVER_AFTER_SECONDS:-180}
 # handover.json of stream $1 if written since epoch $2: "<state> <at> <reason>".
 handover_of() {
   local f
-  for f in out/stream/*/"$1"/handover.json; do
+  for f in $(run_dir "$1")/handover.json; do
     [ -f "$f" ] && node -e 'const h = require(process.argv[1]); if (h.updated >= +process.argv[2]) console.log(h.state, h.at ?? "-", h.reason ?? "")' "$REPO/$f" "$2"
   done
 }
@@ -209,7 +238,7 @@ reason=""
 # but $2 isn't running.
 hand_over() {
   local u=$1 v=$2 s; s=$(stream_of "$1")
-  local deadline=$((SECONDS + PLAN_SECONDS)) since st h at="" told=""
+  local deadline=$((SECONDS + PLAN_SECONDS)) since st h at="" told="" stopping=""
   reason=""
   since=$(date +%s)
   sudo -n systemctl reset-failed "$v" 2>/dev/null
@@ -227,6 +256,13 @@ hand_over() {
           told=1
           notify "Handing $s over to $(slot_of "$v") ($why) at $(TZ=Pacific/Auckland date -d "@${at%.*}" '+%H:%M %Z'), in $(( (${at%.*} - $(date +%s) + 59) / 60 )) min."
         fi
+      fi
+      # The new one is on air (done) but the old process hasn't exited 30 s on (say, something holds it
+      # open, like an attached debugger): it streams nothing now, so it is stopped, not waited for.
+      if [ "$hstate" = done ] && [ "$hat" != - ] && [ "$(date +%s)" -gt $((${hat%.*} + 30)) ] && [ -z "$stopping" ]; then
+        stopping=1
+        say "$s handed over but its process is still running: stopping it"
+        sudo -n systemctl stop --no-block "$u"
       fi
     fi
     # failed or inactive: it gave up for good; activating: a too-late try being retried (to the deadline)
@@ -267,7 +303,7 @@ done
 
 if [ $mode = audio ]; then
   rm -f "$STATE/deploy-bad-release"
-  notify "Library release $release_name is live: ${moved[*]}."
+  notify "Release $release_name is live: ${moved[*]}."
 else
   rm -f "$STATE/deploy-bad"
   notify "Deployed $(short "$new"). Now streaming on it: ${moved[*]}."

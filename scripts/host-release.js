@@ -1,21 +1,31 @@
 /**
- * The host side of `npm run host-sync` (scripts/host-sync.js): library releases, so updating a
- * host's audio never changes files a running stream reads, and only changed files are sent.
+ * The host side of `npm run host-sync` (scripts/host-sync.js): releases, so updating a host's
+ * content never changes files a running stream reads, and only changed files are sent.
+ *
+ * Two kinds (HOSTING-SPEC §10):
+ *   - a content release (the default): a whole project, its config (project.json, tags.json,
+ *     files.json, stream.json, layers/, stream/), cache/ and the audio/ its layers use. The release
+ *     folder is a project folder: a stream runs it as is (src/stream/slot.js). <root> is
+ *     ~/autoamb-content/<project>.
+ *   - a library release (--library; a project still in the host's checkout): audio/, cache/ and
+ *     fonts/ only. <root> is ~/autoamb-library.
  *
  * Node built-ins only: host-sync copies this file to <root>/host-release.mjs and runs it there, so
  * it works whatever the host's checkout is. It also runs on a local folder (host-sync --local).
  *
- * <root> (default ~/autoamb-library):
- *   releases/<id>/          audio/, cache/, fonts/ (as host-bundle lays them out) and manifest.json
+ * <root>:
+ *   releases/<id>/          the files (as above; fonts/ too) and manifest.json
  *   releases/.new-<hash>/   a release being made: kept, so an interrupted sync carries on
- *   current -> releases/<id>  the release in use: autoamb.local.json points at <root>/current/audio
+ *   current -> releases/<id>  the release in use (a library release: autoamb.local.json points at
+ *                           <root>/current/audio)
  *   incoming/<hash>.tar     the changed files as they arrive (appended to, so an upload resumes)
  * Unchanged files are hard links to the same file in an older release (or the hand-unpacked
- * <root>/audio, cache, fonts of a host-bundle), so a release costs only the disk of what changed.
+ * <root>/audio, cache, fonts of a host-bundle, or the same path under a --seed folder, e.g. another
+ * root's current release), so a release costs only the disk of what changed.
  * A file is never written in place: a changed one is a new file, so a hard-linked old release
  * (which a running stream may be reading) never changes.
  *
- *   node host-release.mjs plan   --manifest <file>    link what's unchanged; say what to send
+ *   node host-release.mjs plan   --manifest <file> [--seed <dir>]…   link what's unchanged; say what to send
  *   node host-release.mjs commit --manifest <file> [--tar <file>] [--cache <dir>] [--fonts <dir>]
  *                                [--runs <dir>] [--keep 3]
  *       unpack what was sent, check every file, switch `current` (atomically), copy the cache
@@ -79,8 +89,13 @@ export const manifestHash = (m) => sha(JSON.stringify(sortedEntries(m.files).map
 /** Whether two manifests hold the same files. */
 export const sameFiles = (a, b) => Boolean(a && b) && manifestHash(a) === manifestHash(b)
 
-/** A manifest path is safe: relative, forward slashes, no `..`, under audio/, cache/ or fonts/. */
-export const safeRel = (rel) => /^(audio|cache|fonts)\/./.test(rel) && !rel.split('/').some((s) => s === '' || s === '.' || s === '..') && !rel.includes('\\')
+/** The project files a content release carries besides audio/, cache/ and fonts/. */
+export const CONFIG_FILES = ['project.json', 'tags.json', 'files.json', 'stream.json']
+export const CONFIG_DIRS = ['layers', 'stream']
+
+/** A manifest path is safe: relative, forward slashes, no `..`, and one a release may hold. */
+export const safeRel = (rel) =>
+  (/^(audio|cache|fonts|layers|stream)\/./.test(rel) || CONFIG_FILES.includes(rel)) && !rel.split('/').some((s) => s === '' || s === '.' || s === '..') && !rel.includes('\\')
 
 // ── tar (ustar, with a pax header for each file's exact path and mtime) ──
 
@@ -271,7 +286,7 @@ const sizeOf = (file) => {
  * { upToDate } when the current release has these files already, else { hash, needed: [rel],
  * linked, kept, incoming: { name: bytes } }.
  */
-export function plan(root, manifest) {
+export function plan(root, manifest, { seeds = [] } = {}) {
   const cur = currentRelease(root)
   if (cur?.manifest && sameFiles(cur.manifest, manifest)) return { upToDate: true, release: cur.name }
   const hash = manifestHash(manifest)
@@ -301,8 +316,12 @@ export function plan(root, manifest) {
     let src = byContent.get(`${f.size}:${f.id}`)
     if (src && sizeOf(src) !== f.size) src = null
     // The hand-unpacked bundle (<root>/audio, cache, fonts): same path, same content.
-    const legacy = path.join(root, ...rel.split('/'))
-    if (!src && sizeOf(legacy) === f.size && fileId(rel, legacy, f.size) === f.id) src = legacy
+    // The hand-unpacked bundle, or a seed folder (another root's release): same path, same content.
+    for (const base of [root, ...seeds]) {
+      if (src) break
+      const there = path.join(base, ...rel.split('/'))
+      if (sizeOf(there) === f.size && fileId(rel, there, f.size) === f.id) src = there
+    }
     if (src) {
       fs.mkdirSync(path.dirname(dest), { recursive: true })
       fs.linkSync(src, dest)
@@ -444,6 +463,7 @@ function main(argv) {
     return i >= 0 ? argv[i + 1] : fallback
   }
   const root = path.resolve(expandHome(opt('root', '~/autoamb-library')))
+  const seeds = argv.flatMap((a, i) => (a === '--seed' && argv[i + 1] ? [path.resolve(expandHome(argv[i + 1]))] : [])).filter((d) => fs.existsSync(d))
   const inRoot = (p) => (p == null ? null : path.resolve(root, expandHome(p)))
   const cmd = argv[0]
   const manifest = () => {
@@ -454,7 +474,7 @@ function main(argv) {
   // The uploaded manifest is done with once a release has these files.
   const done = (r) => (fs.rmSync(inRoot(opt('manifest')), { force: true }), r)
   if (cmd === 'plan') {
-    const r = plan(root, manifest())
+    const r = plan(root, manifest(), { seeds })
     return r.upToDate ? done(r) : r
   }
   if (cmd === 'commit')
