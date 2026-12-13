@@ -79,7 +79,8 @@ rss() { local p; p=$(tr '\\n' , < /sys/fs/cgroup$(systemctl show -p ControlGroup
 for u in $(systemctl list-units 'autoamb-stream@*' --all --plain --no-legend 2>/dev/null | awk '{print $1}'); do
   echo "unit=$u|$(systemctl show -p ActiveState --value $u)|$(systemctl show -p SubState --value $u)|$(systemctl is-enabled $u 2>/dev/null)|$(rss $u)|$(systemctl show -p CPUUsageNSec --value $u)|$(ts "$(systemctl show -p ActiveEnterTimestamp --value $u)")"
 done
-systemctl list-unit-files 'autoamb-stream@*' --state=enabled --plain --no-legend 2>/dev/null | awk '{print "enabled=" $1}'
+# enabled for boot: the instances' links (list-unit-files shows only the template)
+ls /etc/systemd/system/multi-user.target.wants/ 2>/dev/null | grep -E '^autoamb-stream@.+\\.service$' | sed 's/^/enabled=/'
 for f in out/stream/*/*/status.json; do [ -f "$f" ] && echo "status=$f|$(tr -d '\\n' < "$f")"; done
 for d in ~/autoamb-content/*/; do [ -e "$d/current" ] && echo "content=$(basename "$d")|$(basename "$(readlink -f "$d/current")")"; done
 echo "cores=$(nproc)"
@@ -232,13 +233,14 @@ export async function boxStream(project, stream, action) {
  */
 export async function boxRemove(project, stream, { deleteVideo = false, removeContent = false } = {}) {
   const { slot, a, b, runDir } = await unitsOf(project, stream)
+  const dflt = await defaultProject()
   const script = `
 cd ~/AutoAmb || exit 1
 sudo -n systemctl disable -q --now ${a} ${b} 2>/dev/null; sudo -n systemctl reset-failed ${a} ${b} 2>/dev/null
 echo "stopped and disabled ${slot}"
 node scripts/youtube-broadcast.js forget --stream ${q(slot)} ${deleteVideo ? '--delete' : ''} 2>&1 | tail -5
 rm -rf ${q(runDir)} && echo "removed ${runDir}"
-${removeContent ? `left=$(systemctl list-unit-files ${q(`autoamb-stream@${project}.*`)} --state=enabled --plain --no-legend 2>/dev/null | wc -l)
+${removeContent ? `left=$(ls /etc/systemd/system/multi-user.target.wants/ 2>/dev/null | grep -cE ${q(`^autoamb-stream@(${project}\\.${project === dflt ? '|[^.]+(:b)?\\.service$' : ''})`)})
 if [ "$left" = 0 ] && [ -d ~/autoamb-content/${q(project)} ]; then rm -rf ~/autoamb-content/${q(project)} && echo "removed ${project}'s content"; else echo "kept ${project}'s content (other streams use it)"; fi` : ''}
 `
   const r = await onBox(script, { timeout: 90_000 })
