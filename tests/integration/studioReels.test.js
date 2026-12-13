@@ -125,6 +125,28 @@ describe.skipIf(!hasFfmpeg)('studio server: audit reels and checks', () => {
     expect((await studio.get('/api/audits/checks?layer=necro_swarm')).data.level.reference).toBe(c.data.level.defaultReference)
   }, 120_000)
 
+  test('Coming and going: real activations from the director, entering and leaving per transition, and cuts', async () => {
+    // mus_chase: slow transitions, onCut 'stop' (the stingers come with its cut clip).
+    const r = await studio.get('/api/audits/reel?layer=mus_chase&kind=comings')
+    expect(r.status, JSON.stringify(r.data)).toBe(200)
+    const ids = r.data.clips.map((c) => c.id)
+    expect(ids).toEqual(expect.arrayContaining(['come:enter:slow', 'come:leave:slow', 'come:cut']))
+    expect(r.data.clips.find((c) => c.id === 'come:enter:slow').detail).toMatch(/fade in [\d.]+ s \(slow\)/)
+    expect(r.data.clips.every((c) => c.seconds > 0 && c.seconds <= 90)).toBe(true)
+    expect(r.data.clips.find((c) => c.id === 'come:cut').what).toMatch(/stingers/)
+    // A stinger lands on the cut, then plays out; it has no entry of its own.
+    const st = await studio.get('/api/audits/reel?layer=stinger&kind=comings')
+    expect(st.data.clips.map((c) => c.id)).toEqual(['come:cut', 'come:leave:whole'])
+    // Always on: nothing comes or goes.
+    const bg = await studio.get('/api/audits/reel?layer=bg&kind=comings')
+    expect(bg.data.clips).toEqual([])
+    // The clip renders (and is cached).
+    const c = await studio.get('/api/audits/clip?layer=mus_chase&kind=comings&id=come:leave:slow')
+    expect(c.status, JSON.stringify(c.data)).toBe(200)
+    expect(c.data.url).toMatch(/\/renders\/audits\/.+\.wav$/)
+    expect((await studio.get('/api/audits/clip?layer=mus_chase&kind=comings&id=come:nope')).status).toBe(404)
+  }, 300_000)
+
   test('counts for the matrix start measuring in the background and never block', async () => {
     const r = await studio.get('/api/audits/checks')
     expect(r.status).toBe(200)

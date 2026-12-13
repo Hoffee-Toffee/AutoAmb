@@ -21,7 +21,7 @@ import path from 'path'
 import { normalizeGains } from '../engine/normalize.js'
 import { createSoundscape, normalizeLayers, withFileSettings, fileFades } from '../engine/soundscape.js'
 import { renderChunk } from '../engine/renderChunk.js'
-import { followIntensity } from '../director/stateless.js'
+import { followIntensity, CUT_LEAD } from '../director/stateless.js'
 import { volumeAt, weightAt } from '../utils/intensity.js'
 import { builtInFades, crossfadeSeconds, usesAutoCrossfade } from '../utils/quiet.js'
 import { envelopeOf } from '../utils/envelopes.js'
@@ -42,6 +42,12 @@ const END_PART = 1.5
 const START_PART = 0.5
 const BREATH = 0.4 // silence between a file's end and its start in an Ends clip
 const EDGE = 0.08 // the reel's own fade where it cuts a sound short
+const COME_BEFORE = 4 // seconds of the mix before a layer enters (and after it has gone)
+const COME_AFTER = 6 // seconds once it is fully in (and before its fade out starts)
+const COME_MAX = 90 // the longest coming-and-going clip
+const COME_SEARCH = 48 * 3600 // how far ahead the director's plan is searched for activations
+const CUT_BEFORE = 10 // seconds before a cut (a stopping layer's fade, a stinger landing)
+const CUT_AFTER = 6
 
 const clamp2 = (x) => Math.max(0, Math.min(2, x))
 const dbOf = (x) => (x > 0 ? 20 * Math.log10(x) : -Infinity)
@@ -54,9 +60,9 @@ const LISTEN = {
   ends: 'The end of each file (last 1.5 s), a breath, then its start (0.5 s), with the fades as played: clicks, cut-off tails, hard starts.',
   joins: 'Each loop seam (the end running into the start, overlapped as the engine does): dips, clicks, gaps, doubling.',
   evenness: 'Every file of each set, 3 s each, at its level as played: one sticking out, or wrong for its set.',
-  level: 'The same 8 s of mix (the always-on bed and the tag\'s reference) without the layer, then with it, at energy 0, 1 and 2; at 1 also with the layer ${NUDGE_DB} dB down and up: does it sit right in the mix?',
+  level: `The same 8 s of mix (the always-on bed and the tag's reference) without the layer, then with it, at energy 0, 1 and 2; at 1 also with the layer ${NUDGE_DB} dB down and up: does it sit right in the mix?`,
   energy: 'The layer in the mix (bed and reference) at low, mid and high energy, 20 s each: density, rhythm, spacing and level as energy rises.',
-  comings: '',
+  comings: 'The layer entering and leaving as the director plays it (from its real plan), over the always-on bed: each kind of transition it can take, and cuts. Fades too short or too long, a build-in that jumps, a stinger that doesn\'t land.',
 }
 
 /** A layer as the solo renders play it: always on, one epoch; a trigger layer plays its sounds in turn, 2 s apart. */
@@ -296,7 +302,9 @@ export function createReels(deps) {
         })
       }
     } else if (kind === 'comings') {
-      text = 'No reel yet: listen with the transport (Listen place) and tick it by hand.'
+      const plan = await comingsOf(s, name)
+      clips.push(...plan.clips.map(({ id, label, what, detail, seconds }) => ({ id, label, what, detail, set: null, file: null, seconds })))
+      text = plan.note
     }
     for (const c of clips) c.warn = warnOf(c.id)
     // Warned clips first (in their own order), then the rest; Level and Across energy keep their order.
@@ -384,6 +392,96 @@ export function createReels(deps) {
     await renderScape(s, sc, from, from + seconds, out, cfg)
   }
 
+  // ── coming and going (stage 3): real activations from the director's plan ──
+  const comingsMemo = new Map() // state key|layer → Promise<{ clips, note }>
+  function comingsOf(s, name) {
+    const k = `${s.key}|${name}`
+    if (!comingsMemo.has(k)) {
+      const p = planComings(s, name)
+      p.catch(() => comingsMemo.delete(k))
+      comingsMemo.set(k, p)
+      if (comingsMemo.size > 200) comingsMemo.delete(comingsMemo.keys().next().value)
+    }
+    return comingsMemo.get(k)
+  }
+
+  /**
+   * Search the director's plan (from T, the same plan the streams play for this
+   * seed) for this layer's activations, and pick one to hear entering and one
+   * leaving for each kind of transition it takes, plus a cut where it has one:
+   * [{ id, label, what, detail, seconds, from, to, extra: [layers heard besides the bed] }].
+   */
+  async function planComings(s, name) {
+    const facts = await factsOf(s, name, { envelopes: false })
+    const { sc } = await deps.fullScape(s)
+    const director = sc.director
+    const l = facts.layerData
+    const bed = bedOf(s, name)
+    const mixOf = (extra = []) => [...new Set([...bed, ...extra])].filter((n) => n !== name)
+    // The bed by name; the layers a cut stops (or the stingers it fires) as a group.
+    const what = (extra, group) => [...bed, ...(extra.length ? [group] : []), name].join(' + ')
+    const clips = []
+    if (facts.always) return { clips, note: 'Always on: it never comes or goes, so there is nothing to hear here.' }
+    if (!director?.activationsInRange) return { clips, note: 'This project has no director, so layers never come and go.' }
+    const transitions = { fast: s.compiled.director?.transitions?.fast ?? [4, 15], slow: s.compiled.director?.transitions?.slow ?? [25, 60] }
+    const kindOf = (sec) => (Math.abs(sec - (transitions.slow[0] + transitions.slow[1]) / 2) < Math.abs(sec - (transitions.fast[0] + transitions.fast[1]) / 2) ? 'slow' : 'fast')
+    const noFades = Boolean(l.trigger || l.wholeFiles)
+    // A stinger has no entry of its own to hear: it lands on the cut (the cut clip), then plays out.
+    const kinds = l.trigger === 'cut' ? [] : noFades ? ['whole'] : l.transition === 'slow' || l.transition === 'fast' ? [l.transition] : ['fast', 'slow']
+    const want = new Map() // "enter:kind" / "leave:kind" / "cut" → clip
+    const stoppers = Object.keys(s.compiled.layers).filter((n) => s.compiled.layers[n]?.onCut === 'stop')
+    const wantCut = l.onCut === 'stop' || l.trigger === 'cut'
+    const done = () => kinds.every((k) => want.has(`enter:${k}`) && want.has(`leave:${k}`)) && (!wantCut || want.has('cut')) && (l.trigger !== 'cut' || want.has('leave:whole'))
+    const r1 = (x) => Math.round(x * 10) / 10
+    // Over COME_MAX: an entry keeps its start, a leaving its end.
+    const clipOf = (id, label, detail, from, to, { extra = [], group = '', keepEnd = false } = {}) => {
+      const f = Math.round((keepEnd ? Math.max(from, to - COME_MAX) : from) * 100) / 100
+      const t = Math.round((keepEnd ? to : Math.min(to, from + COME_MAX)) * 100) / 100
+      return { id, label, what: what(extra, group), detail, seconds: r2(t - f), from: f, to: t, extra: mixOf(extra).filter((n) => !bed.includes(n)) }
+    }
+    const HOUR = 3600
+    for (let t0 = T; t0 < T + COME_SEARCH && !done(); t0 += HOUR) {
+      for (const a of director.activationsInRange(t0, t0 + HOUR)) {
+        if (a.layer !== name || a.activationTime < t0) continue // each activation once, where it starts
+        const { fadeIn, fadeOut } = noFades ? { fadeIn: 0, fadeOut: 0 } : director.fadesOf(a)
+        const build = l.buildIn > 0 ? l.buildIn : 0
+        const inKind = noFades ? 'whole' : kindOf(fadeIn)
+        const outKind = noFades ? 'whole' : kindOf(fadeOut)
+        const when = (x) => `${r1((x - T) / 60)} min into the plan`
+        if (l.trigger === 'cut') {
+          // A stinger: the stopping layers fade out over CUT_LEAD and it lands on the cut.
+          if (!want.has('cut')) want.set('cut', clipOf('come:cut', 'Landing on a cut', `the music stops and it plays · ${when(a.activationTime)}, cut level ${r2(a.cutLevel ?? 0)}`, a.activationTime - CUT_BEFORE, a.activationTime + CUT_AFTER + 4, { extra: stoppers, group: 'the music' }))
+          if (!want.has('leave:whole')) want.set('leave:whole', clipOf('come:leave:whole', 'Playing out', 'after the cut: its sound runs out, the bed carries on', a.activationTime + 4, a.activationTime + 24, { extra: stoppers, group: 'the music' }))
+          continue
+        }
+        if (!want.has(`enter:${inKind}`) && kinds.includes(inKind)) {
+          const lead = Math.max(fadeIn, build)
+          const long = lead + COME_BEFORE + COME_AFTER > COME_MAX ? ` (the first ${COME_MAX} s)` : ''
+          const detail = noFades ? (l.wholeFiles ? 'whole files: no fade, its sounds start whole' : 'no fade') : `fade in ${r1(fadeIn)} s (${inKind})${build ? `, build-in ${r1(build)} s` : ''}${long}`
+          want.set(`enter:${inKind}`, clipOf(`come:enter:${inKind}`, `Entering · ${inKind === 'whole' ? 'whole files' : inKind}`, `${detail} · ${when(a.activationTime)}`, a.activationTime - COME_BEFORE, a.activationTime + lead + COME_AFTER))
+        }
+        if (!want.has(`leave:${outKind}`) && kinds.includes(outKind)) {
+          const detail = noFades ? 'no fade: its last sounds play out' : `fade out ${r1(fadeOut)} s (${outKind})`
+          want.set(`leave:${outKind}`, clipOf(`come:leave:${outKind}`, `Leaving · ${outKind === 'whole' ? 'whole files' : outKind}`, `${detail} · ${when(a.retirement)}`, a.retirement - fadeOut - COME_AFTER, a.retirement + COME_BEFORE, { keepEnd: true }))
+        }
+        if (l.onCut === 'stop' && !want.has('cut')) {
+          const cut = (director.rawCutsInRange?.(a.activationTime + fadeIn, a.retirement) ?? []).find((c) => director.presenceAt(name, c.time - CUT_LEAD - 1e-3) > 0.6)
+          if (cut) {
+            const stingers = Object.keys(s.compiled.layers).filter((n) => s.compiled.layers[n]?.trigger === 'cut')
+            want.set('cut', clipOf('come:cut', 'Stopped by a cut', `onCut stop: out over ${CUT_LEAD} s before the cut${stingers.length ? ', with the stingers' : ''} · ${when(cut.time)}`, cut.time - CUT_BEFORE, cut.time + CUT_AFTER, { extra: stingers, group: 'stingers' }))
+          }
+        }
+      }
+    }
+    const order = l.trigger === 'cut' ? ['cut', 'leave:whole'] : [...kinds.flatMap((k) => [`enter:${k}`, `leave:${k}`]), 'cut']
+    for (const k of order) if (want.has(k)) clips.push(want.get(k))
+    const missing = order.filter((k) => !want.has(k) && (k !== 'cut' || wantCut))
+    let note = null
+    if (!clips.length) note = `The director didn't bring it in within ${COME_SEARCH / 3600} h of its plan (is it picked at all: tags, pickWeight, energy?). Listen with the transport and tick it by hand.`
+    else if (missing.length) note = `Not found within ${COME_SEARCH / 3600} h of the plan: ${missing.map((m) => m.replace(':', ' ')).join(', ')}.`
+    return { clips, note }
+  }
+
   /** The cache key and the recipe of a clip. */
   async function recipe(s, name, kind, id, references) {
     const facts = await factsOf(s, name)
@@ -433,6 +531,21 @@ export function createReels(deps) {
         const { cfg, sc } = await deps.mixScape(s, name)
         await renderScape(s, sc, at - 3, at + 3, out, cfg)
       } }
+    }
+    if (type === 'come') {
+      const plan = await comingsOf(s, name)
+      const c = plan.clips.find((x) => x.id === id)
+      if (!c) throw Object.assign(new Error(`unknown clip ${id}`), { status: 404 })
+      return {
+        key: sha([CLIP_VERSION, 'come', s.key, name, c.from, c.to, c.extra, bedOf(s, name)]),
+        ext: 'wav',
+        run: async (out) => {
+          const { cfg, sc } = await deps.fullScape(s)
+          const keep = new Set([name, ...bedOf(s, name), ...c.extra])
+          const only = { eventsInWindow: (...args) => sc.eventsInWindow(...args).filter((e) => keep.has(e.layer)) }
+          await renderScape(s, only, c.from, c.to, out, cfg)
+        },
+      }
     }
     if (type === 'level' || type === 'ctx') {
       const g = Number(a)

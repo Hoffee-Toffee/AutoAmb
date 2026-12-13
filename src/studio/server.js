@@ -1409,6 +1409,8 @@ const reels = createReels({
     const { cfg, sc } = await scapeFor(s, { mode: 'mix', solo: [name] }, seedOf(s))
     return { cfg, sc }
   },
+  // The whole mix as the streams play it (its director, for Coming and going).
+  fullScape: (s) => scapeFor(s, { mode: 'mix' }, seedOf(s)),
   audition: (s, name, seconds, keys, seed) => auditionRender(s, name, seconds, keys, seed),
 })
 const compiledNow = () => {

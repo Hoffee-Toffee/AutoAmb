@@ -119,7 +119,15 @@ passed, changed since passed, waived (with a reason).
    itself. The audits are folds in the Audits tab. The checks (`src/project/auditChecks.js`, thresholds in `THRESHOLDS`) warn in orange on
    the cards and count on the dots and the matrix; they never block or pass anything. The default reference
    is the tag's published layer closest to the tag's median level.
-3. **Coming and going:** not built; ticked by hand (listen with the transport).
+3. **Coming and going (built 2026-12-13):** the director's own plan for the project's seed is searched (up to
+   48 h from the reels' fixed start) for the layer's activations, and one is picked to hear **entering** and one
+   **leaving** for each kind of transition it can take (`transition` fast / slow, or both for "any"; "whole
+   files" for `wholeFiles` and triggers, which have no fades), plus a **cut**: for an `onCut: stop` layer the
+   cut that stops it, with the stingers; for a `trigger: cut` layer (a stinger) the cut it lands on, with the
+   music it stops, then it playing out. Each clip is the real mix at that moment, kept to the always-on bed and
+   those layers: 4 s before the layer enters to 6 s after its fade (and build-in) is done, and the mirror for
+   leaving; at most 90 s (an entry keeps its start, a leaving its end). Always-on layers have no reel. No
+   automatic warnings yet. Clip ids `come:enter:<kind>`, `come:leave:<kind>`, `come:cut`.
 4. **The phone-mark link** and the pairs audit, if wanted.
 
 ## 6. Naming (open)
