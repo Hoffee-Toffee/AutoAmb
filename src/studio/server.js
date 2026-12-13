@@ -31,7 +31,7 @@ import { createSoundscape, normalizeLayers, directorKeyOf } from '../engine/soun
 import { loadAudioFiles, normalizeSets, measurementStore } from '../utils/audio.js'
 import { libraryIndex, indexOfRoot, dropIndex, searchLibrary, libraryFolders, resolveListed, fingerprint, toLibPath, isHidden, HIDDEN_FOLDERS, AUDIO_EXT } from '../utils/library.js'
 import { runStream } from '../stream/streamer.js'
-import { boxHost, setBoxHost, boxStatus, boxStream, boxLog, deployLog, deployNow, localGit } from './box.js'
+import { boxHost, setBoxHost, boxStatus, boxStream, boxRemove, boxYoutube, boxYoutubeState, boxLog, deployLog, deployNow, localGit } from './box.js'
 import { renderChunk } from '../engine/renderChunk.js'
 import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
 import { readFile, unlink } from 'fs/promises'
@@ -1744,6 +1744,26 @@ api['PUT /api/streams/visuals'] = async (q, body) => {
   const building = buildLoopsFor(next)
   return { saved: true, problems: checks, building }
 }
+/** A stream's YouTube fields (title, description, privacy, category), saved in stream.json. */
+api['PUT /api/streams/youtube'] = async (q, body) => {
+  const name = streamNamed(body)
+  const file = path.join(DIR, 'stream.json')
+  const read = readStreamConfig(DIR)
+  if (read.source !== 'stream.json') throw httpError(400, 'this project has no stream.json yet: run npm run migrate-stream')
+  if (!read.config.streams?.[name]) throw httpError(404, `no stream ${name}`)
+  const yt = {}
+  for (const k of ['title', 'description', 'privacy', 'category']) {
+    const v = body?.youtube?.[k]
+    if (typeof v === 'string' && v.trim() !== '') yt[k] = k === 'description' ? v : v.trim()
+  }
+  if (yt.privacy && !['public', 'unlisted', 'private'].includes(yt.privacy)) throw httpError(400, 'privacy: public, unlisted or private')
+  const next = { ...read.config, streams: { ...read.config.streams, [name]: { ...read.config.streams[name], youtube: yt } } }
+  const { checkStreamJson } = await import('../project/load.js')
+  const schema = checkStreamJson(next)
+  if (schema.length) throw httpError(400, `stream.json would not be valid: ${schema.slice(0, 3).join('; ')}`)
+  writeFileSync(file, formatJson(next))
+  return { saved: true, youtube: yt }
+}
 /** Loop builds going, by loop key (one build per key: streams with the same picture share it). */
 const loopBuilds = new Map() // key → job
 function loopKeyOf(config, name) {
@@ -1835,8 +1855,17 @@ api['POST /api/box/host'] = async (q, body) => {
   setBoxHost(host || null)
   return { host: boxHost() }
 }
-api['GET /api/box/status'] = async () => boxStatus()
-/** Send the library to the box (scripts/host-sync.js): only what changed; `dryRun` says what would go. */
+api['GET /api/box/status'] = async () => ({ ...(await boxStatus()), project: path.basename(DIR) })
+/** The project a box call is about: `project` if given, else the open one. */
+const boxProject = (q) => {
+  const p = String(q?.project ?? path.basename(DIR))
+  if (!/^[a-z0-9_-]+$/i.test(p)) throw httpError(400, 'bad project name')
+  return p
+}
+/**
+ * Publish the open project to the box (scripts/host-sync.js): its content release, config and the
+ * audio its layers use; only what changed goes. `dryRun` says what would go. HOSTING-SPEC §10.
+ */
 api['POST /api/box/sync'] = async (q, body) => {
   const host = boxHost()
   if (!host) throw httpError(400, 'no box set')
@@ -1847,16 +1876,27 @@ api['POST /api/box/sync'] = async (q, body) => {
   if (dry) args.push('--dry-run')
   if (body?.limit !== undefined) args.push('--limit', String(Math.max(0, Number(body.limit) || 0)))
   // Its per-file list (indented) would push the summary out of the job's last 200 lines.
-  return runJob('box-sync', dry ? 'Check what the box needs' : 'Send audio to the box', args, { keep: (l) => !l.startsWith('  ') })
+  return runJob('box-sync', dry ? 'Check what the box needs' : 'Publish to the box', args, { keep: (l) => !l.startsWith('  ') })
 }
-/** A stream on the box: start (gated by audits, like going live here), stop, restart. */
+/** A stream on the box: start (gated by audits, like going live here: the open project only), stop, restart. */
 api['POST /api/box/stream'] = async (q, body) => {
   const name = streamNamed(body)
+  const project = boxProject(body)
   const action = String(body?.action ?? '')
-  if (action === 'start') auditGate('live', body)
-  return boxStream(name, action)
+  if (action === 'start') {
+    if (project !== path.basename(DIR)) throw httpError(400, `open ${project} to start its streams (its audits are checked first)`)
+    auditGate('live', body)
+  }
+  return boxStream(project, name, action)
 }
-api['GET /api/box/log'] = async (q) => (q.stream ? boxLog(streamNamed(q), q.lines) : deployLog(q.lines))
+/** Take a stream off the box: its service, its YouTube stream and key, its run files (and the project's content, if asked and unused). */
+api['POST /api/box/remove'] = async (q, body) =>
+  boxRemove(boxProject(body), streamNamed(body), { deleteVideo: Boolean(body?.deleteVideo), removeContent: Boolean(body?.removeContent) })
+/** A stream's YouTube state on the box (kept a minute; `fresh` asks again). */
+api['GET /api/box/youtube'] = async (q) => boxYoutubeState(boxProject(q), streamNamed(q), { fresh: q.fresh === '1' })
+/** YouTube on the box: make the key, show it (on request only), apply title / description / privacy / category. */
+api['POST /api/box/youtube'] = async (q, body) => boxYoutube(boxProject(body), streamNamed(body), String(body?.action ?? ''), body?.fields ?? {})
+api['GET /api/box/log'] = async (q) => (q.stream ? boxLog(boxProject(q), streamNamed(q), q.lines) : deployLog(q.lines))
 api['POST /api/box/deploy'] = async () => deployNow()
 /** The last lines of a stream's live log (keys already masked by stream.js). */
 api['GET /api/streams/log'] = async (q) => {

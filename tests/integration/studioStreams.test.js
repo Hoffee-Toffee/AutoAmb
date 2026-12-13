@@ -108,6 +108,17 @@ describe('Studio: streams and projects', () => {
     expect((await studio.get('/api/projects')).status).toBe(200) // still up
   })
 
+  test('PUT /api/streams/youtube saves the YouTube details into stream.json', async () => {
+    const yt = { title: '  New title ', description: 'Line one\nLine two', privacy: 'unlisted', category: 'Music' }
+    const r = await studio.put('/api/streams/youtube', { stream: 'main', youtube: yt })
+    expect(r.status).toBe(200)
+    const saved = JSON.parse(readFileSync(path.join(dir, 'stream.json'), 'utf8')).streams.main.youtube
+    expect(saved).toEqual({ ...yt, title: 'New title' })
+    expect((await studio.get('/api/streams')).data.streams[0].youtube.title).toBe('New title')
+    expect((await studio.put('/api/streams/youtube', { stream: 'main', youtube: { privacy: 'everyone' } })).status).toBe(400)
+    expect((await studio.put('/api/streams/youtube', { stream: 'nope', youtube: {} })).status).toBe(404)
+  })
+
   test('only preview files are served from out/stream', async () => {
     expect((await studio.get('/stream-files/deadspace/main/status.json')).status).toBe(404)
     expect((await studio.get('/stream-files/deadspace/main/..%2F..%2F..%2Fautoamb.local.json')).status).toBe(404)

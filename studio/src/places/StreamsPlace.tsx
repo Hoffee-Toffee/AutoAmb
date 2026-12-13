@@ -1,14 +1,13 @@
 // A stream's panel (STREAM-SPEC.md 5.1) in the Soundscape place's right sidebar
-// (SOUNDSCAPE-SPEC.md 2): its settings, the YouTube copy, Preview 30 s, and the
-// shared visuals. Test streams run on the box (BoxPanel.tsx: start, stop, its
-// log), not this PC; Preview 30 s renders here. The YouTube fields are copied by
-// hand into YouTube Studio (6.1).
+// (SOUNDSCAPE-SPEC.md 2): its settings, its YouTube details, Preview 30 s, and the
+// shared visuals. Streams run on the box (BoxPanel.tsx: add, start, stop, its log,
+// the YouTube details applied there), not this PC; Preview 30 s renders here.
 import { useEffect, useState } from 'react'
-import { Alert, Badge, Button, Card, Code, CopyButton, Group, Loader, Stack, Text, Textarea, TextInput, Tooltip } from '@mantine/core'
+import { Alert, Badge, Button, Card, Code, Group, Loader, Stack, Text, Tooltip } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 import { VisualsEditor, type Visuals } from './VisualsEditor'
-import { BoxCard, BoxStreamControls } from './BoxPanel'
+import { BoxCard, BoxStreamControls, YouTubeFields } from './BoxPanel'
 
 interface Motion { period: number; [k: string]: unknown }
 interface VisualLayer { file: string; pan?: Motion; zoom?: Motion; drift?: Motion; breathe?: Motion; opacity?: number }
@@ -53,27 +52,7 @@ function motionText(l: VisualLayer): string {
   return out.join(' · ') || 'still'
 }
 
-function CopyField({ label, value, multiline = false }: { label: string; value?: string; multiline?: boolean }) {
-  const copy = (
-    <CopyButton value={value ?? ''}>
-      {({ copied, copy }) => (
-        <Button size="compact-xs" variant={copied ? 'filled' : 'light'} color={copied ? 'teal' : 'gray'} onClick={copy} disabled={!value}>
-          {copied ? 'Copied' : 'Copy'}
-        </Button>
-      )}
-    </CopyButton>
-  )
-  return multiline ? (
-    <Stack gap={2}>
-      <Group justify="space-between"><Text size="xs" fw={500}>{label}</Text>{copy}</Group>
-      <Textarea size="xs" value={value ?? ''} readOnly autosize minRows={2} maxRows={6} placeholder="(not set)" />
-    </Stack>
-  ) : (
-    <TextInput size="xs" label={label} value={value ?? ''} readOnly placeholder="(not set)" rightSectionWidth={70} rightSection={copy} />
-  )
-}
-
-function StreamCard({ s, onPreviewed }: { s: Stream; onPreviewed: () => unknown }) {
+function StreamCard({ s, onPreviewed, onSaved }: { s: Stream; onPreviewed: () => unknown; onSaved: () => unknown }) {
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -113,7 +92,7 @@ function StreamCard({ s, onPreviewed }: { s: Stream; onPreviewed: () => unknown 
         {segments ? ` · step ${s.step} s · ${s.background} background` : ''}
       </Text>
       <Text size="xs" c="dimmed" mb={4}>Destination: {s.destination}</Text>
-      <BoxStreamControls name={s.name} id={s.id} privacy={s.youtube.privacy} />
+      <BoxStreamControls name={s.name} id={s.id} youtube={s.youtube} />
       {segments && <Alert color="orange" py={6} mb="sm">This stream uses segment mode, which isn't built yet, so it can't start or preview.</Alert>}
       <Group gap="xs" mb="sm">
         <Tooltip label="30 s at full speed, from now's start phase. The first time builds the loop (a few minutes at 1080p); after that it's cached." multiline w={280}>
@@ -135,15 +114,8 @@ function StreamCard({ s, onPreviewed }: { s: Stream; onPreviewed: () => unknown 
           <Text size="xs" c="dimmed">Preview made {new Date(s.preview.at * 1000).toLocaleString()}</Text>
         </Stack>
       )}
-      <Text size="xs" fw={600} tt="uppercase" c="dimmed" mt="xs" mb={4}>YouTube details (copy these into YouTube Studio)</Text>
-      <Stack gap={6}>
-        <CopyField label="Title" value={s.youtube.title} />
-        <CopyField label="Description" value={s.youtube.description} multiline />
-        <Group grow>
-          <TextInput size="xs" label="Privacy" value={s.youtube.privacy ?? ''} readOnly placeholder="(not set)" />
-          <TextInput size="xs" label="Category" value={s.youtube.category ?? ''} readOnly placeholder="(not set)" />
-        </Group>
-      </Stack>
+      <Text size="xs" fw={600} tt="uppercase" c="dimmed" mt="xs" mb={4}>YouTube</Text>
+      <YouTubeFields name={s.name} youtube={s.youtube} onSaved={onSaved} />
     </Card>
   )
 }
@@ -167,10 +139,9 @@ export function StreamPanel({ stream }: { stream: string }) {
         </Alert>
       )}
       <BoxCard />
-      {s ? <StreamCard s={s} onPreviewed={q.refetch} /> : <Text size="sm" c="dimmed">No stream named {stream} in stream.json.</Text>}
+      {s ? <StreamCard s={s} onPreviewed={q.refetch} onSaved={q.refetch} /> : <Text size="sm" c="dimmed">No stream named {stream} in stream.json.</Text>}
       <Card withBorder padding="sm">
         <VisualsEditor visuals={d.visuals as Visuals} render={d.render} onSaved={q.refetch} />
-        <Text size="xs" c="dimmed" mt="xs">Stream keys live on the box, in ~/.autoamb/keys.json (never in the repo).</Text>
       </Card>
     </Stack>
   )
