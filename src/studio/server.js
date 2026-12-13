@@ -1677,6 +1677,8 @@ api['POST /api/streams/build-loop'] = async (q, body) => {
 }
 const runsDir = (name) => path.join(streamOutDir(DIR, name), 'runs')
 /** The stream's processing runs (capacity runs and rehearsals), newest first, without their chunks. */
+/** A run that says it's running but hasn't written for 2 min died (closed, crashed): it's stopped. */
+const runState = (run, file) => (run.state === 'running' && Date.now() - statSync(file).mtimeMs > 120_000 ? 'stopped' : run.state)
 api['GET /api/streams/runs'] = async (q) => {
   const dir = runsDir(streamNamed(q))
   if (!existsSync(dir)) return { runs: [] }
@@ -1684,7 +1686,7 @@ api['GET /api/streams/runs'] = async (q) => {
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
     try {
       const { chunks, ...rest } = JSON.parse(readFileSync(path.join(dir, f), 'utf8'))
-      runs.push({ ...rest, chunkCount: chunks.length })
+      runs.push({ ...rest, state: runState(rest, path.join(dir, f)), chunkCount: chunks.length })
     } catch {
       /* a run being written */
     }
@@ -1696,7 +1698,8 @@ api['GET /api/streams/run'] = async (q) => {
   if (!/^[\w-]+$/.test(id)) throw httpError(400, 'bad run id')
   const file = path.join(runsDir(streamNamed(q)), `${id}.json`)
   if (!existsSync(file)) throw httpError(404, 'no such run')
-  return JSON.parse(readFileSync(file, 'utf8'))
+  const run = JSON.parse(readFileSync(file, 'utf8'))
+  return { ...run, state: runState(run, file) }
 }
 /** Start a capacity run or a real-time rehearsal (never live: the Studio doesn't pass --live). */
 api['POST /api/streams/run'] = async (q, body) => {

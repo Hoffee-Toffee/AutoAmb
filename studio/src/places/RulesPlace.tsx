@@ -14,7 +14,7 @@ import { pct, useForecast, type Forecast } from '../state/forecast'
 import { useTransport } from '../transport/transport'
 import { useListen } from '../state/listen'
 
-interface Prop { type?: string; description?: string; enum?: string[]; items?: Prop; minimum?: number; maximum?: number; properties?: Record<string, Prop>; oneOf?: Prop[]; 'x-unit'?: string }
+interface Prop { type?: string; description?: string; enum?: string[]; items?: Prop; minimum?: number; maximum?: number; properties?: Record<string, Prop>; oneOf?: Prop[]; 'x-unit'?: string; default?: unknown }
 type Json = Record<string, unknown>
 
 // Read by nothing while mode is v2 (STUDIO-SPEC section 12); minLayers by nothing at all.
@@ -22,7 +22,19 @@ const NOT_USED_V2 = new Set(['director.minLayers', 'director.peakIntensity', 'di
 const PROJECT_DEFAULTS = ['seed', 'render.masterVolume', 'render.normalize', 'render.fileOrder', 'render.limiter', 'render.constantEpoch']
 
 const get = (o: unknown, path: string[]): unknown => path.reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Json)[k] : undefined), o)
-const label = (k: string) => k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())
+// Plain names for setting keys; the rest are spelled out from the key ("maxLayers" → "Max layers").
+const LABELS: Record<string, string> = {
+  mode: 'Mode', global: 'Intensity over time', base: 'Calm level', knot: 'Changes every', range: 'Range',
+  highs: 'Big moments', every: 'At most one every', chance: 'Chance', peak: 'Peak', hold: 'Holds for',
+  cut: 'Cuts', minPeak: 'Only from intensity', ease: 'Ease time', audible: 'Music must be playing at',
+  rise: 'Rise', fall: 'Fall', slowChance: 'Slow rise / fall chance', transitions: 'Fade speeds',
+  maxLayers: 'Layers at once', density: 'More layers when intense', densityPad: 'Extra layers: lead time',
+  minDuration: 'Shortest turn', maxDuration: 'Longest turn', maxExtended: 'Longest repeat turn',
+  slotDuration: 'Turn slot', transitionGap: 'Handover overlap', transitionSpacing: 'Spacing of starts and stops',
+  slotCrossfade: 'Always-on join crossfade', masterVolume: 'Master volume', normalize: 'Loudness evening',
+  fileOrder: 'File order', constantEpoch: 'Always-on block length', limiter: 'Limiter', seed: 'Seed',
+}
+const label = (k: string) => LABELS[k] ?? k.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase())
 
 function useProjectEdit() {
   const edit = useDraft((s) => s.edit)
@@ -85,7 +97,11 @@ function Field({ path, prop, value, set, mode }: { path: string[]; prop: Prop; v
       <Group gap={6}>
         <Text size="sm">{label(path.at(-1)!)}</Text>
         {notUsed && <Badge size="xs" color="gray" variant="outline">not used</Badge>}
-        {value !== undefined && !notUsed && <Badge size="xs" color="yellow" variant="light">set</Badge>}
+        {value !== undefined && !notUsed && (
+          <Tooltip label={prop.default !== undefined ? `Changed for this project. Click to go back to the default (${JSON.stringify(prop.default)}).` : 'Set for this project. Click to clear it and use the default.'}>
+            <ActionIcon size="xs" variant="subtle" color="yellow" aria-label={`Reset ${label(path.at(-1)!)}`} onClick={() => set(path, undefined)}>↺</ActionIcon>
+          </Tooltip>
+        )}
       </Group>
       {control}
       {prop.description && <Text size="xs" c="dimmed">{prop.description}</Text>}
@@ -165,7 +181,7 @@ export function ForecastView({ onListen }: { onListen: () => void }) {
               <Button size="xs" variant="light" disabled={!next('cut')} onClick={() => listen(next('cut')!)}>Listen to the next cut</Button>
               <Button size="xs" variant="light" disabled={!next('high')} onClick={() => listen(next('high')!)}>Listen to the next high</Button>
             </Group>
-            <Text size="xs" c="dimmed">The curve is the global intensity every layer follows; red dots are cuts (click one to listen). Dashed: 1.5. Edits show here as you make them (the forecast uses {useTransport.getState().version}).</Text>
+            <Text size="xs" c="dimmed">The soundscape's intensity over the next 6 hours. Red dots are cuts (click one to listen). It updates as you edit.</Text>
           </>
         ) : <Text size="sm" c="dimmed">Forecasting…</Text>}
       </Stack>
@@ -269,7 +285,7 @@ function Tags({ onOpenLayer, only }: { onOpenLayer: (n: string) => void; only?: 
               </Paper>
             )
   }
-  const note = <Text size="xs" c="dimmed">Share of time: the next 24 h, as forecast for the version playing{f.pending ? ' (updating…)' : ''}. A limit counts always-on layers too.</Text>
+  const note = <Text size="xs" c="dimmed">Share of the next 24 h each layer plays{f.pending ? ' (updating…)' : ''}. Limits count always-on layers too.</Text>
   if (only) {
     return tags[only] ? <Stack gap="xs">{card([only, tags[only]])}{note}</Stack> : <Text size="sm" c="dimmed">No tag named {only}.</Text>
   }

@@ -198,7 +198,7 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
 
         <Tabs.Panel value="saves">
           <ScrollArea.Autosize offsetScrollbars mah="75vh">
-            <Text size="xs" c="dimmed" mb="sm">Each save keeps the files as they were before it. Restoring puts that version in the draft; save to keep it.</Text>
+            <Text size="xs" c="dimmed" mb="sm">Each save keeps the version before it. Restore one, then save to keep it.</Text>
             {history.data?.length === 0 && <Text size="sm" c="dimmed">No saves from the Studio yet.</Text>}
             <Stack gap="xs">
               {history.data?.map((h) => (

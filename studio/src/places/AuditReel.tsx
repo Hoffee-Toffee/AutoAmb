@@ -164,7 +164,7 @@ export function AuditReel({ name, kind, active, onActivate, onFlag, onPass }: {
               <Text size="xs" c="dimmed" td="underline">{allWarnings ? 'Fewer' : `All ${warnings.length} warnings`}</Text>
             </UnstyledButton>
           )}
-          <Text size="xs" c="dimmed">Automatic warnings: where to listen first. They never block anything, and the audit still needs your ear.</Text>
+          <Text size="xs" c="dimmed">Automatic warnings: listen to these first.</Text>
         </Stack>
       )}
       {reel.data?.note && <Text size="xs" c="dimmed">{reel.data.note}</Text>}
@@ -229,19 +229,18 @@ function ReferencePicker({ name }: { name: string }) {
   const lv = checks.data?.level
   const est = (x: number | null | undefined) => (x == null ? '–' : x.toFixed(1))
   if (!checks.data) return null
-  if (!lv) return <Text size="xs" c="dimmed">No tag, so no reference: compared with the always-on bed only.</Text>
+  if (!lv) return <Text size="xs" c="dimmed">No tag, so it's heard against the always-on bed only.</Text>
   const data = lv.candidates.filter((c) => c.name !== name).map((c) => ({ value: c.name, label: `${c.name}${c.name === lv.defaultReference ? ' (default)' : ''} · ${est(c.levels?.[1])} LUFS at 1` }))
   return (
     <Stack gap={2}>
       <Group gap={6} wrap="nowrap">
-        <Text size="xs">Reference for <b>{lv.tag}</b>:</Text>
-        <Select size="xs" w={300} data={data} value={lv.reference && lv.reference !== name ? lv.reference : null} placeholder={lv.reference === name ? 'this layer is the default' : 'none'}
+        <Text size="xs" title={`The ${lv.tag} layer this one is compared with in the mix`}>Compare with</Text>
+        <Select size="xs" w={300} data={data} value={lv.reference && lv.reference !== name ? lv.reference : null} placeholder={lv.reference === name ? `this is the ${lv.tag} reference` : 'none'}
           disabled={busy} onChange={async (v) => { setBusy(true); try { await setRef(lv.tag, v === lv.defaultReference ? null : v) } finally { setBusy(false) } }} />
         {lv.reference !== lv.defaultReference && <Badge size="xs" variant="light">chosen</Badge>}
       </Group>
       <Text size="xs" c="dimmed">
-        Estimated level, energy 0 / 1 / 2: this layer {checks.data.levels?.map(est).join(' / ')} LUFS; {lv.tag} median {lv.median.map(est).join(' / ')}.
-        {checks.data.bed.length ? ` Bed: ${checks.data.bed.join(' + ')}.` : ''} The reference isn't part of any audit's fingerprint.
+        Level at energy 0 / 1 / 2: {checks.data.levels?.map(est).join(' / ')} LUFS (other {lv.tag} layers: {lv.median.map(est).join(' / ')}).
       </Text>
     </Stack>
   )

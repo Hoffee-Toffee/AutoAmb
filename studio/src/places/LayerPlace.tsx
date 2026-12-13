@@ -6,7 +6,7 @@ import { Badge, Button, Group, Paper, ScrollArea, Stack, Tabs, Text, Title, Tool
 import { compileLayer } from '@engine/project/compile.js'
 import { weightAt } from '@engine/utils/intensity.js'
 import { useDraft } from '../state/draft'
-import { describeLayer, kindOf, KIND_HELP, type LayerJson } from '../model/kinds'
+import { describeLayer, kindOf, KIND_HELP, setLabel, type LayerJson } from '../model/kinds'
 import { playsWith, type TagRule } from '../model/rules'
 import { membersOf, moveToLayer, reorderSet, type SetsLayer } from '../model/sets'
 import { ResponseView } from './ResponseView'
@@ -127,7 +127,7 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
                   <Paper withBorder px="sm" py={4} style={{ borderColor: selected === s ? '#fab005' : undefined, opacity: off ? 0.5 : 1 }} title={off ? 'Disabled: kept in the layer, never played (enable it from the set menu)' : undefined}>
                     <Group gap={6}>
                       <span style={{ width: 9, height: 9, borderRadius: 9, background: COLORS[k % COLORS.length] }} />
-                      <Text size="sm" fw={600} td={off ? 'line-through' : undefined}>{s}</Text>
+                      <Text size="sm" fw={600} td={off ? 'line-through' : undefined}>{setLabel(layer, s)}</Text>
                       {off && <Badge size="xs" color="gray" variant="outline">off</Badge>}
                       {count === 0 ? <Badge size="xs" color="red">0 files</Badge> : <Text size="xs" c="dimmed">{count} files</Text>}
                       {/* What's wrong, in a word (the whole message on hover and under the editor). */}
@@ -153,7 +153,7 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
           {layer.phases?.length ? <Button size="xs" variant="subtle" onClick={() => setPairOpen(true)}>+ Pair</Button> : null}
         </Group>
 
-        <Text size="xs" c="dimmed" tt="uppercase">Response · what it does at each intensity</Text>
+        <Text size="xs" c="dimmed" tt="uppercase">How it changes with intensity</Text>
         <ResponseView
           layer={layer}
           name={name}

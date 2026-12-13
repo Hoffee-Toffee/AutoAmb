@@ -24,7 +24,7 @@ interface RunSummary {
   machine: { host: string; cpu?: string; threads: number; memoryGb: number }
   settings: { chunk: number; workers: number; buffer: number | null; lead: number | null; aligned: boolean; realtime: boolean; minutes: number | null }
   start: number
-  state: 'running' | 'done' | 'error'
+  state: 'running' | 'done' | 'error' | 'stopped'
   error?: string
   chunkCount: number
   result: null | {
@@ -87,8 +87,8 @@ export function RunsView() {
           <Button size="xs" onClick={start} loading={Boolean(job && !job.done)}>Run</Button>
           <Text size="xs" c="dimmed" style={{ flex: 1 }}>
             {form.kind === 'capacity'
-              ? 'Renders as fast as it can (nothing kept) and records every chunk: how far ahead a stream must start on this machine.'
-              : 'A real-time dry run: starts at the next grid time after now + lead, encodes, never sends. Records each chunk\'s margin.'}
+              ? 'Renders as fast as it can and times each chunk, to show how far ahead a stream must start on this machine.'
+              : 'A practice stream in real time that is never sent: shows how early each chunk was ready.'}
           </Text>
         </Group>
         {job?.error && <Text size="xs" c="red" mt={4}>{job.error}</Text>}
@@ -132,6 +132,7 @@ export function RunsView() {
                 <Text size="xs">{when(r.created)}</Text>
                 {r.state === 'running' && <Loader size={10} />}
                 {r.state === 'error' && <Badge size="xs" color="red">error</Badge>}
+                {r.state === 'stopped' && <Badge size="xs" color="gray" title="It stopped before the end (closed or crashed)">stopped early</Badge>}
               </Group>
               <Text size="xs" c="dimmed">
                 {r.settings.workers} worker(s){r.settings.minutes ? ` · ${r.settings.minutes} min` : ''}{r.settings.lead != null ? ` · lead ${r.settings.lead} s` : ''} · {r.chunkCount} chunks
@@ -182,14 +183,14 @@ function RunDetail({ run }: { run: Run }) {
           <Stat label={real ? 'underruns' : 'to stay on the clock'} value={real ? String(run.result?.underruns ?? (margins.filter((m) => m < 0).length)) : rec ? `buffer ${rec.buffer} · lead ${rec.lead} s` : 'can\'t'} />
         </SimpleGrid>
       )}
-      <Text size="xs" fw={600}>Render time per chunk {real ? '' : `(${workers} at once)`}: under the dashed line ({chunk} s × {workers} workers) keeps up</Text>
+      <Text size="xs" fw={600}>Time to render each chunk{real ? '' : ` (${workers} at once)`}: below the dashed line keeps up</Text>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ width: '100%', height: H, display: 'block', background: 'var(--mantine-color-dark-6)', borderRadius: 4 }}>
         {run.chunks.map((c, i) => <rect key={i} x={x(i)} width={Math.max(1, W / n - 0.5)} y={yT(c.took)} height={H - yT(c.took)} fill={c.took > chunk * workers ? '#fa5252' : c.took > chunk ? '#fab005' : '#4c6ef5'} />)}
         <line x1={0} x2={W} y1={yT(chunk * workers)} y2={yT(chunk * workers)} stroke="#fa5252" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
         <line x1={0} x2={W} y1={yT(chunk)} y2={yT(chunk)} stroke="#868e96" strokeDasharray="2 4" vectorEffect="non-scaling-stroke" />
       </svg>
       <Group gap="xs" align="flex-end">
-        <Text size="xs" fw={600}>{real ? 'Margin as it happened: how early each chunk was ready (below the line: late, the stream stalled)' : 'Margin if streamed with:'}</Text>
+        <Text size="xs" fw={600}>{real ? 'How early each chunk was ready (below the red line: late, the stream stalled)' : 'How early each chunk would be ready with:'}</Text>
         {!real && <NumberInput size="xs" w={80} label="Buffer" min={1} value={what.buffer} onChange={(v) => setWhat({ ...what, buffer: Number(v) || 1 })} />}
         {!real && <NumberInput size="xs" w={90} label="Lead (s)" min={0} step={15} value={what.lead} onChange={(v) => setWhat({ ...what, lead: Number(v) || 0 })} />}
         {!real && sim && (
@@ -205,7 +206,7 @@ function RunDetail({ run }: { run: Run }) {
         <polyline fill="none" stroke="#12b886" strokeWidth={1.5} vectorEffect="non-scaling-stroke" points={margins.map((m, i) => `${x(i)},${yM(m)}`).join(' ')} />
       </svg>
       <Text size="xs" c="dimmed">
-        Each stream starts at a future T on the {chunk} s chunk and 2 s keyframe grid, renders from T − lead, and starts the encoder at T, so what plays at wall time T is what was generated for T. A late chunk stalls the stream and everything after plays that much behind. YouTube adds its own viewer delay on top.
+        A chunk that isn't ready in time stalls the stream, and everything after plays that much late.
       </Text>
     </Stack>
   )

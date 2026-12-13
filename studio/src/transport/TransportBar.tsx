@@ -184,7 +184,7 @@ export function TransportBar({ layer: onScreen }: { layer: string | null }) {
       />
       {alone ? (
         <>
-          <Text size="sm" c="dimmed">along</Text>
+          <Text size="sm" c="dimmed">intensity</Text>
           <Select size="xs" w={150} aria-label="Along" allowDeselect={false} data={Object.entries(SHAPE_LABEL).map(([value, label]) => ({ value, label }))} value={t.shape} onChange={(v) => t.set({ shape: v as ShapeId })} />
           {t.shape === 'hold' && <NumberInput size="xs" w={70} min={0} max={2} step={0.1} decimalScale={2} value={t.holdAt} onChange={(v) => t.set({ holdAt: Number(v) })} aria-label="Hold at" />}
           <Tooltip multiline w={300} label={busy ? 'Rendering the first chunk…' : scheduledNote(events, playingLayer === layer ? st.pos : null)}>
@@ -198,12 +198,17 @@ export function TransportBar({ layer: onScreen }: { layer: string | null }) {
         </>
       )}
 
-      <SegmentedControl
-        size="xs"
-        data={labels.map((l) => ({ value: l, label: l === 'Draft' ? (dirty ? 'Unsaved edits' : 'Unsaved (= Saved)') : 'Saved' }))}
-        value={labels.includes(t.version) ? t.version : 'Draft'}
-        onChange={(v) => t.set({ version: v })}
-      />
+      {/* Which version plays: only a choice while there are unsaved edits (otherwise both are the same). */}
+      {dirty && (
+        <Tooltip label="Hear the saved layers, or with your unsaved edits">
+          <SegmentedControl
+            size="xs"
+            data={labels.map((l) => ({ value: l, label: l === 'Draft' ? 'With edits' : 'Saved' }))}
+            value={labels.includes(t.version) ? t.version : 'Draft'}
+            onChange={(v) => t.set({ version: v })}
+          />
+        </Tooltip>
+      )}
 
       {/* The seed (3.7): a new random take, or back to the project's. */}
       <Tooltip multiline w={300} label={
@@ -211,11 +216,11 @@ export function TransportBar({ layer: onScreen }: { layer: string | null }) {
           ? `Nothing in ${layer} is random (one file per set, no jitter, no pan, pitch or burst randomness), so every seed plays the same take.`
           : `New take: a random seed${t.seed ? ` (now ${t.seed})` : ''}. It changes ${alone ? `what is random in ${layer}${random?.length ? ` (${random.slice(0, 3).join('; ')}${random.length > 3 ? '…' : ''})` : ''}` : 'the line-up, the global curve and every layer; its first mix chunk takes several seconds to plan'}.`
       }>
-        <ActionIcon size="md" variant="light" disabled={fixed} aria-label="Random seed" onClick={t.newTake}>🎲</ActionIcon>
+        <Button size="xs" variant="light" disabled={fixed} aria-label="New take" leftSection="🎲" onClick={t.newTake}>New take</Button>
       </Tooltip>
       {t.seed && (
-        <Tooltip label={`Seed ${t.seed}: click to go back to the project's own seed (as streamed)`}>
-          <Button size="compact-xs" variant="subtle" disabled={fixed} onClick={() => t.setSeed('')}>project seed</Button>
+        <Tooltip label={`Now playing take ${t.seed}. Back to the take the stream plays.`}>
+          <Button size="compact-xs" variant="subtle" disabled={fixed} onClick={() => t.setSeed('')}>Back to the stream's take</Button>
         </Tooltip>
       )}
 
@@ -229,19 +234,19 @@ export function TransportBar({ layer: onScreen }: { layer: string | null }) {
             : st.playing && st.waiting ? <Badge variant="light" color="gray">rendering…</Badge>
             : st.playing && st.label && t.held.on ? <Badge variant="light">{st.label}</Badge> : null}
         </div>
-        <Text size="xs" ff="monospace" w={alone ? 40 : 76} ta="right" c={st.playing ? undefined : 'dimmed'}>{st.playing && st.pos !== null ? (alone ? clock(st.pos) : new Date(st.pos * 1000).toLocaleTimeString()) : '–:––'}</Text>
+        <Text size="xs" ff="monospace" w={alone ? 40 : 76} ta="right">{st.playing && st.pos !== null ? (alone ? clock(st.pos) : new Date(st.pos * 1000).toLocaleTimeString()) : ''}</Text>
         <Tooltip label="How long the last chunk took to render">
           <Text size="xs" c="dimmed" ff="monospace" w={112} style={{ whiteSpace: 'nowrap' }}>{st.playing && st.renderMs !== null ? `${(st.renderMs / 1000).toFixed(1)} s` : ''}{st.playing && st.stalls ? ` · ${st.stalls} gap${st.stalls > 1 ? 's' : ''}` : ''}</Text>
         </Tooltip>
       </Group>
       <Tooltip multiline w={300} label={
         <span>
-          Measured loudness of what you hear (LUFS, before the limiter): momentary (0.4 s) / short-term (3 s) / integrated since play.
+          Loudness of what you hear, in LUFS (before the limiter): right now (0.4 s), over the last 3 s, and on average since you pressed play.
           {Object.keys(st.byLabel).length > 1 && <><br />{Object.entries(st.byLabel).map(([l, v]) => `${l} ${lufs(v)}${t.matched && Math.abs(st.gainDb[l] ?? 0) > 0.05 ? ` (played ${(st.gainDb[l] > 0 ? '+' : '') + st.gainDb[l].toFixed(1)} dB)` : ''}`).join(' · ')}</>}
         </span>
       }>
-        <Text size="xs" ff="monospace" c={st.playing ? undefined : 'dimmed'} style={{ flexShrink: 0, minWidth: 170 }}>
-          M {lufs(st.momentary)} · S {lufs(st.shortTerm)} · I {lufs(st.integrated)}
+        <Text size="xs" ff="monospace" style={{ flexShrink: 0, minWidth: 200 }}>
+          {st.playing ? `${lufs(st.momentary)} now · ${lufs(st.shortTerm)} 3 s · ${lufs(st.integrated)} avg LUFS` : ''}
         </Text>
       </Tooltip>
     </Group>

@@ -98,10 +98,9 @@ export function AuditPanel({ name }: { name: string }) {
   return (
     <Stack gap="sm">
       <Text size="xs" c="dimmed">
-        Each audit is a listen through one part of this layer. A pass stays until something it depends on changes; then
-        only that audit resets and says what changed. Audits are recorded against the <b>saved</b> layer.
+        Listen to each part of the layer and mark it passed. A pass holds until you change something it depends on.
       </Text>
-      {dirty && <Text size="xs" c="orange">Unsaved changes: save the layer before passing. The dots already show what the changes will reset.</Text>}
+      {dirty && <Text size="xs" c="orange">Save the layer before marking audits passed.</Text>}
       {error && <Text size="xs" c="red">{error}</Text>}
       {live.map((a) => {
         const k = kinds.find((x) => x.id === a.kind)
@@ -139,7 +138,7 @@ export function AuditPanel({ name }: { name: string }) {
                   {a.changes.length > 8 && <Text size="xs" c="dimmed">…and {a.changes.length - 8} more</Text>}
                 </Stack>
               )}
-              {s.reason && <Text size="xs" c="blue">Waived: {s.reason}</Text>}
+              {s.reason && <Text size="xs" c="blue">Skipped: {s.reason}</Text>}
               {open.map((f) => (
                 <Group key={f.i} gap={6} wrap="nowrap" align="flex-start">
                   <Text size="xs" c="red" style={{ flex: 1 }}>⚑ {f.note}{f.set ? ` (${f.set}${f.file ? `: ${f.file.split('/').pop()}` : ''})` : ''}</Text>
@@ -158,7 +157,7 @@ export function AuditPanel({ name }: { name: string }) {
               )}
               {done.length > 0 && <Text size="xs" c="dimmed">{done.length} flag(s) resolved{done.some((f) => f.state === 'wont-fix') ? ` (won't fix: ${done.filter((f) => f.state === 'wont-fix').map((f) => f.reason).join('; ')})` : ''}</Text>}
               <Group gap={6} wrap="nowrap">
-                <TextInput size="xs" style={{ flex: 1 }} placeholder="Flag something heard…" value={flagNote[a.kind] ?? ''}
+                <TextInput size="xs" style={{ flex: 1 }} placeholder="Note a problem you heard…" value={flagNote[a.kind] ?? ''}
                   ref={(el) => { noteRefs.current.set(a.kind, el) }}
                   onChange={(e) => setFlagNote({ ...flagNote, [a.kind]: e.currentTarget.value })} />
                 {sets.length > 1 && (
@@ -181,18 +180,18 @@ export function AuditPanel({ name }: { name: string }) {
               <Group gap={6}>
                 <Button size="compact-xs" color="green" loading={busy === a.kind} disabled={dirty || open.length > 0 || a.state === 'passed'}
                   title={dirty ? 'Save the layer first' : open.length ? 'Resolve the open flags first' : undefined}
-                  onClick={() => void run(a.kind, { layer: name, kind: a.kind, state: 'passed' })}>Passed</Button>
-                <Button size="compact-xs" variant="default" disabled={dirty} onClick={() => setWaiving(waiving === a.kind ? null : a.kind)}>Waive…</Button>
+                  onClick={() => void run(a.kind, { layer: name, kind: a.kind, state: 'passed' })}>{a.state === 'passed' ? 'Passed ✓' : 'Mark passed'}</Button>
+                <Button size="compact-xs" variant="default" disabled={dirty} onClick={() => setWaiving(waiving === a.kind ? null : a.kind)} title="Not needed for this layer: skip it, with a reason">Skip…</Button>
                 {(s.state !== 'todo' || s.flags.length > 0) && (
                   <Button size="compact-xs" variant="subtle" color="gray" onClick={() => void run(a.kind, { layer: name, kind: a.kind, state: 'todo' })}>Reset</Button>
                 )}
               </Group>
               {waiving === a.kind && (
                 <Group gap={6} wrap="nowrap">
-                  <TextInput size="xs" style={{ flex: 1 }} placeholder="Why it doesn't need this audit" value={reason[a.kind] ?? ''}
+                  <TextInput size="xs" style={{ flex: 1 }} placeholder="Why this layer doesn't need it" value={reason[a.kind] ?? ''}
                     onChange={(e) => setReason({ ...reason, [a.kind]: e.currentTarget.value })} />
                   <Button size="compact-xs" disabled={!(reason[a.kind] ?? '').trim()}
-                    onClick={() => { void run(a.kind, { layer: name, kind: a.kind, state: 'waived', reason: reason[a.kind] }); setWaiving(null) }}>Waive</Button>
+                    onClick={() => { void run(a.kind, { layer: name, kind: a.kind, state: 'waived', reason: reason[a.kind] }); setWaiving(null) }}>Skip</Button>
                 </Group>
               )}
               </>)}
@@ -230,7 +229,7 @@ export function AuditMatrix({ onOpenLayer }: { onOpenLayer: (n: string) => void 
           {(['flagged', 'changed', 'todo', 'waived', 'passed'] as AuditState[]).map((s) => (
             <Group key={s} gap={4}><Dot state={s} title={AUDIT_TEXT[s]} /><Text size="xs" c="dimmed">{AUDIT_TEXT[s]}</Text></Group>
           ))}
-          <Group gap={4}><WarnCount n={1} title="Automatic warnings" /><Text size="xs" c="dimmed">automatic warnings (never blocking){counts.data?.measuring ? ': measuring…' : ''}</Text></Group>
+          <Group gap={4}><WarnCount n={1} title="Automatic warnings" /><Text size="xs" c="dimmed">automatic warnings{counts.data?.measuring ? ' (measuring…)' : ''}</Text></Group>
         </Group>
       </Group>
       <Table striped highlightOnHover withTableBorder verticalSpacing={2} fz="xs">
@@ -289,7 +288,7 @@ export function useAuditGate() {
     <Modal opened={Boolean(pending)} onClose={() => close(null)} title={pending ? `${ACTION_TEXT[pending.action] ?? pending.action}: audits not passed` : ''} size="lg">
       {pending && (
         <Stack gap="sm">
-          <Text size="sm">These audits aren't passed yet. You can go ahead anyway: the reason is kept with the audits.</Text>
+          <Text size="sm">These audits aren't passed yet. You can go ahead anyway with a reason.</Text>
           <Stack gap={4} mah={320} style={{ overflowY: 'auto' }}>
             {Object.entries(pending.gaps).map(([layer, gaps]) => (
               <div key={layer}>

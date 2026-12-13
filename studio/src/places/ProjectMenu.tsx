@@ -99,7 +99,7 @@ function NewProjectDialog({ opened, onClose, libraries, onOpen }: { opened: bool
               <Radio value="own" label="The project's own audio folder (projects/<name>/audio)" />
             </Stack>
           </Radio.Group>
-          <Text size="xs" c="dimmed">Starts empty: the engine's defaults, no tags, no layers. "Copy rules from another project" and "Add a library…" are not built yet.</Text>
+          <Text size="xs" c="dimmed">It starts empty: default settings, no tags and no layers.</Text>
           {error && <Alert color="red" py={6}>{error}</Alert>}
           <Group justify="flex-end">
             <Button variant="default" onClick={close}>Cancel</Button>

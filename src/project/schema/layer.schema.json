@@ -199,8 +199,8 @@
       "description": "Unpublished layers (the default) are left out of everything that plays the soundscape (packs, streams, renders, the Studio's mix); they can still be edited and played alone. Published layers play.",
       "x-label": "Status",
       "x-options": {
-        "unpublished": "Left out of packs, streams and the mix; edit and play it alone.",
-        "published": "Plays in packs, streams and the mix."
+        "unpublished": "Not in streams or the mix yet. You can still play it alone.",
+        "published": "Plays in streams and the mix."
       },
       "x-level": "core",
       "x-section": "Basics"
@@ -222,7 +222,7 @@
       ],
       "description": "Build the layer from a preset: 'bed' (tiers that crossfade with intensity), 'stems' (music stems that build), 'heartbeat' (BPM per intensity point). Other fields here override the preset.",
       "x-label": "Preset",
-      "x-help": "Defaults for this kind of layer; your own settings always win. \"Make custom\" writes them out.",
+      "x-help": "Starting settings for this kind of layer. Anything you set yourself wins.",
       "x-level": "more",
       "x-section": "Basics",
       "x-options": {
@@ -258,7 +258,7 @@
       "default": false,
       "description": "Always-on layers only: keep the rhythm across the 5-min epochs (heartbeat, breath).",
       "x-label": "Keep rhythm across joins",
-      "x-help": "Carries the beat or breathing across the 5-minute joins so it never stutters.",
+      "x-help": "Keeps a beat or breathing steady across the 5-minute joins.",
       "x-level": "more",
       "x-section": "When it plays",
       "x-when": {
@@ -319,7 +319,7 @@
       ],
       "description": "Even out files recorded at different levels (overrides the project's render normalize). A number: scale every file to that loudness (LUFS). 'layer': even files out to the layer's own median loudness, so the layer stays as loud overall; music stems are evened per piece (pieces match, each keeps its own stem balance). false: leave files as they are.",
       "x-label": "Loudness evening",
-      "x-help": "Plays quiet and loud recordings at a similar level before your volumes apply.",
+      "x-help": "Brings quiet and loud recordings to a similar level before your volume applies.",
       "x-level": "core",
       "x-section": "Level"
     },
@@ -353,7 +353,7 @@
       },
       "description": "While this layer plays a sound, turn other layers down (e.g. music under a PA voice).",
       "x-label": "Ducks others",
-      "x-help": "While this plays a sound, layers with these tags go down by the set dB (none = all).",
+      "x-help": "Turns other layers down while this plays (only layers with these tags, if you pick any).",
       "x-level": "more",
       "x-section": "Level",
       "x-module": true
@@ -380,7 +380,7 @@
       "x-options": {
         "together": "Each set plays on its own clock, all at once.",
         "in-turn": "Sets take turns on one clock (e.g. breath in, then out).",
-        "files-in-turn": "Files play one after another in list order, instead of being picked at random.",
+        "files-in-turn": "Files play one after another in list order, not at random.",
         "stems": "Parts of one music piece, played in sync."
       }
     },
@@ -412,7 +412,7 @@
       "$ref": "#/definitions/seconds",
       "description": "Seconds between sounds (default for every set and point).",
       "x-label": "Spacing",
-      "x-help": "Seconds between sounds; lower is busier. The response editor can vary it with intensity.",
+      "x-help": "Seconds between sounds. Lower is busier.",
       "x-level": "core",
       "x-section": "Timing",
       "x-when": {
@@ -429,7 +429,7 @@
       "$ref": "#/definitions/seconds",
       "description": "Random extra seconds (0 to this) added to each spacing.",
       "x-label": "Jitter",
-      "x-help": "Adds up to this many random seconds to each gap, so it never sounds mechanical.",
+      "x-help": "Random extra seconds added to each gap, so it doesn't sound mechanical.",
       "x-level": "core",
       "x-section": "Timing",
       "x-when": {
@@ -445,7 +445,7 @@
       "$ref": "#/definitions/crossfade",
       "description": "Back-to-back sounds overlap and fade into each other by this long (seconds). 'auto': by each file's own built-in fades (its quieter head + tail, measured once per file), so a looping file's fade-out and fade-in overlap and the dip at the join fills in.",
       "x-label": "Loop crossfade",
-      "x-help": "Back-to-back sounds overlap and fade into each other by this long. Auto: by each file's own quiet ends.",
+      "x-help": "How long back-to-back sounds overlap. Auto uses each file's own quiet ends.",
       "x-level": "more",
       "x-section": "Timing"
     },
@@ -487,7 +487,7 @@
       ],
       "description": "Keep something for the whole appearance: 'file' loops the first file (or music piece) picked; 'set' plays only one set, picked per appearance (e.g. announcements from one area); both together: one set, one file.",
       "x-label": "Hold",
-      "x-help": "Keep one file (a loop or music piece) or one set (one area's announcements) for the whole appearance.",
+      "x-help": "Sticks with one file or one set each time the layer comes in.",
       "x-level": "more",
       "x-section": "Behaviours",
       "x-module": true
@@ -538,7 +538,7 @@
       "type": "boolean",
       "description": "With files in turn: the files are one loop on the clock, so each time the layer comes in it starts with the file playing at that moment, part-way through, and the order runs on (a radio playing all day) instead of restarting at the first file.",
       "x-label": "Playlist on the clock",
-      "x-help": "Files in turn keep their place on the clock: it comes in mid-playlist instead of at the first file.",
+      "x-help": "Picks up the playlist where the clock says, instead of from the first file.",
       "x-level": "more",
       "x-section": "Timing"
     },
@@ -574,7 +574,7 @@
       "type": "boolean",
       "description": "With leave: 'quiet': the fade-out follows the file's own level, over the stretch where it is already falling, ending where it drops under the quiet threshold (instead of fading across the quiet region).",
       "x-label": "Fade with the file's own fall",
-      "x-help": "Leaving at a quiet point: fade over the stretch where the file is already falling.",
+      "x-help": "When leaving at a quiet point, fades out where the file already gets quieter.",
       "x-level": "expert",
       "x-section": "When it plays"
     },
@@ -596,7 +596,7 @@
       },
       "description": "What counts as quiet for enter / leave: 'quiet' (default: 12 dB under the file's median for at least 1 s).",
       "x-label": "Quiet means",
-      "x-help": "For coming in / leaving at quiet points: dB under the file's usual level, for at least this long.",
+      "x-help": "What counts as quiet: this many dB under the file's usual level, for at least this long.",
       "x-level": "expert",
       "x-section": "When it plays"
     },
@@ -612,7 +612,7 @@
         "per-appearance": "One spot each time the layer comes in.",
         "per-sound": "A new spot for every sound.",
         "near-centre": "A new spot for every sound, close to the middle.",
-        "alternate": "Sounds swap sides: one on the left, the next on the right (the first side is random each time the layer comes in)."
+        "alternate": "Left, then right, then left again."
       }
     },
     "distance": {
@@ -696,7 +696,7 @@
         ]
       },
       "x-options": {
-        "ease": "Eases down when a big moment cuts off.",
+        "ease": "Eases down when a big moment cuts off suddenly.",
         "instant": "Drops at once.",
         "stop": "Stops dead (music)."
       }
@@ -708,7 +708,7 @@
       ],
       "description": "The director never picks this layer; instead it plays one sound when the event happens. 'cut': at each cut that stops a layer (stingers). Its intensity is the peak of the high that was cut, so sets can be picked by how big the moment was.",
       "x-label": "Plays on",
-      "x-help": "Never picked by the director: plays one sound at each cut that stops the music (stingers).",
+      "x-help": "Plays one sound each time a cut stops the music (stingers). Never picked otherwise.",
       "x-level": "more",
       "x-section": "When it plays"
     },
@@ -737,19 +737,19 @@
       "default": "beginning",
       "description": "Where in its file a sound starts. 'beginning' (always from the start) or 'anywhere': the first sound of each appearance (and of each always-on stretch) joins its file part-way, where that file has got to on the shared clock, so long files are heard in full over time and an always-on bed carries on seamlessly when the same file is picked again. Later sounds in the appearance start from the beginning, so loops still loop. Stems all join at the same point.",
       "x-label": "Start in the file",
-      "x-help": "Anywhere: each appearance joins its files part-way, so long files are heard in full and beds carry on.",
+      "x-help": "Anywhere: joins the file part-way through, so long files don't always start the same way.",
       "x-level": "more",
       "x-section": "Timing",
       "x-options": {
         "beginning": "Every sound plays its file from the start.",
-        "anywhere": "Each appearance joins its file part-way, where it has got to; later sounds start from the beginning."
+        "anywhere": "Joins the file part-way through, where it has got to; later sounds start from the beginning."
       }
     },
     "buildIn": {
       "$ref": "#/definitions/seconds",
       "description": "Climb from intensity 0 to 2 over this long after starting (e.g. stems entering one by one).",
       "x-label": "Ramp-in",
-      "x-help": "Holds the layer's intensity down after it starts, rising over this long (stems entering one by one).",
+      "x-help": "Starts the layer calm and builds up over this long (e.g. stems entering one by one).",
       "x-level": "more",
       "x-section": "Behaviours",
       "x-module": true,
@@ -765,7 +765,7 @@
       "default": 1,
       "description": "How many turns the layer gets, relative to others (1 = one turn). Whole numbers are turns; a fraction is a chance at one more turn each round: 2 = two turns, 1.4 = one turn plus one in 40 % of rounds, 0.25 = one turn in a quarter of rounds (e.g. four variants of one thing sharing a turn).",
       "x-label": "Pick weight",
-      "x-help": "Weight for how often the director picks it: whole numbers are places in each running order, a fraction is a chance at one more.",
+      "x-help": "Its weight is its places in each running order: 2 plays about twice as often as 1, and 0.5 is a 50% chance of a place.",
       "x-level": "core",
       "x-section": "When it plays",
       "x-when": {
@@ -785,7 +785,7 @@
       "maxItems": 2,
       "description": "The director only picks this layer when the soundscape's overall (global) intensity, on average over the stay, is within [min, max], e.g. [1.2, 2] for highs only (mode v2). With a density curve, such a layer mostly plays in the lanes that open for highs.",
       "x-label": "Picked at intensity",
-      "x-help": "Only picked when the overall intensity over its stay is in this range (e.g. 1.2 to 2: highs only).",
+      "x-help": "Only picked when the soundscape's intensity is in this range (e.g. 1.2 to 2 for big moments only).",
       "x-level": "core",
       "x-section": "When it plays"
     },
@@ -799,7 +799,7 @@
       "maxItems": 2,
       "description": "How long each stay lasts, [min, max] seconds, drawn per stay (instead of the director's piece lengths): e.g. [600, 900] for music that plays a whole piece, [60, 120] for drips that come and go. Up to the director's maxExtended.",
       "x-label": "Stays for",
-      "x-help": "Seconds each time it comes in, from … to (drawn each time); up to the director's longest stay.",
+      "x-help": "How long it stays each time it comes in: a random length in this range.",
       "x-unit": "s",
       "x-level": "more",
       "x-section": "When it plays"
@@ -818,7 +818,7 @@
       "description": "The layer's own intensity when the soundscape is calm (global 0) and at its peak (global 2), in between it follows in a straight line. [0, 2] follows exactly; [0.5, 1] keeps a bed in a narrow, steady band.",
       "x-ui": "range",
       "x-label": "Intensity range",
-      "x-help": "The layer's own intensity when the soundscape is calm and at its peak; [0, 2] follows exactly.",
+      "x-help": "This layer's intensity when the soundscape is calmest and at its peak. 0 to 2 follows it exactly.",
       "x-level": "more",
       "x-section": "Behaviours",
       "x-module": true

@@ -53,6 +53,7 @@ export function App() {
     return p === 'soundscape' || p === 'listen' || p === 'rules' || p === 'streams' ? 'soundscape' : 'layer'
   })
   const [layer, setLayer] = useState<string | null>(null)
+  const asideOpen = useSoundscape((s) => s.selected !== null)
   const openListen = () => {
     useSoundscape.getState().setView('timeline')
     setPlace('soundscape')
@@ -191,8 +192,8 @@ export function App() {
   return (
     <AppShell
       header={{ height: 48 }}
-      navbar={{ width: place === 'layer' ? 200 : 210, breakpoint: 'sm' }}
-      aside={place === 'soundscape' ? { width: 380, breakpoint: 'md' } : undefined}
+      navbar={{ width: 240, breakpoint: 'sm' }}
+      aside={place === 'soundscape' && asideOpen ? { width: 380, breakpoint: 'md' } : undefined}
       footer={{ height: 56 }}
       padding="md"
     >
@@ -246,7 +247,7 @@ export function App() {
       {place === 'soundscape' && (
         <AppShell.Navbar p="xs"><SoundscapeNav /></AppShell.Navbar>
       )}
-      {place === 'soundscape' && (
+      {place === 'soundscape' && asideOpen && (
         <AppShell.Aside p="xs"><SoundscapeAside onOpenLayer={openLayer} /></AppShell.Aside>
       )}
 

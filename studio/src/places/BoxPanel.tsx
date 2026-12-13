@@ -257,8 +257,8 @@ export function BoxStreamControls({ name, id, privacy }: { name: string; id: str
       {error && <Alert color="red" py={6}>{error}</Alert>}
       {log && <Code block style={{ maxHeight: 180, overflow: 'auto', fontSize: 11 }}>{log.slice(-20).join('\n') || '(nothing yet)'}</Code>}
       <Modal opened={confirm} onClose={() => setConfirm(false)} title="Start a test stream on the box?" size="md">
-        <Text size="sm" mb="xs">This starts <b>{id}</b> on the box, live to YouTube with the box's stream key and broadcast. Privacy is set in YouTube Studio (this stream's copy says <b>{privacy ?? 'not set'}</b>).</Text>
-        <Text size="sm" mb="xs">The box plays what's on <b>main</b> and its current library release: push and send audio first for anything new. It keeps going (and comes back after a reboot) until Stop.</Text>
+        <Text size="sm" mb="xs">This sends <b>{id}</b> live to YouTube from the box. Its privacy is whatever YouTube Studio says (the notes here say <b>{privacy ?? 'not set'}</b>).</Text>
+        <Text size="sm" mb="xs">The box plays what's on <b>main</b> with the audio it already has, so push and send audio first. It runs (even after a reboot) until you stop it.</Text>
         <Group justify="flex-end" gap="xs"><Button size="xs" variant="default" onClick={() => setConfirm(false)}>Cancel</Button><Button size="xs" color="red" onClick={() => { setConfirm(false); void act('start') }}>Go live</Button></Group>
       </Modal>
     </Stack>

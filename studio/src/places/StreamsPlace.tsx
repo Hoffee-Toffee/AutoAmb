@@ -114,7 +114,7 @@ function StreamCard({ s, onPreviewed }: { s: Stream; onPreviewed: () => unknown 
       </Text>
       <Text size="xs" c="dimmed" mb={4}>Destination: {s.destination}</Text>
       <BoxStreamControls name={s.name} id={s.id} privacy={s.youtube.privacy} />
-      {segments && <Alert color="orange" py={6} mb="sm">Segment mode and the debug panel are not built yet (STREAM-SPEC step 7): this stream can't start or preview.</Alert>}
+      {segments && <Alert color="orange" py={6} mb="sm">This stream uses segment mode, which isn't built yet, so it can't start or preview.</Alert>}
       <Group gap="xs" mb="sm">
         <Tooltip label="30 s at full speed, from now's start phase. The first time builds the loop (a few minutes at 1080p); after that it's cached." multiline w={280}>
           <span>
@@ -135,7 +135,7 @@ function StreamCard({ s, onPreviewed }: { s: Stream; onPreviewed: () => unknown 
           <Text size="xs" c="dimmed">Preview made {new Date(s.preview.at * 1000).toLocaleString()}</Text>
         </Stack>
       )}
-      <Text size="xs" fw={600} tt="uppercase" c="dimmed" mt="xs" mb={4}>YouTube (set by hand in YouTube Studio for now)</Text>
+      <Text size="xs" fw={600} tt="uppercase" c="dimmed" mt="xs" mb={4}>YouTube details (copy these into YouTube Studio)</Text>
       <Stack gap={6}>
         <CopyField label="Title" value={s.youtube.title} />
         <CopyField label="Description" value={s.youtube.description} multiline />

@@ -77,3 +77,8 @@ export function describeLayer(l: LayerJson): string {
   const tags = l.tags?.length ? `${l.tags.length > 1 ? 'tags' : 'tag'} ${l.tags.join(', ')}` : 'no tags'
   return [KIND_LABEL[kindOf(l)], orderText, WHEN_LABEL[whenOf(l)], tags].filter(Boolean).join(' · ')
 }
+
+/** A set's name as shown: stems are numbered from 0 in the file and from 1 on screen ("stem 1"). */
+export function setLabel(layer: unknown, set: string): string {
+  return kindOf(layer as never) === 'stems' && /^\d+$/.test(set) ? `stem ${Number(set) + 1}` : set
+}

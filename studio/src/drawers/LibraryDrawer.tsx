@@ -432,12 +432,16 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
                 <RawSwitch />
               </Group>
               {problem && <Text size="xs" c="red">{problem}</Text>}
-              <Text size="xs" c="dimmed">
-                {!searching
-                  ? 'Type words to search the whole library, or pick a folder. Drop audio files here to import them into the open folder.'
-                  : `${rows.length} shown of ${found.data?.total ?? '…'}${unused || hideCopies ? ' (used files and copies hidden)' : ''}${(found.data?.total ?? 0) > (found.data?.files.length ?? 0) ? ` · first ${found.data?.files.length} loaded` : ''}${measuring ? ' · measuring new files…' : ''}`}
-                {' · '}<Kbd>↑</Kbd> <Kbd>↓</Kbd> move · <Kbd>Space</Kbd> play / pause · <Kbd>Esc</Kbd> stop · <Kbd>←</Kbd> <Kbd>→</Kbd> 10 s · <Kbd>X</Kbd> select · <Kbd>Shift</Kbd>/<Kbd>Ctrl</Kbd>+click ranges · <Kbd>Ctrl</Kbd>+<Kbd>A</Kbd> / <Kbd>D</Kbd> all / none · <Kbd>Del</Kbd> reject
-              </Text>
+              <Group gap="xs" wrap="nowrap">
+                <Text size="xs" c="dimmed" style={{ flex: 1 }}>
+                  {!searching
+                    ? 'Search above, or pick a folder on the left. Drop audio files here to add them to the open folder.'
+                    : `${rows.length} of ${found.data?.total ?? '…'} files${unused || hideCopies ? ' (used files and copies hidden)' : ''}${(found.data?.total ?? 0) > (found.data?.files.length ?? 0) ? ` · first ${found.data?.files.length} loaded` : ''}${measuring ? ' · measuring new files…' : ''}`}
+                </Text>
+                <Tooltip multiline w={300} label={<span><Kbd>↑</Kbd> <Kbd>↓</Kbd> move · <Kbd>Space</Kbd> play / pause · <Kbd>Esc</Kbd> stop · <Kbd>←</Kbd> <Kbd>→</Kbd> skip 10 s · <Kbd>X</Kbd> select · <Kbd>Shift</Kbd> / <Kbd>Ctrl</Kbd>+click: ranges · <Kbd>Ctrl</Kbd>+<Kbd>A</Kbd> / <Kbd>D</Kbd>: all / none · <Kbd>Del</Kbd> reject</span>}>
+                  <Text size="xs" c="dimmed" td="underline" style={{ cursor: 'help', whiteSpace: 'nowrap' }}>Keyboard shortcuts</Text>
+                </Tooltip>
+              </Group>
 
               {current && (
                 <Stack gap={4}>
@@ -608,7 +612,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
 
       <Modal opened={arrivals.length > 0} onClose={() => { arrivals.forEach(dismiss) }} title="Already in the library?" size="lg">
         <Stack>
-          <Text size="xs" c="dimmed">These files weren't imported yet: the library has the same bytes, or files that may be the same sound (same length and loudness). Listen and choose.</Text>
+          <Text size="xs" c="dimmed">These look like files the library already has (identical, or the same length and loudness). Listen, then choose.</Text>
           {arrivals.map((a) => (
             <Stack key={a.url} gap={4} p="xs" style={{ border: '1px solid var(--mantine-color-dark-4)', borderRadius: 4 }}>
               <Group gap="xs">
@@ -663,7 +667,7 @@ function AddFiles({ adding, onClose, layers, onAddToSet, onNewSet }: {
         {isNew && (
           <>
             <TextInput label="New set's name" placeholder="e.g. roar" value={name} onChange={(e) => setName(e.currentTarget.value.trim())} error={name ? setBad : undefined} />
-            <Text size="xs" c="dimmed">If the layer switches sets on and off at its response points, turn the new set on there (Layer → response editor).</Text>
+            <Text size="xs" c="dimmed">If the layer switches sets on at its response points, switch the new set on there too.</Text>
           </>
         )}
         {!isNew && <Text size="xs" c="dimmed">The files join the end of the set, from whatever folders they are in.</Text>}

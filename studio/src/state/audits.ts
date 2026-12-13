@@ -29,9 +29,9 @@ export const AUDIT_COLOR: Record<AuditState, string> = {
 }
 export const AUDIT_TEXT: Record<AuditState, string> = {
   passed: 'Passed',
-  waived: 'Waived (with a reason)',
+  waived: 'Skipped (with a reason)',
   changed: 'Changed since passed',
-  flagged: 'Flagged: open flags to resolve',
+  flagged: 'Problem noted',
   todo: 'Not done',
 }
 /** Most behind first, for sorting. */

@@ -83,7 +83,7 @@ export function PublishButton({ name, onSaved }: { name: string; onSaved?: () =>
       <Button.Group>
         <Button size="xs" color={dirty || !published ? 'green' : 'gray'} variant={dirty || !published ? 'filled' : 'default'} loading={busy}
           disabled={published && !dirty} onClick={() => void saveAs('published')}>
-          {published && !dirty ? 'Published' : 'Save & publish'}
+          {published && !dirty ? 'Published ✓' : published ? 'Save' : 'Save & publish'}
         </Button>
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>

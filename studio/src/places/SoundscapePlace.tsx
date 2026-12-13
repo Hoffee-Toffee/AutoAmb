@@ -3,7 +3,7 @@
 // director, tags, project defaults, streams). Middle: the Timeline (Listen),
 // the Forecast, the Picture (what a stream shows at the moment) or Runs (how
 // fast this machine renders it). Right: the editor for what is selected.
-import { Badge, Group, NavLink, ScrollArea, SegmentedControl, Stack, Text } from '@mantine/core'
+import { Badge, CloseButton, Group, NavLink, ScrollArea, SegmentedControl, Stack, Text } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 import { useSoundscape, type View } from '../state/soundscape'
@@ -29,7 +29,9 @@ function Heading({ children }: { children: React.ReactNode }) {
 }
 
 export function SoundscapeNav() {
-  const { selected, select, view, setView } = useSoundscape()
+  const { selected, select: pick, view, setView } = useSoundscape()
+  // Clicking what is open closes its panel.
+  const select = (s: NonNullable<typeof selected>) => pick(JSON.stringify(s) === JSON.stringify(selected) ? null : s)
   const tags = useTagNames()
   const streams = useQuery({ queryKey: ['streams'], queryFn: () => api<StreamsList>('/api/streams') })
   const is = (kind: string, id?: string) =>
@@ -44,7 +46,7 @@ export function SoundscapeNav() {
         <NavLink key={s.name} py={2} label={s.name} active={is('stream', s.name)}
           rightSection={<Badge size="xs" variant="light" color={s.kind === 'debug' ? 'grape' : 'blue'}>{s.mode}</Badge>}
           onClick={() => {
-            select({ kind: 'stream', stream: s.name })
+            pick({ kind: 'stream', stream: s.name })
             if (view !== 'picture' && view !== 'runs') setView('picture')
           }} />
       ))}
@@ -53,7 +55,7 @@ export function SoundscapeNav() {
         <NavLink key={tag} py={2} label={tag} active={is('tag', tag)} onClick={() => select({ kind: 'tag', tag })}
           rightSection={<Text size="xs" c="dimmed">{members}</Text>} />
       ))}
-      <Stack mt={6}><NewTag onAdded={(tag) => select({ kind: 'tag', tag })} /></Stack>
+      <Stack mt={6}><NewTag onAdded={(tag) => pick({ kind: 'tag', tag })} /></Stack>
     </ScrollArea>
   )
 }
@@ -64,7 +66,7 @@ export function SoundscapeMain({ onOpenLayer }: { onOpenLayer: (n: string) => vo
     <Stack gap="sm">
       <Group gap="xs">
         <SegmentedControl size="xs" value={view} onChange={(v) => setView(v as View)} data={VIEWS} />
-        {(view === 'picture' || view === 'runs') && <Text size="xs" c="dimmed">stream: <b>{stream}</b> (pick another on the left)</Text>}
+        {(view === 'picture' || view === 'runs') && <Text size="xs" c="dimmed">Stream: <b>{stream}</b></Text>}
       </Group>
       {view === 'timeline' && <ListenPlace onOpenLayer={onOpenLayer} />}
       {view === 'forecast' && <ForecastView onListen={() => setView('timeline')} />}
@@ -77,13 +79,18 @@ export function SoundscapeMain({ onOpenLayer }: { onOpenLayer: (n: string) => vo
 
 export function SoundscapeAside({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
   const selected = useSoundscape((s) => s.selected)
+  const select = useSoundscape((s) => s.select)
+  const title = selected?.kind === 'director' ? 'Director' : selected?.kind === 'defaults' ? 'Project defaults' : selected?.kind === 'tag' ? `Tag: ${selected.tag}` : selected?.kind === 'stream' ? `Stream: ${selected.stream}` : ''
   return (
     <ScrollArea offsetScrollbars h="100%">
-      {!selected && <Text size="sm" c="dimmed">Pick the director, a tag or a stream on the left.</Text>}
-      {selected?.kind === 'director' && (<><Text fw={600} mb="xs">Director</Text><DirectorFields /></>)}
-      {selected?.kind === 'defaults' && (<><Text fw={600} mb="xs">Project defaults</Text><Defaults /></>)}
-      {selected?.kind === 'tag' && (<><Text fw={600} mb="xs">Tag</Text><TagCard tag={selected.tag} onOpenLayer={onOpenLayer} /></>)}
-      {selected?.kind === 'stream' && (<><Text fw={600} mb="xs">Stream</Text><StreamPanel stream={selected.stream} /></>)}
+      <Group justify="space-between" mb="xs" wrap="nowrap">
+        <Text fw={600}>{title}</Text>
+        <CloseButton size="sm" aria-label="Close panel" title="Close" onClick={() => select(null)} />
+      </Group>
+      {selected?.kind === 'director' && <DirectorFields />}
+      {selected?.kind === 'defaults' && <Defaults />}
+      {selected?.kind === 'tag' && <TagCard tag={selected.tag} onOpenLayer={onOpenLayer} />}
+      {selected?.kind === 'stream' && <StreamPanel stream={selected.stream} />}
     </ScrollArea>
   )
 }

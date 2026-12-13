@@ -22,12 +22,12 @@ import { hash32 } from '../utils/hash.js'
  * then reads "engine changed").
  */
 export const AUDIT_KINDS = [
-  { id: 'level', label: 'Level', version: 1, listen: 'The same stretch of mix (the always-on bed and the tag\'s reference layer) without it, then with it, at energy 0, 1 and 2; at 1 also 3 dB down and up: too loud or quiet in the mix?' },
-  { id: 'evenness', label: 'Set evenness', version: 1, listen: 'Every file of each set at its level as played: one sticking out, or wrong for its set.' },
-  { id: 'ends', label: 'Ends', version: 1, listen: 'Each file on its own, not a loop: how it stops (its last 1.5 s) and, after a pause, how it starts, with the layer\'s fades: clicks, cut-off tails, hard starts.' },
-  { id: 'joins', label: 'Joins', version: 1, listen: 'Every loop seam (a file running into itself, end into start), and the 5-minute join if always on: dips, clicks, gaps, doubling.' },
-  { id: 'energy', label: 'Across energy', version: 1, listen: 'The layer in the mix (bed and reference) at low, mid and high energy, 20 s each: density, rhythm, spacing and level as energy rises.' },
-  { id: 'comings', label: 'Coming and going', version: 1, listen: 'Entering and leaving as the director does it (each transition), and cuts: fades too short or long, jumps.' },
+  { id: 'level', label: 'Level', version: 1, listen: 'The mix without it, then with it, at each energy (and 3 dB quieter and louder). Does it sit right?' },
+  { id: 'evenness', label: 'Set evenness', version: 1, listen: 'Every file at the level it plays at. Does one stick out or not belong?' },
+  { id: 'ends', label: 'Ends', version: 1, listen: 'How each file ends, then how it starts. Listen for clicks, cut-off tails and hard starts.' },
+  { id: 'joins', label: 'Joins', version: 1, listen: 'Where each looping file runs back into its start. Listen for dips, clicks, gaps and doubling.' },
+  { id: 'energy', label: 'Across energy', version: 1, listen: '20 s in the mix at low, mid and high energy. Too busy, too sparse or mechanical?' },
+  { id: 'comings', label: 'Coming and going', version: 1, listen: 'It coming in and going out as the stream does it, and on cuts. Fades too quick or slow, jumps?' },
 ]
 export const KIND_IDS = AUDIT_KINDS.map((k) => k.id)
 const ALL = KIND_IDS

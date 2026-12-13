@@ -170,7 +170,7 @@ export function MarksDrawer({ opened, onClose, onOpenListen }: { opened: boolean
                 ))}
               </Table.Tbody>
             </Table>
-            <Text size="xs" c="dimmed">Pushing needs the phone connected (adb). It replaces that pack on the phone; pick it in MLAP → AutoAmb.</Text>
+            <Text size="xs" c="dimmed">Connect the phone by USB (adb) first. Pushing replaces that pack on the phone.</Text>
           </Stack>
         </Tabs.Panel>
       </Tabs>
