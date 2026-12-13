@@ -59,8 +59,23 @@ const arg = (name, fallback) => {
   return i >= 0 ? process.argv[i + 1] : fallback
 }
 const flag = (name) => process.argv.includes(`--${name}`)
-// The project is chosen before the config loads (src/config.js reads it at import).
+// The project is chosen before the config loads (src/config.js reads it at import): --project, else a
+// slot that names one ("new-zealand.main": its content release on a host, src/stream/slot.js).
+const { parseSlot, projectDirFor, projectId, contentRelease } = await import('../src/stream/slot.js')
+const slot = parseSlot(arg('stream', 'main'))
+if (!slot) {
+  console.error(`--stream ${arg('stream')}: a stream name, or <project>.<stream>`)
+  process.exit(1)
+}
 if (arg('project')) process.env.AUTOAMB_PROJECT = path.resolve(ROOT, arg('project'))
+else if (slot.project) {
+  const d = projectDirFor(slot.project, ROOT)
+  if (!d) {
+    console.error(`no project ${slot.project} here (no content release, no projects/${slot.project})`)
+    process.exit(1)
+  }
+  process.env.AUTOAMB_PROJECT = d
+}
 
 const { default: mainConfig } = await import('../src/config.js')
 const { loadAudioFiles, normalizeSets } = await import('../src/utils/audio.js')
@@ -86,7 +101,9 @@ const fail = (msg) => {
 const dir = mainConfig.project.dir
 const projectName = mainConfig.project.name
 // "debug:b" is the second systemd slot of stream "debug" (a handover starts the other slot).
-const name = arg('stream', 'main').replace(/:[a-z0-9_-]+$/i, '')
+const name = slot.stream
+const projectKey = projectId(dir) // keys.json, out/stream/<projectKey>/ and the Studio know the project by this
+const content = contentRelease(dir)
 const read = readStreamConfig(dir)
 for (const p of read.problems) say(`${p.level}: ${p.where}: ${p.message}`)
 if (read.problems.some((p) => p.level === 'error')) fail('stream.json has problems')
@@ -101,7 +118,7 @@ const mine = (p) => p.where.startsWith('visuals') || p.where === `streams.${name
 const checks = checkStreamConfig(read.config, { dir, project: projectName }).filter(mine)
 for (const p of checks) say(`${p.level}: ${p.where}: ${p.message}`)
 if (checks.some((p) => p.level === 'error')) fail('fix stream.json first')
-if (stream.mode === 'segments') fail(`${path.basename(dir)}/${name} uses segment mode, which is not built yet (STREAM-SPEC step 7). Use "mode": "loop".`)
+if (stream.mode === 'segments') fail(`${projectKey}/${name} uses segment mode, which is not built yet (STREAM-SPEC step 7). Use "mode": "loop".`)
 
 const outDir = streamOutDir(dir, name)
 mkdirSync(outDir, { recursive: true })
@@ -144,7 +161,7 @@ if (capacity) {
   what = `recording to ${path.relative(ROOT, output)}`
 } else if (flag('live')) {
   // Going live needs this flag: the key comes from the secrets folder (keys.json, "<project>/<stream>").
-  const id = `${path.basename(dir)}/${name}` // the folder name, as keys.json and the Studio use
+  const id = `${projectKey}/${name}` // as keys.json and the Studio know it
   const { keys } = secretPaths()
   let key = null
   try {
@@ -220,7 +237,7 @@ const aligned = realtime && !flag('now')
 // they stay on air while this renders, so a longer lead costs nothing.
 const previous = aligned && !preview && !capacity ? liveRun(runDir) : null
 if (previous && !previous.handover) {
-  console.error(`${path.basename(dir)}/${name} is already streaming (pid ${previous.pid}) from a version that can't hand over: restart it instead.`)
+  console.error(`${projectKey}/${name} is already streaming (pid ${previous.pid}) from a version that can't hand over: restart it instead.`)
   process.exit(4)
 }
 // A takeover that would lose sounds doesn't happen: the running stream carries on (exit 5, no retry).
@@ -294,7 +311,7 @@ const cpus = os.cpus()
 let runLog = {
   id: runId,
   kind,
-  stream: `${path.basename(dir)}/${name}`,
+  stream: `${projectKey}/${name}`,
   created: Date.now() / 1000,
   machine: { host: os.hostname(), cpu: cpus[0]?.model?.trim(), threads: cpus.length, memoryGb: +(os.totalmem() / 2 ** 30).toFixed(1) },
   settings: { chunk, workers, buffer: capacity ? null : bufferChunks, lead: aligned ? lead : null, aligned, realtime, minutes: Number.isFinite(minutes) ? minutes : null },
@@ -314,7 +331,7 @@ const writeRunLog = () => {
 writeRunLog()
 
 say(
-  `Streaming ${path.basename(dir)}/${name} '${config.seed ?? 'autoamb'}' from ${formatNz(start)}: ${what}` +
+  `Streaming ${projectKey}/${name} '${config.seed ?? 'autoamb'}' from ${formatNz(start)}: ${what}` +
     `${Number.isFinite(minutes) ? ` for ${+minutes.toFixed(2)} min` : ''}${realtime ? ' (real time)' : ' (as fast as possible)'}`,
 )
 
@@ -342,7 +359,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
 let last = null
 const status = (state) => {
   if (previous && !onAir) return // the stream's status is still the old process's
-  const s = { handover: true, pid: process.pid, stream: `${path.basename(dir)}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, project: dir, library, libraryPath, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
+  const s = { handover: true, pid: process.pid, stream: `${projectKey}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, project: dir, ...(content ? { content: content.root, release: content.release } : {}), library, libraryPath, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
   try {
     writeFileSync(path.join(runDir, 'status.json'), JSON.stringify(s, null, 2))
   } catch {

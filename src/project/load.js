@@ -51,8 +51,10 @@ export function defaultProjectDir() {
 
 /** Where the project's library is on this machine (null if not found). */
 export function resolveLibrary(dir, library) {
+  // A project's own audio/ folder (a content release has one), unless all it holds is the
+  // .gitignore that keeps sourced audio out of git (a checkout without the audio).
   const own = path.join(dir, 'audio')
-  if (existsSync(own)) return own
+  if (existsSync(own) && readdirSync(own).join('/') !== '.gitignore') return own
   if (process.env.AUTOAMB_LIBRARY) return process.env.AUTOAMB_LIBRARY
   return localSettings().libraries?.[library] ?? null
 }

@@ -197,10 +197,17 @@ as sizing for our own load ("one stream fits in N % of the VM"), not as a publis
   for 2 minutes): it rolls back and marks the commit bad. If the new slot fails before taking over, the old stream
   never stopped. Either way it pushes the result to the egress ntfy topic.
 - **To deploy right away:** `sudo systemctl start autoamb-deploy`.
-- **Audio:** the library isn't in git. `npm run host-sync -- --host ubuntu@<ip>` on the PC sends what changed into a
-  new library release (LINUX.md step 3). The next deploy check hands each stream over to it, with no push needed.
-  Send audio before pushing a config that needs it: a new slot that can't find a listed file doesn't take over
-  (the old one streams on), and the push names the files.
+- **Content (config and audio) isn't in git** (HOSTING-SPEC §10). `npm run host-sync -- --host ubuntu@<ip> --project
+  <dir>` on the PC sends a project's content release: its config, cache and the audio its layers use, into
+  `~/autoamb-content/<project>/` (only what changed is sent). The next deploy check hands that project's running
+  streams over to it, with no push needed.
+  - **Several projects:** `autoamb-stream@<project>.<stream>` (and `…:b`) runs a project's stream from its content
+    release. A bare name (`debug`) is the box's default project from the checkout, as before.
+  - **A new stream:** publish its project, then `sudo systemctl enable --now autoamb-stream@<project>.<stream>`.
+    The unit's first step (`youtube-broadcast ensure`) makes its YouTube key and broadcast.
+  - **A project still run from the checkout** (Dead Space until it moves): `host-sync --library` sends its audio
+    into a library release instead (LINUX.md step 3). Send audio before pushing a config that needs it: a new slot
+    that can't find a listed file doesn't take over (the old one streams on), and the push names the files.
 - **One-time install** (the checkout on `main`):
 
   ```bash

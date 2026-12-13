@@ -37,6 +37,7 @@ import { ffmpegPath } from '../utils/ffmpeg.js'
 import { BAR_YELLOW, LOOP_SECONDS, decodeRgba, renderLogo } from './visuals.js'
 import { KEYFRAME_SECONDS, barGeometry, expandText, findFont, streamAssetsDir, tickerPeriod } from './config.js'
 import { titleFor } from './logoTitle.js'
+import { projectId } from './slot.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.join(HERE, '..', '..')
@@ -470,7 +471,7 @@ export async function buildLoop({
  */
 export async function ensureLoop({ visuals, dir, project = '', size, fps, videoBitrate, preset = 'medium', outRoot = path.join(REPO, 'out', 'stream'), assets = assetsFor(visuals, dir), onBuild = () => {} }) {
   const key = loopKey({ visuals, dir, project, size, fps, videoBitrate, preset, assets })
-  const file = path.join(outRoot, path.basename(dir), `loop-${key}.mp4`)
+  const file = path.join(outRoot, projectId(dir), `loop-${key}.mp4`)
   if (existsSync(file)) return { file, cached: true, key, seconds: 0 }
   onBuild({ file, key })
   const t0 = performance.now()

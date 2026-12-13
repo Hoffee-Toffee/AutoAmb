@@ -6,6 +6,16 @@
  *   npm run youtube-broadcast -- status  --stream debug
  *   npm run youtube-broadcast -- end     --stream debug      end it; its saved video stays, unlisted if it was public
  *   npm run youtube-broadcast -- cleanup --stream debug      the same for any ended broadcast made here (--delete: delete instead)
+ *   npm run youtube-broadcast -- key     --stream debug [--show]   make the stream's key if it has none (kept in
+ *                                        keys.json, never printed); --show prints it (the Studio's "Show key")
+ *   npm run youtube-broadcast -- apply   --stream debug [--privacy unlisted] [--title …] [--description …] [--category Music]
+ *                                        title, description, privacy and category onto the current broadcast and its
+ *                                        video, also while live (from stream.json; the options win)
+ *   npm run youtube-broadcast -- state   --stream debug        JSON: key, stream health, broadcast, viewers
+ *   npm run youtube-broadcast -- forget  --stream debug [--delete]   end the broadcast, delete the YouTube stream
+ *                                        and remove the key (a stream taken off this host)
+ *
+ * --stream takes a systemd slot too: "debug:b", or "new-zealand.main" for another project (src/stream/slot.js).
  *
  * This channel can't turn recording off (YouTube: 403 disableRecordingNotAllowed; only some channels may),
  * so every broadcast is recorded, and a recording becomes a saved video only when the broadcast ends. So:
@@ -17,13 +27,15 @@
  *     ~/.autoamb/broadcasts.json), never other videos on the channel. --delete deletes instead.
  *
  * Title, description and privacy come from stream.json (streams.<name>.youtube). Needs the sign-in
- * (npm run youtube-auth) and the stream's key in ~/.autoamb/keys.json under "<project folder>/<stream>".
+ * (npm run youtube-auth). The stream's key is in ~/.autoamb/keys.json under "<project>/<stream>"; ensure makes one
+ * the first time (key), so a new stream needs nothing pasted.
  */
-import { existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, chmodSync, renameSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AUTOAMB_DIR, youtube } from '../src/stream/youtubeApi.js'
 import { readStreamConfig } from '../src/stream/config.js'
+import { parseSlot, projectDirFor, projectId } from '../src/stream/slot.js'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const arg = (n, d) => {
@@ -31,10 +43,19 @@ const arg = (n, d) => {
   return i >= 0 ? process.argv[i + 1] : d
 }
 const cmd = process.argv[2]
-const streamName = arg('stream', 'main').replace(/:[a-z0-9_-]+$/i, '') // "debug:b": a systemd slot of "debug"
+const slot = parseSlot(arg('stream', 'main')) // "debug:b": a systemd slot of "debug"; "new-zealand.main": another project
+if (!slot) {
+  console.error(`--stream ${arg('stream')}: a stream name, or <project>.<stream>`)
+  process.exit(2)
+}
+const streamName = slot.stream
 const { defaultProjectDir } = await import('../src/project/load.js')
-const projectDir = path.resolve(ROOT, arg('project', defaultProjectDir()))
-const id = `${path.basename(projectDir)}/${streamName}`
+const projectDir = arg('project') ? path.resolve(ROOT, arg('project')) : slot.project ? projectDirFor(slot.project, ROOT) : defaultProjectDir()
+if (!projectDir) {
+  console.error(`no project ${slot.project} here (no content release, no projects/${slot.project})`)
+  process.exit(2)
+}
+const id = `${projectId(projectDir)}/${streamName}`
 const STATE = path.join(AUTOAMB_DIR, 'broadcasts.json')
 
 const readJson = (f, d) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : d)
@@ -46,15 +67,57 @@ const save = () => {
 }
 const yt = youtube()
 
-async function liveStreamFor() {
-  const keys = readJson(path.join(AUTOAMB_DIR, 'keys.json'), {})
-  const k = keys[id]
-  const key = typeof k === 'string' ? k : k?.key ?? k?.streamKey
-  if (!key) throw new Error(`no key for ${id} in ~/.autoamb/keys.json`)
+// ── keys: kept in keys.json (mode 600), never printed except by key --show ──
+const KEYS = path.join(AUTOAMB_DIR, 'keys.json')
+const keyOf = (k) => (typeof k === 'string' ? k : k?.key ?? k?.streamKey ?? null)
+const readKey = () => keyOf(readJson(KEYS, {})[id])
+function writeKey(key) {
+  const keys = readJson(KEYS, {})
+  if (key) keys[id] = key
+  else delete keys[id]
+  const tmp = `${KEYS}.${process.pid}`
+  writeFileSync(tmp, JSON.stringify(keys, null, 2) + '\n', { mode: 0o600 })
+  try { chmodSync(tmp, 0o600) } catch {}
+  renameSync(tmp, KEYS)
+}
+const last4 = (k) => `…${k.slice(-4)}`
+
+/** This stream's YouTube stream (by its key), or null if it has no key and it isn't required. */
+async function liveStreamFor({ required = true } = {}) {
+  const key = readKey()
+  if (!key) {
+    if (required) throw new Error(`no key for ${id} in ~/.autoamb/keys.json (youtube-broadcast key makes one)`)
+    return null
+  }
   const r = await yt.call('GET', 'liveStreams', { part: 'id,snippet,cdn,status', mine: true, maxResults: 50 })
   const s = r.items.find((x) => x.cdn?.ingestionInfo?.streamName === key)
   if (!s) throw new Error(`the key for ${id} isn't one of this channel's stream keys (signed in to the wrong channel?)`)
   return s
+}
+
+/** Make the stream's key if it has none: a reusable YouTube stream titled "<project>/<stream>". */
+async function key() {
+  if (process.argv.includes('--show')) {
+    const k = readKey()
+    if (!k) throw new Error(`no key for ${id} yet`)
+    process.stdout.write(k + '\n')
+    return
+  }
+  const have = readKey()
+  if (have) {
+    await liveStreamFor() // checks it's this channel's
+    console.log(`${id} has a stream key (${last4(have)}).`)
+    return
+  }
+  const s = await yt.call('POST', 'liveStreams', { part: 'id,snippet,cdn,contentDetails,status' }, {
+    snippet: { title: id, description: `AutoAmb ${id}` },
+    cdn: { ingestionType: 'rtmp', resolution: 'variable', frameRate: 'variable' },
+    contentDetails: { isReusable: true },
+  })
+  const k = s.cdn?.ingestionInfo?.streamName
+  if (!k) throw new Error('YouTube made the stream but gave no key')
+  writeKey(k)
+  console.log(`Made a stream key for ${id} (${last4(k)}).`)
 }
 
 async function broadcast(bid) {
@@ -66,6 +129,7 @@ async function broadcast(bid) {
 const ENDED = new Set(['complete', 'revoked'])
 
 async function ensure() {
+  if (!readKey()) await key()
   const s = await liveStreamFor()
   let b = await broadcast(mine.current)
   if (b && !ENDED.has(b.status.lifeCycleStatus)) {
@@ -152,9 +216,81 @@ async function cleanup() {
   console.log(`${n} ended broadcast(s) cleaned up.`)
 }
 
-const COMMANDS = { ensure, status, end, cleanup }
+// YouTube's category ids for the names stream.json may use (a number works too).
+const CATEGORIES = { film: 1, autos: 2, music: 10, pets: 15, sports: 17, travel: 19, gaming: 20, people: 22, comedy: 23, entertainment: 24, news: 25, howto: 26, education: 27, science: 28 }
+function categoryId(c) {
+  if (c == null || c === '') return null
+  if (/^\d+$/.test(String(c))) return String(c)
+  const k = String(c).toLowerCase().replace(/&|and/g, '').replace(/[^a-z]/g, '')
+  const alias = { peopleblogs: 'people', howtostyle: 'howto', sciencetechnology: 'science', filmanimation: 'film', autosvehicles: 'autos', petsanimals: 'pets', travelevents: 'travel', newspolitics: 'news' }
+  const id = CATEGORIES[alias[k] ?? k]
+  return id ? String(id) : null
+}
+
+/** Title, description, privacy and category onto the current broadcast and its video (also while live). */
+async function apply() {
+  const yc = readStreamConfig(projectDir).config.streams?.[streamName]?.youtube ?? {}
+  const want = { title: arg('title', yc.title), description: arg('description', yc.description), privacy: arg('privacy', yc.privacy), category: arg('category', yc.category) }
+  if (want.privacy && !['public', 'unlisted', 'private'].includes(want.privacy)) throw new Error('--privacy: public, unlisted or private')
+  const b = await broadcast(mine.current)
+  if (!b || ENDED.has(b.status.lifeCycleStatus)) throw new Error(`${id} has no current broadcast (it's made when the stream starts)`)
+  const title = (want.title ?? b.snippet.title).slice(0, 100)
+  const description = (want.description ?? b.snippet.description ?? '').slice(0, 5000)
+  // update replaces the parts sent: send back what's there, with the changes.
+  await yt.call('PUT', 'liveBroadcasts', { part: 'id,snippet,status' }, {
+    id: b.id,
+    snippet: { title, description, scheduledStartTime: b.snippet.scheduledStartTime },
+    status: { privacyStatus: want.privacy ?? b.status.privacyStatus, selfDeclaredMadeForKids: false },
+  })
+  const cat = categoryId(want.category)
+  if (want.category && !cat) console.log(`Category "${want.category}" isn't one this knows: left as it is.`)
+  if (cat) {
+    const v = (await yt.call('GET', 'videos', { part: 'snippet', id: b.id })).items?.[0]
+    if (v) await yt.call('PUT', 'videos', { part: 'snippet' }, { id: b.id, snippet: { ...v.snippet, title, description, categoryId: cat } })
+  }
+  console.log(`Applied to ${b.id}: ${want.privacy ?? b.status.privacyStatus}, "${title}"${cat ? `, category ${cat}` : ''}.`)
+}
+
+/** One JSON line: key (exists, last 4), the YouTube stream's status and health, the broadcast, viewers. */
+async function stateJson() {
+  const k = readKey()
+  const out = { id, key: k ? { exists: true, last4: k.slice(-4) } : { exists: false }, stream: null, broadcast: null }
+  const s = k ? await liveStreamFor() : null
+  if (s) out.stream = { status: s.status.streamStatus, health: s.status.healthStatus?.status ?? null, issues: (s.status.healthStatus?.configurationIssues ?? []).map((i) => `${i.severity}: ${i.description}`) }
+  const b = await broadcast(mine.current)
+  if (b) {
+    out.broadcast = { id: b.id, url: `https://youtu.be/${b.id}`, life: b.status.lifeCycleStatus, privacy: b.status.privacyStatus, title: b.snippet.title, bound: s ? b.contentDetails.boundStreamId === s.id : null }
+    if (b.status.lifeCycleStatus === 'live') {
+      const v = (await yt.call('GET', 'videos', { part: 'liveStreamingDetails', id: b.id })).items?.[0]
+      out.broadcast.viewers = v?.liveStreamingDetails?.concurrentViewers != null ? Number(v.liveStreamingDetails.concurrentViewers) : 0
+    }
+  }
+  console.log(JSON.stringify(out))
+}
+
+/** Take the stream off YouTube: end its broadcast (video kept unlisted, or --delete), delete the YouTube stream, remove the key. */
+async function forget() {
+  if (mine.current) await end()
+  const s = await liveStreamFor({ required: false }).catch((e) => {
+    console.log(`${e.message}: the key is removed here, YouTube's stream left alone`)
+    return null
+  })
+  if (s) {
+    await yt.call('DELETE', 'liveStreams', { id: s.id }).catch((e) => { if (e.status !== 404) throw e })
+    console.log(`Deleted the YouTube stream "${s.snippet.title}".`)
+  }
+  if (readKey()) writeKey(null)
+  console.log(`${id} has no key now.`)
+}
+
+const COMMANDS = { ensure, status, end, cleanup, key, apply, state: stateJson, forget }
 if (!COMMANDS[cmd]) {
-  console.error('Usage: youtube-broadcast ensure|status|end|cleanup --stream <name> [--project <dir>]')
+  console.error('Usage: youtube-broadcast ensure|status|end|cleanup|key|apply|state|forget --stream <name> [--project <dir>]')
   process.exit(2)
 }
-await COMMANDS[cmd]()
+try {
+  await COMMANDS[cmd]()
+} catch (err) {
+  console.error(`youtube-broadcast ${cmd}: ${err.message}`)
+  process.exit(1)
+}
