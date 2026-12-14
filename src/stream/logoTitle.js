@@ -86,6 +86,12 @@ export function titleWithoutSubtext(px) {
   return out
 }
 
+/** Write the original title without its subtext (no version) to `out`. */
+export function writeTitleWithoutSubtext(out) {
+  encode(titleWithoutSubtext(decode(ORIGINAL_TITLE)), out)
+  return out
+}
+
 /** The yellow pixels' bounding box. */
 export function yellowBox(px) {
   const b = { x0: W, x1: -1, y0: H, y1: -1 }

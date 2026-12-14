@@ -12,25 +12,49 @@
  * doubt }) matched to those files by path. A file without credits, or one marked doubt,
  * stops the build: everything played has to be credited.
  *
- * The logo, the version and the footer's timing come from src/stream/brand.js, as the
- * streams' do.
+ * The logo is the streams' title without its version. Dead Space's credits are the games
+ * themselves (GAMES below), with a rights notice.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { copyFileSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'fs'
 import path from 'path'
 import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
-import { BAR_TEXT, SUBTEXT, VERSION } from '../src/stream/brand.js'
-import { titleAsset, ORIGINAL_TITLE } from '../src/stream/logoTitle.js'
+import { writeTitleWithoutSubtext } from '../src/stream/logoTitle.js'
 import { ffmpegPath } from '../src/utils/ffmpeg.js'
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SITE = path.join(REPO, 'site')
 
-/** The soundscapes the site shows, in order. Credits come from --credits by id. */
+/** The soundscapes the site shows, in order. NZ's credits come from --credits; Dead Space's are GAMES. */
 export const SOUNDSCAPES = [
-  { id: 'nz', name: 'New Zealand bush', state: 'Testing', blurb: 'Native birds over the bush, streams and weather: tūī, korimako, kākā and the dawn chorus, with wind, rain and the odd storm rolling through.' },
-  { id: 'deadspace', name: 'Dead Space', state: 'Live, in testing', blurb: 'The hum of a derelict ship: machines, distant voices, things in the vents, and the games’ music when the tension rises. A fan project, made from the games’ own sounds; not affiliated with EA.' },
+  { id: 'nz', name: 'New Zealand bush', state: 'Testing', blurb: 'Native birds, streams and weather from the New Zealand bush.' },
+  { id: 'deadspace', name: 'Dead Space', state: 'Live, testing', blurb: 'A derelict ship, with sounds and music from the Dead Space games.' },
 ]
+
+/** Where Dead Space's sounds come from. planned: not used yet. */
+export const GAMES = [
+  { title: 'Dead Space', year: 2008, studio: 'EA Redwood Shores', music: 'Jason Graves' },
+  { title: 'Dead Space 2', year: 2011, studio: 'Visceral Games', music: 'Jason Graves' },
+  { title: 'Dead Space 3', year: 2013, studio: 'Visceral Games', music: 'Jason Graves and James Hannigan' },
+  { title: 'Dead Space (remake)', year: 2023, studio: 'Motive Studio', music: 'Trevor Gureckis, with Jason Graves’s original score', planned: true },
+]
+
+function gamesHtml() {
+  return `
+    <section class="credits" id="deadspace-credits">
+      <h2>Dead Space credits</h2>
+      <p>Every sound and piece of music in this stream comes from these games, all published by Electronic Arts:</p>
+      <ul class="games">${GAMES.map((g) => `
+        <li><i>${esc(g.title)}</i> (${g.year})${g.planned ? '<span class="tag">planned</span>' : ''}
+          <span class="meta">Developed by ${esc(g.studio)}. Music by ${esc(g.music)}.</span></li>`).join('')}
+      </ul>
+      <div class="notice">
+        <p>Dead Space and its sounds and music are © Electronic Arts Inc. Dead Space is a trademark of Electronic Arts Inc.</p>
+        <p>AutoAmb is an unofficial fan project. It is not made, endorsed or sponsored by Electronic Arts, and makes no claim to own any of this work. All rights stay with their owners.</p>
+        <p>If you hold rights to any of it and want it removed, <a href="https://github.com/Hoffee-Toffee/AutoAmb/issues">open an issue</a> and it will be taken out.</p>
+      </div>
+    </section>`
+}
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
@@ -92,27 +116,19 @@ const SOURCE_LINKS = {
 function creditsHtml(s, c) {
   const list = (pairs, link) => pairs.map(([k, n]) => `${link ? `<a href="${esc(link(k))}">${esc(k)}</a>` : esc(k)} (${n})`).join(', ')
   const groups = c.groups.map((g) => `
-        <details class="group" open>
-          <summary><h3>${esc(g.folder)}</h3><span class="n">${g.items.length}</span></summary>
-          <ul>${g.items.map((i) => {
+        <h3>${esc(g.folder)}</h3>
+        <ul>${g.items.map((i) => {
             const who = creditName(i)
             return `
             <li><a href="${esc(i.sourceUrl ?? i.pageUrl)}">${esc(i.title)}</a>${who ? ` <span class="by">by ${esc(who)}</span>` : ''}
               <span class="meta">${i.licenceUrl ? `<a href="${esc(i.licenceUrl)}">${esc(licenceLabel(i.licence))}</a>` : esc(licenceLabel(i.licence))} · ${esc(/^DOC$/i.test(i.source) ? 'doc.govt.nz' : i.source)}</span></li>`
           }).join('')}
-          </ul>
-        </details>`).join('')
+        </ul>`).join('')
   return `
     <section class="credits" id="${esc(s.id)}-credits">
-      <div class="credits-head">
-        <p class="kicker">Credits</p>
-        <h2>${esc(s.name)}</h2>
-        <p>The ${esc(s.name)} stream plays ${c.total} recordings by ${c.people} people and organisations. Thank you to every one of them.</p>
-        <p class="small">Licences: ${list(c.licences)}.<br>Sources: ${list(c.sources, (k) => SOURCE_LINKS[k] ?? '#')}.</p>
-        ${c.shareAlike ? `<p class="small">Some recordings are share-alike (CC BY-SA), so the stream's sound is shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>` : ''}
-      </div>
-      <div class="groups">${groups}
-      </div>
+      <h2>${esc(s.name)} credits</h2>
+      <p>${c.total} recordings by ${c.people} people and organisations. Thank you.</p>
+      <p class="muted">Licences: ${list(c.licences)}. Sources: ${list(c.sources, (k) => SOURCE_LINKS[k] ?? '#')}.${c.shareAlike ? ` Some are share-alike, so the stream is shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.` : ''}</p>${groups}
     </section>`
 }
 
@@ -134,29 +150,27 @@ function scaled(src, out, width, { trim = false } = {}) {
 
 export function build({ out, credits = {} }) {
   mkdirSync(path.join(out, 'img'), { recursive: true })
-  const title = existsSync(titleAsset(SUBTEXT)) ? titleAsset(SUBTEXT) : ORIGINAL_TITLE
-  scaled(title, path.join(out, 'img', 'title.png'), 1200, { trim: true })
+  const full = path.join(out, 'img', 'title-full.png')
+  writeTitleWithoutSubtext(full)
+  scaled(full, path.join(out, 'img', 'title.png'), 1200, { trim: true })
+  rmSync(full)
   scaled(path.join(REPO, 'assets', 'autoamb-gear.png'), path.join(out, 'img', 'gear.png'), 400)
   copyFileSync(path.join(REPO, 'src', 'stream', 'logoMotion.js'), path.join(out, 'logoMotion.js'))
   for (const f of ['style.css', 'site.js']) copyFileSync(path.join(SITE, f), path.join(out, f))
 
   const cards = SOUNDSCAPES.map((s) => `
-        <article class="card" data-parallax="rise" data-speed="${s.id === 'nz' ? 0.12 : 0.22}">
+        <article class="card">
           <p class="state">${esc(s.state)}</p>
           <h3>${esc(s.name)}</h3>
           <p>${esc(s.blurb)}</p>
-          ${credits[s.id] ? `<a class="button" href="#${esc(s.id)}-credits">Sounds and credits</a>` : ''}
+          ${credits[s.id] || s.id === 'deadspace' ? `<a href="#${esc(s.id)}-credits">Credits</a>` : ''}
         </article>`).join('')
-  const sections = SOUNDSCAPES.filter((s) => credits[s.id]).map((s) => creditsHtml(s, credits[s.id])).join('')
-  const shared = { ...BAR_TEXT, lines: ['Generated live, it never repeats', ...SOUNDSCAPES.map((s) => s.name), 'Every sound credited below'] }
+  const sections = SOUNDSCAPES.map((s) => (s.id === 'deadspace' ? gamesHtml() : credits[s.id] ? creditsHtml(s, credits[s.id]) : '')).join('')
   const html = readFileSync(path.join(SITE, 'index.html'), 'utf8')
-    .replaceAll('{{VERSION}}', esc(VERSION))
-    .replaceAll('{{SUBTEXT}}', esc(SUBTEXT))
-    .replace('{{SHARED}}', JSON.stringify(shared).replace(/</g, '\\u003c'))
     .replace('<!--CARDS-->', cards)
     .replace('<!--CREDITS-->', sections)
   writeFileSync(path.join(out, 'index.html'), html)
-  writeFileSync(path.join(out, 'README.md'), `# AutoAmb site\n\nBuilt by \`scripts/site-build.js\` on the AutoAmb repo's main branch (version ${VERSION}). Don't edit here: edit \`site/\` there and build again.\n`)
+  writeFileSync(path.join(out, 'README.md'), `# AutoAmb site\n\nBuilt by \`scripts/site-build.js\` on the AutoAmb repo's main branch. Don't edit here: edit \`site/\` there and build again.\n`)
   return { out, sections: Object.keys(credits) }
 }
 
@@ -171,5 +185,5 @@ if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/').replace(/^
     credits[id] = creditsFor(path.resolve(project), path.resolve(file))
   })
   const r = build({ out, credits })
-  console.log(`Site ${VERSION} → ${r.out} (credits: ${r.sections.join(', ') || 'none'})`)
+  console.log(`Site → ${r.out} (credits: ${r.sections.join(', ') || 'none'})`)
 }

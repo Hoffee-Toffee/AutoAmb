@@ -3,80 +3,38 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AutoAmb {{SUBTEXT}}: ambient soundscapes, generated live</title>
-  <meta name="description" content="AutoAmb makes endless ambient soundscapes, live: layers of real recordings, directed over time, so the stream never repeats.">
+  <title>AutoAmb</title>
+  <meta name="description" content="Endless ambient soundscapes, streamed live.">
   <meta name="theme-color" content="#000000">
   <link rel="icon" href="img/gear.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="sky" aria-hidden="true">
-    <div class="wave w1" data-parallax="drift" data-speed="0.35"></div>
-    <div class="wave w2" data-parallax="drift" data-speed="0.6"></div>
-    <div class="glow" data-parallax="drift" data-speed="0.15"></div>
-  </div>
+  <header class="hero">
+    <h1 class="logo">
+      <canvas class="gear" width="320" height="320" aria-hidden="true"></canvas>
+      <img class="title" src="img/title.png" alt="AutoAmb">
+    </h1>
+    <p class="tagline">Endless ambient soundscapes, streamed live.</p>
+  </header>
 
   <main>
-    <section class="panel hero" id="top">
-      <div class="hero-in" data-parallax="fade">
-        <h1 class="logo">
-          <canvas class="gear" width="320" height="320" aria-hidden="true"></canvas>
-          <img class="title" src="img/title.png" alt="AutoAmb {{SUBTEXT}}" width="1200" height="204">
-        </h1>
-        <p class="tagline">Ambient soundscapes, generated live.<br>Never the same twice.</p>
-        <a class="button" href="#how">How it works</a>
-      </div>
-      <a class="down" href="#how" aria-label="Scroll down">⌄</a>
+    <section id="about">
+      <p>AutoAmb mixes real recordings into soundscapes that never repeat. Sounds come and go on their own, and each one streams to YouTube around the clock.</p>
     </section>
 
-    <section class="panel" id="how">
-      <div class="split">
-        <div class="text" data-parallax="rise" data-speed="0.2">
-          <p class="kicker">How it works</p>
-          <h2>A director, not a playlist</h2>
-          <p>Each soundscape is a set of layers: a bed that's always there, and sounds that come and go. A director decides, moment by moment, what plays, how loud and for how long.</p>
-          <p>What you hear depends only on the soundscape and the time, so a stream can restart and carry on exactly where it was.</p>
-        </div>
-        <div class="bars" aria-hidden="true" data-parallax="rise" data-speed="0.45">
-          <span></span><span></span><span></span><span></span>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel" id="live">
-      <div class="split flip">
-        <div class="text" data-parallax="rise" data-speed="0.2">
-          <p class="kicker">Always on</p>
-          <h2>Made 15 seconds at a time</h2>
-          <p>A small server mixes each stream 15 seconds ahead, about thirty times faster than it plays, and sends it to YouTube around the clock.</p>
-          <p>One server can carry a dozen or more. Each new soundscape is published to it from the AutoAmb Studio.</p>
-        </div>
-        <div class="clock" aria-hidden="true" data-parallax="rise" data-speed="0.45">
-          <span class="ring"></span><span class="hand"></span>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel" id="soundscapes">
-      <div class="wide">
-        <p class="kicker">Soundscapes</p>
-        <h2>Listen</h2>
-        <div class="cards"><!--CARDS-->
-        </div>
+    <section id="soundscapes">
+      <h2>Soundscapes</h2>
+      <div class="cards"><!--CARDS-->
       </div>
     </section>
 <!--CREDITS-->
   </main>
 
-  <footer class="bar">
-    <a class="bar-logo" href="#top" aria-label="AutoAmb, back to the top">
-      <canvas class="gear" width="96" height="96" aria-hidden="true"></canvas>
-      <img class="title" src="img/title.png" alt="" width="1200" height="204">
-    </a>
-    <p class="bar-text" aria-live="off"></p>
+  <footer>
+    <a href="https://github.com/Hoffee-Toffee/AutoAmb">AutoAmb on GitHub</a>
   </footer>
 
-  <script type="application/json" id="shared">{{SHARED}}</script>
   <script type="module" src="site.js"></script>
 </body>
 </html>

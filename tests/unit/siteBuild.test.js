@@ -36,7 +36,7 @@ describe('site credits', () => {
     expect(() => creditsFor(...project(['Birds/a.mp3'], []))).toThrow(/no credits/)
     expect(() => creditsFor(...project(['Birds/a.mp3'], [credit('Birds/a.mp3', { doubt: true })]))).toThrow(/doubt/)
   })
-  test('the page: version, shared timing, the credits section by id', () => {
+  test('the page: credits sections by id, Dead Space\'s games and notice, no version', () => {
     const [dir, file] = project(['Birds/a.mp3'], [credit('Birds/a.mp3', { title: 'Tūī <song>' })])
     const out = path.join(tmp, 'out')
     build({ out, credits: { nz: creditsFor(dir, file) } })
@@ -44,7 +44,9 @@ describe('site credits', () => {
     expect(html).toMatch(/id="nz-credits"/)
     expect(html).toContain('Tūī &lt;song&gt;')
     expect(html).not.toMatch(/\{\{|<!--CREDITS-->/)
-    const shared = JSON.parse(html.match(/<script type="application\/json" id="shared">(.*?)<\/script>/)[1])
-    expect(shared).toMatchObject({ fade: 2.5, hold: 7.5, gap: 2.5 })
+    expect(html).toMatch(/id="deadspace-credits"/)
+    expect(html).toMatch(/Dead Space 3<\/i> \(2013\)/)
+    expect(html).toMatch(/© Electronic Arts Inc/)
+    expect(html).not.toMatch(/v0\.\d|<details/)
   }, 60_000)
 })
