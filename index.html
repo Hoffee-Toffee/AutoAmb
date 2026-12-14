@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoAmb (v0.3): ambient soundscapes, generated live</title>
+  <meta name="description" content="AutoAmb makes endless ambient soundscapes, live: layers of real recordings, directed over time, so the stream never repeats.">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="img/gear.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true">
+    <div class="wave w1" data-parallax="drift" data-speed="0.35"></div>
+    <div class="wave w2" data-parallax="drift" data-speed="0.6"></div>
+    <div class="glow" data-parallax="drift" data-speed="0.15"></div>
+  </div>
+
+  <main>
+    <section class="panel hero" id="top">
+      <div class="hero-in" data-parallax="fade">
+        <h1 class="logo">
+          <canvas class="gear" width="320" height="320" aria-hidden="true"></canvas>
+          <img class="title" src="img/title.png" alt="AutoAmb (v0.3)" width="1200" height="204">
+        </h1>
+        <p class="tagline">Ambient soundscapes, generated live.<br>Never the same twice.</p>
+        <a class="button" href="#how">How it works</a>
+      </div>
+      <a class="down" href="#how" aria-label="Scroll down">⌄</a>
+    </section>
+
+    <section class="panel" id="how">
+      <div class="split">
+        <div class="text" data-parallax="rise" data-speed="0.2">
+          <p class="kicker">How it works</p>
+          <h2>A director, not a playlist</h2>
+          <p>Each soundscape is a set of layers: a bed that's always there, and sounds that come and go. A director decides, moment by moment, what plays, how loud and for how long.</p>
+          <p>What you hear depends only on the soundscape and the time, so a stream can restart and carry on exactly where it was.</p>
+        </div>
+        <div class="bars" aria-hidden="true" data-parallax="rise" data-speed="0.45">
+          <span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="live">
+      <div class="split flip">
+        <div class="text" data-parallax="rise" data-speed="0.2">
+          <p class="kicker">Always on</p>
+          <h2>Made 15 seconds at a time</h2>
+          <p>A small server mixes each stream 15 seconds ahead, about thirty times faster than it plays, and sends it to YouTube around the clock.</p>
+          <p>One server can carry a dozen or more. Each new soundscape is published to it from the AutoAmb Studio.</p>
+        </div>
+        <div class="clock" aria-hidden="true" data-parallax="rise" data-speed="0.45">
+          <span class="ring"></span><span class="hand"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="soundscapes">
+      <div class="wide">
+        <p class="kicker">Soundscapes</p>
+        <h2>Listen</h2>
+        <div class="cards">
+        <article class="card" data-parallax="rise" data-speed="0.12">
+          <p class="state">Testing</p>
+          <h3>New Zealand bush</h3>
+          <p>Native birds over the bush, streams and weather: tūī, korimako, kākā and the dawn chorus, with wind, rain and the odd storm rolling through.</p>
+          <a class="button" href="#nz-credits">Sounds and credits</a>
+        </article>
+        <article class="card" data-parallax="rise" data-speed="0.22">
+          <p class="state">Live, in testing</p>
+          <h3>Dead Space</h3>
+          <p>The hum of a derelict ship: machines, distant voices, things in the vents, and the games’ music when the tension rises. A fan project, made from the games’ own sounds; not affiliated with EA.</p>
+          
+        </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="credits" id="nz-credits">
+      <div class="credits-head">
+        <p class="kicker">Credits</p>
+        <h2>New Zealand bush</h2>
+        <p>The New Zealand bush stream plays 67 recordings by 34 people and organisations. Thank you to every one of them.</p>
+        <p class="small">Licences: CC BY 4.0 (30), CC BY-SA 4.0 (13), Public domain (13), CC BY-SA 3.0 (7), CC BY 3.0 (3), CC0 (1).<br>Sources: <a href="https://commons.wikimedia.org/">Wikimedia Commons</a> (31), <a href="https://www.doc.govt.nz/nature/native-animals/birds/bird-songs-and-calls/">Department of Conservation (NZ)</a> (18), <a href="https://xeno-canto.org/">xeno-canto</a> (10), <a href="https://archive.org/">Internet Archive</a> (8).</p>
+        <p class="small">Some recordings are share-alike (CC BY-SA), so the stream's sound is shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+      </div>
+      <div class="groups">
+        <details class="group" open>
+          <summary><h3>Birds</h3><span class="n">35</span></summary>
+          <ul>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/bellbird-04.mp3">Bellbird/korimako adult alarm call</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/bellbird-56.mp3">Bellbird/korimako adult male</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/bellbird-06.mp3">Bellbird/korimako group</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/chatham-island-tomtit-song-32ci.mp3">Chatham Island tomtit song</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/fantail-02.mp3">Fantail: North Island fantail song</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/grey-warbler-song.mp3">Grey warbler song</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/north-island-kaka.mp3">Kākā: North Island kākā song</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/south-island-kaka.mp3">Kākā: South Island kākā song</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/kokako-song-12.mp3">Kōkako alarm call</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/kokako-song.mp3">Kōkako song</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Male_bellbird_01.ogg">Male bellbird 01.ogg</a> <span class="by">by Tony Wills</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Male_bellbird_04.ogg">Male bellbird 04.ogg</a> <span class="by">by Tony Wills</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:New_Zealand_Bellbirds_(Anthornis_melanura)_singing_in_Craigieburn_Range.ogg">New Zealand Bellbirds (Anthornis melanura) singing in Craigieburn Range.ogg</a> <span class="by">by Michal Klajban</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:New_Zealand_Bellbirds_(Anthornis_melanura)_singing_on_Tiritiri_Matangi_Island.ogg">New Zealand Bellbirds (Anthornis melanura) singing on Tiritiri Matangi Island.ogg</a> <span class="by">by Avenue</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/nz-pigeon-song.mp3">New Zealand pigeon/kererū/kūkū/kūkupa</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/north-island-robin-song.mp3">North Island robin/toutouwai song</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/north-island-tomtit-song-18ni.mp3">North Island tomtit song</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/silvereye-song-22sy.mp3">Silvereye/wax-eye song</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/south-island-tomtit-song-24yb.mp3">South Island tomtit song</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/tui-song-42.mp3">Tūī communication calls</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Tui_singing_in_Newtown_Wellington_September_2026.ogg">Tui singing in Newtown Wellington September 2026.ogg</a> <span class="by">by Heidi Meudt</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Tui_song_-_Johnsonville_-_12_July_2021.ogg">Tui song - Johnsonville - 12 July 2021.ogg</a> <span class="by">by Marshelec</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Tui_song_-_Trelissick_Park_-8_March_2021.ogg">Tui song - Trelissick Park -8 March 2021.ogg</a> <span class="by">by Marshelec</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/tui-song-50.mp3">Tūī territorial calls</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://www.doc.govt.nz/globalassets/documents/conservation/native-animals/birds/bird-song/whitehead-song-56.mp3">Whitehead/pōpokotea flock</a> <span class="by">by Department of Conservation (NZ)</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · doc.govt.nz</span></li>
+            <li><a href="https://xeno-canto.org/1051322">XC1051322 New Zealand Bellbird (song)</a> <span class="by">by craig wilson</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · xeno-canto</span></li>
+            <li><a href="https://xeno-canto.org/1059091">XC1059091 New Zealand Bellbird (song)</a> <span class="by">by craig wilson</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · xeno-canto</span></li>
+            <li><a href="https://xeno-canto.org/1059099">XC1059099 New Zealand Bellbird (song)</a> <span class="by">by craig wilson</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · xeno-canto</span></li>
+            <li><a href="https://xeno-canto.org/1059569">XC1059569 Tomtit (song)</a> <span class="by">by craig wilson</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · xeno-canto</span></li>
+            <li><a href="https://xeno-canto.org/1060266">XC1060266 Grey Gerygone (song)</a> <span class="by">by craig wilson</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · xeno-canto</span></li>
+            <li><a href="https://xeno-canto.org/1063601">XC1063601 Grey Gerygone (song)</a> <span class="by">by craig wilson</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · xeno-canto</span></li>
+            <li><a href="https://xeno-canto.org/1065011">XC1065011 Tomtit (song)</a> <span class="by">by craig wilson</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · xeno-canto</span></li>
+            <li><a href="https://xeno-canto.org/600222">XC600222 Grey Gerygone (song)</a> <span class="by">by craig wilson</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · xeno-canto</span></li>
+            <li><a href="https://xeno-canto.org/673032">XC673032 Grey Gerygone (song)</a> <span class="by">by craig wilson</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · xeno-canto</span></li>
+            <li><a href="https://xeno-canto.org/915121">XC915121 Tui (song)</a> <span class="by">by craig wilson</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · xeno-canto</span></li>
+          </ul>
+        </details>
+        <details class="group" open>
+          <summary><h3>Forest</h3><span class="n">4</span></summary>
+          <ul>
+            <li><a href="https://archive.org/details/CoromandelNewZealand">Birds, Coromandel, New Zealand</a> <span class="by">by Albert Murillo</span>
+              <span class="meta"><a href="http://creativecommons.org/publicdomain/zero/1.0/">CC0</a> · Internet Archive</span></li>
+            <li><a href="https://archive.org/details/aporee_19801_23000">Kennedys Bush, Christchurch 7672, New Zealand - Dawn chorus at Sign of the Bellbird</a> <span class="by">by Reuben Derrick</span>
+              <span class="meta"><a href="http://creativecommons.org/publicdomain/mark/1.0/">Public domain</a> · Internet Archive</span></li>
+            <li><a href="https://archive.org/details/aporee_59526_68341">Pohutakawa Glade</a> <span class="by">by abyssence</span>
+              <span class="meta"><a href="https://creativecommons.org/publicdomain/mark/1.0/">Public domain</a> · Internet Archive</span></li>
+            <li><a href="https://archive.org/details/aporee_27519_31726">Saint Arnaud 7072, Nový Zéland - birds st.arnaud NZ</a> <span class="by">by kratochvilovic</span>
+              <span class="meta"><a href="http://creativecommons.org/publicdomain/mark/1.0/">Public domain</a> · Internet Archive</span></li>
+          </ul>
+        </details>
+        <details class="group" open>
+          <summary><h3>Insects</h3><span class="n">3</span></summary>
+          <ul>
+            <li><a href="https://commons.wikimedia.org/wiki/File:New_Zealand_cicada_song.ogg">New Zealand cicada song.ogg</a> <span class="by">by T J McKenzie</span>
+              <span class="meta">Public domain · Wikimedia Commons</span></li>
+            <li><a href="https://archive.org/details/aporee_56334_64421">Te Mata, Waikato, New Zealand - Cicadas in the Coromandel Forest Park</a> <span class="by">by Jimmy Solórzano</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> · Internet Archive</span></li>
+            <li><a href="https://archive.org/details/aporee_27350_31507">Trevor Terrace, Newtown, Wellington, New Zealand - Cicada</a> <span class="by">by neil</span>
+              <span class="meta"><a href="http://creativecommons.org/publicdomain/mark/1.0/">Public domain</a> · Internet Archive</span></li>
+          </ul>
+        </details>
+        <details class="group" open>
+          <summary><h3>Rain</h3><span class="n">8</span></summary>
+          <ul>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Bourne_woods_rain_2020-05-10_0800.mp3">Bourne woods rain 2020-05-10 0800.mp3</a> <span class="by">by Robert EA Harvey</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Heavy_rain_in_Glenshaw,_PA.ogg">Heavy rain in Glenshaw, PA.ogg</a> <span class="by">by Sage Ross</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:October_rain_in_Nepal.ogg">October rain in Nepal.ogg</a> <span class="by">by Nirmal Dulal</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://archive.org/details/aporee_59036_67751">Pony Club fence X increasing drizzle</a> <span class="by">by abyssence</span>
+              <span class="meta"><a href="https://creativecommons.org/publicdomain/mark/1.0/">Public domain</a> · Internet Archive</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Rain_(1).ogg">Rain (1).ogg</a> <span class="by">by ezwa</span>
+              <span class="meta">Public domain · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Rain_drops_(Gravity_Sound).wav">Rain drops (Gravity Sound).wav</a> <span class="by">by Gravity Sound</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0">CC BY 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Rain_on_leaves_(Gravity_Sound).wav">Rain on leaves (Gravity Sound).wav</a> <span class="by">by Gravity Sound</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/4.0">CC BY 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Sound_of_light_rainfall.ogg">Sound of light rainfall.ogg</a> <span class="by">by Mijesty</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+          </ul>
+        </details>
+        <details class="group" open>
+          <summary><h3>Thunder</h3><span class="n">5</span></summary>
+          <ul>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Booming_Thunder_2023-10-09_2-07-34_am.ogg">Booming Thunder 2023-10-09 2-07-34 am.ogg</a> <span class="by">by KTerPalmers</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Storm_thunderbolts.ogg">Storm thunderbolts.ogg</a> <span class="by">by stephan</span>
+              <span class="meta">Public domain · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Thunder_Claps.ogg">Thunder Claps.ogg</a> <span class="by">by Jonathan Hunt</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Thunder_crack_2B.wav">Thunder crack 2B.wav</a> <span class="by">by Jud McCranie</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Very_close_thunder_cracks.flac">Very close thunder cracks.flac</a> <span class="by">by Delorean76</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a> · Wikimedia Commons</span></li>
+          </ul>
+        </details>
+        <details class="group" open>
+          <summary><h3>Water</h3><span class="n">7</span></summary>
+          <ul>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Brook_sound.ogg">Brook sound.ogg</a> <span class="by">by TwoWings</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/3.0">CC BY 3.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Brook.ogg">Brook.ogg</a> <span class="by">by Onegoodtune</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Forest_lawn_creek.ogg">Forest lawn creek.ogg</a> <span class="by">by Dsw4</span>
+              <span class="meta">Public domain · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Hemlock_stream.ogg">Hemlock stream.ogg</a> <span class="by">by Dirtslayer</span>
+              <span class="meta">Public domain · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Shallow_small_river_with_stony_riverbed.ogg">Shallow small river with stony riverbed.ogg</a> <span class="by">by stephan</span>
+              <span class="meta">Public domain · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Sound_Effects_-_The_sound_of_a_small_stream.ogg">Sound Effects - The sound of a small stream.ogg</a> <span class="by">by Amada44</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Welling_rivulet_in_the_woods.ogg">Welling rivulet in the woods.ogg</a> <span class="by">by stephan</span>
+              <span class="meta">Public domain · Wikimedia Commons</span></li>
+          </ul>
+        </details>
+        <details class="group" open>
+          <summary><h3>Wind</h3><span class="n">5</span></summary>
+          <ul>
+            <li><a href="https://archive.org/details/aporee_51617_58911">11A Waterbank Crescent, Waterview, Auckland 1026, New Zealand - Whau tree in the wind</a> <span class="by">by xin cheng</span>
+              <span class="meta"><a href="http://creativecommons.org/publicdomain/mark/1.0/">Public domain</a> · Internet Archive</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Bourne_woods_windy_2020-05-05_0757.mp3">Bourne woods windy 2020-05-05 0757.mp3</a> <span class="by">by Robert EA Harvey</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Het_ruisen_van_de_wind_-_SoundCloud_-_Beeld_en_Geluid.ogg">Het ruisen van de wind - SoundCloud - Beeld en Geluid.ogg</a> <span class="by">by Beeld en Geluid</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/3.0">CC BY-SA 3.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Wind_in_sparren_in_het_Vijlenerbos_-_SoundCloud_-_luc_de_bruijn.ogg">Wind in sparren in het Vijlenerbos - SoundCloud - luc de bruijn.ogg</a> <span class="by">by luc de bruijn</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by/3.0">CC BY 3.0</a> · Wikimedia Commons</span></li>
+            <li><a href="https://commons.wikimedia.org/wiki/File:Wind_in_Swedish_pine_forest_at_25_mps.ogg">Wind in Swedish pine forest at 25 mps.ogg</a> <span class="by">by W.carter</span>
+              <span class="meta"><a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a> · Wikimedia Commons</span></li>
+          </ul>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bar">
+    <a class="bar-logo" href="#top" aria-label="AutoAmb, back to the top">
+      <canvas class="gear" width="96" height="96" aria-hidden="true"></canvas>
+      <img class="title" src="img/title.png" alt="" width="1200" height="204">
+    </a>
+    <p class="bar-text" aria-live="off"></p>
+  </footer>
+
+  <script type="application/json" id="shared">{"mode":"rotate","transition":"fade","fade":2.5,"hold":7.5,"gap":2.5,"lines":["Generated live, it never repeats","New Zealand bush","Dead Space","Every sound credited below"]}</script>
+  <script type="module" src="site.js"></script>
+</body>
+</html>
