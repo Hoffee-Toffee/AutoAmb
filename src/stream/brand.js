@@ -7,6 +7,11 @@
  * - The bar text: one line stays; several take turns, each fading in over FADE s,
  *   shown for HOLD s, fading out, then GAP s of no text (15 s a line, the logo's period).
  *
+ * - The heading over the picture: the stream's name (visuals.heading) in the logo's font,
+ *   150 px at 1080p (a little over the 120 of the hand-made Dead Space picture), yellow with
+ *   the logo's black outline, and "Ambience" smaller under it;
+ *   centred across, the pair about a third of the way down.
+ *
  * The site (site/, scripts/site-build.js) reads the same values.
  */
 import { readFileSync } from 'fs'
@@ -21,6 +26,19 @@ export const SUBTEXT = `(v${VERSION.split('.').slice(0, 2).join('.')})`
 
 /** How several lines take turns (config.js and loop.js read these as visuals.bar.text). */
 export const BAR_TEXT = Object.freeze({ mode: 'rotate', transition: 'fade', fade: 2.5, hold: 7.5, gap: 2.5 })
+/**
+ * The heading's look (loop.js draws it): its lines, each with its size, outline and top (from a
+ * third of the way down), in px at 1080 high, scaled with the picture. text null: visuals.heading.
+ */
+export const HEADING = Object.freeze({
+  font: 'LSANSDI.TTF',
+  color: '0xFCCE14',
+  lines: [
+    { text: null, size: 150, outline: 6, top: -112 },
+    { text: 'Ambience', size: 88, outline: 4, top: 44 },
+  ],
+})
+
 /** The bar text settings that are no longer a project's to set. */
 export const SHARED_TEXT_KEYS = ['mode', 'transition', 'fade', 'hold', 'gap', 'speed', 'separator']
 

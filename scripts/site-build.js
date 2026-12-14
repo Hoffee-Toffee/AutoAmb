@@ -27,13 +27,26 @@ import { ffmpegPath } from '../src/utils/ffmpeg.js'
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SITE = path.join(REPO, 'site')
 
-/** The soundscapes the site shows, in order. NZ's credits come from --credits; Dead Space's are GAMES. */
+/**
+ * The soundscapes the site shows, in order. NZ's sounds are credited from --credits; Dead Space's
+ * are the games' (GAMES). pictures: what the stream's picture uses.
+ */
 export const SOUNDSCAPES = [
-  { id: 'nz', name: 'New Zealand bush', state: 'Testing', blurb: 'Native birds, streams and weather from the New Zealand bush.' },
-  { id: 'deadspace', name: 'Dead Space', state: 'Live, testing', blurb: 'A derelict ship, with sounds and music from the Dead Space games.' },
+  {
+    id: 'nz',
+    name: 'New Zealand bush',
+    blurb: 'Native birds, streams and weather from the New Zealand bush.',
+    pictures: [{ title: 'Native podocarp forest along southern West Coast', by: 'Pseudopanax', licence: 'Public domain', url: 'https://commons.wikimedia.org/wiki/File:Native_podocarp_forest_along_southern_West_Coast.jpg', source: 'Wikimedia Commons' }],
+  },
+  {
+    id: 'deadspace',
+    name: 'Dead Space',
+    blurb: 'A derelict ship, with sounds and music from the Dead Space games.',
+    pictures: [{ title: 'Dead Space page background', by: 'Electronic Arts', licence: '© Electronic Arts Inc.', url: 'https://www.ea.com/games/dead-space', source: 'ea.com' }],
+  },
 ]
 
-/** Where Dead Space's sounds come from. */
+/** The Dead Space games the sounds come from, all published by Electronic Arts. */
 export const GAMES = [
   { title: 'Dead Space', year: 2008, studio: 'EA Redwood Shores', music: 'Jason Graves' },
   { title: 'Dead Space 2', year: 2011, studio: 'Visceral Games', music: 'Jason Graves' },
@@ -41,26 +54,18 @@ export const GAMES = [
   { title: 'Dead Space (remake)', year: 2023, studio: 'Motive Studio', music: 'Trevor Gureckis, with Jason Graves’s original score' },
 ]
 
-function gamesHtml() {
-  return `
-    <details class="credits" id="deadspace-credits">
-      <summary><h2>Dead Space</h2><span class="sum">Sounds and music from the Dead Space games</span></summary>
-      <p>Every sound and piece of music in this stream comes from these games, all published by Electronic Arts.</p>
-      <div class="groups">
-        <div class="group">
-          <h3>Games</h3>
-          <ul>${GAMES.map((g) => `
-            <li><i>${esc(g.title)}</i> (${g.year})
-              <span class="meta">Developed by ${esc(g.studio)}. Music by ${esc(g.music)}.</span></li>`).join('')}
-          </ul>
-        </div>
-      </div>
-      <div class="notice">
-        <p>Dead Space and its sounds and music are © Electronic Arts Inc. Dead Space is a trademark of Electronic Arts Inc.</p>
-        <p>AutoAmb is an unofficial fan project. It is not made, endorsed or sponsored by Electronic Arts, and makes no claim to own any of this work. All rights stay with their owners.</p>
-        <p>If you hold rights to any of it and want it removed, <a href="https://github.com/Hoffee-Toffee/AutoAmb/issues">open an issue</a> and it will be taken out.</p>
-      </div>
-    </details>`
+/** Dead Space's credits as groups: the sound effects and the score, by game. */
+export function deadSpaceGroups() {
+  const game = (g) => `<i>${esc(g.title)}</i> (${g.year})`
+  return [
+    { title: 'Sound effects', items: GAMES.map((g) => ({ html: game(g), meta: `${esc(g.studio)} · Electronic Arts` })) },
+    { title: 'Score', items: GAMES.map((g) => ({ html: game(g), meta: `Music by ${esc(g.music)}` })) },
+  ]
+}
+
+/** A short notice under a stream's credits, where its sources need one. */
+const NOTICES = {
+  deadspace: 'Dead Space is © and a trademark of Electronic Arts Inc. AutoAmb is unofficial and not endorsed by Electronic Arts.',
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -85,7 +90,10 @@ export function creditName(c) {
   return null
 }
 
-/** The credits for what a project plays: [{ folder, items }], and a summary. Throws for a file without credits. */
+/** Where a credit comes from, by name. */
+const sourceName = (c) => (/^DOC$/i.test(c.source ?? '') ? 'Department of Conservation (NZ)' : c.source)
+
+/** The credits for what a project plays: [{ source, items }] (most first), and a summary. Throws for a file without credits. */
 export function creditsFor(projectDir, creditsFile) {
   const files = Object.keys(JSON.parse(readFileSync(path.join(projectDir, 'files.json'), 'utf8')))
   const all = JSON.parse(readFileSync(creditsFile, 'utf8'))
@@ -97,17 +105,16 @@ export function creditsFor(projectDir, creditsFile) {
   if (doubt.length) throw new Error(`${doubt.length} file(s) marked doubt are played: ${doubt.join(', ')}`)
   const groups = new Map()
   for (const f of files.sort()) {
-    const folder = f.includes('/') ? f.split('/')[0] : 'Other'
-    if (!groups.has(folder)) groups.set(folder, [])
-    groups.get(folder).push(byFile.get(f))
+    const c = { ...byFile.get(f), folder: f.includes('/') ? f.split('/')[0] : null }
+    if (!groups.has(sourceName(c))) groups.set(sourceName(c), [])
+    groups.get(sourceName(c)).push(c)
   }
   const items = files.map((f) => byFile.get(f))
   const count = (key) => [...items.reduce((m, c) => m.set(key(c), (m.get(key(c)) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1])
   return {
-    groups: [...groups].map(([folder, items]) => ({ folder, items: items.sort((a, b) => a.title.localeCompare(b.title)) })),
+    groups: [...groups].sort((a, b) => b[1].length - a[1].length).map(([source, items]) => ({ source, items: items.sort((a, b) => a.title.localeCompare(b.title)) })),
     total: items.length,
     licences: count((c) => licenceLabel(c.licence)),
-    sources: count((c) => (/^DOC$/i.test(c.source) ? 'Department of Conservation (NZ)' : c.source)),
     shareAlike: items.some((c) => /BY-SA/i.test(licenceLabel(c.licence))),
     people: new Set(items.map(creditName).filter(Boolean)).size,
   }
@@ -130,25 +137,48 @@ export function logoSvg(gearPng) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${S} ${S}"><image href="data:image/png;base64,${readFileSync(gearPng).toString('base64')}" width="${S}" height="${S}"/>${bars}</svg>`
 }
 
-function creditsHtml(s, c) {
-  const list = (pairs, link) => pairs.map(([k, n]) => `${link ? `<a href="${esc(link(k))}">${esc(k)}</a>` : esc(k)} (${n})`).join(', ')
-  const groups = c.groups.map((g) => `
+/** One box of credits: { title, link?, note?, items: [{ html, meta }] }. */
+function groupHtml(g) {
+  return `
         <div class="group">
-          <h3>${esc(g.folder)} <span class="n">${g.items.length}</span></h3>
-          <ul>${g.items.map((i) => {
-            const who = creditName(i)
-            return `
-            <li><a href="${esc(i.sourceUrl ?? i.pageUrl)}">${esc(i.title)}</a>${who ? ` <span class="by">by ${esc(who)}</span>` : ''}
-              <span class="meta">${i.licenceUrl ? `<a href="${esc(i.licenceUrl)}">${esc(licenceLabel(i.licence))}</a>` : esc(licenceLabel(i.licence))} · ${esc(/^DOC$/i.test(i.source) ? 'doc.govt.nz' : i.source)}</span></li>`
-          }).join('')}
+          <h3>${g.link ? `<a href="${esc(g.link)}">${esc(g.title)}</a>` : esc(g.title)} <span class="n">${g.items.length}</span></h3>${g.note ? `
+          <p class="note">${g.note}</p>` : ''}
+          <ul>${g.items.map((i) => `
+            <li>${i.html}${i.meta ? `
+              <span class="meta">${i.meta}</span>` : ''}</li>`).join('')}
           </ul>
-        </div>`).join('')
+        </div>`
+}
+
+const licenceHtml = (c) => (c.licenceUrl ? `<a href="${esc(c.licenceUrl)}">${esc(licenceLabel(c.licence))}</a>` : esc(licenceLabel(c.licence)))
+
+/** A stream's credits: a box that opens, with a group for each source and one for the pictures. */
+function creditsHtml(s, c) {
+  const pictures = { title: 'Pictures', items: s.pictures.map((p) => ({ html: `<a href="${esc(p.url)}">${esc(p.title)}</a> <span class="by">by ${esc(p.by)}</span>`, meta: `${esc(p.licence)} · ${esc(p.source)}` })) }
+  let groups, sum, intro
+  if (c) {
+    groups = c.groups.map((g) => ({
+      title: g.source,
+      link: SOURCE_LINKS[g.source],
+      items: g.items.map((i) => {
+        const who = creditName(i)
+        return { html: `<a href="${esc(i.sourceUrl ?? i.pageUrl)}">${esc(i.title)}</a>${who && who !== g.source ? ` <span class="by">by ${esc(who)}</span>` : ''}`, meta: [licenceHtml(i), i.folder && esc(i.folder)].filter(Boolean).join(' · ') }
+      }),
+    }))
+    sum = `${c.total} recordings by ${c.people} people and organisations`
+    intro = c.shareAlike ? `Some recordings are share-alike, so the stream is shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.` : ''
+  } else {
+    groups = deadSpaceGroups()
+    sum = 'Sounds and music from the Dead Space games'
+    intro = 'Every sound and piece of music in this stream comes from these games, all published by Electronic Arts.'
+  }
   return `
     <details class="credits" id="${esc(s.id)}-credits">
-      <summary><h2>${esc(s.name)}</h2><span class="sum">${c.total} recordings by ${c.people} people and organisations</span></summary>
-      <p class="muted">Licences: ${list(c.licences)}. Sources: ${list(c.sources, (k) => SOURCE_LINKS[k] ?? '#')}.${c.shareAlike ? ` Some are share-alike, so the stream is shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.` : ''}</p>
-      <div class="groups">${groups}
-      </div>
+      <summary><h2>${esc(s.name)}</h2><span class="sum">${sum}</span></summary>${intro ? `
+      <p class="muted">${intro}</p>` : ''}
+      <div class="groups">${[...groups, pictures].map(groupHtml).join('')}
+      </div>${NOTICES[s.id] ? `
+      <p class="notice">${esc(NOTICES[s.id])}</p>` : ''}
     </details>`
 }
 
@@ -179,14 +209,14 @@ export function build({ out, credits = {} }) {
   copyFileSync(path.join(REPO, 'src', 'stream', 'logoMotion.js'), path.join(out, 'logoMotion.js'))
   for (const f of ['style.css', 'site.js']) copyFileSync(path.join(SITE, f), path.join(out, f))
 
-  const cards = SOUNDSCAPES.map((s) => `
+  const shown = SOUNDSCAPES.filter((s) => s.id === 'deadspace' || credits[s.id])
+  const cards = shown.map((s) => `
         <article class="card">
-          <p class="state">${esc(s.state)}</p>
           <h3>${esc(s.name)}</h3>
           <p>${esc(s.blurb)}</p>
-          ${credits[s.id] || s.id === 'deadspace' ? `<a href="#${esc(s.id)}-credits">Credits</a>` : ''}
+          <a href="#${esc(s.id)}-credits">Credits</a>
         </article>`).join('')
-  const sections = SOUNDSCAPES.map((s) => (s.id === 'deadspace' ? gamesHtml() : credits[s.id] ? creditsHtml(s, credits[s.id]) : '')).join('')
+  const sections = shown.map((s) => creditsHtml(s, credits[s.id])).join('')
   // ?v=<hash> on each file, so a browser never pairs a new page with an old script or style
   const v = (f) => `${f}?v=${createHash('sha1').update(readFileSync(path.join(out, f))).digest('hex').slice(0, 8)}`
   const html = readFileSync(path.join(SITE, 'index.html'), 'utf8')

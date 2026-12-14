@@ -254,7 +254,7 @@ export function visualsFor(config, stream = {}) {
   const v = config.visuals ?? {}
   let layers = v.layers ?? []
   if (stream.background === 'still') layers = layers.map(({ file, opacity }) => ({ file, ...(opacity != null ? { opacity } : {}) }))
-  return { loop: v.loop ?? DEFAULT_LOOP, layers, bar: brandBar(v.bar) }
+  return { loop: v.loop ?? DEFAULT_LOOP, layers, ...(v.heading ? { heading: v.heading } : {}), bar: brandBar(v.bar) }
 }
 
 // ── checks ──

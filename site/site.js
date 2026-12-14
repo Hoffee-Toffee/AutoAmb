@@ -1,15 +1,15 @@
 // The AutoAmb site: the logo as the streams draw it (logoMotion.js, the same code):
-// the gear turning, the four bars breathing. Until it's drawn, the canvas shows img/logo.svg.
+// the gear turning, the four bars breathing, always (as on the streams). Until it's drawn, the
+// canvas shows img/logo.svg.
 // A link to a stream's credits (#<id>-credits) opens them.
 import { gearAngle, barHeights } from './logoMotion.js'
 
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 const gear = new Image()
 gear.src = 'img/gear.png'
 const canvas = document.querySelector('canvas.gear')
 
 function draw(now) {
-  const t = still ? 0 : now / 1000
+  const t = now / 1000
   const ctx = canvas.getContext('2d')
   const S = canvas.width
   ctx.clearRect(0, 0, S, S)
@@ -45,7 +45,7 @@ function draw(now) {
     capsule(r)
     ctx.fill()
   })
-  if (!still) requestAnimationFrame(draw)
+  requestAnimationFrame(draw)
 }
 requestAnimationFrame(draw)
 

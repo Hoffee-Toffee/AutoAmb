@@ -37,6 +37,7 @@ import { ffmpegPath } from '../utils/ffmpeg.js'
 import { BAR_YELLOW, LOOP_SECONDS, decodeRgba, renderLogo } from './visuals.js'
 import { KEYFRAME_SECONDS, barGeometry, expandText, findFont, streamAssetsDir, tickerPeriod } from './config.js'
 import { titleFor } from './logoTitle.js'
+import { HEADING } from './brand.js'
 import { projectId } from './slot.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -58,10 +59,32 @@ export function resolveFont(font, dir) {
   return font ? findFont(font, dir) : ASSETS.font
 }
 
+let warnedHeading = false
+
+/**
+ * The heading's lines, as HEADING draws them: [{ text, filter(file) }]. Each line is padded with a
+ * space at both ends: drawtext clips to the advance box, which cuts an italic's last letter.
+ */
+export function headingLines({ heading, font, height, project = '' }) {
+  const k = height / 1080
+  return HEADING.lines.map((l) => ({
+    text: ` ${l.text ?? expandText(heading, { project })} `,
+    filter: (file) =>
+      `drawtext=fontfile=${filterPath(font)}:textfile=${filterPath(file)}:expansion=none:fontsize=${Math.round(l.size * k)}:fontcolor=${HEADING.color}:borderw=${Math.max(1, Math.round(l.outline * k))}:bordercolor=black:y_align=font:x='(w-tw)/2':y='h/3+(${Math.round(l.top * k)})'`,
+  }))
+}
+
 /** The bar's assets for these visuals: the shared logo, and the font stream.json asks for (else the bundled one). */
 export function assetsFor(visuals, dir) {
   // The title: the original image unless bar.logo.subtext asks for other version text (logoTitle.js).
-  return { ...ASSETS, title: titleFor(visuals, dir), font: resolveFont(visuals?.bar?.font, dir) ?? ASSETS.font }
+  // The heading's font (brand.js): when it isn't on this machine, no heading (warned once).
+  let headingFont = null
+  if (visuals?.heading) {
+    headingFont = findFont(HEADING.font, dir)
+    if (!headingFont && !warnedHeading) console.warn(`No font ${HEADING.font} here: the picture has no heading (install it, or a content release ships it)`)
+    warnedHeading ||= !headingFont
+  }
+  return { ...ASSETS, title: titleFor(visuals, dir), font: resolveFont(visuals?.bar?.font, dir) ?? ASSETS.font, headingFont }
 }
 
 /**
@@ -316,6 +339,7 @@ export function loopKey({ visuals, dir, project = '', size, fps, videoBitrate, p
       title: fileHash(assets.title),
       gear: fileHash(assets.gear),
       font: fileHash(assets.font),
+      headingFont: assets.headingFont ? fileHash(assets.headingFont) : null,
     }),
   )
   return h.digest('hex').slice(0, 16)
@@ -385,6 +409,17 @@ export async function buildLoop({
       st.push(`[${cur}][l${i}]overlay=0:0:format=rgb[c${i + 1}]`)
       cur = `c${i + 1}`
     })
+    // The heading, over the layers.
+    if (visuals.heading && assets.headingFont) {
+      const filters = []
+      for (const [j, l] of headingLines({ heading: visuals.heading, font: assets.headingFont, height: H, project }).entries()) {
+        const f = path.join(work, `heading-${j}.txt`)
+        await fs.writeFile(f, l.text)
+        filters.push(l.filter(f))
+      }
+      st.push(`[${cur}]${filters.join(',')}[hd]`)
+      cur = 'hd'
+    }
     // The bar, in RGB (on YUV the yellow comes out wrong; see visuals.js).
     st.push(`[${cur}]format=rgb24,drawbox=x=0:y=${H - g.barHeight}:w=${W}:h=${g.barHeight}:color=${BAR_YELLOW}:t=fill[bar]`)
     cur = 'bar'

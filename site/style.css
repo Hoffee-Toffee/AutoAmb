@@ -35,7 +35,6 @@ section { padding: 3rem 0; border-top: 1px solid var(--line); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.25rem; }
 .card { border: 1px solid var(--line); border-left: 4px solid var(--purple); border-radius: 8px; padding: 1.25rem 1.4rem; }
 .card p { margin-bottom: .6em; }
-.state { font-size: .85rem; color: var(--yellow); text-transform: uppercase; letter-spacing: .08em; margin-bottom: .3em; }
 
 .credits { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 1.25rem; padding: 0 1.4rem; scroll-margin-top: 1rem; }
 .credits[open] { padding-bottom: 1.2rem; }
@@ -56,8 +55,12 @@ section { padding: 3rem 0; border-top: 1px solid var(--line); }
 .group li a:hover { color: var(--yellow); }
 .group .meta { display: block; color: var(--muted); font-size: .85rem; }
 .group .meta a { color: var(--muted); }
-.notice { border-left: 4px solid var(--yellow); padding: .4rem 1.2rem; margin-top: .25rem; font-size: .95rem; color: var(--muted); }
-.notice p:last-child { margin: 0; }
+.group h3 a { color: var(--yellow); text-decoration: none; }
+.group h3 a:hover { text-decoration: underline; }
+.group .note { font-size: .9rem; color: var(--muted); margin: 0 0 .3em; }
+.notice { border-left: 4px solid var(--yellow); padding: .2rem 1rem; margin: .25rem 0 0; font-size: .95rem; color: var(--muted); }
+.rights { margin-top: 2rem; color: var(--muted); font-size: .95rem; max-width: 46rem; }
+.rights h3 { color: var(--text); }
 
 footer { text-align: center; padding: 2rem 1.5rem 3rem; border-top: 1px solid var(--line); font-size: .95rem; }
 

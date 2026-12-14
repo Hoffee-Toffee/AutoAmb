@@ -20,6 +20,11 @@
           "x-unit": "s",
           "description": "Loop length in seconds (default 120). A multiple of 15 (the logo's period); every motion's period must divide it."
         },
+        "heading": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "The stream's name over the picture, with \"Ambience\" under it: the logo's font, yellow, centred, about a third of the way down. The look is the same for every stream (src/stream/brand.js). {project}: the project's name."
+        },
         "layers": {
           "type": "array",
           "description": "Images drawn bottom to top, each with optional motions.",

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'url'
 import { loadAudioFiles, normalizeSets } from '../src/utils/audio.js'
 import { findFont, readStreamConfig } from '../src/stream/config.js'
 import { SUBTEXT, titleAsset } from '../src/stream/logoTitle.js'
-import { SUBTEXT as VERSION_TEXT } from '../src/stream/brand.js'
+import { HEADING, SUBTEXT as VERSION_TEXT } from '../src/stream/brand.js'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -21,7 +21,8 @@ export function hostFonts(projectDir) {
   const { config } = readStreamConfig(projectDir)
   const bar = config.visuals?.bar ?? {}
   // The logo's version text is drawn ahead (assets/titles/, scripts/make-title.js); Lucida only if it isn't.
-  const wanted = [bar.font, existsSync(titleAsset(VERSION_TEXT)) ? null : SUBTEXT.font].filter(Boolean)
+  // The heading (visuals.heading) is drawn on the host, in the logo's font.
+  const wanted = [bar.font, existsSync(titleAsset(VERSION_TEXT)) ? null : SUBTEXT.font, config.visuals?.heading ? HEADING.font : null].filter(Boolean)
   const shipped = path.join(ROOT, 'assets', 'fonts')
   const files = []
   const missing = []
