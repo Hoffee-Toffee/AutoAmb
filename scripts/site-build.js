@@ -21,7 +21,7 @@ import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { createHash } from 'crypto'
 import { writeTitleWithoutSubtext } from '../src/stream/logoTitle.js'
-import { barHeights } from '../src/stream/logoMotion.js'
+import { BAR_FRAMES, LOOP_SECONDS, barHeights } from '../src/stream/logoMotion.js'
 import { ffmpegPath } from '../src/utils/ffmpeg.js'
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -36,7 +36,7 @@ export const SOUNDSCAPES = [
     id: 'nz',
     name: 'New Zealand bush',
     blurb: 'Native birds, streams and weather from the New Zealand bush.',
-    pictures: [{ title: 'Native podocarp forest along southern West Coast', by: 'Pseudopanax', licence: 'Public domain', url: 'https://commons.wikimedia.org/wiki/File:Native_podocarp_forest_along_southern_West_Coast.jpg', source: 'Wikimedia Commons' }],
+    pictures: [{ title: 'Doubtful Sound - Patea', by: 'lumoplank', licence: 'CC0', url: 'https://commons.wikimedia.org/wiki/File:Doubtful_Sound_-_Patea_-_DoubtfulSound9083.jpg', source: 'Wikimedia Commons' }],
   },
   {
     id: 'deadspace',
@@ -127,20 +127,36 @@ const SOURCE_LINKS = {
   'Internet Archive': 'https://archive.org/',
 }
 
-/** The logo (the gear with its four bars, as at the start of the streams' loop) as an SVG, for the favicon and before the page draws it. */
-export function logoSvg(gearPng) {
+/**
+ * The logo as an SVG: the gear with its four bars. Still (the favicon): as at the start of the
+ * streams' loop, the gear inlined. Animated (the page's logo): the streams' motion (logoMotion.js)
+ * as SVG animation, so it moves without a script: the gear turns 45° each 15 s with the logo's
+ * overshoot, each bar breathes through its keyframes. gear: the image's href.
+ */
+export function logoSvg(gear, { animated = false, attrs = '' } = {}) {
   const S = 400, box = 0.6 * S, w = 0.1 * S, r = w / 2, o = 0.02 * S, left = S / 2 - box / 2, step = (box - w) / 3
-  const bars = barHeights(0).map((hf, i) => {
-    const x = left + i * step, h = hf * box, y = S / 2 - h / 2
-    return `<rect x="${x - o}" y="${y - o}" width="${w + 2 * o}" height="${h + 2 * o}" rx="${r + o}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#fcce14"/>`
+  const num = (n) => +n.toFixed(2)
+  const rect = (x, h, pad, fill, period, frames) => {
+    const a = (attr, f) => `<animate attributeName="${attr}" dur="${period}s" repeatCount="indefinite" calcMode="spline" keyTimes="${frames.map(([p]) => p / 100).join(';')}" keySplines="${frames.slice(1).map(() => '.42 0 .58 1').join(';')}" values="${frames.map(([, v]) => num(f(v))).join(';')}"/>`
+    const H = (v) => (v / 100) * box + 2 * pad
+    const Y = (v) => S / 2 - H(v) / 2
+    const h0 = frames[0][1]
+    return `<rect x="${num(x - pad)}" y="${num(Y(h0))}" width="${num(w + 2 * pad)}" height="${num(H(h0))}" rx="${num(r + pad)}"${fill ? ` fill="${fill}"` : ''}>${animated ? a('height', H) + a('y', Y) : ''}</rect>`
+  }
+  const bars = BAR_FRAMES.map(([period, frames], i) => {
+    const x = left + i * step
+    const still = [[0, barHeights(0)[i] * 100]]
+    const f = animated ? frames : still
+    return rect(x, 0, o, null, period, f) + rect(x, 0, 0, '#fcce14', period, f)
   }).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${S} ${S}"><image href="data:image/png;base64,${readFileSync(gearPng).toString('base64')}" width="${S}" height="${S}"/>${bars}</svg>`
+  const spin = animated ? `<style>.cog{transform-origin:${S / 2}px ${S / 2}px;animation:spin ${LOOP_SECONDS}s cubic-bezier(.68,-.55,.27,1.55) infinite}@keyframes spin{from{transform:rotate(0)}to{transform:rotate(45deg)}}</style>` : ''
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${S} ${S}"${attrs}>${spin}<image class="cog" href="${gear}" width="${S}" height="${S}"/>${bars}</svg>`
 }
 
 /** One box of credits: { title, link?, note?, items: [{ html, meta }] }. */
 function groupHtml(g) {
   return `
-        <div class="group">
+        <div class="group${g.wide ? ' wide' : ''}">
           <h3>${g.link ? `<a href="${esc(g.link)}">${esc(g.title)}</a>` : esc(g.title)} <span class="n">${g.items.length}</span></h3>${g.note ? `
           <p class="note">${g.note}</p>` : ''}
           <ul>${g.items.map((i) => `
@@ -151,6 +167,14 @@ function groupHtml(g) {
 }
 
 const licenceHtml = (c) => (c.licenceUrl ? `<a href="${esc(c.licenceUrl)}">${esc(licenceLabel(c.licence))}</a>` : esc(licenceLabel(c.licence)))
+
+/** Which groups span the width: those of more than six, and a small group that would sit alone. */
+function widths(groups) {
+  const out = groups.map((g) => ({ ...g, wide: g.items.length > 6 }))
+  const small = out.filter((g) => !g.wide)
+  if (small.length === 1) small[0].wide = true
+  return out
+}
 
 /** A stream's credits: a box that opens, with a group for each source and one for the pictures. */
 function creditsHtml(s, c) {
@@ -176,7 +200,7 @@ function creditsHtml(s, c) {
     <details class="credits" id="${esc(s.id)}-credits">
       <summary><h2>${esc(s.name)}</h2><span class="sum">${sum}</span></summary>${intro ? `
       <p class="muted">${intro}</p>` : ''}
-      <div class="groups">${[...groups, pictures].map(groupHtml).join('')}
+      <div class="groups">${widths([...groups, pictures]).map(groupHtml).join('')}
       </div>${NOTICES[s.id] ? `
       <p class="notice">${esc(NOTICES[s.id])}</p>` : ''}
     </details>`
@@ -205,8 +229,7 @@ export function build({ out, credits = {} }) {
   scaled(full, path.join(out, 'img', 'title.png'), 1200, { trim: true })
   rmSync(full)
   scaled(path.join(REPO, 'assets', 'autoamb-gear.png'), path.join(out, 'img', 'gear.png'), 400)
-  writeFileSync(path.join(out, 'img', 'logo.svg'), logoSvg(path.join(out, 'img', 'gear.png')))
-  copyFileSync(path.join(REPO, 'src', 'stream', 'logoMotion.js'), path.join(out, 'logoMotion.js'))
+  writeFileSync(path.join(out, 'img', 'logo.svg'), logoSvg(`data:image/png;base64,${readFileSync(path.join(out, 'img', 'gear.png')).toString('base64')}`))
   for (const f of ['style.css', 'site.js']) copyFileSync(path.join(SITE, f), path.join(out, f))
 
   const shown = SOUNDSCAPES.filter((s) => s.id === 'deadspace' || credits[s.id])
@@ -220,6 +243,7 @@ export function build({ out, credits = {} }) {
   // ?v=<hash> on each file, so a browser never pairs a new page with an old script or style
   const v = (f) => `${f}?v=${createHash('sha1').update(readFileSync(path.join(out, f))).digest('hex').slice(0, 8)}`
   const html = readFileSync(path.join(SITE, 'index.html'), 'utf8')
+    .replace('<!--LOGO-->', logoSvg('{{v:img/gear.png}}', { animated: true, attrs: ' class="gear" aria-hidden="true"' }))
     .replace(/\{\{v:([^}]+)\}\}/g, (_, f) => v(f))
     .replace('<!--CARDS-->', cards)
     .replace('<!--CREDITS-->', sections)

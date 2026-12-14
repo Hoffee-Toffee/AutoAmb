@@ -23,6 +23,7 @@ import { migrateStream } from '../../src/stream/migrate.js'
 import { startPhase, breatheAt, breatheLevels, phaseAt } from '../../src/stream/loop.js'
 import { secretsDir, secretPaths, maskSecrets } from '../../src/stream/secrets.js'
 import { debugPanelSvg } from '../../src/stream/debugPanel.js'
+import { barLayout } from '../../src/stream/visuals.js'
 
 const DEADSPACE = path.join(REPO, 'projects/deadspace')
 const temps = []
@@ -175,9 +176,10 @@ describe('checks, each with a fix', () => {
 
   test('the bar geometry matches visuals.js at 1080p', () => {
     const g = barGeometry([1920, 1080])
-    expect(g).toMatchObject({ logo: 64, pad: 16, barHeight: 96, x: 24, y: 1000 })
+    expect(g).toMatchObject({ logo: 80, pad: 20, barHeight: 120, x: 28, y: 980 })
+    expect(barLayout({ width: 1920, height: 1080 })).toMatchObject({ logo: g.logo, barHeight: g.barHeight, x: g.x, y: g.y })
     expect(g.text.x).toBeGreaterThan(g.x + g.logo * 6)
-    expect(g.text.x + g.text.width).toBe(1920 - 24)
+    expect(g.text.x + g.text.width).toBe(1920 - 28)
   })
 })
 

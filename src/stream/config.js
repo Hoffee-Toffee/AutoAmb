@@ -15,7 +15,7 @@ import { existsSync, readFileSync, readdirSync } from 'fs'
 import path from 'path'
 import { REPO, checkStreamJson } from '../project/load.js'
 import { projectId } from './slot.js'
-import { brandBar, sharedSettingsSet } from './brand.js'
+import { BAR, brandBar, sharedSettingsSet } from './brand.js'
 
 export const DEFAULT_LOOP = 120
 /** The logo's own period (visuals.js LOOP_SECONDS): a loop must be a multiple of it. */
@@ -297,8 +297,8 @@ export const expandText = (line, { project = '' } = {}) => line.replaceAll('{pro
  */
 export function barGeometry([width, height]) {
   const k = height / 1080
-  const logo = Math.round(64 * k)
-  const pad = Math.round(16 * k)
+  const logo = Math.round(BAR.logo * k)
+  const pad = Math.round((BAR.logo / 4) * k)
   const barHeight = logo + 2 * pad
   const x = pad + Math.round(8 * k)
   const titleWidth = Math.round(logo * (9024 / 1501)) // assets/autoamb-title.png's aspect

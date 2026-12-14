@@ -39,13 +39,14 @@ function keyframed(period, frames) {
   }
 }
 
-// Bar heights (% of the waveform box), from the logo's CSS.
-const BARS = [
-  keyframed(7.5, [[0, 50], [35, 55], [50, 50], [90, 45], [100, 50]]),
-  keyframed(7.5, [[0, 90], [25, 80], [40, 90], [70, 95], [100, 90]]),
-  keyframed(5, [[0, 30], [25, 35], [50, 30], [75, 25], [100, 30]]),
-  keyframed(7.5, [[0, 60], [20, 65], [40, 60], [75, 55], [100, 60]]),
+/** Bar heights (% of the waveform box), from the logo's CSS: [period s, [[percent, height]]] per bar. */
+export const BAR_FRAMES = [
+  [7.5, [[0, 50], [35, 55], [50, 50], [90, 45], [100, 50]]],
+  [7.5, [[0, 90], [25, 80], [40, 90], [70, 95], [100, 90]]],
+  [5, [[0, 30], [25, 35], [50, 30], [75, 25], [100, 30]]],
+  [7.5, [[0, 60], [20, 65], [40, 60], [75, 55], [100, 60]]],
 ]
+const BARS = BAR_FRAMES.map(([period, frames]) => keyframed(period, frames))
 
 /** Gear angle in degrees at time t: 0 → 45 each 15 s, with overshoot. */
 export const gearAngle = (t) => 45 * gearEase((((t % LOOP_SECONDS) + LOOP_SECONDS) % LOOP_SECONDS) / LOOP_SECONDS)

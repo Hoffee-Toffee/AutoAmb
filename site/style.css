@@ -24,7 +24,7 @@ a:hover { color: #fff; }
 
 .hero { display: grid; justify-items: center; text-align: center; padding: clamp(3rem, 12vh, 8rem) 1.5rem 2rem; }
 .logo { display: flex; align-items: center; gap: clamp(.5rem, 2vw, 1.2rem); margin: 0 0 1rem; }
-.logo .gear { width: clamp(80px, 14vw, 150px); height: auto; background: center / contain no-repeat; }
+.logo .gear { width: clamp(80px, 14vw, 150px); height: auto; }
 .logo .title { width: clamp(220px, 50vw, 560px); height: auto; }
 .tagline { font-size: clamp(1.2rem, 2.6vw, 1.6rem); color: var(--muted); margin: 0; }
 
@@ -44,13 +44,18 @@ section { padding: 3rem 0; border-top: 1px solid var(--line); }
 .credits[open] summary::after { content: '−'; }
 .credits summary h2 { margin: 0; font-size: clamp(1.4rem, 3vw, 1.8rem); }
 .credits .sum { color: var(--muted); font-size: 1rem; }
-.groups { columns: 2 22rem; column-gap: 1.25rem; }
-.group { break-inside: avoid; border: 1px solid var(--line); border-radius: 10px; padding: .5rem 1.1rem .7rem; margin: 0 0 1.25rem; }
+/* Small groups side by side; a group of more than six spans the width, its list in columns. */
+.groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); grid-auto-flow: dense; gap: 1rem; margin-bottom: 1rem; }
+.group { border: 1px solid var(--line); border-radius: 10px; padding: .5rem 1.1rem .7rem; }
+.group.wide { grid-column: 1 / -1; }
+.group.wide ul { columns: 17rem; column-gap: 2rem; }
+.group.wide li { break-inside: avoid; }
 .group h3 { margin: .4em 0 .2em; color: var(--yellow); display: flex; justify-content: space-between; align-items: baseline; }
 .group .n { color: var(--muted); font: 300 .9rem var(--body); }
 .group ul { list-style: none; padding: 0; margin: 0; }
 .group li { padding: .4rem 0; border-top: 1px solid #1c2254; font-size: 1rem; line-height: 1.4; }
-.group li:first-child { border-top: 0; }
+.group li:first-child, .group.wide li { border-top: 0; }
+.group.wide li { border-bottom: 1px solid #1c2254; }
 .group li a { color: var(--text); }
 .group li a:hover { color: var(--yellow); }
 .group .meta { display: block; color: var(--muted); font-size: .85rem; }

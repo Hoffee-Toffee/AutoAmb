@@ -52,6 +52,7 @@ describe('site credits', () => {
     expect(html).toMatch(/<h3>Pictures /)
     expect(html).toMatch(/trademark of Electronic Arts Inc/)
     expect(html).toMatch(/class="rights"/)
+    expect(html).toMatch(/<animate attributeName="height"/) // the logo moves by itself
     expect(html).not.toMatch(/class="state"/)
     expect(html).not.toMatch(/v0\.\d|planned|\{\{/)
     expect(html).toMatch(/<details class="credits" id="nz-credits">/)

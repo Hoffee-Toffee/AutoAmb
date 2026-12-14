@@ -39,6 +39,9 @@ export const HEADING = Object.freeze({
   ],
 })
 
+/** The bar's size: the logo's height in px at 1080 high (the bar is the logo and a margin of a quarter of it above and below). */
+export const BAR = { logo: 80 }
+
 /** The bar text settings that are no longer a project's to set. */
 export const SHARED_TEXT_KEYS = ['mode', 'transition', 'fade', 'hold', 'gap', 'speed', 'separator']
 

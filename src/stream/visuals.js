@@ -18,6 +18,7 @@ import { promises as fs } from 'fs'
 import path from 'path'
 import { ffmpegPath } from '../utils/ffmpeg.js'
 import { LOOP_SECONDS, barHeights, gearAngle } from './logoMotion.js'
+import { BAR } from './brand.js'
 
 export { cubicBezier, gearAngle, barHeights } from './logoMotion.js'
 
@@ -28,16 +29,17 @@ export { LOOP_SECONDS }
 /**
  * Where things sit for a given frame size (1080p by default). The icon and
  * title are `logo` px tall; the bar is that plus `pad` above and below,
- * so more padding grows the bar rather than shrinking the logo.
+ * so more padding grows the bar rather than shrinking the logo. The default size is the shared
+ * one (brand.js BAR), scaled with the height, as config.js barGeometry places it.
  */
-export function barLayout({ width = 1920, height = 1080, logo = 64, pad = 16 } = {}) {
+export function barLayout({ width = 1920, height = 1080, logo = Math.round((BAR.logo * height) / 1080), pad = Math.round((BAR.logo / 4) * (height / 1080)) } = {}) {
   const barHeight = logo + 2 * pad
   return {
     width,
     height,
     barHeight,
     logo, // gear size and title height
-    x: pad + 8,
+    x: pad + Math.round((8 * height) / 1080),
     y: height - barHeight + pad,
   }
 }
