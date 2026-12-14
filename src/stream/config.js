@@ -15,6 +15,7 @@ import { existsSync, readFileSync, readdirSync } from 'fs'
 import path from 'path'
 import { REPO, checkStreamJson } from '../project/load.js'
 import { projectId } from './slot.js'
+import { brandBar, sharedSettingsSet } from './brand.js'
 
 export const DEFAULT_LOOP = 120
 /** The logo's own period (visuals.js LOOP_SECONDS): a loop must be a multiple of it. */
@@ -248,12 +249,12 @@ export function streamSettings(config, name = 'main') {
   return { ...STREAM_DEFAULTS, ...s, youtube: { ...(s.youtube ?? {}) }, name }
 }
 
-/** The visuals with defaults; for background "still", the layers without motion. */
+/** The visuals with defaults and the shared parts (brand.js); for background "still", the layers without motion. */
 export function visualsFor(config, stream = {}) {
   const v = config.visuals ?? {}
   let layers = v.layers ?? []
   if (stream.background === 'still') layers = layers.map(({ file, opacity }) => ({ file, ...(opacity != null ? { opacity } : {}) }))
-  return { loop: v.loop ?? DEFAULT_LOOP, layers, bar: v.bar ?? {} }
+  return { loop: v.loop ?? DEFAULT_LOOP, layers, bar: brandBar(v.bar) }
 }
 
 // ── checks ──
@@ -379,7 +380,8 @@ export function checkStreamConfig(config, { dir = null, project = '' } = {}) {
   if (v.bar?.font && !findFont(v.bar.font, dir)) {
     warn('visuals.bar.font', `no font ${v.bar.font} in ${fontDirs(dir).map((d) => path.relative(REPO, d) || d).join(', ')}: the bundled DejaVu Sans Bold is used`)
   }
-  const text = v.bar?.text
+  for (const where of sharedSettingsSet(v.bar)) warn(where, 'the same for every stream now (src/stream/brand.js): this is ignored, remove it')
+  const text = brandBar(v.bar).text
   if (text) {
     const where = 'visuals.bar.text'
     const lines = (text.lines ?? []).map((l) => expandText(l, { project }))
@@ -394,7 +396,7 @@ export function checkStreamConfig(config, { dir = null, project = '' } = {}) {
           const w = measureText(l, font, g.text.fontSize)
           if (w > room) {
             const over = Math.ceil(((w - room) / w) * [...l].length)
-            err(where, `"${l}" is too long for the bar${tag}: ${w} px of ${room} → about ${over} characters fewer, or use mode "ticker"`)
+            err(where, `"${l}" is too long for the bar${tag}: ${w} px of ${room} → about ${over} characters fewer, or split it into two lines`)
           }
         }
         if (text.mode === 'static' && lines.length > 1) warn(where, `static shows only the first line → use mode "rotate" for ${lines.length} lines`)
@@ -413,15 +415,9 @@ export function checkStreamConfig(config, { dir = null, project = '' } = {}) {
       const cycle = lines.length * slot
       const bad = fpsList.some((fps) => !dividesLoop(cycle, loop, fps))
       if (bad) {
-        // Line lengths that make the cycle divide the loop.
-        const ok = divisors(loop)
-          .filter((c) => c % lines.length === 0)
-          .map((c) => +(c / lines.length - extra).toFixed(3))
-          .filter((h) => h > 0)
-        const hold = text.hold ?? 20
-        const near = [ok.filter((x) => x < hold).at(-1), ok.find((x) => x > hold)].filter((x) => x != null)
-        const parts = [extra ? `${takes ? `${takes} + ` : ''}${hold}${takes ? ` + ${takes}` : ''}${text.gap ? ` + gap ${text.gap}` : ''}` : `${hold}`]
-        err(where, `${lines.length} lines × (${parts[0]}) s = ${+cycle.toFixed(3)} s doesn't divide the ${loop} s loop → each line ${near.join(' or ')} s`)
+        // The timing is shared (brand.js): the loop has to fit the lines.
+        const loops = [1, 2, 3, 4].map((k) => k * Math.max(cycle, LOGO_PERIOD)).filter((x) => x % LOGO_PERIOD === 0 && fpsList.every((fps) => dividesLoop(cycle, x, fps)))
+        err(where, `${lines.length} lines take ${+cycle.toFixed(3)} s (${+slot.toFixed(3)} s each), which doesn't divide the ${loop} s loop → visuals.loop ${loops.slice(0, 2).join(' or ')}`)
       }
     }
   }

@@ -136,19 +136,27 @@ describe('checks, each with a fix', () => {
     expect(e.map((x) => x.message).join('\n')).toMatch(/100 s isn't a multiple of the logo's 15 s → 90 or 105/)
   })
 
-  test('rotate: lines × (transition + line + transition) must divide the loop', () => {
-    const e = errorsOf(base({ bar: { text: { mode: 'rotate', hold: 25, lines: ['a', 'b', 'c'] } } }))
-    expect(e[0].message).toContain("3 lines × (0.6 + 25 + 0.6) s = 78.6 s doesn't divide the 120 s loop → each line 18.8 or 38.8 s")
-    expect(errorsOf(base({ bar: { text: { mode: 'rotate', hold: 18.8, lines: ['a', 'b', 'c'] } } }))).toEqual([])
-    expect(errorsOf(base({ bar: { text: { mode: 'rotate', hold: 20, transition: 'cut', lines: ['a', 'b', 'c'] } } }))).toEqual([])
+  test('several lines take turns, 15 s each (brand.js): they must divide the loop', () => {
+    const e = errorsOf(base({ bar: { text: { lines: ['a', 'b', 'c'] } } }))
+    expect(e[0].message).toContain("3 lines take 45 s (15 s each), which doesn't divide the 120 s loop → visuals.loop 45 or 90")
+    expect(errorsOf(base({ loop: 90, bar: { text: { lines: ['a', 'b', 'c'] } } }))).toEqual([])
+    expect(errorsOf(base({ bar: { text: { lines: ['a', 'b', 'c', 'd'] } } }))).toEqual([])
   })
 
-  test('text too long for its mode', () => {
+  test('the logo, its version and the text timing are shared: a project setting them is told', () => {
+    const p = checkStreamConfig({ visuals: { loop: 120, layers: [], bar: { logo: { subtext: '(v9)' }, text: { mode: 'ticker', hold: 3, lines: ['a', 'b'] } } } })
+    const w = p.filter((x) => x.level === 'warning').map((x) => x.where)
+    expect(w).toEqual(expect.arrayContaining(['visuals.bar.text.mode', 'visuals.bar.text.hold', 'visuals.bar.logo']))
+    const v = visualsFor({ visuals: { bar: { logo: { subtext: '(v9)' }, text: { mode: 'ticker', hold: 3, lines: ['a', 'b'] } } } })
+    expect(v.bar.text).toMatchObject({ mode: 'rotate', fade: 2.5, hold: 7.5, gap: 2.5, lines: ['a', 'b'] })
+    expect(v.bar.logo.subtext).toMatch(/^\(v\d+\.\d+\)$/)
+    expect(visualsFor({ visuals: { bar: { text: { lines: ['one'] } } } }).bar.text).toEqual({ mode: 'static', lines: ['one'] })
+  })
+
+  test('text too long for the bar', () => {
     const long = 'x'.repeat(200)
-    expect(errorsOf(base({ bar: { text: { mode: 'static', lines: [long] } } }))[0].message).toMatch(/too long for the bar.*use mode "ticker"/)
-    const ticker = errorsOf(base({ bar: { text: { mode: 'ticker', speed: 'slow', lines: Array(20).fill('a fairly long line of ticker text') } } }))
-    expect(ticker[0].message).toMatch(/this text needs a \d+ s loop/)
-    expect(errorsOf(base({ bar: { text: { mode: 'ticker', lines: ['short', 'lines'] } } }))).toEqual([])
+    expect(errorsOf(base({ bar: { text: { lines: [long] } } }))[0].message).toMatch(/too long for the bar.*split it into two lines/)
+    expect(errorsOf(base({ bar: { text: { lines: ['short', 'lines'] } } }))).toEqual([])
   })
 
   test('the ticker period divides the loop and is near the speed aimed for', () => {

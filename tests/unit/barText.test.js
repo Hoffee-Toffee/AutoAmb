@@ -24,13 +24,11 @@ describe('rotating bar text', () => {
     expect(slide).toContain('/30,0,1)') // 1 s at 30 fps
     expect(slide.match(/:y=/g)).toHaveLength(1)
   })
-  test('lines × (transition + line + transition + gap) must divide the loop, with line lengths that fit', () => {
-    // 3 × (0.6 + 30 + 0.6 + 5) = 108.6 s: no; the fix offers lines of 33.8 s (3 × 40 s)
-    const config = { visuals: { loop: 120, layers: [], bar: { text: { mode: 'rotate', lines, hold: 30, gap: 5 } } }, streams: { main: {} } }
+  test('lines × 15 s (the shared timing) must divide the loop, with loops that fit', () => {
+    const config = { visuals: { loop: 120, layers: [], bar: { text: { lines } } }, streams: { main: {} } }
     const bad = checkStreamConfig(config, {}).find((x) => x.level === 'error')
-    expect(bad.message).toContain('0.6 + 30 + 0.6 + gap 5')
-    expect(bad.message).toMatch(/each line .*33\.8 s/)
-    config.visuals.bar.text.hold = 33.8
+    expect(bad.message).toMatch(/3 lines take 45 s .* → visuals\.loop 45 or 90/)
+    config.visuals.loop = 90
     expect(checkStreamConfig(config, {}).filter((x) => x.level === 'error')).toEqual([])
   })
 })

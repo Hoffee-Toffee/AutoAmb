@@ -3,12 +3,13 @@
  * project's layers use, its measurement caches, and the fonts stream.json uses that the repo
  * can't ship.
  */
-import { readdirSync } from 'fs'
+import { existsSync, readdirSync } from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { loadAudioFiles, normalizeSets } from '../src/utils/audio.js'
 import { findFont, readStreamConfig } from '../src/stream/config.js'
-import { SUBTEXT } from '../src/stream/logoTitle.js'
+import { SUBTEXT, titleAsset } from '../src/stream/logoTitle.js'
+import { SUBTEXT as VERSION_TEXT } from '../src/stream/brand.js'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -19,7 +20,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 export function hostFonts(projectDir) {
   const { config } = readStreamConfig(projectDir)
   const bar = config.visuals?.bar ?? {}
-  const wanted = [bar.font, bar.logo?.subtext ? (bar.logo.style?.font ?? SUBTEXT.font) : null].filter(Boolean)
+  // The logo's version text is drawn ahead (assets/titles/, scripts/make-title.js); Lucida only if it isn't.
+  const wanted = [bar.font, existsSync(titleAsset(VERSION_TEXT)) ? null : SUBTEXT.font].filter(Boolean)
   const shipped = path.join(ROOT, 'assets', 'fonts')
   const files = []
   const missing = []

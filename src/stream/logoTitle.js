@@ -123,11 +123,25 @@ export function drawSubtext(px, text, style = SUBTEXT, dir = null) {
 
 const warnedNoFont = new Set()
 
-/** The title image for these visuals: the original, or a cached copy with `bar.logo.subtext`. */
+/**
+ * The title for a version's subtext drawn ahead and kept in the repo (scripts/make-title.js),
+ * so a machine without Lucida Sans (the box) shows it too: assets/titles/autoamb-title-v0.3.png.
+ */
+export const titleAsset = (subtext) => path.join(REPO, 'assets', 'titles', `autoamb-title-${subtext.replace(/[^\w.]+/g, '')}.png`)
+
+/**
+ * The title image for these visuals: the original; with `bar.logo.subtext` (brand.js sets it for
+ * every stream), the one kept in assets/titles/, else a cached copy drawn here.
+ */
 export function titleFor(visuals, dir) {
   const subtext = visuals?.bar?.logo?.subtext
   if (subtext == null || subtext === '') return ORIGINAL_TITLE
-  const style = { ...SUBTEXT, ...(visuals.bar.logo.style ?? {}) }
+  if (!visuals.bar.logo.style && existsSync(titleAsset(subtext))) return titleAsset(subtext)
+  return drawTitle(subtext, { ...SUBTEXT, ...(visuals.bar.logo.style ?? {}) }, dir)
+}
+
+/** The title with `subtext` drawn in `style`, cached in out/stream/_titles/ (the original when the font is missing). */
+export function drawTitle(subtext, style = SUBTEXT, dir = null) {
   // Lucida Sans can't ship in the repo: a machine without it (a Linux server) shows the original title.
   if (!findFont(style.font, dir)) {
     if (!warnedNoFont.has(style.font)) console.warn(`No font ${style.font} here: the logo keeps its original subtext (install the font to draw "${subtext}")`)
