@@ -34,7 +34,8 @@
     "host-sync": "node scripts/host-sync.js",
     "youtube-auth": "node scripts/youtube-auth.js",
     "youtube-broadcast": "node scripts/youtube-broadcast.js",
-    "egress": "node scripts/egress-watch.js status"
+    "egress": "node scripts/egress-watch.js status",
+    "site": "node scripts/site-build.js"
   },
   "author": "",
   "license": "ISC",
