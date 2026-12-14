@@ -12,7 +12,10 @@
  * doubt }) matched to those files by path. A file without credits, or one marked doubt,
  * stops the build: everything played has to be credited.
  *
- * The logo is the streams' title without its version. Dead Space's credits are the games
+ * The logo is the streams' title without its version. The cards and credits are also written to
+ * data.json, which the page loads from the site branch on GitHub (DATA_URL in site.js), so they
+ * can change without the portfolio being rebuilt.
+ * Dead Space's credits are the games
  * themselves (GAMES below), with a rights notice.
  */
 import { copyFileSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'fs'
@@ -248,6 +251,9 @@ export function build({ out, credits = {} }) {
     .replace('<!--CARDS-->', cards)
     .replace('<!--CREDITS-->', sections)
   writeFileSync(path.join(out, 'index.html'), html)
+  // What changes with the content (site.js loads it fresh from the site branch, so a content
+  // release updates the cards and credits without the portfolio being rebuilt).
+  writeFileSync(path.join(out, 'data.json'), JSON.stringify({ cards, credits: sections }) + '\n')
   writeFileSync(path.join(out, 'README.md'), `# AutoAmb site\n\nBuilt by \`scripts/site-build.js\` on the AutoAmb repo's main branch. Don't edit here: edit \`site/\` there and build again.\n`)
   return { out, sections: Object.keys(credits) }
 }
