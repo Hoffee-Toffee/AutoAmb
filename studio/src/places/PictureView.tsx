@@ -40,6 +40,7 @@ export interface Picture {
   project: string
   text: { mode: 'static' | 'ticker' | 'rotate'; lines: string[]; hold: number; gap: number; transition: 'fade' | 'cut' | 'slide'; fade: number; speed: 'slow' | 'medium' | 'fast'; separator: string; period: number | null } | null
   brand: { title: string; gear: string }
+  shared: { subtext: string; text: { fade: number; hold: number; gap: number } }
   font: { name: string; url: string; found: string }
   youtube: { title?: string }
   live: { kind: 'live' | 'rehearsal' | 'file' | 'capacity'; state: string; start: number | null; loop: string | null; samePicture: boolean | null; destination: string } | null
@@ -55,28 +56,17 @@ export function usePicture(stream: string) {
   return useQuery({ queryKey: ['picture', stream], queryFn: () => api<Picture>(`/api/streams/picture?stream=${encodeURIComponent(stream)}`), refetchInterval: 5000 })
 }
 
-/** The saved picture with the editor's unsaved visuals in place of its own (drawn, so approximate). */
+/** The saved picture with the editor's unsaved visuals in place of its own (drawn, so approximate). The logo and text timing are shared (brand.js). */
 function withVisuals(p: Picture, v: Visuals, stream: string): Picture {
-  const t = v.bar?.text
+  const lines = (v.bar?.text?.lines ?? []).filter((l) => l.trim()).map((l) => l.replaceAll('{project}', p.project))
   return {
     ...p,
     loopUrl: null,
     loop: v.loop ?? 120,
     layers: (v.layers ?? []).filter((l) => l.file).map((l) => ({ ...l, url: `/stream-assets/${encodeURIComponent(l.file)}` })),
     font: { ...p.font, name: v.bar?.font ?? 'DejaVuSans-Bold.ttf', url: `/stream-font/${stream}?font=${encodeURIComponent(v.bar?.font ?? 'DejaVuSans-Bold.ttf')}` },
-    brand: { ...p.brand, title: `/stream-brand/title.png?subtext=${encodeURIComponent(v.bar?.logo?.subtext ?? '')}` },
-    text: t
-      ? {
-          mode: t.mode,
-          lines: t.lines.filter((l) => l.trim()).map((l) => l.replaceAll('{project}', p.project)),
-          hold: t.hold ?? 20,
-          gap: t.gap ?? 0,
-          transition: t.transition ?? 'fade',
-          fade: t.fade ?? 0.6,
-          speed: t.speed ?? 'medium',
-          separator: t.separator ?? ' · ',
-          period: null,
-        }
+    text: lines.length
+      ? { mode: lines.length > 1 ? 'rotate' : 'static', lines, ...p.shared.text, transition: 'fade', speed: 'medium', separator: ' · ', period: null }
       : null,
   }
 }

@@ -1540,6 +1540,9 @@ api['POST /api/preview-levels'] = async (q, body) => {
 // job running scripts/stream.js --preview), New project and switching
 // projects (through the launcher, src/studio/main.js). Keys are never read here.
 const { readStreamConfig, streamSettings, checkStreamConfig, streamOutDir } = await import('../stream/config.js')
+const brand = await import('../stream/brand.js')
+/** What every stream shares (brand.js): the logo's version text and the bar text's timing. */
+const SHARED = { subtext: brand.SUBTEXT, version: brand.VERSION, text: brand.BAR_TEXT }
 const { secretPaths } = await import('../stream/secrets.js')
 const { createProject, listProjects } = await import('../project/create.js')
 const { localSettings } = await import('../project/load.js')
@@ -1584,6 +1587,7 @@ api['GET /api/streams'] = async () => {
     source: read.source,
     problems: [...read.problems, ...checks],
     visuals: read.config.visuals ?? {},
+    shared: SHARED,
     render: read.config.render ?? {},
     streams,
     secretsDir: secretPaths().dir,
@@ -1657,7 +1661,8 @@ api['GET /api/streams/picture'] = async (q) => {
     bar: barGeometry(st.size),
     project: projectName,
     text: text ? { mode: text.mode, lines, hold: text.hold ?? 20, gap: text.gap ?? 0, transition: text.transition ?? 'fade', fade: text.fade ?? 0.6, speed: text.speed ?? 'medium', separator: text.separator ?? ' · ', period: text.mode === 'ticker' ? tickerPeriod(lines.join(text.separator ?? ' · '), { loop: visuals.loop, size: st.size, speed: text.speed, fps: st.fps }).period : null } : null,
-    // The title image the builder uses (with the logo's own version text, if set).
+    shared: SHARED,
+    // The title image the builder uses (with the version text, brand.js).
     brand: { title: `/stream-brand/title.png?subtext=${encodeURIComponent(visuals.bar?.logo?.subtext ?? '')}`, gear: '/stream-brand/gear.png' },
     font: { name: visuals.bar?.font ?? 'DejaVuSans-Bold.ttf', url: `/stream-font/${name}?k=${key}`, found: path.basename(assetsFor(visuals, DIR).font) },
     youtube: st.youtube ?? {},

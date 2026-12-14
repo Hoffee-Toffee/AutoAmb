@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { Alert, Badge, Button, Card, Code, Group, Loader, Stack, Text, Tooltip } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
-import { VisualsEditor, type Visuals } from './VisualsEditor'
+import { VisualsEditor, type Shared, type Visuals } from './VisualsEditor'
 import { BoxCard, BoxStreamControls, YouTubeFields } from './BoxPanel'
 
 interface Motion { period: number; [k: string]: unknown }
@@ -36,6 +36,7 @@ interface StreamsResponse {
   source: 'stream.json' | 'project.json' | 'none'
   problems: { level: 'error' | 'warning'; where: string; message: string }[]
   visuals: { loop?: number; layers?: VisualLayer[]; bar?: { text?: BarText } }
+  shared: Shared
   render: { bufferChunks?: number; workers?: number; lead?: number }
   streams: Stream[]
   secretsDir: string
@@ -141,7 +142,7 @@ export function StreamPanel({ stream }: { stream: string }) {
       <BoxCard />
       {s ? <StreamCard s={s} onPreviewed={q.refetch} onSaved={q.refetch} /> : <Text size="sm" c="dimmed">No stream named {stream} in stream.json.</Text>}
       <Card withBorder padding="sm">
-        <VisualsEditor visuals={d.visuals as Visuals} render={d.render} onSaved={q.refetch} />
+        <VisualsEditor visuals={d.visuals as Visuals} render={d.render} shared={d.shared} onSaved={q.refetch} />
       </Card>
     </Stack>
   )
