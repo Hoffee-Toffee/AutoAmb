@@ -77,14 +77,14 @@ describe('Studio: streams and projects', () => {
   test('visuals are saved to stream.json only when the checks pass', async () => {
     const before = (await studio.get('/api/streams')).data.visuals
     const lines = ['one', 'two', 'three']
-    // 3 × (0.6 + 30 + 0.6) doesn't divide 120: refused, with the fix
-    const bad = await studio.put('/api/streams/visuals', { visuals: { ...before, bar: { text: { mode: 'rotate', lines, hold: 30 } } } })
+    // 3 lines × 15 s (the shared timing) doesn't divide 120: refused, with the fix
+    const bad = await studio.put('/api/streams/visuals', { visuals: { ...before, bar: { text: { lines } } } })
     expect(bad.data.saved).toBe(false)
-    expect(bad.data.problems.find((p) => p.level === 'error').message).toMatch(/each line/)
-    // 3 × (1 + 38 + 1) = 120: saved
-    const good = await studio.put('/api/streams/visuals', { visuals: { ...before, bar: { text: { mode: 'rotate', lines, hold: 38, fade: 1, transition: 'slide' } } } })
+    expect(bad.data.problems.find((p) => p.level === 'error').message).toMatch(/visuals\.loop 45 or 90/)
+    // 4 lines × 15 s = 60: saved
+    const good = await studio.put('/api/streams/visuals', { visuals: { ...before, bar: { text: { lines: [...lines, 'four'] } } } })
     expect(good.data.saved).toBe(true)
-    expect(JSON.parse(readFileSync(path.join(dir, 'stream.json'), 'utf8')).visuals.bar.text).toMatchObject({ hold: 38, transition: 'slide' })
+    expect(JSON.parse(readFileSync(path.join(dir, 'stream.json'), 'utf8')).visuals.bar.text.lines).toHaveLength(4)
     // not valid against the schema: refused outright
     expect((await studio.put('/api/streams/visuals', { visuals: { ...before, bar: { text: { mode: 'sideways', lines } } } })).status).toBe(400)
   })
