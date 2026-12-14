@@ -19,7 +19,9 @@ import { copyFileSync, mkdirSync, rmSync, readFileSync, writeFileSync } from 'fs
 import path from 'path'
 import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
+import { createHash } from 'crypto'
 import { writeTitleWithoutSubtext } from '../src/stream/logoTitle.js'
+import { barHeights } from '../src/stream/logoMotion.js'
 import { ffmpegPath } from '../src/utils/ffmpeg.js'
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -31,29 +33,34 @@ export const SOUNDSCAPES = [
   { id: 'deadspace', name: 'Dead Space', state: 'Live, testing', blurb: 'A derelict ship, with sounds and music from the Dead Space games.' },
 ]
 
-/** Where Dead Space's sounds come from. planned: not used yet. */
+/** Where Dead Space's sounds come from. */
 export const GAMES = [
   { title: 'Dead Space', year: 2008, studio: 'EA Redwood Shores', music: 'Jason Graves' },
   { title: 'Dead Space 2', year: 2011, studio: 'Visceral Games', music: 'Jason Graves' },
   { title: 'Dead Space 3', year: 2013, studio: 'Visceral Games', music: 'Jason Graves and James Hannigan' },
-  { title: 'Dead Space (remake)', year: 2023, studio: 'Motive Studio', music: 'Trevor Gureckis, with Jason Graves’s original score', planned: true },
+  { title: 'Dead Space (remake)', year: 2023, studio: 'Motive Studio', music: 'Trevor Gureckis, with Jason Graves’s original score' },
 ]
 
 function gamesHtml() {
   return `
-    <section class="credits" id="deadspace-credits">
-      <h2>Dead Space credits</h2>
-      <p>Every sound and piece of music in this stream comes from these games, all published by Electronic Arts:</p>
-      <ul class="games">${GAMES.map((g) => `
-        <li><i>${esc(g.title)}</i> (${g.year})${g.planned ? '<span class="tag">planned</span>' : ''}
-          <span class="meta">Developed by ${esc(g.studio)}. Music by ${esc(g.music)}.</span></li>`).join('')}
-      </ul>
+    <details class="credits" id="deadspace-credits">
+      <summary><h2>Dead Space</h2><span class="sum">Sounds and music from the Dead Space games</span></summary>
+      <p>Every sound and piece of music in this stream comes from these games, all published by Electronic Arts.</p>
+      <div class="groups">
+        <div class="group">
+          <h3>Games</h3>
+          <ul>${GAMES.map((g) => `
+            <li><i>${esc(g.title)}</i> (${g.year})
+              <span class="meta">Developed by ${esc(g.studio)}. Music by ${esc(g.music)}.</span></li>`).join('')}
+          </ul>
+        </div>
+      </div>
       <div class="notice">
         <p>Dead Space and its sounds and music are © Electronic Arts Inc. Dead Space is a trademark of Electronic Arts Inc.</p>
         <p>AutoAmb is an unofficial fan project. It is not made, endorsed or sponsored by Electronic Arts, and makes no claim to own any of this work. All rights stay with their owners.</p>
         <p>If you hold rights to any of it and want it removed, <a href="https://github.com/Hoffee-Toffee/AutoAmb/issues">open an issue</a> and it will be taken out.</p>
       </div>
-    </section>`
+    </details>`
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -113,23 +120,36 @@ const SOURCE_LINKS = {
   'Internet Archive': 'https://archive.org/',
 }
 
+/** The logo (the gear with its four bars, as at the start of the streams' loop) as an SVG, for the favicon and before the page draws it. */
+export function logoSvg(gearPng) {
+  const S = 400, box = 0.6 * S, w = 0.1 * S, r = w / 2, o = 0.02 * S, left = S / 2 - box / 2, step = (box - w) / 3
+  const bars = barHeights(0).map((hf, i) => {
+    const x = left + i * step, h = hf * box, y = S / 2 - h / 2
+    return `<rect x="${x - o}" y="${y - o}" width="${w + 2 * o}" height="${h + 2 * o}" rx="${r + o}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#fcce14"/>`
+  }).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${S} ${S}"><image href="data:image/png;base64,${readFileSync(gearPng).toString('base64')}" width="${S}" height="${S}"/>${bars}</svg>`
+}
+
 function creditsHtml(s, c) {
   const list = (pairs, link) => pairs.map(([k, n]) => `${link ? `<a href="${esc(link(k))}">${esc(k)}</a>` : esc(k)} (${n})`).join(', ')
   const groups = c.groups.map((g) => `
-        <h3>${esc(g.folder)}</h3>
-        <ul>${g.items.map((i) => {
+        <div class="group">
+          <h3>${esc(g.folder)} <span class="n">${g.items.length}</span></h3>
+          <ul>${g.items.map((i) => {
             const who = creditName(i)
             return `
             <li><a href="${esc(i.sourceUrl ?? i.pageUrl)}">${esc(i.title)}</a>${who ? ` <span class="by">by ${esc(who)}</span>` : ''}
               <span class="meta">${i.licenceUrl ? `<a href="${esc(i.licenceUrl)}">${esc(licenceLabel(i.licence))}</a>` : esc(licenceLabel(i.licence))} · ${esc(/^DOC$/i.test(i.source) ? 'doc.govt.nz' : i.source)}</span></li>`
           }).join('')}
-        </ul>`).join('')
+          </ul>
+        </div>`).join('')
   return `
-    <section class="credits" id="${esc(s.id)}-credits">
-      <h2>${esc(s.name)} credits</h2>
-      <p>${c.total} recordings by ${c.people} people and organisations. Thank you.</p>
-      <p class="muted">Licences: ${list(c.licences)}. Sources: ${list(c.sources, (k) => SOURCE_LINKS[k] ?? '#')}.${c.shareAlike ? ` Some are share-alike, so the stream is shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.` : ''}</p>${groups}
-    </section>`
+    <details class="credits" id="${esc(s.id)}-credits">
+      <summary><h2>${esc(s.name)}</h2><span class="sum">${c.total} recordings by ${c.people} people and organisations</span></summary>
+      <p class="muted">Licences: ${list(c.licences)}. Sources: ${list(c.sources, (k) => SOURCE_LINKS[k] ?? '#')}.${c.shareAlike ? ` Some are share-alike, so the stream is shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.` : ''}</p>
+      <div class="groups">${groups}
+      </div>
+    </details>`
 }
 
 /** Scale an image with FFmpeg (keeps its alpha); `trim`: first cut it to its opaque part. */
@@ -155,6 +175,7 @@ export function build({ out, credits = {} }) {
   scaled(full, path.join(out, 'img', 'title.png'), 1200, { trim: true })
   rmSync(full)
   scaled(path.join(REPO, 'assets', 'autoamb-gear.png'), path.join(out, 'img', 'gear.png'), 400)
+  writeFileSync(path.join(out, 'img', 'logo.svg'), logoSvg(path.join(out, 'img', 'gear.png')))
   copyFileSync(path.join(REPO, 'src', 'stream', 'logoMotion.js'), path.join(out, 'logoMotion.js'))
   for (const f of ['style.css', 'site.js']) copyFileSync(path.join(SITE, f), path.join(out, f))
 
@@ -166,7 +187,10 @@ export function build({ out, credits = {} }) {
           ${credits[s.id] || s.id === 'deadspace' ? `<a href="#${esc(s.id)}-credits">Credits</a>` : ''}
         </article>`).join('')
   const sections = SOUNDSCAPES.map((s) => (s.id === 'deadspace' ? gamesHtml() : credits[s.id] ? creditsHtml(s, credits[s.id]) : '')).join('')
+  // ?v=<hash> on each file, so a browser never pairs a new page with an old script or style
+  const v = (f) => `${f}?v=${createHash('sha1').update(readFileSync(path.join(out, f))).digest('hex').slice(0, 8)}`
   const html = readFileSync(path.join(SITE, 'index.html'), 'utf8')
+    .replace(/\{\{v:([^}]+)\}\}/g, (_, f) => v(f))
     .replace('<!--CARDS-->', cards)
     .replace('<!--CREDITS-->', sections)
   writeFileSync(path.join(out, 'index.html'), html)
