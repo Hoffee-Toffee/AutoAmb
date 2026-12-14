@@ -34,15 +34,15 @@ const SITE = path.join(REPO, 'site')
 export const SOUNDSCAPES = [
   {
     id: 'nz',
-    name: 'New Zealand bush',
-    blurb: 'Native birds, streams and weather from the New Zealand bush.',
+    name: 'New Zealand',
+    blurb: 'Sounds of native birds, streams, insects, and weather from New Zealand.',
     pictures: [{ title: 'Doubtful Sound - Patea', by: 'lumoplank', licence: 'CC0', url: 'https://commons.wikimedia.org/wiki/File:Doubtful_Sound_-_Patea_-_DoubtfulSound9083.jpg', source: 'Wikimedia Commons' }],
   },
   {
     id: 'deadspace',
     name: 'Dead Space',
-    blurb: 'A derelict ship, with sounds and music from the Dead Space games.',
-    pictures: [{ title: 'Dead Space page background', by: 'Electronic Arts', licence: '© Electronic Arts Inc.', url: 'https://www.ea.com/games/dead-space', source: 'ea.com' }],
+    blurb: 'An attempt to faithfully replicate the atmosphere of "Dead Space" using real game audio.',
+    pictures: [{ title: 'USM Valor corridor, Dead Space (2023)', by: 'Electronic Arts', licence: '© Electronic Arts Inc.', url: 'https://deadspace.fandom.com/wiki/File:DSR_USM_Valor_Corridor.jpg', source: 'Dead Space Wiki' }],
   },
 ]
 
