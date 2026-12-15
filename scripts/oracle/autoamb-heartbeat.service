@@ -1,0 +1,19 @@
+# Ping the Site24x7 heartbeat monitor while every stream is healthy (scripts/heartbeat.js), every minute by
+# autoamb-heartbeat.timer. No ping for the monitor's interval = an alert.
+#
+#   sudo cp scripts/oracle/autoamb-heartbeat.service scripts/oracle/autoamb-heartbeat.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now autoamb-heartbeat.timer
+#   journalctl -u autoamb-heartbeat -n 20         # the last checks
+#
+# The key ({heartbeat_key}) comes from ~/.autoamb/keys.json "heartbeat_key"; it never leaves the box.
+[Unit]
+Description=AutoAmb: heartbeat while every stream is healthy
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/AutoAmb
+Environment=HEARTBEAT_URL=https://plus.site24x7.net.au/hb/{heartbeat_key}/autoamb
+TimeoutStartSec=50
+ExecStart=/usr/bin/node scripts/heartbeat.js

@@ -15,7 +15,7 @@
 #   4. Copies the systemd units in scripts/oracle/ that are already installed in /etc/systemd/system,
 #      then daemon-reload. This uses sudo -n; without it, it says so and carries on.
 #   5. Moves the running streams onto the new version, but only if something a stream uses changed
-#      (docs, tests and the Studio don't count), or its release did. Each stream first builds its loop at
+#      (docs, tests, the Studio and the site don't count), or its release did. Each stream first builds its loop at
 #      low priority while the old one keeps playing. Then, one stream at a time:
 #      - Handover (src/stream/handover.js): each stream has two slots, autoamb-stream@<s> and
 #        autoamb-stream@<s>:b. The idle slot starts on the new version and takes over at a set time: a quiet moment
@@ -171,7 +171,7 @@ git reset -q --hard "$new"
 
 # Anything not listed here may affect a running stream, so an unknown file means a restart.
 needs_restart() {
-  grep -vE '\.md$|^(tests|studio|audits|bench-reports)/|^\.github/|^\.gitignore$|^scripts/(_|legacy/|youtube-|egress-|host-|make-)|^scripts/oracle/(deploy\.sh|launch-a1\.sh|cloud-init\.yaml|quota-[^/]*\.json|journald-[^/]*\.conf|autoamb-(deploy|egress|launch)\.(service|timer))$' <<<"$changed" | grep -q .
+  grep -vE '\.md$|^(tests|studio|audits|bench-reports|site)/|^\.github/|^\.gitignore$|^screenshot\.png$|^scripts/(_|legacy/|youtube-|egress-|host-|make-|site-|heartbeat\.js$)|^scripts/oracle/(deploy\.sh|launch-a1\.sh|cloud-init\.yaml|quota-[^/]*\.json|journald-[^/]*\.conf|autoamb-(deploy|egress|launch|heartbeat)\.(service|timer))$' <<<"$changed" | grep -q .
 }
 deps_changed() { grep -qE '^package(-lock)?\.json$' <<<"$changed"; }
 
