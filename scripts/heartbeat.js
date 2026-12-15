@@ -2,7 +2,9 @@
 /**
  * Heartbeat: ping a monitor (Site24x7 heartbeat) only while every stream on this host is healthy, so a monitor
  * that stops hearing from the box raises an alert: box down, a stream stopped or stuck, dropouts, or YouTube not
- * getting the stream. Run every minute by autoamb-heartbeat.timer.
+ * getting the stream. Run every minute by autoamb-heartbeat.timer; it checks every time but pings at most every
+ * HEARTBEAT_EVERY_S (default 360 s), and only if every check since the last ping was healthy. Site24x7's free plan
+ * counts a ping within 5 min of the last as Trouble, and raises Trouble after 15 min without one (Down after 60).
  *
  *   node scripts/heartbeat.js            check, ping if healthy, print one line (the journal keeps it)
  *   node scripts/heartbeat.js --dry-run  check and print, never ping
@@ -28,6 +30,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATE_DIR = path.join(os.homedir(), '.autoamb')
 const STATE = path.join(STATE_DIR, 'heartbeat.json')
 const FRESH_S = 60
+const EVERY_S = Number(process.env.HEARTBEAT_EVERY_S) || 360
 const YOUTUBE_EVERY_S = 300
 const dryRun = process.argv.includes('--dry-run')
 
@@ -154,7 +157,10 @@ function pingUrl() {
 const url = pingUrl()
 let pinged = false
 let pingError = null
-if (healthy && url && !dryRun) {
+const lastPing = prev.lastPing ?? (prev.pinged ? prev.at : 0)
+const lastBad = healthy ? prev.lastBad ?? 0 : now
+const due = now - lastPing >= EVERY_S - 5 && now - lastBad >= EVERY_S - 5 // all clean since the last ping (5 s timer slack)
+if (healthy && due && url && !dryRun) {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(15_000) })
     pinged = r.ok
@@ -165,12 +171,12 @@ if (healthy && url && !dryRun) {
 }
 
 const summary = healthy
-  ? `ok: ${list.map((s) => s.id).join(', ')}${pinged ? ', pinged' : url && !dryRun ? `, ping failed (${pingError})` : ' (no ping: ' + (dryRun ? 'dry run' : 'no HEARTBEAT_URL or heartbeat_key') + ')'}`
+  ? `ok: ${list.map((s) => s.id).join(', ')}${pinged ? ', pinged' : !due ? '' : url && !dryRun ? `, ping failed (${pingError})` : ' (no ping: ' + (dryRun ? 'dry run' : 'no HEARTBEAT_URL or heartbeat_key') + ')'}`
   : `not pinging: ${Object.entries(problems)
       .map(([id, p]) => `${id}: ${p.join('; ')}`)
       .join(' | ')}`
 console.log(summary + (yt.error ? ` [YouTube check failed: ${yt.error}]` : ''))
 
 if (!dryRun) {
-  writeFileSync(STATE, JSON.stringify({ at: now, healthy, pinged, problems, streams: list.map((s) => s.id), last, youtube: yt }, null, 2) + '\n')
+  writeFileSync(STATE, JSON.stringify({ at: now, healthy, pinged, lastPing: pinged ? now : lastPing, lastBad, problems, streams: list.map((s) => s.id), last, youtube: yt }, null, 2) + '\n')
 }
