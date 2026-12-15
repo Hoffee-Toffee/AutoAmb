@@ -3,6 +3,7 @@ import { getInterpolatedLayerData, setSetting, weightAt } from '../utils/intensi
 import { random } from '../utils/rng.js'
 import { autoCrossfade, crossfadeSeconds } from '../utils/quiet.js'
 import path from 'path'
+import { sourceFor } from '../utils/fixes.js'
 
 function createAudioEvent(
   filePath,
@@ -182,7 +183,23 @@ function calculateDynamicVolumes(
   return { startVolume, endVolume }
 }
 
-export function generateTimelineEvents(
+/**
+ * The sound events for one layer and block (generateTimelineEventsInner), each playing a file's fixed copy when the
+ * file has fixes (src/utils/fixes.js) and the copy is built.
+ */
+export function generateTimelineEvents(...args) {
+  const r = generateTimelineEventsInner(...args)
+  const config = args[13]
+  if (config?.fixes && config.audioDir && r?.events) {
+    for (const e of r.events) {
+      const rel = path.relative(config.audioDir, e.file).split(path.sep).join('/')
+      e.file = sourceFor(e.file, rel, config)
+    }
+  }
+  return r
+}
+
+function generateTimelineEventsInner(
   layerName,
   layerData,
   validFiles,

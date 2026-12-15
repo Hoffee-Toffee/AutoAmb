@@ -23,6 +23,7 @@ import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
 import { useLibFolders } from '../places/FilePicker'
 import { NewLayerDialog } from '../places/LayerActions'
 import { useSelection } from '../model/selection'
+import { FileEditor } from './FileEditor'
 
 interface Wave { duration: number; peaks: [number, number][]; head: number; tail: number; silentHead: number; silentTail: number }
 /** Quiet regions (FILES-SPEC.md section 2): [start, end] s; with loops, end past the length runs on from 0. */
@@ -104,7 +105,8 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
   const [limit, setLimit] = useState(PAGE)
   const [selected, setSelected] = useState<string | null>(null)
   const [through, setThrough] = useState(false) // listen-through: the next file plays when one ends
-  const [adding, setAdding] = useState<null | { mode: 'set' | 'layer'; files: string[] }>(null)
+  const [adding, setAdding] = useState<null | { mode: 'set' | 'layer'; files: string[]; trim?: { trimStart: number; trimEnd: number } }>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const [ask, setAsk] = useState<null | { title: string; label: string; initial: string; folders?: boolean; run: (v: string) => Promise<void> | void }>(null)
   const [askValue, setAskValue] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
@@ -233,6 +235,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
   useEffect(() => {
     if (!opened) return
     const onKey = (e: KeyboardEvent) => {
+      if (editing || adding) return // a dialog on top has the keys
       if ((e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return
       // Ctrl+A: select every file shown; Ctrl+D: select none.
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'a' || e.key === 'd')) {
@@ -470,6 +473,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
                         <Button size="compact-xs" variant={seamKey === `seam:${current.path}:auto` ? 'light' : 'subtle'} onClick={() => (seamKey === `seam:${current.path}:auto` ? stopPreview() : playSeam(current.path, true))}>{seamKey === `seam:${current.path}:auto` ? '■' : '▶'} Seam, auto crossfade</Button>
                       </Tooltip>
                     )}
+                    <Tooltip label="Fix clicks, clipping, noise or level, or use just a part of it"><Button size="compact-xs" variant="default" onClick={() => { stopPreview(); setEditing(current.path) }}>Edit…</Button></Tooltip>
                     <Button size="compact-xs" variant="subtle" color="red" onClick={() => reject([current.path])}>Reject</Button>
                     <Menu position="bottom-end" withinPortal>
                       <Menu.Target><Button size="compact-xs" variant="default">Actions…</Button></Menu.Target>
@@ -581,20 +585,26 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
         onClose={() => setAdding(null)}
         layers={layerList}
         onAddToSet={(layer, set, files) => {
-          edit(`add ${files.length} file${files.length > 1 ? 's' : ''} to ${layer}/${set}`, (d) => {
-            const s = (d[`layers/${layer}.json`] as { sets: Record<string, { files?: string[] }> }).sets[set]
+          const trim = adding?.trim
+          edit(`add ${files.length} file${files.length > 1 ? 's' : ''} to ${layer}/${set}${trim ? ' (a part)' : ''}`, (d) => {
+            const s = (d[`layers/${layer}.json`] as { sets: Record<string, { files?: string[]; fileSettings?: Record<string, Record<string, unknown>> }> }).sets[set]
             s.files = [...new Set([...(s.files ?? []), ...files])]
+            if (trim) for (const p of files) (s.fileSettings ??= {})[p] = { ...s.fileSettings[p], ...trim }
           })
           setPicked((l) => l.filter((p) => !files.includes(p)))
         }}
         onNewSet={(layer, set, files) => {
+          const trim = adding?.trim
           edit(`new set ${set} in ${layer} (${files.length} file${files.length > 1 ? 's' : ''})`, (d) => {
-            const l = d[`layers/${layer}.json`] as { sets: Record<string, { files?: string[] }> }
-            l.sets[set] = { files: [...files] }
+            const l = d[`layers/${layer}.json`] as { sets: Record<string, { files?: string[]; fileSettings?: Record<string, Record<string, unknown>> }> }
+            l.sets[set] = { files: [...files], ...(trim ? { fileSettings: Object.fromEntries(files.map((p) => [p, { ...trim }])) } : {}) }
           })
           setPicked((l) => l.filter((p) => !files.includes(p)))
         }}
       />
+
+      <FileEditor path={editing} onClose={() => setEditing(null)}
+        onUsePart={(p, trimStart, trimEnd) => (setEditing(null), setAdding({ mode: 'set', files: [p], trim: { trimStart, trimEnd } }))} />
 
       <Modal opened={Boolean(ask)} onClose={() => setAsk(null)} title={ask?.title} size="sm">
         <Stack>
@@ -643,7 +653,7 @@ const NEW_SET = '__new__'
 
 /** Add files to a layer: to one of its sets, or (first in the list) as a new set. */
 function AddFiles({ adding, onClose, layers, onAddToSet, onNewSet }: {
-  adding: null | { mode: 'set' | 'layer'; files: string[] }
+  adding: null | { mode: 'set' | 'layer'; files: string[]; trim?: { trimStart: number; trimEnd: number } }
   onClose: () => void
   layers: { name: string; sets: string[] }[]
   onAddToSet: (layer: string, set: string, files: string[]) => void
@@ -659,7 +669,7 @@ function AddFiles({ adding, onClose, layers, onAddToSet, onNewSet }: {
   const setBad = !SET_NAME.test(name) ? 'Letters, digits and _' : sets.includes(name) ? 'That layer has a set with this name' : null
   const done = () => { setName(''); setSet(null); onClose() }
   return (
-    <Modal opened={adding !== null} onClose={onClose} title={`Add ${n} to a layer`} size="sm">
+    <Modal opened={adding !== null} onClose={onClose} title={adding?.trim ? `Add this part to a layer` : `Add ${n} to a layer`} size="sm">
       <Stack>
         <Select label="Layer" data={layers.map((l) => l.name)} value={layer} onChange={(v) => { setLayer(v); setSet(null) }} searchable comboboxProps={{ withinPortal: true }} data-autofocus />
         <Select label="Set" disabled={!layer} value={set} onChange={setSet} comboboxProps={{ withinPortal: true }}
@@ -670,7 +680,8 @@ function AddFiles({ adding, onClose, layers, onAddToSet, onNewSet }: {
             <Text size="xs" c="dimmed">If the layer switches sets on at its response points, switch the new set on there too.</Text>
           </>
         )}
-        {!isNew && <Text size="xs" c="dimmed">The files join the end of the set, from whatever folders they are in.</Text>}
+        {adding?.trim && <Text size="xs">Only this part plays: it skips {adding.trim.trimStart.toFixed(2)} s at the start and {adding.trim.trimEnd.toFixed(2)} s at the end. If the set has the file already, that copy plays just this part too.</Text>}
+        {!isNew && !adding?.trim && <Text size="xs" c="dimmed">The files join the end of the set, from whatever folders they are in.</Text>}
         <Group justify="flex-end">
           <Button disabled={!layer || !set || (isNew && Boolean(setBad))} onClick={() => {
             if (isNew) onNewSet(layer!, name, files)

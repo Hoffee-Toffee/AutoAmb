@@ -35,6 +35,8 @@ import { boxHost, setBoxHost, boxStatus, boxStream, boxRemove, boxYoutube, boxYo
 import { renderChunk } from '../engine/renderChunk.js'
 import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
 import { readFile, unlink } from 'fs/promises'
+import { checkFixes, fixedPath, renderFixed, windowArgs } from '../utils/fixes.js'
+import { ffmpegPath } from '../utils/ffmpeg.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const WEB = path.join(HERE, '..', '..', 'studio', 'dist')
@@ -65,7 +67,7 @@ function under(root, rel) {
 let state = null
 function current() {
   const read = readProject(DIR)
-  const key = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds])).digest('hex')
+  const key = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds, read.fixes])).digest('hex')
   if (state?.key === key) return state
   const audioDir = resolveLibrary(DIR, read.project.library)
   let compiled = null
@@ -153,6 +155,19 @@ const RATE = 8000
 const FRAME = 400 // 50 ms at 8 kHz
 const waveforms = new Map() // "folder/file:mtime" → result
 const decodeMono = (file) => decodeMonoAt(file, RATE)
+// The last few files decoded for the editor's zoom (8 kHz mono), by path and time.
+const monos = new Map()
+async function monoFor(rel) {
+  const s = current()
+  const file = s.audioDir && rel && under(s.audioDir, rel)
+  if (!file || !existsSync(file)) throw httpError(404, `no file ${rel}`)
+  const key = `${rel}:${statSync(file).mtimeMs}`
+  if (!monos.has(key)) {
+    monos.set(key, await decodeMono(file))
+    if (monos.size > 4) monos.delete(monos.keys().next().value)
+  }
+  return monos.get(key)
+}
 /**
  * A file's waveform (min/max per bucket) and how its ends sound: `head` /
  * `tail` are the seconds at each end quieter than the file's body (more than
@@ -1005,6 +1020,92 @@ const api = {
     }
   },
   'GET /api/waveform': async (q) => waveformOf(String(q.path ?? ''), Math.min(2000, Math.max(50, Number(q.buckets ?? 600)))),
+  /** Part of a file's waveform, for the editor's zoom: [from, to] seconds in `buckets` min/max pairs (8 kHz mono). */
+  'GET /api/waveform/range': async (q) => {
+    const rel = String(q.path ?? '')
+    const x = await monoFor(rel)
+    const dur = x.length / RATE
+    const from = Math.max(0, Number(q.from ?? 0))
+    const to = Math.min(dur, Number(q.to ?? dur))
+    const buckets = Math.min(4000, Math.max(50, Number(q.buckets ?? 1000)))
+    if (!(to > from)) throw httpError(400, 'from / to: seconds, to after from')
+    const a = Math.floor(from * RATE)
+    const n = Math.max(1, Math.floor(to * RATE) - a)
+    const peaks = []
+    for (let b = 0; b < buckets; b++) {
+      const lo = a + Math.floor((b * n) / buckets)
+      const hi = Math.max(lo + 1, a + Math.floor(((b + 1) * n) / buckets))
+      let mn = 0
+      let mx = 0
+      for (let i = lo; i < hi && i < x.length; i++) {
+        if (x[i] < mn) mn = x[i]
+        if (x[i] > mx) mx = x[i]
+      }
+      peaks.push([Math.round(mn * 1000) / 1000, Math.round(mx * 1000) / 1000])
+    }
+    return { duration: dur, from, to, peaks }
+  },
+  /** Every file's fixes (fixes.json: library path → list). */
+  'GET /api/fixes': async () => ({ fixes: current().read.fixes ?? {} }),
+  /**
+   * Save one file's fixes ({ path, fixes: [...] }; an empty list removes them) and build its fixed copy, which
+   * everything that plays the file then uses. The file itself never changes.
+   */
+  'PUT /api/fixes': async (q, body) => {
+    const s = current()
+    const rel = String(body?.path ?? '')
+    const abs = s.audioDir && rel && under(s.audioDir, rel)
+    if (!abs || !existsSync(abs)) throw httpError(404, `no file ${rel}`)
+    const list = body?.fixes ?? []
+    const problems = checkFixes(list)
+    if (problems.length) throw httpError(400, problems.join('; '))
+    const file = path.join(DIR, 'fixes.json')
+    const all = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+    if (list.length) all[rel] = list
+    else delete all[rel]
+    let built = null
+    if (list.length) {
+      const out = fixedPath(path.join(DIR, 'cache'), abs, list)
+      if (!existsSync(out)) await renderFixed(abs, list, out)
+      built = path.relative(DIR, out).split(path.sep).join('/')
+    }
+    const sorted = Object.fromEntries(Object.keys(all).sort().map((k) => [k, all[k]]))
+    if (Object.keys(sorted).length) writeFileSync(file, formatJson(sorted))
+    else if (existsSync(file)) unlinkSync(file)
+    return { path: rel, fixes: list, built }
+  },
+  /**
+   * Listen to part of a file as WAV: [from, to] seconds, with fixes (JSON, unsaved ones too) or without. The fixes
+   * run on the whole file up to `to`, as they will in its fixed copy.
+   */
+  'GET /api/fixes/listen': async (q) => {
+    const s = current()
+    const rel = String(q.path ?? '')
+    const abs = s.audioDir && rel && under(s.audioDir, rel)
+    if (!abs || !existsSync(abs)) throw httpError(404, `no file ${rel}`)
+    const from = Math.max(0, Number(q.from ?? 0))
+    const to = Number(q.to ?? from + 10)
+    if (!(to > from) || to - from > 600) throw httpError(400, 'from / to: seconds, to after from, at most 10 min')
+    let list = []
+    if (q.fixes) {
+      try {
+        list = JSON.parse(String(q.fixes))
+      } catch {
+        throw httpError(400, 'fixes: a JSON list')
+      }
+      const problems = checkFixes(list)
+      if (problems.length) throw httpError(400, problems.join('; '))
+    }
+    const wav = await new Promise((resolve, reject) => {
+      const ff = spawn(ffmpegPath, windowArgs(abs, from, to, list), { windowsHide: true })
+      const out = []
+      let err = ''
+      ff.stdout.on('data', (c) => out.push(c))
+      ff.stderr.on('data', (c) => (err += c))
+      ff.on('close', (code) => (code === 0 ? resolve(Buffer.concat(out)) : reject(httpError(500, err.trim().split('\n').pop() || 'FFmpeg failed'))))
+    })
+    return { binary: wav, type: 'audio/wav' }
+  },
   /**
    * A file's quiet regions (FILES-SPEC.md section 2), from its level envelope
    * (measured once, cached by fingerprint): threshold = dB under the file's
