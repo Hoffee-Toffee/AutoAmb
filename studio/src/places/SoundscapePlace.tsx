@@ -9,7 +9,7 @@ import { api } from '../api'
 import { useSoundscape, type View } from '../state/soundscape'
 import { ListenPlace } from './ListenPlace'
 import { Defaults, DirectorFields, ForecastView, NewTag, TagCard, useTagNames } from './RulesPlace'
-import { StreamPanel } from './StreamsPlace'
+import { BoxPanelOnce, StreamPanel, VisualsPanel } from './StreamsPlace'
 import { PictureView } from './PictureView'
 import { RunsView } from './RunsView'
 import { AuditMatrix } from './AuditViews'
@@ -42,6 +42,11 @@ export function SoundscapeNav() {
       <NavLink py={2} label="Director" active={is('director')} onClick={() => select({ kind: 'director' })} />
       <NavLink py={2} label="Project defaults" active={is('defaults')} onClick={() => select({ kind: 'defaults' })} />
       <Heading>Streams</Heading>
+      <NavLink py={2} label="Box & releases" active={is('box')} onClick={() => select({ kind: 'box' })} />
+      <NavLink py={2} label="Visuals" active={is('visuals')} onClick={() => {
+        pick({ kind: 'visuals' })
+        if (view !== 'picture') setView('picture')
+      }} />
       {(streams.data?.streams ?? []).map((s) => (
         <NavLink key={s.name} py={2} label={s.name} active={is('stream', s.name)}
           rightSection={<Badge size="xs" variant="light" color={s.kind === 'debug' ? 'grape' : 'blue'}>{s.mode}</Badge>}
@@ -80,7 +85,7 @@ export function SoundscapeMain({ onOpenLayer }: { onOpenLayer: (n: string, set?:
 export function SoundscapeAside({ onOpenLayer }: { onOpenLayer: (n: string, set?: string | null, file?: string | null) => void }) {
   const selected = useSoundscape((s) => s.selected)
   const select = useSoundscape((s) => s.select)
-  const title = selected?.kind === 'director' ? 'Director' : selected?.kind === 'defaults' ? 'Project defaults' : selected?.kind === 'tag' ? `Tag: ${selected.tag}` : selected?.kind === 'stream' ? `Stream: ${selected.stream}` : ''
+  const title = selected?.kind === 'director' ? 'Director' : selected?.kind === 'defaults' ? 'Project defaults' : selected?.kind === 'tag' ? `Tag: ${selected.tag}` : selected?.kind === 'stream' ? `Stream: ${selected.stream}` : selected?.kind === 'box' ? 'Box & releases' : selected?.kind === 'visuals' ? 'Visuals (every stream)' : ''
   return (
     <ScrollArea offsetScrollbars h="100%">
       <Group justify="space-between" mb="xs" wrap="nowrap">
@@ -91,6 +96,8 @@ export function SoundscapeAside({ onOpenLayer }: { onOpenLayer: (n: string, set?
       {selected?.kind === 'defaults' && <Defaults />}
       {selected?.kind === 'tag' && <TagCard tag={selected.tag} onOpenLayer={onOpenLayer} />}
       {selected?.kind === 'stream' && <StreamPanel stream={selected.stream} />}
+      {selected?.kind === 'box' && <BoxPanelOnce />}
+      {selected?.kind === 'visuals' && <VisualsPanel />}
     </ScrollArea>
   )
 }

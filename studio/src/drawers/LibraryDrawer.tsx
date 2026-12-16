@@ -1,4 +1,4 @@
-// The Library drawer (STUDIO-SPEC.md section 10; LIBRARY-SPEC.md 2.1, 2.5, 4):
+// The Library (STUDIO-SPEC.md section 10; LIBRARY-SPEC.md 2.1, 2.5, 4), a place of its own (asPlace) or a drawer:
 // the whole library as one folder tree, a text search under a folder or
 // everywhere (bin only when asked), listening through files by keyboard (the
 // playing row scrolls into view), a slim scrub bar showing how each file's
@@ -14,6 +14,7 @@ import {
   ActionIcon, Badge, Button, Checkbox, Drawer, Group, Kbd, Menu, Modal, RangeSlider, ScrollArea, Select, Stack, Table, Tabs, Text, TextInput, Tooltip, UnstyledButton,
 } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNav } from '../state/nav'
 import { api } from '../api'
 import { useDraft } from '../state/draft'
 import { kindOf, type LayerJson } from '../model/kinds'
@@ -90,7 +91,7 @@ function useSearch(q: string, under: string, hidden: boolean, limit: number, ena
   })
 }
 
-export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolean; onClose: () => void; onOpenLayer?: (name: string, set?: string | null, file?: string | null) => void }) {
+export function LibraryDrawer({ opened, onClose, onOpenLayer, asPlace = false }: { opened: boolean; onClose: () => void; onOpenLayer?: (name: string, set?: string | null, file?: string | null) => void; asPlace?: boolean }) {
   const qc = useQueryClient()
   const draft = useDraft((s) => s.draft)
   const edit = useDraft((s) => s.edit)
@@ -106,7 +107,11 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
   const [selected, setSelected] = useState<string | null>(null)
   const [through, setThrough] = useState(false) // listen-through: the next file plays when one ends
   const [adding, setAdding] = useState<null | { mode: 'set' | 'layer'; files: string[]; trim?: { trimStart: number; trimEnd: number } }>(null)
-  const [editing, setEditing] = useState<string | null>(null)
+  // the file open in the editor: in the address when the Library is a place (the File view)
+  const [editingHere, setEditingHere] = useState<string | null>(null)
+  const navFile = useNav((s) => s.file)
+  const editing = asPlace ? navFile : editingHere
+  const setEditing = (p: string | null) => (asPlace ? useNav.getState().go({ file: p }) : setEditingHere(p))
   const [ask, setAsk] = useState<null | { title: string; label: string; initial: string; folders?: boolean; run: (v: string) => Promise<void> | void }>(null)
   const [askValue, setAskValue] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
@@ -354,8 +359,9 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
   )
 
   return (
-    <Drawer opened={opened} onClose={onClose} position="right" size="85%" title="Library"
-      styles={{ content: { display: 'flex', flexDirection: 'column' }, body: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: 8 } }}>
+    <LibFrame asPlace={asPlace} opened={opened} onClose={onClose}
+      editor={asPlace && editing ? <FileEditor inline path={editing} onClose={() => setEditing(null)}
+        onUsePart={(p, trimStart, trimEnd) => (setEditing(null), setAdding({ mode: 'set', files: [p], trim: { trimStart, trimEnd } }))} /> : null}>
       <Tabs defaultValue="files" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <Tabs.List mb="sm">
           <Tabs.Tab value="files">Files</Tabs.Tab>
@@ -601,7 +607,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
         }}
       />
 
-      <FileEditor path={editing} onClose={() => setEditing(null)}
+      <FileEditor path={asPlace ? null : editing} onClose={() => setEditing(null)}
         onUsePart={(p, trimStart, trimEnd) => (setEditing(null), setAdding({ mode: 'set', files: [p], trim: { trimStart, trimEnd } }))} />
 
       <Modal opened={Boolean(ask)} onClose={() => setAsk(null)} title={ask?.title} size="sm">
@@ -643,7 +649,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
           ))}
         </Stack>
       </Modal>
-    </Drawer>
+    </LibFrame>
   )
 }
 
@@ -689,5 +695,22 @@ function AddFiles({ adding, onClose, layers, onAddToSet, onNewSet }: {
         </Group>
       </Stack>
     </Modal>
+  )
+}
+
+/** The Library's frame: a drawer, or the page (asPlace), where an open file's editor takes the place of the list. */
+function LibFrame({ asPlace, opened, onClose, editor, children }: { asPlace: boolean; opened: boolean; onClose: () => void; editor: React.ReactNode; children: React.ReactNode }) {
+  if (asPlace)
+    return (
+      <>
+        {editor}
+        <div style={{ display: editor ? 'none' : 'flex', flexDirection: 'column', height: 'calc(100vh - var(--app-shell-header-height, 48px) - var(--app-shell-footer-height, 56px) - 32px)' }}>{children}</div>
+      </>
+    )
+  return (
+    <Drawer opened={opened} onClose={onClose} position="right" size="85%" title="Library"
+      styles={{ content: { display: 'flex', flexDirection: 'column' }, body: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: 8 } }}>
+      {children}
+    </Drawer>
   )
 }

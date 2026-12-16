@@ -39,7 +39,7 @@ export function addressOf(w: Where, search = ''): string {
 
 interface NavState extends Where {
   /**
-   * Go somewhere. A new layer clears the set and file, a new set clears the file, unless they are given.
+   * Go somewhere. A new layer clears the set and file, a new set or place clears the file, unless they are given.
    * `replace`: no new Back step (for corrections, such as a layer that went away).
    */
   go: (to: Partial<Where>, opts?: { replace?: boolean }) => void
@@ -59,6 +59,7 @@ export const useNav = create<NavState>((set, get) => ({
       next.set = to.set
       next.file = null
     }
+    if (next.place !== cur.place) next.file = null // a file is open in one place
     if (to.file !== undefined) next.file = to.file
     if (KEYS.every((k) => next[k] === cur[k]) && next.place === cur.place) return
     set(next)

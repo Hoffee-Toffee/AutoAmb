@@ -224,8 +224,8 @@ export function AuditMatrix({ onOpenLayer }: { onOpenLayer: (n: string, set?: st
   return (
     <Stack gap="xs">
       <Group gap="md">
-        <Text size="sm">{passed} of {total} audits passed{publishedOnly ? ' (published layers)' : ''}</Text>
-        <Checkbox size="xs" label="Published layers only" checked={publishedOnly} onChange={(e) => setPublishedOnly(e.currentTarget.checked)} />
+        <Text size="sm">{passed} of {total} audits passed{publishedOnly ? ' (live layers)' : ''}</Text>
+        <Checkbox size="xs" label="Live layers only" checked={publishedOnly} onChange={(e) => setPublishedOnly(e.currentTarget.checked)} />
         <Group gap={8}>
           {(['flagged', 'changed', 'todo', 'waived', 'passed'] as AuditState[]).map((s) => (
             <Group key={s} gap={4}><Dot state={s} title={AUDIT_TEXT[s]} /><Text size="xs" c="dimmed">{AUDIT_TEXT[s]}</Text></Group>
@@ -264,7 +264,7 @@ export function AuditMatrix({ onOpenLayer }: { onOpenLayer: (n: string, set?: st
   )
 }
 
-const ACTION_TEXT: Record<string, string> = { publish: 'Publish', pack: 'Build the pack', live: 'Go live' }
+const ACTION_TEXT: Record<string, string> = { publish: 'Make it live', pack: 'Build the pack', live: 'Start the stream' }
 
 /**
  * The warning before publishing, building a pack or going live with audits not

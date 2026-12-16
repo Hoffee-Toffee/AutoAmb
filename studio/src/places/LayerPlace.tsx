@@ -1,17 +1,19 @@
 // The Layer place (STUDIO-SPEC.md section 5): header, sets, the response
 // editor (and, for stems and beds, their own level editors), and the side
 // panel: the inspector (the layer, or the selected set), plays with, why / when.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Badge, Button, Group, Paper, ScrollArea, Stack, Tabs, Text, Title, Tooltip, UnstyledButton } from '@mantine/core'
 import { compileLayer } from '@engine/project/compile.js'
 import { weightAt } from '@engine/utils/intensity.js'
 import { useDraft } from '../state/draft'
 import { describeLayer, kindOf, KIND_HELP, setLabel, type LayerJson } from '../model/kinds'
 import { playsWith, type TagRule } from '../model/rules'
-import { membersOf, moveToLayer, reorderSet, type SetsLayer } from '../model/sets'
+import { membersOf, moveToLayer, reorderSet, setFileSetting, type FileSettings, type SetsLayer } from '../model/sets'
 import { ResponseView } from './ResponseView'
 import { Inspector } from './Inspector'
-import { SetInspector } from './SetInspector'
+import { SetInspector, membersOfDef } from './SetInspector'
+import { FileEditor } from '../drawers/FileEditor'
+import { useFileInfo } from '../model/library'
 import { useNav } from '../state/nav'
 import { AddPairDialog, BedTiersEditor, StemLevelsEditor } from './KindEditors'
 import { useProject } from '../api'
@@ -50,12 +52,16 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
   // the selected set is part of the address (state/nav.ts)
   const selected = useNav((s) => s.set)
   const setSelected = (set: string | null) => useNav.getState().go({ set })
+  // The File view: a file of the open set, named in the address, takes the main column
+  const navFile = useNav((s) => s.file)
+  const fileListed = navFile && selected && layer?.sets?.[selected] && membersOfDef(layer as SetsLayer, selected).includes(navFile) ? navFile : null
+  const fileInfo = useFileInfo(fileListed ? [fileListed] : [])
+  const fileNow = fileListed ? fileInfo.data?.[fileListed]?.movedTo ?? fileListed : null
   const [tab, setTab] = useState<string | null>('inspector')
   const [pairOpen, setPairOpen] = useState(false)
   // Dragging a set chip onto another moves it to that place (in-turn layers start with the first set).
   const [dragging, setDragging] = useState<string | null>(null)
   const [dropAt, setDropAt] = useState<number | null>(null)
-  useEffect(() => setSelected(null), [name])
 
   if (!layer) return <Text c="dimmed">No such layer.</Text>
 
@@ -86,6 +92,22 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
 
   return (
     <Group align="flex-start" gap="md" wrap="nowrap">
+      {fileListed && fileNow && selected ? (
+        <Stack gap="sm" style={{ flex: 1, minWidth: 0 }}>
+          <FileEditor inline path={fileNow} onClose={() => useNav.getState().go({ file: null })}
+            context={{
+              layer: name,
+              layerJson: layer as SetsLayer,
+              set: selected,
+              listed: fileListed,
+              onSetOwn: (patch, what) => {
+                let l = layer as SetsLayer
+                for (const [k, v] of Object.entries(patch)) l = setFileSetting(l, selected, fileListed, k as keyof FileSettings, v)
+                replace(l, `${fileListed.split('/').pop()}: ${what}`)
+              },
+            }} />
+        </Stack>
+      ) : (
       <Stack gap="sm" style={{ flex: 1, minWidth: 0 }}>
         <Group gap="sm" align="baseline">
           <Title order={3}>{name}</Title>
@@ -182,6 +204,7 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
         {kind === 'stems' && <StemLevelsEditor layer={layer as never} onChange={(v, what) => setField('stemLevels', v, what)} />}
         {kind === 'bed' && layer.preset === 'bed' && <BedTiersEditor layer={layer as never} onChange={(v, what) => setField('tiers', v, what)} />}
       </Stack>
+      )}
 
       {/* The side panel stays in view (sticky, the window's height) and scrolls inside. */}
       <Paper withBorder w={380} p={0} style={{ flexShrink: 0, position: 'sticky', top: 'calc(var(--app-shell-header-height, 48px) + 12px)', height: 'calc(100vh - var(--app-shell-header-height, 48px) - var(--app-shell-footer-height, 56px) - 28px)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>

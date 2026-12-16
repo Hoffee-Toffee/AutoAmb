@@ -43,7 +43,7 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
   const errors = all.filter((c) => c.level === 'error' && (c.file === 'project' || dirty.includes(c.file)))
 
   const gate = useAuditGate()
-  // Changed layers that aren't published yet: "Save & publish" publishes them in the same save.
+  // Changed layers that are off: "Save & go live" turns them on in the same save.
   const toPublish = dirty.filter((p) => p.startsWith('layers/') && d.draft[p] && (d.draft[p] as { status?: unknown }).status !== 'published')
 
   /** Save; with `publish`, every changed layer is set published first (one audit warning for them all). */
@@ -65,7 +65,7 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
         setResult({ saved: false, error: `Couldn't check audits: ${(err as Error).message}` })
         return setSaving(false)
       }
-      d.edit(`publish ${names.length} layer${names.length > 1 ? 's' : ''}`, (draft) => {
+      d.edit(`${names.length} layer${names.length > 1 ? 's' : ''} live`, (draft) => {
         for (const p of toPublish) (draft[p] as Record<string, unknown>).status = 'published'
       })
     }
@@ -176,8 +176,8 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
                 </Button>
                 {toPublish.length > 0 && (
                   <Button color="green" disabled={errors.length > 0 || d.outside.some((p) => dirty.includes(p)) || checks.checking} loading={saving} onClick={() => void save(true)}
-                    title={`Publishes ${toPublish.map(nameOf).join(', ')} as it saves`}>
-                    Save & publish {toPublish.length} layer{toPublish.length > 1 ? 's' : ''}
+                    title={`Turns on ${toPublish.map(nameOf).join(', ')} as it saves`}>
+                    Save & make {toPublish.length} layer{toPublish.length > 1 ? 's' : ''} live
                   </Button>
                 )}
               </Group>

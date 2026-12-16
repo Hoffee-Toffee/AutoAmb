@@ -39,6 +39,15 @@ describe('studio addresses', () => {
     expect(useNav.getState()).toMatchObject({ layer: 'c', set: 'main', file: null })
   })
 
+  test('another place closes the file unless one is given', () => {
+    const { go } = useNav.getState()
+    go({ place: 'layer', layer: 'a', set: 'main', file: 'x.wav' })
+    go({ place: 'library' })
+    expect(useNav.getState()).toMatchObject({ place: 'library', layer: 'a', file: null })
+    go({ place: 'layer', file: 'x.wav' })
+    expect(useNav.getState()).toMatchObject({ place: 'layer', set: 'main', file: 'x.wav' })
+  })
+
   test('breadcrumbs name each step', () => {
     expect(crumbs({ place: 'layer', layer: 'birds', set: 'dawn', file: 'a/b.wav' }).map((c) => c.label)).toEqual(['Layers', 'birds', 'dawn', 'b.wav'])
   })

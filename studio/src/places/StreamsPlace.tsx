@@ -122,6 +122,30 @@ function StreamCard({ s, onPreviewed, onSaved }: { s: Stream; onPreviewed: () =>
 }
 
 /** One stream (its card) and the shared visuals: the right sidebar when a stream is selected. */
+/** The box and what it runs: once, for every stream. */
+export function BoxPanelOnce() {
+  return <BoxCard />
+}
+
+/** The visuals every stream shows (the bar, the picture). */
+export function VisualsPanel() {
+  const q = useQuery({ queryKey: ['streams'], queryFn: () => api<StreamsResponse>('/api/streams'), refetchInterval: 5000 })
+  if (q.isLoading) return <Loader />
+  if (q.error || !q.data) return <Alert color="red">Can't read the streams: {String(q.error)}</Alert>
+  const d = q.data
+  const mine = d.problems.filter((p) => p.where.startsWith('visuals'))
+  return (
+    <Stack gap="sm">
+      {mine.length > 0 && (
+        <Alert color={mine.some((p) => p.level === 'error') ? 'red' : 'yellow'} py={6} title="Checks">
+          {mine.map((p, i) => <Text key={i} size="xs">{p.level === 'error' ? '✖' : '•'} {p.where}: {p.message}</Text>)}
+        </Alert>
+      )}
+      <VisualsEditor visuals={d.visuals as Visuals} render={d.render} shared={d.shared} onSaved={q.refetch} />
+    </Stack>
+  )
+}
+
 export function StreamPanel({ stream }: { stream: string }) {
   const q = useQuery({ queryKey: ['streams'], queryFn: () => api<StreamsResponse>('/api/streams'), refetchInterval: 5000 })
   if (q.isLoading) return <Loader />
@@ -130,7 +154,7 @@ export function StreamPanel({ stream }: { stream: string }) {
   const s = d.streams.find((x) => x.name === stream)
   const v = d.visuals
   const text = v.bar?.text
-  const mine = d.problems.filter((p) => p.where.startsWith('visuals') || p.where === `streams.${stream}` || p.where.startsWith(`streams.${stream}.`) || !p.where.startsWith('streams.'))
+  const mine = d.problems.filter((p) => p.where === `streams.${stream}` || p.where.startsWith(`streams.${stream}.`) || (!p.where.startsWith('streams.') && !p.where.startsWith('visuals')))
   return (
     <Stack gap="sm">
       {d.source === 'project.json' && <Alert color="yellow" py={6}>This project still has the old "stream" block in project.json: run <Code>npm run migrate-stream</Code>.</Alert>}
@@ -139,11 +163,8 @@ export function StreamPanel({ stream }: { stream: string }) {
           {mine.map((p, i) => <Text key={i} size="xs">{p.level === 'error' ? '✖' : '•'} {p.where}: {p.message}</Text>)}
         </Alert>
       )}
-      <BoxCard />
       {s ? <StreamCard s={s} onPreviewed={q.refetch} onSaved={q.refetch} /> : <Text size="sm" c="dimmed">No stream named {stream} in stream.json.</Text>}
-      <Card withBorder padding="sm">
-        <VisualsEditor visuals={d.visuals as Visuals} render={d.render} shared={d.shared} onSaved={q.refetch} />
-      </Card>
+      <Text size="xs" c="dimmed">Box, releases and visuals are shared by every stream: see them under Streams on the left.</Text>
     </Stack>
   )
 }

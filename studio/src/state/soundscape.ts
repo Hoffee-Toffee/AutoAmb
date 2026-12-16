@@ -10,6 +10,8 @@ export type Selection =
   | { kind: 'tag'; tag: string }
   | { kind: 'defaults' }
   | { kind: 'stream'; stream: string }
+  | { kind: 'box' }
+  | { kind: 'visuals' }
   | null
 export type Overlay = 'none' | 'desktop' | 'mobile' | 'thumbnail'
 export type PlayerSize = 'default' | 'theatre' | 'fullscreen'

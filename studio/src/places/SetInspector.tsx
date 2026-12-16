@@ -13,7 +13,7 @@ import { useTransport } from '../transport/transport'
 import { useSelection } from '../model/selection'
 import { PreviewButton } from '../transport/PreviewControls'
 import { FilePicker } from './FilePicker'
-import { FileEditor, type Fix, type Play } from '../drawers/FileEditor'
+import { type Fix, type Play } from '../drawers/FileEditor'
 import { useNav } from '../state/nav'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
@@ -63,7 +63,6 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
   const info = useFileInfo(members)
   const { picked, setPicked, check } = useSelection(members)
   const facts = (p: string): FileInfo | undefined => info.data?.[p]
-  const editing = editingListed ? { listed: editingListed, now: facts(editingListed)?.movedTo ?? editingListed } : null
   const files = useMemo(() => {
     const list = members.map((p, i) => ({ path: p, i, f: info.data?.[p] }))
     if (sort === 'order') return list
@@ -206,11 +205,12 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
               const now = f?.movedTo ?? p
               const gone = Boolean(f && !f.exists && !f.movedTo)
               return (
-                <Table.Tr key={p}>
+                <Table.Tr key={p} bg={p === editingListed ? "var(--mantine-color-blue-light)" : undefined}>
                   <Table.Td w={24}><Checkbox size="xs" aria-label={`Select ${p}`} checked={picked.includes(p)} readOnly onClick={(e) => check(p, e)} /></Table.Td>
                   <Table.Td w={24}>{!gone && <PreviewButton file={layerName ? { path: now, layer: layerName, set } : { path: now }} k={`set:${now}`} label={nameOf(p)} />}</Table.Td>
-                  <Table.Td ff="monospace" style={{ wordBreak: 'break-all' }}>
+                  <Table.Td ff="monospace" style={{ overflowWrap: 'anywhere' }} title={p}>
                     {nameOf(p)}
+                    <Text size="xs" c="dimmed" ff="text">{[folderOf(p), f?.duration != null ? `${f.duration.toFixed(1)} s` : null, f?.loudness != null && f.loudness > -70 ? `${f.loudness.toFixed(0)} LUFS` : null].filter(Boolean).join(' · ')}</Text>
                     {f?.movedTo && <Tooltip label={`Listed as ${p}`}><Badge ml={6} size="xs" color="yellow" variant="light">moved to {f.movedTo}</Badge></Tooltip>}
                     {gone && <Badge ml={6} size="xs" color="red" variant="light">missing</Badge>}
                     {(fixes.data?.fixes[now]?.length ?? 0) > 0 && <Tooltip label={`Fixes: ${fixes.data!.fixes[now].length} (✎ to see them)`}><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>fixed</Badge></Tooltip>}
@@ -224,12 +224,9 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
                       </Tooltip>
                     )}
                   </Table.Td>
-                  <Table.Td c="dimmed">{folderOf(p)}</Table.Td>
-                  <Table.Td style={{ whiteSpace: 'nowrap' }}>{f?.duration != null ? `${f.duration.toFixed(1)} s` : ''}</Table.Td>
-                  <Table.Td>{f?.loudness != null && f.loudness > -70 ? `${f.loudness.toFixed(0)}` : '–'}</Table.Td>
-                  <Table.Td w={64}>
+                  <Table.Td w={48}>
                     <Tooltip label={`How often it's picked in ${set}: 1 = as often as the others, 0.5 = half as often`} openDelay={500}>
-                      <NumberInput size="xs" variant="unstyled" w={56} min={0} step={0.25} decimalScale={3} placeholder="×1" prefix="×" aria-label={`Pick weight of ${nameOf(p)}`}
+                      <NumberInput size="xs" variant="unstyled" w={44} min={0} step={0.25} decimalScale={3} placeholder="×1" prefix="×" aria-label={`Pick weight of ${nameOf(p)}`}
                         value={def?.fileSettings?.[p]?.weight ?? ''}
                         onChange={(v) => onChange(setFileSetting(layer, set, p, 'weight', v === '' || Number(v) === 1 ? undefined : Number(v)), `${nameOf(p)}: pick weight ${v === '' ? 'cleared' : v}`)} />
                     </Tooltip>
@@ -250,18 +247,6 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
         </Table>
       </div>
 
-      <FileEditor path={editing?.now ?? null} onClose={() => setEditing(null)}
-        context={editing && layerName ? {
-          layer: layerName,
-          layerJson: layer,
-          set,
-          listed: editing.listed,
-          onSetOwn: (patch, what) => {
-            let l = layer
-            for (const [k, v] of Object.entries(patch)) l = setFileSetting(l, set, editing.listed, k as keyof FileSettings, v)
-            onChange(l, `${nameOf(editing.listed)}: ${what}`)
-          },
-        } : undefined} />
 
       <FilePicker opened={adding} onClose={() => setAdding(false)} title={`Add files to ${set}`} exclude={members} target={layerName ? { layer: layerName, set } : null}
         initial={members.length ? nameOf(members[0]).replace(/[_\s-]*\d+.*$/, '').replace(/[_-]/g, ' ') : ''}
@@ -307,7 +292,7 @@ function ownSummary(own: (FileSettings & Play) | Play | undefined): string | nul
 }
 
 /** The layer without this set's own settings for a file. */
-const membersOfDef = (layer: SetsLayer, set: string) => membersOf(layer.sets?.[set])
+export const membersOfDef = (layer: SetsLayer, set: string) => membersOf(layer.sets?.[set])
 
 function clearOwn(layer: SetsLayer, set: string, file: string): SetsLayer {
   let l = layer

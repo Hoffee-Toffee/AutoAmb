@@ -24,7 +24,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { saveDraft, whyNotSave } from './state/save'
 import { crumbs, useNav } from './state/nav'
 
-type Place = 'layer' | 'soundscape'
+type Place = 'layer' | 'soundscape' | 'library'
 const KIND_ORDER: Kind[] = ['oneshots', 'sequence', 'playlist', 'bed', 'stems', 'pulse']
 // The open layer and place survive a reload (per Studio address, like the draft).
 const OPEN_KEY = scopedKey('open')
@@ -44,7 +44,7 @@ export function App() {
   const dirty = useDraft((s) => s.dirty)()
   // Where we are (state/nav.ts): the address holds the place, layer, set and file.
   const nav = useNav()
-  const place: Place = nav.place === 'soundscape' ? 'soundscape' : 'layer'
+  const place: Place = nav.place
   const layer = nav.layer
   const setPlace = (p: Place) => nav.go({ place: p })
   const setLayer = (n: string | null) => nav.go({ place: 'layer', layer: n })
@@ -60,7 +60,7 @@ export function App() {
     // No address: where it was before a reload.
     if (!p) {
       const was = readOpen().place
-      if (was === 'soundscape') useNav.getState().go({ place: 'soundscape' }, { replace: true })
+      if (was === 'soundscape' || was === 'library') useNav.getState().go({ place: was }, { replace: true })
     }
     return null
   })
@@ -70,12 +70,10 @@ export function App() {
     setPlace('soundscape')
   }
   const openLayer = (n: string, set?: string | null, file?: string | null) => {
-    nav.go({ place: 'layer', layer: n })
-    if (set) useNav.getState().go({ set })
-    if (file) useNav.getState().go({ file })
+    nav.go({ place: 'layer', layer: n, ...(set ? { set } : {}), ...(file ? { file } : {}) })
   }
   const [find, setFind] = useState('')
-  const [drawer, setDrawer] = useState<'library' | 'changes' | 'marks' | null>(null)
+  const [drawer, setDrawer] = useState<'changes' | 'marks' | null>(null)
   // Keyboard: Ctrl+S saves, Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo and redo the
   // draft. In a text field, undo and redo stay the field's own.
   const qc = useQueryClient()
@@ -203,7 +201,7 @@ export function App() {
   return (
     <AppShell
       header={{ height: 48 }}
-      navbar={{ width: 240, breakpoint: 'sm' }}
+      navbar={place === 'library' ? undefined : { width: 240, breakpoint: 'sm' }}
       aside={place === 'soundscape' && asideOpen ? { width: 380, breakpoint: 'md' } : undefined}
       footer={{ height: 56 }}
       padding="md"
@@ -216,7 +214,7 @@ export function App() {
             size="xs"
             value={place}
             onChange={(v) => setPlace(v as Place)}
-            data={[{ value: 'layer', label: 'Layer' }, { value: 'soundscape', label: 'Soundscape' }]}
+            data={[{ value: 'layer', label: 'Layer' }, { value: 'soundscape', label: 'Soundscape' }, { value: 'library', label: 'Library' }]}
           />
           <Breadcrumbs separator="›" separatorMargin={4}>
             {crumbs(nav).map((c, i, all) => i === all.length - 1
@@ -227,7 +225,6 @@ export function App() {
           {flash && <Badge color={flash.color} variant="light" style={{ textTransform: 'none', maxWidth: 360 }}>{flash.text}</Badge>}
           {project.data?.problems.length ? <Badge color="red" variant="light">{project.data.problems.length} problems</Badge> : null}
           <Button size="xs" variant="default" onClick={() => setDrawer('marks')}>Marks & Packs</Button>
-          <Button size="xs" variant="default" onClick={() => setDrawer('library')}>Library</Button>
           <Button size="xs" variant={dirty.length ? 'light' : 'default'} onClick={() => setDrawer('changes')}>
             {dirty.length ? `Changes · ${dirty.length} file${dirty.length > 1 ? 's' : ''}` : 'Changes'}
             {errorCount > 0 && <Badge ml={6} size="xs" color="red">{errorCount}</Badge>}
@@ -270,6 +267,7 @@ export function App() {
       <AppShell.Main>
         {place === 'layer' && layer && <LayerPlace name={layer} onSelect={setLayer} onListen={openListen} onSaved={() => project.refetch()} />}
         {place === 'soundscape' && <SoundscapeMain onOpenLayer={openLayer} />}
+        {place === 'library' && <LibraryDrawer asPlace opened onClose={() => {}} onOpenLayer={openLayer} />}
       </AppShell.Main>
 
       <AppShell.Footer px="md">
@@ -279,7 +277,6 @@ export function App() {
       <NewLayerDialog opened={creating} onClose={() => setCreating(false)} onCreated={(n) => openLayer(n)} />
       <ChecksRunner open={place === 'layer' ? layer : null} />
       <MarksDrawer opened={drawer === 'marks'} onClose={() => setDrawer(null)} onOpenListen={openListen} />
-      <LibraryDrawer opened={drawer === 'library'} onClose={() => setDrawer(null)} onOpenLayer={(n, set, file) => { openLayer(n, set, file); setDrawer(null) }} />
       <ChangesDrawer opened={drawer === 'changes'} onClose={() => setDrawer(null)} onSaved={() => project.refetch()} />
     </AppShell>
   )

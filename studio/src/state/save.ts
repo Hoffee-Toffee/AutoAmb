@@ -50,7 +50,7 @@ export function lightOf(json: { status?: unknown } | undefined, dirty: boolean):
 }
 export const LIGHT_COLOR: Record<Light, string | null> = { published: 'var(--mantine-color-green-6)', changed: 'var(--mantine-color-orange-6)', unpublished: null }
 export const LIGHT_TEXT: Record<Light, string> = {
-  published: 'Published and saved: plays in packs, streams and the mix.',
+  published: 'Live: plays in the mix, packs and streams.',
   changed: 'Unsaved changes.',
-  unpublished: 'Unpublished: left out of packs, streams and the mix (you can still play it alone).',
+  unpublished: 'Off: left out of the mix, packs and streams (you can still play it alone).',
 }

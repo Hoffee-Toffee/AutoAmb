@@ -4,7 +4,7 @@
 // settings for the file still win where it has them. The wave is drawn as it plays: with the fixes and the shape.
 // "Use this part" (from the Library) adds the selection to a layer as a trimmed file.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActionIcon, Badge, Button, Group, Modal, NumberInput, SegmentedControl, Stack, Switch, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Modal, Paper, NumberInput, SegmentedControl, Stack, Switch, Text, Tooltip } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { nameOf } from '../model/library'
@@ -283,8 +283,10 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, onS
   )
 }
 
-export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this part…', partHelp = 'Add just the selection to a layer', context }: {
+export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this part…', partHelp = 'Add just the selection to a layer', context, inline = false }: {
   path: string | null
+  /** A view in the page (the File view) instead of a dialog. */
+  inline?: boolean
   /** Opened from a set: it plays and shows what that set does, and can change the set's own settings for the file. */
   context?: EditContext
   onClose: () => void
@@ -548,7 +550,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   const showShape = listenAs === 'as' ? shape : null
 
   return (
-    <Modal opened={Boolean(path)} onClose={() => { stopPreview(); onClose() }} size="90%" title={<Group gap="xs"><Text fw={600}>Edit</Text><Text ff="monospace" size="sm">{path ? nameOf(path) : ''}</Text>{context && <Text size="xs" c="dimmed">in {context.layer} › {context.set}</Text>}{dur > 0 && <Text size="xs" c="dimmed">{fmt(dur)}</Text>}{unsaved && <Badge size="sm" color="yellow" variant="light">unsaved</Badge>}</Group>}>
+    <Frame inline={inline} opened={Boolean(path)} onClose={() => { stopPreview(); onClose() }} title={<Group gap="xs"><Text fw={600}>{inline ? 'File' : 'Edit'}</Text><Text ff="monospace" size="sm">{path ? nameOf(path) : ''}</Text>{context && <Text size="xs" c="dimmed">in {context.layer} › {context.set}</Text>}{dur > 0 && <Text size="xs" c="dimmed">{fmt(dur)}</Text>}{unsaved && <Badge size="sm" color="yellow" variant="light">fixes not saved</Badge>}</Group>}>
       <Stack gap="xs">
         <Text size="xs" c="dimmed">The file itself never changes. Drag the white edges to trim, the yellow squares for fades, the yellow dot for its level: these are changes like any other (Undo, Save at the top). Fixes are saved here. Drag elsewhere to select · scroll to zoom · click to play from there.</Text>
 
@@ -601,7 +603,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
             <Text size="sm" fw={600} w={90}>Applies to</Text>
             <SegmentedControl size="xs" value={scope} onChange={(v) => { setScope(v as 'file' | 'set'); setPendingSet(null) }}
               data={[{ value: 'file', label: 'Everywhere' }, { value: 'set', label: `Only in ${context.set}` }]} />
-            <Text size="xs" c="dimmed">{inSet ? `Changes go into the draft for ${context.set} (Undo works).` : 'Saved with the fixes; every set that plays the file uses it.'}</Text>
+            <Text size="xs" c="dimmed">{inSet ? `Changes go into the draft for ${context.set} (Undo works).` : 'Every set that plays the file uses it. A draft change: Undo works, Save at the top.'}</Text>
             {!inSet && setWins.length > 0 && (
               <Group gap={4}>
                 <Text size="xs" c="orange">In {context.set}, its own {[...new Set(setWins.map((k) => WORD[k]))].join(', ')} wins.</Text>
@@ -654,6 +656,21 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
           </Group>
         </Group>
       </Stack>
-    </Modal>
+    </Frame>
+  )
+}
+
+/** The editor's frame: a dialog, or (inline) a panel in the page with a Close button. */
+function Frame({ inline, opened, onClose, title, children }: { inline: boolean; opened: boolean; onClose: () => void; title: React.ReactNode; children: React.ReactNode }) {
+  if (!inline) return <Modal opened={opened} onClose={onClose} size="90%" title={title}>{children}</Modal>
+  if (!opened) return null
+  return (
+    <Paper withBorder p="md">
+      <Group justify="space-between" mb="xs" wrap="nowrap">
+        {title}
+        <Button size="xs" variant="default" onClick={onClose}>Close</Button>
+      </Group>
+      {children}
+    </Paper>
   )
 }
