@@ -50,6 +50,9 @@ const RENDERS = path.join(REPO, 'out/studio')
 // Decoded copies of the sounds the transport plays (src/processor/decodeCache.js), shared with local stream runs
 // (scripts/stream.js), so a chunk reads where a sound is instead of decoding the file up to there again.
 // A file not decoded yet plays from just the slice needed while its copy is made in the background (background).
+/** Recent listen renders by address, so seeking in one doesn't render it again (see the request handler). */
+const recentBinary = new Map()
+const KEEP_BINARY = new Set(['/api/fixes/listen', '/api/seam'])
 const DECODE_CACHE = { dir: path.join(REPO, 'out', 'decoded'), mb: 4096, background: true }
 const schemas = Object.fromEntries(
   ['project', 'tags', 'layer'].map((n) => [n, JSON.parse(readFileSync(path.join(HERE, '../project/schema', `${n}.schema.json`), 'utf8'))]),
@@ -2165,9 +2168,32 @@ const server = http.createServer(async (req, res) => {
           throw httpError(400, `the body isn't JSON: ${err.message}`)
         }
       }
-      const out = await route(Object.fromEntries(url.searchParams), body)
+      // A render the player asked for moments ago (it asks again, by byte range, when you seek): served from here.
+      // (only renders whose address says everything about them: a file's listen or seam)
+      const binKey = req.method === 'GET' && KEEP_BINARY.has(url.pathname) ? url.pathname + url.search : null
+      const kept = binKey ? recentBinary.get(binKey) : null
+      const out = kept ?? (await route(Object.fromEntries(url.searchParams), body))
       if (out?.binary) {
-        res.writeHead(200, { 'Content-Type': out.type, 'Content-Length': out.binary.length, 'Cache-Control': 'no-store', ...out.headers }).end(out.binary)
+        if (binKey && !kept) {
+          recentBinary.set(binKey, out)
+          while (recentBinary.size > 6) recentBinary.delete(recentBinary.keys().next().value)
+          setTimeout(() => recentBinary.get(binKey) === out && recentBinary.delete(binKey), 10 * 60 * 1000).unref?.()
+        }
+        // byte ranges, so audio can seek in a render (without them the browser starts from 0 on every seek)
+        const total = out.binary.length
+        const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''))
+        const head = { 'Content-Type': out.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', ...out.headers }
+        if (m && (m[1] || m[2])) {
+          let start = m[1] ? Number(m[1]) : Math.max(0, total - Number(m[2]))
+          let end = m[1] && m[2] ? Math.min(total - 1, Number(m[2])) : total - 1
+          if (start >= total || start > end) {
+            res.writeHead(416, { 'Content-Range': `bytes */${total}` }).end()
+            return
+          }
+          res.writeHead(206, { ...head, 'Content-Range': `bytes ${start}-${end}/${total}`, 'Content-Length': end - start + 1 }).end(out.binary.subarray(start, end + 1))
+          return
+        }
+        res.writeHead(200, { ...head, 'Content-Length': total }).end(out.binary)
         return
       }
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(out))
