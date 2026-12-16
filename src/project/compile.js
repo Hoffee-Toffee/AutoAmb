@@ -398,12 +398,13 @@ export function compileLayer(json) {
  * The engine config for a project. `tags` is tags.json; `layers` maps name →
  * layer JSON; `audioDir` / `cacheDir` are resolved by the loader.
  */
-export function compileProject({ project, tags = {}, layers, fileIds, fixes }, { audioDir = null, cacheDir = null } = {}) {
+export function compileProject({ project, tags = {}, layers, fileIds, fixes, fileSettings }, { audioDir = null, cacheDir = null } = {}) {
   const r = project.render
   const config = {
     audioDir,
     ...(fileIds && Object.keys(fileIds).length ? { fileIds } : {}),
     ...(fixes && Object.keys(fixes).length ? { fixes } : {}),
+    ...(fileSettings && Object.keys(fileSettings).length ? { fileSettings } : {}),
     ...(cacheDir ? { cacheDir } : {}),
     ...(r.outputFile !== undefined ? { outputFile: r.outputFile } : {}),
     ...(r.duration !== undefined ? { duration: r.duration } : {}),

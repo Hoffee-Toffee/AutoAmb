@@ -13,7 +13,7 @@ import { useTransport } from '../transport/transport'
 import { useSelection } from '../model/selection'
 import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
 import { FilePicker } from './FilePicker'
-import { FileEditor, type Fix } from '../drawers/FileEditor'
+import { FileEditor, type Fix, type Play } from '../drawers/FileEditor'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 
@@ -36,7 +36,7 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
   const [locating, setLocating] = useState<string | null>(null)
   // The file editor: the listed path (its trim in this set) and where the file is now.
   const [editing, setEditing] = useState<{ listed: string; now: string } | null>(null)
-  const fixes = useQuery({ queryKey: ['fixes'], queryFn: () => api<{ fixes: Record<string, Fix[]> }>('/api/fixes') })
+  const fixes = useQuery({ queryKey: ['fixes'], queryFn: () => api<{ fixes: Record<string, Fix[]>; play?: Record<string, Play> }>('/api/fixes') })
   const [ask, setAsk] = useState<null | { title: string; label: string; initial: string; run: (v: string) => void }>(null)
   const [value, setValue] = useState('')
   // The layer's name (for preview levels): the layer on screen.
@@ -208,8 +208,16 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
                     {nameOf(p)}
                     {f?.movedTo && <Tooltip label={`Listed as ${p}`}><Badge ml={6} size="xs" color="yellow" variant="light">moved to {f.movedTo}</Badge></Tooltip>}
                     {gone && <Badge ml={6} size="xs" color="red" variant="light">missing</Badge>}
-                    {(fixes.data?.fixes[now]?.length ?? 0) > 0 && <Tooltip label={`Fixes: ${fixes.data!.fixes[now].length} (Edit to see them)`}><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>fixed</Badge></Tooltip>}
-                    {ownSummary(def?.fileSettings?.[p]) && <Badge ml={6} size="xs" color="violet" variant="light" style={{ textTransform: 'none' }}>{ownSummary(def?.fileSettings?.[p])}</Badge>}
+                    {(fixes.data?.fixes[now]?.length ?? 0) > 0 && <Tooltip label={`Fixes: ${fixes.data!.fixes[now].length} (✎ to see them)`}><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>fixed</Badge></Tooltip>}
+                    {ownSummary(fixes.data?.play?.[now]) && <Tooltip label="How the file plays, everywhere it is used (✎ to change)"><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>{ownSummary(fixes.data?.play?.[now])}</Badge></Tooltip>}
+                    {ownSummary(def?.fileSettings?.[p]) && (
+                      <Tooltip label={`Only in ${set}, over the file's own. ✕ clears them`}>
+                        <Badge ml={6} size="xs" color="violet" variant="light" style={{ textTransform: 'none' }}
+                          rightSection={<span role="button" aria-label={`Clear ${set}'s settings for ${nameOf(p)}`} style={{ cursor: 'pointer' }} onClick={() => onChange(clearOwn(layer, set, p), `${nameOf(p)}: ${set}'s own settings cleared`)}>✕</span>}>
+                          in {set}: {ownSummary(def?.fileSettings?.[p])}
+                        </Badge>
+                      </Tooltip>
+                    )}
                   </Table.Td>
                   <Table.Td c="dimmed">{folderOf(p)}</Table.Td>
                   <Table.Td style={{ whiteSpace: 'nowrap' }}>{f?.duration != null ? `${f.duration.toFixed(1)} s` : ''}</Table.Td>
@@ -217,8 +225,8 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
                   <Table.Td w={gone ? 120 : 24}>
                     <Group gap={2} wrap="nowrap">
                       {gone && <Button size="compact-xs" variant="subtle" onClick={() => setLocating(p)}>Locate…</Button>}
-                      {!gone && <Tooltip label="This file in the set: level, fades, the part it plays, and fixes" openDelay={400}>
-                        <ActionIcon size="xs" variant={def?.fileSettings?.[p] ? 'light' : 'subtle'} color={def?.fileSettings?.[p] ? 'violet' : 'gray'} aria-label={`Edit ${p}`} onClick={() => setEditing({ listed: p, now })}>✎</ActionIcon>
+                      {!gone && <Tooltip label="Edit the file: trim, fades, level and fixes, wherever it plays" openDelay={400}>
+                        <ActionIcon size="xs" variant="subtle" color="gray" aria-label={`Edit ${p}`} onClick={() => setEditing({ listed: p, now })}>✎</ActionIcon>
                       </Tooltip>}
                       <Tooltip label="Remove from the set" openDelay={400}><ActionIcon size="xs" variant="subtle" color="gray" aria-label={`Remove ${p}`} onClick={() => onChange(removeFiles(layer, set, [p]), `remove ${nameOf(p)} from ${set}`)}>✕</ActionIcon></Tooltip>
                     </Group>
@@ -230,19 +238,7 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
         </Table>
       </div>
 
-      <FileEditor path={editing?.now ?? null} onClose={() => setEditing(null)}
-        inSet={editing ? {
-          set,
-          level: { layer: layerName ?? '', set, file: editing.now },
-          own: def?.fileSettings?.[editing.listed],
-          ...inheritedFades(layer as Record<string, unknown>, (def ?? {}) as Record<string, unknown>),
-          onPut: (patch, what) => {
-            const p = editing.listed
-            let l = layer
-            for (const [k, v] of Object.entries(patch)) l = setFileSetting(l, set, p, k as keyof FileSettings, v)
-            onChange(l, `${nameOf(p)}: ${what}`)
-          },
-        } : undefined} />
+      <FileEditor path={editing?.now ?? null} onClose={() => setEditing(null)} />
 
       <FilePicker opened={adding} onClose={() => setAdding(false)} title={`Add files to ${set}`} exclude={members} target={layerName ? { layer: layerName, set } : null}
         initial={members.length ? nameOf(members[0]).replace(/[_\s-]*\d+.*$/, '').replace(/[_-]/g, ' ') : ''}
@@ -277,28 +273,21 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
 }
 
 /** A short note of a file's own settings for its row (null when it has none). */
-function ownSummary(own: FileSettings | undefined): string | null {
+function ownSummary(own: (FileSettings & Play) | Play | undefined): string | null {
   if (!own) return null
   const parts: string[] = []
   if (own.volume !== undefined && own.volume !== 1) parts.push(`${dB(own.volume) > 0 ? '+' : ''}${dB(own.volume)} dB`)
-  if (own.weight !== undefined && own.weight !== 1) parts.push(`×${own.weight}`)
+  if ('weight' in own && own.weight !== undefined && own.weight !== 1) parts.push(`×${own.weight}`)
   if (own.trimStart || own.trimEnd) parts.push('trimmed')
   if (own.fadeIn !== undefined || own.fadeOut !== undefined) parts.push('own fades')
   return parts.length ? parts.join(' · ') : null
 }
 
-/**
- * The fades a file gets in this set when it has none of its own (soundscape.js fileFades): the set's,
- * else the layer's, else the crossfade ('auto': the file's quiet ends).
- */
-function inheritedFades(layer: Record<string, unknown>, def: Record<string, unknown>) {
-  const xfade = (def.crossfade ?? layer.crossfade) as number | 'auto' | undefined
-  const one = (k: 'fadeIn' | 'fadeOut') =>
-    typeof def[k] === 'number' ? { v: def[k] as number, from: 'set' }
-      : typeof layer[k] === 'number' ? { v: layer[k] as number, from: 'layer' }
-        : xfade !== undefined ? { v: xfade, from: 'crossfade' }
-          : { v: 0, from: 'none' }
-  return { fadeIn: one('fadeIn'), fadeOut: one('fadeOut') }
+/** The layer without this set's own settings for a file. */
+function clearOwn(layer: SetsLayer, set: string, file: string): SetsLayer {
+  let l = layer
+  for (const k of ['volume', 'weight', 'trimStart', 'trimEnd', 'fadeIn', 'fadeOut'] as (keyof FileSettings)[]) l = setFileSetting(l, set, file, k, undefined)
+  return l
 }
 
 type Burst = { count: number[]; gap: number[] }

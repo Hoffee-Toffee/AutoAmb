@@ -83,7 +83,10 @@ export function readProject(dir) {
   // repairs to library files (src/utils/fixes.js): library path → list of fixes
   const fixesFile = path.join(dir, 'fixes.json')
   const fixes = existsSync(fixesFile) ? readJson(fixesFile) : {}
-  return { project, tags, layers, fileIds, fixes, problems: checkProject({ project, tags, layers }) }
+  // a file's own trims, fades and level, wherever it plays (file editor): library path → settings
+  const fsFile = path.join(dir, 'fileSettings.json')
+  const fileSettings = existsSync(fsFile) ? readJson(fsFile) : {}
+  return { project, tags, layers, fileIds, fixes, fileSettings, problems: checkProject({ project, tags, layers }) }
 }
 
 /**

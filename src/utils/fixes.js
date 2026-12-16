@@ -121,7 +121,7 @@ export async function renderFixed(abs, list, out) {
 
 /**
  * A window of a file as WAV (for listening): [from, to] seconds, with the fixes or without.
- * `shape` (as heard in a set): the part that plays [start, end] with its fade in and out, in the file's times.
+ * `shape` (as it plays): the part that plays [start, end] with its fade in and out (the file's times) and volume.
  */
 export function windowArgs(abs, from, to, list, shape) {
   return ['-v', 'error', '-i', abs, '-vn', '-af', windowFilters(from, to, list, shape), '-f', 'wav', '-']
@@ -135,6 +135,7 @@ function windowFilters(from, to, list, shape) {
     const { start = 0, end, fadeIn = 0, fadeOut = 0 } = shape
     if (fadeIn > 0) parts.push(`afade=t=in:st=${t(start)}:d=${t(fadeIn)}`)
     if (fadeOut > 0 && end != null) parts.push(`afade=t=out:st=${t(Math.max(start, end - fadeOut))}:d=${t(fadeOut)}`)
+    if (shape.volume != null && shape.volume !== 1) parts.push(`volume=${Number(shape.volume.toPrecision(4))}`)
   }
   // the filters see the file's own times: trim after them
   parts.push(`atrim=start=${t(from)}:end=${t(to)},asetpts=PTS-STARTPTS`)
@@ -163,7 +164,16 @@ function run(args, input) {
 /** Decode [from, from + dur] of a file (dur null: to the end) to float channels. */
 export async function decode(abs, from = 0, dur = null) {
   const wav = await run(['-v', 'error', ...(from > 0 ? ['-ss', String(t(from))] : []), '-i', abs, ...(dur ? ['-t', String(t(dur))] : []), '-vn', '-c:a', 'pcm_f32le', '-f', 'wav', '-'])
+  const out = parseWav(wav)
+  if (!out) throw new Error(`could not decode ${path.basename(abs)}`)
+  return out
+}
+
+/** A WAV (16-bit or float, as FFmpeg writes it) as float channels and its rate; null if it isn't one. */
+export function parseWav(wav) {
   let p = 12
+  let fmt = 0
+  let bits = 0
   let ch = 0
   let rate = 0
   let data = null
@@ -171,19 +181,72 @@ export async function decode(abs, from = 0, dur = null) {
     const id = wav.toString('ascii', p, p + 4)
     const size = wav.readUInt32LE(p + 4)
     if (id === 'fmt ') {
+      fmt = wav.readUInt16LE(p + 8)
       ch = wav.readUInt16LE(p + 10)
       rate = wav.readUInt32LE(p + 12)
+      bits = wav.readUInt16LE(p + 22)
+      if (fmt === 0xfffe) fmt = wav.readUInt16LE(p + 32) // extensible: the real format in the sub-format
     } else if (id === 'data') {
       data = wav.subarray(p + 8, Math.min(wav.length, p + 8 + size))
       break
     }
     p += 8 + size + (size & 1)
   }
-  if (!ch || !rate || !data) throw new Error(`could not decode ${path.basename(abs)}`)
-  const n = Math.floor(data.length / 4 / ch)
+  if (!ch || !rate || !data) return null
+  const float = fmt === 3 && bits === 32
+  if (!float && !(fmt === 1 && bits === 16)) return null
+  const size = bits / 8
+  const n = Math.floor(data.length / size / ch)
   const channels = Array.from({ length: ch }, () => new Float32Array(n))
-  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) channels[c][i] = data.readFloatLE((i * ch + c) * 4)
+  for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) {
+    const o = (i * ch + c) * size
+    channels[c][i] = float ? data.readFloatLE(o) : data.readInt16LE(o) / 32768
+  }
   return { channels, rate }
+}
+
+/** Float channels as a 32-bit float WAV. */
+export function wavOf(channels, rate) {
+  const ch = channels.length
+  const body = interleave(channels)
+  const h = Buffer.alloc(44)
+  h.write('RIFF', 0)
+  h.writeUInt32LE(36 + body.length, 4)
+  h.write('WAVEfmt ', 8)
+  h.writeUInt32LE(16, 16)
+  h.writeUInt16LE(3, 20)
+  h.writeUInt16LE(ch, 22)
+  h.writeUInt32LE(rate, 24)
+  h.writeUInt32LE(rate * ch * 4, 28)
+  h.writeUInt16LE(ch * 4, 32)
+  h.writeUInt16LE(32, 34)
+  h.write('data', 36)
+  h.writeUInt32LE(body.length, 40)
+  return Buffer.concat([h, body])
+}
+
+/**
+ * How the file loops: the part it plays (shape: start, end, fades; with the fixes) repeated, each repeat starting
+ * `overlap` seconds before the last one ends, so its fade out runs under the next one's fade in. About a minute
+ * (at least 3 repeats). Resolves with the WAV and the seconds between repeats.
+ */
+export async function loopWindow(abs, list, shape, overlap = 0) {
+  const one = parseWav(await listenWindow(abs, shape.start ?? 0, shape.end, list, shape))
+  if (!one) throw new Error('could not render the part')
+  const { channels, rate } = one
+  const L = channels[0].length
+  const O = Math.min(Math.round(overlap * rate), Math.floor(L / 2))
+  const step = Math.max(1, L - O)
+  const n = Math.max(3, Math.min(60, Math.ceil((60 * rate) / step)))
+  const total = step * (n - 1) + L
+  if (total > 180 * rate * 2) throw new Error('too long to loop here')
+  const out = channels.map(() => new Float32Array(total))
+  for (let k = 0; k < n; k++) for (let c = 0; c < channels.length; c++) {
+    const x = channels[c]
+    const y = out[c]
+    for (let i = 0, j = k * step; i < L; i++, j++) y[j] += x[i]
+  }
+  return { wav: wavOf(out, rate), period: step / rate }
 }
 
 function interleave(channels) {

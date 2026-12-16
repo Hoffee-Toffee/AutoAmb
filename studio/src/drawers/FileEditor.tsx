@@ -1,36 +1,23 @@
-// The file editor (opened from the Library): a zoomable waveform, a selection, and fixes kept as settings
-// (fixes.json, src/utils/fixes.js): the file itself never changes. Saving builds a fixed copy that everything
-// playing the file uses. "Use this part" adds the selection to a layer as a trimmed file (from the Library),
-// or trims the file in its set (from a set's file list: partLabel, trim).
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ActionIcon, Badge, Button, Group, Modal, NumberInput, Paper, SegmentedControl, Stack, Text, Tooltip } from '@mantine/core'
+// The file editor: a zoomable waveform of one library file, and how it plays everywhere it is used.
+// Fixes (fixes.json, src/utils/fixes.js) repair the sound; the file itself never changes. Its trim, fades and level
+// (fileSettings.json) are set on the waveform: drag the white edges, the yellow squares, the yellow dot. A set's own
+// settings for the file still win where it has them. The wave is drawn as it plays: with the fixes and the shape.
+// "Use this part" (from the Library) adds the selection to a layer as a trimmed file.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ActionIcon, Badge, Button, Group, Modal, NumberInput, SegmentedControl, Stack, Switch, Text, Tooltip } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { nameOf } from '../model/library'
-import { playPreview, stopPreview, usePreview, type LevelOf } from '../transport/preview'
-import type { FileSettings } from '../model/sets'
+import { playPreview, stopPreview, usePreview } from '../transport/preview'
 
 export interface Fix { type: 'repair' | 'declick' | 'declip' | 'denoise' | 'gain'; start?: number; end?: number; db?: number; amount?: number; context?: number }
-interface Range { duration: number; from: number; to: number; peaks: [number, number][] }
-/** What a listen plays: as heard in the set (fixes, part, fades, level), with fixes, or the file as it is. */
-type Mode = 'set' | 'fixed' | 'original'
-/** How the file plays in a set: the part [a, b], its fades and its own level (a gain). */
+/** How the file plays wherever it is used (fileSettings.json): seconds cut from each end, fades, level (a gain). */
+export interface Play { trimStart?: number; trimEnd?: number; fadeIn?: number; fadeOut?: number; volume?: number }
+interface Range { duration: number; from: number; to: number; peaks: [number, number][]; fixed?: boolean }
+/** The part it plays [a, b], its fades and its level (a gain). */
 interface Shape { a: number; b: number; fin: number; fout: number; gain: number }
-/** The file opened from a set: its settings there, edited live (each change is a draft change). */
-export interface InSet {
-  set: string
-  level: LevelOf
-  own: FileSettings | undefined
-  /** The fades it gets when it has none of its own: seconds or 'auto' (its quiet ends), and from where. */
-  fadeIn: { v: number | 'auto'; from: string }
-  fadeOut: { v: number | 'auto'; from: string }
-  /** Change some of its settings (undefined: back to the set's) as one draft change. */
-  onPut: (patch: Partial<Record<keyof FileSettings, number | undefined>>, what: string) => void
-}
-const envAt = (s: Shape, t: number) =>
-  t < s.a || t > s.b ? 0 : Math.min(1, s.fin > 0 ? (t - s.a) / s.fin : 1, s.fout > 0 ? (s.b - t) / s.fout : 1)
-const dB = (v: number) => (v > 0 ? Number((20 * Math.log10(v)).toFixed(1)) : -60)
-const fromDb = (d: number) => Number((10 ** (d / 20)).toPrecision(4))
+type Mode = 'as' | 'original'
+type Grab = 'a' | 'b' | 'fin' | 'fout' | 'gain'
 
 const LABEL: Record<Fix['type'], string> = { repair: 'Remove odd sound', declick: 'Remove clicks', declip: 'Smooth clipping', denoise: 'Reduce noise', gain: 'Change level' }
 const COLOR: Record<Fix['type'], string> = { repair: '#e64980', declick: '#fa5252', declip: '#fd7e14', denoise: '#40c057', gain: '#7950f2' }
@@ -44,13 +31,28 @@ const HELP: Record<Fix['type'], string> = {
 const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`
 const r3 = (x: number) => Math.round(x * 1000) / 1000
 const where = (f: Fix) => (f.start == null ? 'whole file' : `${fmt(f.start)}–${fmt(f.end!)}`)
-const same = (a: Fix[], b: Fix[]) => JSON.stringify(a) === JSON.stringify(b)
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const dB = (v: number) => (v > 0 ? 20 * Math.log10(v) : -60)
+const envAt = (s: Shape, t: number) =>
+  t < s.a || t > s.b ? 0 : Math.min(1, s.fin > 0 ? (t - s.a) / s.fin : 1, s.fout > 0 ? (s.b - t) / s.fout : 1)
+/** Only the settings that do something, in a fixed order (so saved and edited compare). */
+function clean(p: Play): Play {
+  const out: Play = {}
+  if (p.trimStart && p.trimStart > 0.005) out.trimStart = r3(p.trimStart)
+  if (p.trimEnd && p.trimEnd > 0.005) out.trimEnd = r3(p.trimEnd)
+  if (p.fadeIn != null) out.fadeIn = r3(p.fadeIn)
+  if (p.fadeOut != null) out.fadeOut = r3(p.fadeOut)
+  if (p.volume != null && Math.abs(dB(p.volume)) > 0.05) out.volume = Number(p.volume.toPrecision(4))
+  return out
+}
 
-/** A canvas waveform of [from, to], with fixes and the selection drawn over it. */
-function Wave({ data, scale, from, to, fixes, sel, pos, height, shape, onSelect, onZoom, onSeek }: {
+/**
+ * A canvas waveform of [from, to]: the sound as it plays (`data`, through `shape`), the file as it is faint behind
+ * (`base`), fixes and the selection. With `onShape`: the trim edges, fade squares and level dot can be dragged.
+ */
+function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, onShape, onSelect, onZoom, onSeek }: {
   data?: Range
-  /** As heard in a set: the waveform drawn through the trim, fades and level (the file as it is, faint behind). */
-  shape?: Shape | null
+  base?: Range
   scale: number
   from: number
   to: number
@@ -58,12 +60,16 @@ function Wave({ data, scale, from, to, fixes, sel, pos, height, shape, onSelect,
   sel: [number, number] | null
   pos: number | null
   height: number
+  shape?: Shape | null
+  onShape?: (grab: Grab, t: number, level: number) => void
   onSelect?: (s: [number, number] | null) => void
   onZoom?: (at: number, factor: number) => void
   onSeek?: (t: number) => void
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const drag = useRef<number | null>(null)
+  const grab = useRef<Grab | null>(null)
+  const [hover, setHover] = useState<Grab | null>(null)
   const [w, setW] = useState(1000)
   useEffect(() => {
     const el = ref.current
@@ -72,9 +78,24 @@ function Wave({ data, scale, from, to, fixes, sel, pos, height, shape, onSelect,
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const tOf = (clientX: number) => {
+  const x = (t: number) => ((t - from) / (to - from)) * w
+  // the level line: the middle is the file as it is (0 dB), the top +6 dB
+  const ly = (g: number) => 2 + (1 - Math.min(1, g / 2)) * (height - 4)
+  const local = (e: { clientX: number; clientY: number }) => {
     const r = ref.current!.getBoundingClientRect()
-    return from + Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * (to - from)
+    return { px: e.clientX - r.left, py: e.clientY - r.top, t: from + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (to - from), level: Math.max(0, Math.min(2, 2 * (1 - (e.clientY - r.top - 2) / (height - 4)))) }
+  }
+  const hit = (px: number, py: number): Grab | null => {
+    if (!shape || !onShape) return null
+    const y = ly(shape.gain)
+    const mid = shape.fin + shape.fout < shape.b - shape.a ? (shape.a + shape.fin + shape.b - shape.fout) / 2 : (shape.a + shape.b) / 2
+    const near = (hx: number, hy: number) => Math.abs(px - hx) <= 7 && Math.abs(py - hy) <= 7
+    if (near(x(mid), y)) return 'gain'
+    if (near(x(shape.a + shape.fin), y)) return 'fin'
+    if (near(x(shape.b - shape.fout), y)) return 'fout'
+    if (Math.abs(px - x(shape.a)) <= 5) return 'a'
+    if (Math.abs(px - x(shape.b)) <= 5) return 'b'
+    return null
   }
   useEffect(() => {
     const c = ref.current
@@ -86,7 +107,6 @@ function Wave({ data, scale, from, to, fixes, sel, pos, height, shape, onSelect,
     g.scale(dpr, dpr)
     g.fillStyle = '#25262b'
     g.fillRect(0, 0, w, height)
-    const x = (t: number) => ((t - from) / (to - from)) * w
     for (const f of fixes) {
       const a = f.start ?? from
       const b = f.end ?? to
@@ -102,53 +122,86 @@ function Wave({ data, scale, from, to, fixes, sel, pos, height, shape, onSelect,
       g.fillRect(x(sel[0]), 0, Math.max(1, x(sel[1]) - x(sel[0])), height)
       g.globalAlpha = 1
     }
-    if (data) {
-      const n = data.peaks.length
-      const h2 = height / 2
-      const draw = (color: string, k: (t: number) => number) => {
-        g.strokeStyle = color
-        g.beginPath()
-        for (let i = 0; i < n; i++) {
-          const t = data.from + (i / n) * (data.to - data.from)
-          const px = ((t - from) / (to - from)) * w
-          const [mn, mx] = data.peaks[i]
-          const m = k(t) * scale * h2
-          g.moveTo(px, Math.max(0, h2 - mx * m))
-          g.lineTo(px, Math.min(height, h2 - mn * m + 0.5))
-        }
-        g.stroke()
+    const h2 = height / 2
+    const draw = (d: Range, color: string, k: (t: number) => number) => {
+      const n = d.peaks.length
+      g.strokeStyle = color
+      g.beginPath()
+      for (let i = 0; i < n; i++) {
+        const t = d.from + (i / n) * (d.to - d.from)
+        const [mn, mx] = d.peaks[i]
+        const m = k(t) * scale * h2
+        g.moveTo(x(t), Math.max(0, h2 - mx * m))
+        g.lineTo(x(t), Math.min(height, h2 - mn * m + 0.5))
       }
-      if (shape) {
-        // the file as it is, faint; then as it plays in the set
-        draw('#4a4d55', () => 1)
-        draw('#74c0fc', (t) => envAt(shape, t) * shape.gain)
-      } else draw('#74c0fc', () => 1)
+      g.stroke()
     }
+    // the file as it is, faint, when what plays differs from it
+    const changed = Boolean(shape || data?.fixed)
+    if (changed && (base ?? data)) draw((base ?? data)!, '#4a4d55', () => 1)
+    if (data) draw(data, '#74c0fc', (t) => (shape ? envAt(shape, t) * shape.gain : 1))
+    g.strokeStyle = '#373a40'
+    g.beginPath()
+    g.moveTo(0, h2)
+    g.lineTo(w, h2)
+    g.stroke()
     if (shape) {
-      // what is cut off: shaded; the level it plays at: a yellow line (top = as the file is)
+      // cut off: shaded; the trim edges white; the level through the fades yellow, with its handles
       g.fillStyle = '#000'
-      g.globalAlpha = 0.45
+      g.globalAlpha = 0.5
       if (shape.a > from) g.fillRect(0, 0, x(shape.a), height)
       if (shape.b < to) g.fillRect(x(shape.b), 0, w - x(shape.b), height)
       g.globalAlpha = 1
+      if (onShape) {
+        g.strokeStyle = '#5c5f66'
+        g.setLineDash([3, 4])
+        g.beginPath()
+        g.moveTo(0, ly(1))
+        g.lineTo(w, ly(1))
+        g.stroke()
+        g.setLineDash([])
+      }
       g.strokeStyle = '#fcc419'
       g.lineWidth = 1.5
       g.beginPath()
       const steps = Math.min(800, w)
       for (let i = 0; i <= steps; i++) {
         const t = from + (i / steps) * (to - from)
-        const y = 2 + (1 - Math.min(1, envAt(shape, t) * shape.gain)) * (height - 4)
+        const y = ly(envAt(shape, t) * shape.gain)
         if (i === 0) g.moveTo(0, y)
         else g.lineTo((i / steps) * w, y)
       }
       g.stroke()
       g.lineWidth = 1
+      if (onShape) {
+        for (const [t, k] of [[shape.a, 'a'], [shape.b, 'b']] as const) {
+          if (t < from || t > to) continue
+          g.strokeStyle = hover === k ? '#fff' : '#ced4da'
+          g.lineWidth = hover === k ? 3 : 2
+          g.beginPath()
+          g.moveTo(x(t), 0)
+          g.lineTo(x(t), height)
+          g.stroke()
+          g.fillStyle = g.strokeStyle
+          g.fillRect(x(t) - (k === 'a' ? 0 : 8), height - 14, 8, 14)
+        }
+        g.lineWidth = 1
+        const y = ly(shape.gain)
+        const mid = shape.fin + shape.fout < shape.b - shape.a ? (shape.a + shape.fin + shape.b - shape.fout) / 2 : (shape.a + shape.b) / 2
+        g.fillStyle = '#fcc419'
+        for (const [t, k] of [[shape.a + shape.fin, 'fin'], [shape.b - shape.fout, 'fout']] as const) {
+          const s = hover === k ? 12 : 9
+          g.fillRect(x(t) - s / 2, y - s / 2, s, s)
+        }
+        g.beginPath()
+        g.arc(x(mid), y, hover === 'gain' ? 7 : 5.5, 0, 2 * Math.PI)
+        g.fill()
+        g.fillStyle = '#fcc419'
+        g.font = '11px sans-serif'
+        const label = `${dB(shape.gain) >= 0 ? '+' : ''}${dB(shape.gain).toFixed(1)} dB`
+        g.fillText(label, Math.min(w - 50, x(mid) + 10), y > 16 ? y - 6 : y + 16)
+      }
     }
-    g.strokeStyle = '#373a40'
-    g.beginPath()
-    g.moveTo(0, height / 2)
-    g.lineTo(w, height / 2)
-    g.stroke()
     if (pos != null && pos >= from && pos <= to) {
       g.strokeStyle = '#fff'
       g.lineWidth = 2
@@ -158,24 +211,42 @@ function Wave({ data, scale, from, to, fixes, sel, pos, height, shape, onSelect,
       g.stroke()
       g.lineWidth = 1
     }
-  }, [data, scale, from, to, fixes, sel, pos, w, height, shape])
+  }, [data, base, scale, from, to, fixes, sel, pos, w, height, shape, hover, onShape])
+  const cursor = hover === 'gain' ? 'ns-resize' : hover ? 'ew-resize' : onSelect ? 'crosshair' : 'pointer'
   return (
     <canvas
       ref={ref}
-      style={{ width: '100%', height, display: 'block', borderRadius: 4, cursor: onSelect ? 'crosshair' : 'pointer' }}
-      onMouseDown={(e) => {
-        if (!onSelect) return onSeek?.(tOf(e.clientX))
-        drag.current = tOf(e.clientX)
+      style={{ width: '100%', height, display: 'block', borderRadius: 4, cursor, touchAction: 'none' }}
+      onPointerDown={(e) => {
+        const { px, py, t } = local(e)
+        const k = hit(px, py)
+        e.currentTarget.setPointerCapture(e.pointerId)
+        if (k) {
+          grab.current = k
+          return
+        }
+        if (!onSelect) return onSeek?.(t)
+        drag.current = t
         onSelect(null)
       }}
-      onMouseMove={(e) => {
-        if (drag.current == null || !onSelect || !(e.buttons & 1)) return
-        const t = tOf(e.clientX)
+      onPointerMove={(e) => {
+        const { px, py, t, level } = local(e)
+        if (grab.current) return onShape?.(grab.current, t, level)
+        if (drag.current == null) {
+          const k = hit(px, py)
+          if (k !== hover) setHover(k)
+          return
+        }
+        if (!onSelect || !(e.buttons & 1)) return
         onSelect([Math.min(drag.current, t), Math.max(drag.current, t)])
       }}
-      onMouseUp={(e) => {
+      onPointerUp={(e) => {
+        if (grab.current) {
+          grab.current = null
+          return
+        }
         if (drag.current == null || !onSelect) return
-        const t = tOf(e.clientX)
+        const t = local(e).t
         const a = Math.min(drag.current, t)
         const b = Math.max(drag.current, t)
         drag.current = null
@@ -185,41 +256,50 @@ function Wave({ data, scale, from, to, fixes, sel, pos, height, shape, onSelect,
           onSeek?.(t)
         } else onSelect([r3(a), r3(b)])
       }}
-      onWheel={(e) => onZoom?.(tOf(e.clientX), e.deltaY > 0 ? 1.5 : 1 / 1.5)}
+      onPointerLeave={() => hover && !grab.current && setHover(null)}
+      onWheel={(e) => onZoom?.(local(e).t, e.deltaY > 0 ? 1.5 : 1 / 1.5)}
     />
   )
 }
 
-export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this part…', partHelp = 'Add just the selection to a layer', inSet }: {
+export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this part…', partHelp = 'Add just the selection to a layer' }: {
   path: string | null
   onClose: () => void
   /** From the Library: add the selection to a layer (a trimmed file). */
   onUsePart?: (path: string, trimStart: number, trimEnd: number) => void
   partLabel?: string
   partHelp?: string
-  /** Opened from a set: the file's settings there, shown on the waveform and heard live. */
-  inSet?: InSet
 }) {
   const qc = useQueryClient()
-  const saved = useQuery({ queryKey: ['fixes'], queryFn: () => api<{ fixes: Record<string, Fix[]> }>('/api/fixes'), enabled: Boolean(path) })
+  const saved = useQuery({ queryKey: ['fixes'], queryFn: () => api<{ fixes: Record<string, Fix[]>; play?: Record<string, Play> }>('/api/fixes'), enabled: Boolean(path) })
   const savedList = useMemo(() => (path ? saved.data?.fixes[path] ?? [] : []), [saved.data, path])
+  const savedPlay = useMemo(() => clean(path ? saved.data?.play?.[path] ?? {} : {}), [saved.data, path])
   const [fixes, setFixes] = useState<Fix[]>([])
+  const [play, setPlay] = useState<Play>({})
   const [view, setView] = useState<[number, number] | null>(null)
   const [sel, setSel] = useState<[number, number] | null>(null)
   const [db, setDb] = useState<number | string>(-12)
   // Remove odd sound: how much either side to compare with
   const [around, setAround] = useState<number | string>(1)
   const [amount, setAmount] = useState<number | string>(12)
-  const [listenAs, setListenAs] = useState<Mode>(inSet ? 'set' : 'fixed')
+  const [listenAs, setListenAs] = useState<Mode>('as')
+  const [loop, setLoop] = useState(false)
+  const [overlap, setOverlap] = useState<number | string>('')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const preview = usePreview()
 
-  const whole = useQuery({
-    queryKey: ['wave-range', path, 'whole'],
-    enabled: Boolean(path),
-    queryFn: () => api<Range>(`/api/waveform/range?path=${encodeURIComponent(path!)}&buckets=1500`),
+  // the waveform: the file as it is, and with the fixes (unsaved ones too) when there are any
+  const fixKey = fixes.length ? JSON.stringify(fixes) : ''
+  const rangeUrl = (a?: number, b?: number, withFixes = false) =>
+    `/api/waveform/range?path=${encodeURIComponent(path!)}${a != null ? `&from=${a}&to=${b}` : ''}&buckets=1500${withFixes && fixKey ? `&fixes=${encodeURIComponent(fixKey)}` : ''}`
+  const whole = useQuery({ queryKey: ['wave-range', path, 'whole'], enabled: Boolean(path), queryFn: () => api<Range>(rangeUrl()), staleTime: Infinity })
+  const wholeFixed = useQuery({
+    queryKey: ['wave-range', path, 'whole', fixKey],
+    enabled: Boolean(path && fixKey),
+    queryFn: () => api<Range>(rangeUrl(undefined, undefined, true)),
     staleTime: Infinity,
+    placeholderData: (prev) => prev,
   })
   const dur = whole.data?.duration ?? 0
   // quiet files are drawn taller (up to ×8), so their detail shows
@@ -231,42 +311,73 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   const zoomed = useQuery({
     queryKey: ['wave-range', path, from, to],
     enabled: Boolean(path && dur && view),
-    queryFn: () => api<Range>(`/api/waveform/range?path=${encodeURIComponent(path!)}&from=${from}&to=${to}&buckets=1500`),
+    queryFn: () => api<Range>(rangeUrl(from, to)),
     staleTime: Infinity,
     placeholderData: (prev) => prev,
   })
+  const zoomedFixed = useQuery({
+    queryKey: ['wave-range', path, from, to, fixKey],
+    enabled: Boolean(path && dur && view && fixKey),
+    queryFn: () => api<Range>(rangeUrl(from, to, true)),
+    staleTime: Infinity,
+    placeholderData: (prev) => prev,
+  })
+  const fixedOk = (r?: Range) => (fixKey && r?.fixed ? r : undefined)
+  const shown = view ? fixedOk(zoomedFixed.data) ?? zoomed.data : fixedOk(wholeFixed.data) ?? whole.data
+  const shownBase = view ? zoomed.data : whole.data
+  const overviewShown = fixedOk(wholeFixed.data) ?? whole.data
 
-  // a new file: whole view, nothing selected; its saved fixes once they load (and after a save)
+  // a new file: whole view, nothing selected; its saved fixes and settings once they load (and after a save)
   useEffect(() => {
     setView(null)
     setSel(null)
     setMessage(null)
-    setListenAs(inSet ? 'set' : 'fixed')
+    setLoop(false)
+    setOverlap('')
   }, [path])
   useEffect(() => setFixes(savedList), [savedList])
+  useEffect(() => setPlay(savedPlay), [savedPlay])
 
-  // In a set: the part it plays, its fades (its own, or the set's / layer's; 'auto' = its quiet ends) and its level.
-  const own = inSet?.own
-  const needsAuto = Boolean(inSet && ((own?.fadeIn == null && inSet.fadeIn.v === 'auto') || (own?.fadeOut == null && inSet.fadeOut.v === 'auto')))
-  const ends = useQuery({
-    queryKey: ['quiet-ends', path],
-    enabled: Boolean(path && needsAuto),
-    queryFn: () => api<{ head: number; tail: number }>(`/api/quiet?path=${encodeURIComponent(path!)}`),
-    staleTime: Infinity,
-  })
-  const inherited = (f: InSet['fadeIn'], auto: number | undefined) => (f.v === 'auto' ? auto ?? 0 : f.v)
-  const fin = inSet ? own?.fadeIn ?? inherited(inSet.fadeIn, ends.data?.head) : 0
-  const fout = inSet ? own?.fadeOut ?? inherited(inSet.fadeOut, ends.data?.tail) : 0
-  const shape: Shape | null = inSet && dur
-    ? { a: Math.min(dur, own?.trimStart ?? 0), b: Math.max(own?.trimStart ?? 0, dur - (own?.trimEnd ?? 0)), fin, fout, gain: own?.volume ?? 1 }
+  // how it plays: the part, its fades, its level (fades not set here: the layer's, drawn as none)
+  const shape: Shape | null = dur
+    ? (() => {
+        const a = Math.min(dur, play.trimStart ?? 0)
+        const b = Math.max(a + 0.01, dur - (play.trimEnd ?? 0))
+        return { a, b, fin: Math.min(play.fadeIn ?? 0, b - a), fout: Math.min(play.fadeOut ?? 0, b - a), gain: play.volume ?? 1 }
+      })()
     : null
+  const shaped = Object.keys(clean(play)).length > 0
+  const onShape = (k: Grab, t: number, level: number) => {
+    if (!shape) return
+    setMessage(null)
+    setPlay((p) => {
+      const n = { ...p }
+      if (k === 'a') n.trimStart = r3(Math.max(0, Math.min(t, shape.b - 0.05)))
+      else if (k === 'b') n.trimEnd = r3(Math.max(0, dur - Math.max(t, shape.a + 0.05)))
+      else if (k === 'fin') n.fadeIn = r3(Math.max(0, Math.min(t - shape.a, shape.b - shape.a - shape.fout)))
+      else if (k === 'fout') n.fadeOut = r3(Math.max(0, Math.min(shape.b - t, shape.b - shape.a - shape.fin)))
+      else {
+        // snaps to 0 dB near the middle
+        const g = Math.abs(dB(level)) < 0.4 ? 1 : level
+        n.volume = Number(Math.max(0.01, g).toPrecision(4))
+      }
+      return n
+    })
+  }
+  const joinOverlap = typeof overlap === 'number' ? overlap : shape?.fout ?? 0
+  const loopPeriod = shape ? Math.max(0.01, shape.b - shape.a - Math.min(joinOverlap, (shape.b - shape.a) / 2)) : 1
 
   const key = path ? `edit:${path}` : ''
   const playing = preview.key?.startsWith(key) ? preview.key : null
-  const pos = playing && preview.pos != null ? Number(playing.split('|')[1] ?? 0) + preview.pos : null
+  const pos = playing && preview.pos != null
+    ? playing.endsWith('|loop') ? Number(playing.split('|')[1]) + (preview.pos % loopPeriod) : Number(playing.split('|')[1] ?? 0) + preview.pos
+    : null
+  const shapeParam = () => (shape ? `&shape=${encodeURIComponent(JSON.stringify({ start: r3(shape.a), end: r3(shape.b), fadeIn: r3(shape.fin), fadeOut: r3(shape.fout), volume: Number(shape.gain.toPrecision(4)) }))}` : '')
+  const fixesParam = () => (fixes.length ? `&fixes=${encodeURIComponent(JSON.stringify(fixes))}` : '')
   const listen = (a: number, b: number, mode: Mode) => {
     if (!path) return
-    if (mode === 'set' && shape) {
+    if (mode === 'as' && loop && shape) return listenLoop()
+    if (mode === 'as' && shape) {
       // only the part it plays
       a = r3(Math.max(a, shape.a))
       b = r3(Math.min(b, shape.b))
@@ -274,14 +385,21 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     }
     const k = `${key}|${a}|${mode}`
     if (playing === k) return stopPreview()
-    let q = `path=${encodeURIComponent(path)}&from=${a}&to=${b}`
-    if (mode !== 'original' && fixes.length) q += `&fixes=${encodeURIComponent(JSON.stringify(fixes))}`
-    if (mode === 'set' && shape) q += `&shape=${encodeURIComponent(JSON.stringify({ start: r3(shape.a), end: r3(shape.b), fadeIn: r3(shape.fin), fadeOut: r3(shape.fout) }))}`
-    const label = mode === 'set' ? `as heard in ${inSet!.set}` : mode
-    void playPreview(`/api/fixes/listen?${q}`, { key: k, label: `${nameOf(path)} (${label})`, level: mode === 'set' ? inSet!.level : null })
+    const q = `path=${encodeURIComponent(path)}&from=${a}&to=${b}${mode === 'as' ? fixesParam() + shapeParam() : ''}`
+    void playPreview(`/api/fixes/listen?${q}`, { key: k, label: `${nameOf(path)} (${mode === 'as' ? 'as it plays' : 'original'})`, level: null })
+  }
+  // loop: the part over and over, each repeat starting under the last one's fade out; again when it ends
+  const listenLoop = () => {
+    if (!path || !shape) return
+    const k = `${key}|${r3(shape.a)}|loop`
+    if (playing === k) return stopPreview()
+    const q = `path=${encodeURIComponent(path)}&from=${r3(shape.a)}&to=${r3(shape.b)}${fixesParam()}${shapeParam()}&loop=${r3(joinOverlap)}`
+    const go = () => void playPreview(`/api/fixes/listen?${q}`, { key: k, label: `${nameOf(path)} (looping)`, level: null, onEnded: go })
+    go()
   }
   const listenSel = () => {
-    const [a, b] = sel ?? (listenAs === 'set' && shape && !view ? [shape.a, Math.min(shape.b, shape.a + 30)] : [from, Math.min(to, from + 30)])
+    if (listenAs === 'as' && loop) return listenLoop()
+    const [a, b] = sel ?? (listenAs === 'as' && shape && !view ? [shape.a, Math.min(shape.b, shape.a + 30)] : [from, Math.min(to, from + 30)])
     listen(r3(Math.max(0, a - (sel ? 0.5 : 0))), r3(Math.min(dur, b + (sel ? 0.5 : 0))), listenAs)
   }
   const zoom = (at: number, f: number) => {
@@ -295,21 +413,25 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     setMessage(null)
   }
   const ranged = (type: Fix['type'], extra: Partial<Fix> = {}) => sel && add({ type, start: sel[0], end: sel[1], ...extra })
+  const put = (p: Partial<Play>) => {
+    setPlay((x) => ({ ...x, ...p }))
+    setMessage(null)
+  }
   const save = async () => {
     if (!path) return
     setSaving(true)
     setMessage(null)
     try {
-      await api('/api/fixes', { method: 'PUT', body: { path, fixes } })
+      await api('/api/fixes', { method: 'PUT', body: { path, fixes, play: clean(play) } })
       await qc.invalidateQueries({ queryKey: ['fixes'] })
-      setMessage(fixes.length ? 'Saved. The fixed sound now plays wherever this file is used.' : 'Saved. No fixes: the file plays as it is.')
+      setMessage('Saved. It plays like this wherever it is used.')
     } catch (e) {
       setMessage(`Not saved: ${(e as Error).message}`)
     } finally {
       setSaving(false)
     }
   }
-  const unsaved = !same(fixes, savedList)
+  const unsaved = !same(fixes, savedList) || !same(clean(play), savedPlay)
 
   // keys: Space plays the selection (or the view), Esc clears the selection
   useEffect(() => {
@@ -329,20 +451,31 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     return () => window.removeEventListener('keydown', onKey, true)
   })
 
+  const playsNote = shape
+    ? [
+        shape.a > 0 || shape.b < dur ? `plays ${fmt(shape.a)}–${fmt(shape.b)}` : 'plays all of it',
+        play.fadeIn != null ? `fade in ${shape.fin.toFixed(2)} s` : 'fade in: the layer’s',
+        play.fadeOut != null ? `fade out ${shape.fout.toFixed(2)} s` : 'fade out: the layer’s',
+        `${dB(shape.gain) >= 0 ? '+' : ''}${dB(shape.gain).toFixed(1)} dB`,
+      ].join(' · ')
+    : ''
+  const showShape = listenAs === 'as' ? shape : null
+
   return (
     <Modal opened={Boolean(path)} onClose={() => { stopPreview(); onClose() }} size="90%" title={<Group gap="xs"><Text fw={600}>Edit</Text><Text ff="monospace" size="sm">{path ? nameOf(path) : ''}</Text>{dur > 0 && <Text size="xs" c="dimmed">{fmt(dur)}</Text>}{unsaved && <Badge size="sm" color="yellow" variant="light">unsaved</Badge>}</Group>}>
       <Stack gap="xs">
-        <Text size="xs" c="dimmed">The file never changes: fixes are saved beside it and applied when it plays. Drag to select · scroll to zoom · click to play from there.</Text>
+        <Text size="xs" c="dimmed">The file never changes: what you set here is saved beside it and applies wherever it plays. Drag the white edges to trim, the yellow squares for fades, the yellow dot for its level. Drag elsewhere to select · scroll to zoom · click to play from there.</Text>
 
-        <Wave data={whole.data} scale={scale} from={0} to={dur || 1} fixes={fixes} sel={view} pos={pos} height={36} shape={listenAs === 'set' ? shape : null}
+        <Wave data={overviewShown} base={whole.data} scale={scale} from={0} to={dur || 1} fixes={fixes} sel={view} pos={pos} height={36} shape={showShape}
           onSeek={(t) => { const span = to - from; if (view) setView([r3(Math.max(0, Math.min(dur - span, t - span / 2))), r3(Math.min(dur, Math.max(span, t + span / 2)))]) }} />
-        <Wave data={view ? zoomed.data : whole.data} scale={scale} from={from} to={to || 1} fixes={fixes} sel={sel} pos={pos} height={200} shape={listenAs === 'set' ? shape : null}
+        <Wave data={shown} base={shownBase} scale={scale} from={from} to={to || 1} fixes={fixes} sel={sel} pos={pos} height={220} shape={showShape} onShape={listenAs === 'as' ? onShape : undefined}
           onSelect={setSel} onZoom={zoom} onSeek={(t) => listen(r3(t), r3(Math.min(dur, t + 30)), listenAs)} />
 
         <Group gap="xs" justify="space-between">
           <Group gap="xs">
             <Text size="xs" c="dimmed">{view ? `${fmt(from)}–${fmt(to)}` : 'Whole file'}</Text>
             {scale > 1 && <Tooltip label="A quiet file: drawn taller than it is"><Text size="xs" c="dimmed">drawn ×{scale}</Text></Tooltip>}
+            {fixKey && (view ? zoomedFixed : wholeFixed).isFetching && <Text size="xs" c="dimmed">drawing the fixes…</Text>}
             {sel && <Text size="xs">Selected {fmt(sel[0])}–{fmt(sel[1])} ({(sel[1] - sel[0]).toFixed(2)} s)</Text>}
           </Group>
           <Group gap="xs">
@@ -352,17 +485,32 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
         </Group>
 
         <Group gap="xs">
-          <Tooltip label="Play the selection with half a second either side (Space)">
-            <ActionIcon variant="light" color={playing ? 'red' : undefined} aria-label={playing ? 'Stop' : 'Play the selection'} onClick={() => (playing ? stopPreview() : listenSel())}>{playing ? '■' : '▶'}</ActionIcon>
+          <Tooltip label="Play the selection with half a second either side, or from the start of the part (Space)">
+            <ActionIcon variant="light" color={playing ? 'red' : undefined} aria-label={playing ? 'Stop' : 'Play'} onClick={() => (playing ? stopPreview() : listenSel())}>{playing ? '■' : '▶'}</ActionIcon>
           </Tooltip>
-          <SegmentedControl size="xs" value={listenAs} onChange={(v) => setListenAs(v as Mode)}
-            data={[...(inSet ? [{ value: 'set', label: `As heard in ${inSet.set}` }] : []), { value: 'fixed', label: 'With fixes' }, { value: 'original', label: 'Original' }]} />
-          {playing && preview.level && <Text size="xs" c="dimmed">at {preview.level.db.toFixed(1)} dB</Text>}
+          <SegmentedControl size="xs" value={listenAs} onChange={(v) => setListenAs(v as Mode)} data={[{ value: 'as', label: 'As it plays' }, { value: 'original', label: 'Original' }]} />
+          <Tooltip label="Play the part over and over, as a looping layer plays it: each repeat starts under the last one's fade out">
+            <Switch size="xs" label="Loop" checked={loop} disabled={listenAs !== 'as'} onChange={(e) => { setLoop(e.currentTarget.checked); stopPreview() }} />
+          </Tooltip>
+          {loop && listenAs === 'as' && (
+            <Tooltip label="How long each repeat overlaps the last one. Empty: the fade out's length">
+              <NumberInput size="xs" w={140} min={0} step={0.1} decimalScale={2} prefix="overlap " suffix=" s" placeholder={`overlap ${(shape?.fout ?? 0).toFixed(2)} s`} value={overlap} onChange={(v) => { setOverlap(v === '' ? '' : Number(v)); stopPreview() }} aria-label="Overlap at the join" />
+            </Tooltip>
+          )}
           <div style={{ flex: 1 }} />
           {onUsePart && <Tooltip label={partHelp}><Button size="compact-sm" variant="light" disabled={!sel} onClick={() => path && sel && onUsePart(path, sel[0], r3(dur - sel[1]))}>{partLabel}</Button></Tooltip>}
         </Group>
 
-        {inSet && <SetPanel inSet={inSet} dur={dur} sel={sel} fin={fin} fout={fout} autoEnds={ends.data} showing={listenAs === 'set'} onShow={() => setListenAs('set')} />}
+        <Group gap="xs">
+          <Text size="sm" fw={600} w={90}>Plays</Text>
+          <Text size="xs" c={shaped ? undefined : 'dimmed'}>{playsNote}</Text>
+          <div style={{ flex: 1 }} />
+          <Button size="compact-xs" variant="light" disabled={!sel} onClick={() => sel && put({ trimStart: sel[0], trimEnd: r3(dur - sel[1]) })}>Trim to selection</Button>
+          <Button size="compact-xs" variant="subtle" disabled={!play.trimStart && !play.trimEnd} onClick={() => put({ trimStart: undefined, trimEnd: undefined })}>All of it</Button>
+          <Tooltip label="Back to the layer's fades"><Button size="compact-xs" variant="subtle" disabled={play.fadeIn == null && play.fadeOut == null} onClick={() => put({ fadeIn: undefined, fadeOut: undefined })}>Layer's fades</Button></Tooltip>
+          <Button size="compact-xs" variant="subtle" disabled={play.volume == null} onClick={() => put({ volume: undefined })}>0 dB</Button>
+        </Group>
+        {listenAs !== 'as' && shaped && <Text size="xs" c="dimmed">Trim, fades and level show with “As it plays”.</Text>}
 
         <Group gap="xs" align="flex-end">
           <Text size="sm" fw={600} w={90}>{sel ? 'Selection' : 'Select a part'}</Text>
@@ -388,10 +536,10 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
           {fixes.map((f, i) => (
             <Group key={i} gap="xs">
               <span style={{ width: 10, height: 10, borderRadius: 2, background: COLOR[f.type], display: 'inline-block' }} />
-              <Text size="sm" w={130}>{LABEL[f.type]}{f.type === 'gain' ? ` ${f.db! > 0 ? '+' : ''}${f.db} dB` : f.type === 'denoise' ? ` ${f.amount ?? 12} dB` : f.type === 'repair' ? ` ±${f.context ?? 1} s` : ''}</Text>
+              <Text size="sm" w={150}>{LABEL[f.type]}{f.type === 'gain' ? ` ${f.db! > 0 ? '+' : ''}${f.db} dB` : f.type === 'denoise' ? ` ${f.amount ?? 12} dB` : f.type === 'repair' ? ` ±${f.context ?? 1} s` : ''}</Text>
               <Text size="xs" c="dimmed" w={150}>{where(f)}</Text>
               {f.start != null && <Button size="compact-xs" variant="subtle" onClick={() => { setSel([f.start!, f.end!]); setView([r3(Math.max(0, f.start! - 1)), r3(Math.min(dur, f.end! + 1))]) }}>Show</Button>}
-              {f.start != null && <Button size="compact-xs" variant="subtle" onClick={() => listen(r3(Math.max(0, f.start! - 0.5)), r3(Math.min(dur, f.end! + 0.5)), 'fixed')}>▶ Fixed</Button>}
+              {f.start != null && <Button size="compact-xs" variant="subtle" onClick={() => listen(r3(Math.max(0, f.start! - 0.5)), r3(Math.min(dur, f.end! + 0.5)), 'as')}>▶ Fixed</Button>}
               {f.start != null && <Button size="compact-xs" variant="subtle" onClick={() => listen(r3(Math.max(0, f.start! - 0.5)), r3(Math.min(dur, f.end! + 0.5)), 'original')}>▶ Original</Button>}
               <Button size="compact-xs" variant="subtle" color="red" onClick={() => setFixes((l) => l.filter((_, k) => k !== i))}>Remove</Button>
             </Group>
@@ -401,71 +549,11 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
         <Group justify="space-between">
           <Text size="xs" c={message?.startsWith('Not') ? 'red' : 'dimmed'}>{message ?? ''}</Text>
           <Group gap="xs">
-            <Button variant="default" disabled={!unsaved} onClick={() => setFixes(savedList)}>Undo changes</Button>
-            <Button loading={saving} disabled={!unsaved} onClick={() => void save()}>Save fixes</Button>
+            <Button variant="default" disabled={!unsaved} onClick={() => { setFixes(savedList); setPlay(savedPlay) }}>Undo changes</Button>
+            <Button loading={saving} disabled={!unsaved} onClick={() => void save()}>Save</Button>
           </Group>
         </Group>
       </Stack>
     </Modal>
-  )
-}
-
-/** The file's settings in the set it was opened from: each change is a draft change, drawn and heard at once. */
-function SetPanel({ inSet, dur, sel, fin, fout, autoEnds, showing, onShow }: {
-  inSet: InSet
-  dur: number
-  sel: [number, number] | null
-  fin: number
-  fout: number
-  autoEnds?: { head: number; tail: number }
-  showing: boolean
-  onShow: () => void
-}) {
-  const { own, set, onPut } = inSet
-  const num = (v: string | number) => (v === '' || v === undefined ? undefined : Number(v))
-  const s2 = (x: number) => `${Number(x.toFixed(2))} s`
-  const fadeNote = (f: InSet['fadeIn'], auto?: number) =>
-    f.v === 'auto' ? `${f.from}: auto${auto != null ? `, ${s2(auto)}` : ''}` : `${f.from}: ${s2(f.v)}`
-  const a = own?.trimStart ?? 0
-  const b = dur - (own?.trimEnd ?? 0)
-  const field = (label: string, input: ReactNode, note: string) => (
-    <Stack gap={0} w={130}>
-      <Text size="xs" fw={500}>{label}</Text>
-      {input}
-      <Text size="xs" c="dimmed">{note}</Text>
-    </Stack>
-  )
-  return (
-    <Paper withBorder p="xs">
-      <Group justify="space-between" mb={4}>
-        <Text size="sm" fw={600}>In {set}</Text>
-        <Group gap="xs">
-          {!showing && <Button size="compact-xs" variant="subtle" onClick={onShow}>Show on the waveform</Button>}
-          <Text size="xs" c="dimmed">Changes apply now (Undo works). Shaded: not played. Yellow: its level.</Text>
-          <Button size="compact-xs" variant="subtle" color="red" disabled={!own} onClick={() => onPut({ volume: undefined, weight: undefined, trimStart: undefined, trimEnd: undefined, fadeIn: undefined, fadeOut: undefined }, 'own settings cleared')}>Clear all</Button>
-        </Group>
-      </Group>
-      <Group gap="md" align="flex-start">
-        {field('Level', <NumberInput size="xs" suffix=" dB" step={1} max={12} min={-40} placeholder="0 dB"
-          value={own?.volume !== undefined ? dB(own.volume) : ''}
-          onChange={(v) => onPut({ volume: v === '' ? undefined : fromDb(Number(v)) }, v === '' ? 'level cleared' : `level ${v} dB`)} />, 'Over the set’s level')}
-        {field('Pick weight', <NumberInput size="xs" min={0} step={0.05} decimalScale={3} placeholder="1"
-          value={own?.weight ?? ''} onChange={(v) => onPut({ weight: num(v) }, `pick weight ${v === '' ? 'cleared' : v}`)} />, '1 = as often as the others')}
-        {field('Fade in', <NumberInput size="xs" min={0} step={0.05} decimalScale={2} suffix=" s" placeholder={s2(fin)}
-          value={own?.fadeIn ?? ''} onChange={(v) => onPut({ fadeIn: num(v) }, `fade in ${v === '' ? 'cleared' : v}`)} />, own?.fadeIn != null ? 'its own' : fadeNote(inSet.fadeIn, autoEnds?.head))}
-        {field('Fade out', <NumberInput size="xs" min={0} step={0.05} decimalScale={2} suffix=" s" placeholder={s2(fout)}
-          value={own?.fadeOut ?? ''} onChange={(v) => onPut({ fadeOut: num(v) }, `fade out ${v === '' ? 'cleared' : v}`)} />, own?.fadeOut != null ? 'its own' : fadeNote(inSet.fadeOut, autoEnds?.tail))}
-        {field('Cut from start', <NumberInput size="xs" min={0} max={dur || undefined} step={0.1} decimalScale={2} suffix=" s" placeholder="0 s"
-          value={own?.trimStart ?? ''} onChange={(v) => onPut({ trimStart: num(v) }, `trim start ${v === '' ? 'cleared' : v}`)} />, `Plays from ${fmt(a)}`)}
-        {field('Cut from end', <NumberInput size="xs" min={0} max={dur || undefined} step={0.1} decimalScale={2} suffix=" s" placeholder="0 s"
-          value={own?.trimEnd ?? ''} onChange={(v) => onPut({ trimEnd: num(v) }, `trim end ${v === '' ? 'cleared' : v}`)} />, `to ${fmt(Math.max(a, b))}`)}
-        <Stack gap={4} pt={16}>
-          <Tooltip label="Plays just the selected part in this set">
-            <Button size="compact-xs" variant="light" disabled={!sel} onClick={() => sel && onPut({ trimStart: sel[0] > 0.005 ? r3(sel[0]) : undefined, trimEnd: dur - sel[1] > 0.005 ? r3(dur - sel[1]) : undefined }, 'plays only a part')}>Play only the selection</Button>
-          </Tooltip>
-          <Button size="compact-xs" variant="subtle" disabled={!own?.trimStart && !own?.trimEnd} onClick={() => onPut({ trimStart: undefined, trimEnd: undefined }, 'plays all of it')}>Play all of it</Button>
-        </Stack>
-      </Group>
-    </Paper>
   )
 }

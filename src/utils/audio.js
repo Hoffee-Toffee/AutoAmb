@@ -259,15 +259,25 @@ async function fileStamps(dir, sets) {
 }
 
 /**
- * Each set's per-file settings (compiled `fileSettings`), keyed by the name
- * the file was found under (a moved file keeps its settings): { set: { name: {...} } }.
+ * Each set's per-file settings, keyed by the name the file was found under (a moved file keeps its settings):
+ * { set: { name: {...} } }. A file's own settings (fileSettings.json, `fileLevel`: library path → trims, fades,
+ * level; made in the file editor) apply in every set; a set's settings for it (compiled `fileSettings`) win.
  */
-function fileOptions(layerData, found) {
+export function fileOptions(layerData, found, fileLevel = {}) {
   const out = {}
+  if (Object.keys(fileLevel).length) {
+    for (const [set, list] of Object.entries(layerData.sets ?? {})) {
+      for (const p of Array.isArray(list) ? list : []) {
+        const now = found.get(p)
+        const own = now && (fileLevel[now] ?? fileLevel[p])
+        if (own) (out[set] ??= {})[now] = { ...own }
+      }
+    }
+  }
   for (const [set, byPath] of Object.entries(layerData.fileSettings ?? {})) {
     for (const [p, v] of Object.entries(byPath)) {
       const now = found.get(p)
-      if (now) (out[set] ??= {})[now] = v
+      if (now) (out[set] ??= {})[now] = { ...(out[set]?.[now] ?? {}), ...v }
     }
   }
   return out
@@ -300,7 +310,7 @@ async function loadListedFiles(layerName, layerData, config) {
       const c = JSON.parse(await fs.readFile(cacheFile, 'utf8'))
       // crossfade "auto" needs each file's built-in fades (kept in this cache, so packs carry them).
       if (c.version === CACHE_VERSION && c.fileList && JSON.stringify(c.sets) === JSON.stringify(layerData.sets) && JSON.stringify(c.stamps) === JSON.stringify(stamps) && (c.fades || !auto) && (!quiet || c.quietKey === quietKey)) {
-        return { ...c, playCounts: Object.fromEntries(sets.map((s) => [s, {}])), moved, missing, options: fileOptions(layerData, found) }
+        return { ...c, playCounts: Object.fromEntries(sets.map((s) => [s, {}])), moved, missing, options: fileOptions(layerData, found, config.fileSettings) }
       }
     } catch {}
   }
@@ -345,7 +355,7 @@ async function loadListedFiles(layerName, layerData, config) {
   } catch (error) {
     console.warn(`Failed to save cache for ${layerName}: ${error.message}`)
   }
-  return { ...out, playCounts, moved, missing, options: fileOptions(layerData, found) }
+  return { ...out, playCounts, moved, missing, options: fileOptions(layerData, found, config.fileSettings) }
 }
 
 export async function loadAudioFiles(layerName, layerData, config) {

@@ -35,7 +35,7 @@ import { boxHost, setBoxHost, boxStatus, boxStream, boxRemove, boxYoutube, boxYo
 import { renderChunk } from '../engine/renderChunk.js'
 import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
 import { readFile, unlink } from 'fs/promises'
-import { checkFixes, fixedPath, listenWindow as fixedWindow, renderFixed } from '../utils/fixes.js'
+import { checkFixes, fixedPath, listenWindow as fixedWindow, loopWindow, parseWav, renderFixed } from '../utils/fixes.js'
 import { ffmpegPath } from '../utils/ffmpeg.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -71,7 +71,7 @@ function under(root, rel) {
 let state = null
 function current() {
   const read = readProject(DIR)
-  const key = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds, read.fixes])).digest('hex')
+  const key = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds, read.fixes, read.fileSettings])).digest('hex')
   if (state?.key === key) return state
   const audioDir = resolveLibrary(DIR, read.project.library)
   let compiled = null
@@ -1027,14 +1027,37 @@ const api = {
   /** Part of a file's waveform, for the editor's zoom: [from, to] seconds in `buckets` min/max pairs (8 kHz mono). */
   'GET /api/waveform/range': async (q) => {
     const rel = String(q.path ?? '')
-    const x = await monoFor(rel)
+    let x = await monoFor(rel)
+    let rate = RATE
     const dur = x.length / RATE
     const from = Math.max(0, Number(q.from ?? 0))
     const to = Math.min(dur, Number(q.to ?? dur))
     const buckets = Math.min(4000, Math.max(50, Number(q.buckets ?? 1000)))
     if (!(to > from)) throw httpError(400, 'from / to: seconds, to after from')
-    const a = Math.floor(from * RATE)
-    const n = Math.max(1, Math.floor(to * RATE) - a)
+    // with fixes (unsaved ones too): the fixed sound's peaks, for up to 10 minutes at a time
+    let fixed = false
+    let start = 0
+    if (q.fixes && to - from <= 600) {
+      let list
+      try {
+        list = JSON.parse(String(q.fixes))
+      } catch {
+        throw httpError(400, 'fixes: a JSON list')
+      }
+      const problems = checkFixes(list)
+      if (problems.length) throw httpError(400, problems.join('; '))
+      if (list.length) {
+        const w = parseWav(await fixedWindow(under(current().audioDir, rel), from, to, list))
+        if (w) {
+          x = w.channels.length === 1 ? w.channels[0] : w.channels[0].map((v, i) => w.channels.reduce((s2, c) => s2 + c[i], 0) / w.channels.length)
+          rate = w.rate
+          start = from
+          fixed = true
+        }
+      }
+    }
+    const a = Math.floor((from - start) * rate)
+    const n = Math.max(1, Math.floor((to - start) * rate) - a)
     const peaks = []
     for (let b = 0; b < buckets; b++) {
       const lo = a + Math.floor((b * n) / buckets)
@@ -1047,13 +1070,14 @@ const api = {
       }
       peaks.push([Math.round(mn * 1000) / 1000, Math.round(mx * 1000) / 1000])
     }
-    return { duration: dur, from, to, peaks }
+    return { duration: dur, from, to, peaks, fixed }
   },
   /** Every file's fixes (fixes.json: library path → list). */
-  'GET /api/fixes': async () => ({ fixes: current().read.fixes ?? {} }),
+  'GET /api/fixes': async () => ({ fixes: current().read.fixes ?? {}, play: current().read.fileSettings ?? {} }),
   /**
    * Save one file's fixes ({ path, fixes: [...] }; an empty list removes them) and build its fixed copy, which
-   * everything that plays the file then uses. The file itself never changes.
+   * everything that plays the file then uses. The file itself never changes. `play` (optional): how the file plays
+   * wherever it is used (fileSettings.json): trimStart, trimEnd, fadeIn, fadeOut (s), volume (gain); {} or null removes.
    */
   'PUT /api/fixes': async (q, body) => {
     const s = current()
@@ -1063,6 +1087,22 @@ const api = {
     const list = body?.fixes ?? []
     const problems = checkFixes(list)
     if (problems.length) throw httpError(400, problems.join('; '))
+    if (body && 'play' in body) {
+      const play = body.play ?? {}
+      const keys = ['trimStart', 'trimEnd', 'fadeIn', 'fadeOut', 'volume']
+      if (typeof play !== 'object' || Array.isArray(play)) throw httpError(400, 'play: an object')
+      for (const [k, v] of Object.entries(play)) {
+        if (!keys.includes(k)) throw httpError(400, `play: unknown setting ${k}`)
+        if (!(typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= (k === 'volume' ? 8 : 36000))) throw httpError(400, `play.${k}: a number, 0 or more`)
+      }
+      const pf = path.join(DIR, 'fileSettings.json')
+      const allPlay = existsSync(pf) ? JSON.parse(readFileSync(pf, 'utf8')) : {}
+      if (Object.keys(play).length) allPlay[rel] = Object.fromEntries(keys.filter((k) => k in play).map((k) => [k, play[k]]))
+      else delete allPlay[rel]
+      const sortedPlay = Object.fromEntries(Object.keys(allPlay).sort().map((k) => [k, allPlay[k]]))
+      if (Object.keys(sortedPlay).length) writeFileSync(pf, formatJson(sortedPlay))
+      else if (existsSync(pf)) unlinkSync(pf)
+    }
     const file = path.join(DIR, 'fixes.json')
     const all = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
     if (list.length) all[rel] = list
@@ -1100,7 +1140,7 @@ const api = {
       const problems = checkFixes(list)
       if (problems.length) throw httpError(400, problems.join('; '))
     }
-    // as heard in a set: start / end (the part it plays) and its fades, in the file's seconds
+    // as it plays: start / end (the part it plays), its fades in the file's seconds, its volume
     let shape
     if (q.shape) {
       try {
@@ -1109,7 +1149,17 @@ const api = {
         throw httpError(400, 'shape: JSON')
       }
       const ok = (v) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 36000)
-      if (!shape || typeof shape !== 'object' || !['start', 'end', 'fadeIn', 'fadeOut'].every((k) => ok(shape[k]))) throw httpError(400, 'shape: start, end, fadeIn, fadeOut in seconds')
+      if (!shape || typeof shape !== 'object' || !['start', 'end', 'fadeIn', 'fadeOut'].every((k) => ok(shape[k])) || !(shape.volume === undefined || (ok(shape.volume) && shape.volume <= 8))) throw httpError(400, 'shape: start, end, fadeIn, fadeOut in seconds, volume a gain')
+    }
+    // loop=<overlap s>: the part it plays, repeated as it would loop (needs shape)
+    if (q.loop !== undefined) {
+      const overlap = Number(q.loop)
+      if (!shape || !(shape.end > (shape.start ?? 0)) || !(overlap >= 0)) throw httpError(400, 'loop: overlap seconds, with shape start / end')
+      if (shape.end - (shape.start ?? 0) > 120) throw httpError(400, 'loop: the part must be 2 minutes or less')
+      const { wav, period } = await loopWindow(abs, list, shape, overlap).catch((e) => {
+        throw httpError(500, e.message)
+      })
+      return { binary: wav, type: 'audio/wav', headers: { 'X-Loop-Period': String(period) } }
     }
     const wav = await fixedWindow(abs, from, to, list, shape).catch((e) => {
       throw httpError(500, e.message)
