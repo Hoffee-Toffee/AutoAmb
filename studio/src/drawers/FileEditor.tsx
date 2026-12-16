@@ -552,7 +552,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   return (
     <Frame inline={inline} opened={Boolean(path)} onClose={() => { stopPreview(); onClose() }} title={<Group gap="xs"><Text fw={600}>{inline ? 'File' : 'Edit'}</Text><Text ff="monospace" size="sm">{path ? nameOf(path) : ''}</Text>{context && <Text size="xs" c="dimmed">in {context.layer} › {context.set}</Text>}{dur > 0 && <Text size="xs" c="dimmed">{fmt(dur)}</Text>}{unsaved && <Badge size="sm" color="yellow" variant="light">fixes not saved</Badge>}</Group>}>
       <Stack gap="xs">
-        <Text size="xs" c="dimmed">The file itself never changes. Drag the white edges to trim, the yellow squares for fades, the yellow dot for its level: these are changes like any other (Undo, Save at the top). Fixes are saved here. Drag elsewhere to select · scroll to zoom · click to play from there.</Text>
+        <Text size="xs" c="dimmed">Drag the white edges to trim, the yellow squares to fade, the yellow dot for level. Drag elsewhere to select · scroll to zoom · click to play. The file itself never changes.</Text>
 
         <Wave data={overviewShown} base={whole.data} scale={scale} from={0} to={dur || 1} fixes={fixes} sel={view} pos={pos} height={36} shape={showShape}
           onSeek={(t) => { const span = to - from; if (view) setView([r3(Math.max(0, Math.min(dur - span, t - span / 2))), r3(Math.min(dur, Math.max(span, t + span / 2)))]) }} />

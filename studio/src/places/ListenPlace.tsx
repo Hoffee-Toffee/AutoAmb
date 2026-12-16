@@ -412,7 +412,6 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (n: string, set?: st
             </Stack>
             <Text size="xs">{clock(picked.sound.start)} for {picked.sound.duration.toFixed(2)} s<br />peak {dB(picked.sound.peak).toFixed(1)} dB · fades {picked.sound.fadeIn.toFixed(2)} / {picked.sound.fadeOut.toFixed(2)} s</Text>
             <Text size="xs">{picked.sound.pan !== null ? `pan ${picked.sound.pan.toFixed(2)} (${picked.sound.pan < -0.1 ? 'left' : picked.sound.pan > 0.1 ? 'right' : 'centre'})` : 'centre'}{picked.sound.pitch ? ` · pitch ×${picked.sound.pitch.toFixed(3)}` : ''}</Text>
-            <Text size="xs" c="dimmed" maw={280}>Why this file and set was picked: the director's reasons come in stage 5 (E3).</Text>
             <Group gap={6}>
               <Group gap={2} wrap="nowrap">
                 <PreviewButton size="sm" what="Play the file as this set plays it"
