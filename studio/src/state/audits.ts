@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useShallow } from 'zustand/react/shallow'
 import { layerAudits, kindsFor } from '@engine/project/audits.js'
 import { api } from '../api'
+import { versionHeard } from '../transport/transport'
 import { useDraft } from './draft'
 
 export type AuditState = 'todo' | 'flagged' | 'passed' | 'changed' | 'waived'
@@ -92,7 +93,8 @@ export interface Reel { layer: string; kind: string; listen: string; clips: Reel
 export interface ClipAudio { url: string; type: string; lufs: number | null }
 
 // Under ['audits', …], so a save or a recorded decision refreshes them too.
-export const useChecks = (name: string) =>
+/** A layer's automatic warnings (measured; never blocking), each with the clip it relates to. */
+export const useAuditWarnings = (name: string) =>
   useQuery({ queryKey: ['audits', 'checks', name], queryFn: () => api<Checks>(`/api/audits/checks?layer=${encodeURIComponent(name)}`), staleTime: 30_000, retry: false })
 export const useReel = (name: string, kind: string) =>
   useQuery({ queryKey: ['audits', 'reel', name, kind], queryFn: () => api<Reel>(`/api/audits/reel?layer=${encodeURIComponent(name)}&kind=${kind}`), staleTime: 30_000, retry: false })
@@ -103,8 +105,13 @@ export const useCheckCounts = () =>
     queryFn: () => api<{ counts: Record<string, Record<string, number>>; measuring: boolean; error: string | null }>('/api/audits/checks'),
     refetchInterval: (q) => (q.state.data?.measuring ? 4000 : false),
   })
-export const clipAudio = (name: string, kind: string, id: string) =>
-  api<ClipAudio>(`/api/audits/clip?layer=${encodeURIComponent(name)}&kind=${kind}&id=${encodeURIComponent(id)}`)
+/** A clip's audio, of the version being heard (the saved one when the draft has no such clip). */
+export async function clipAudio(name: string, kind: string, id: string): Promise<ClipAudio> {
+  const base = `/api/audits/clip?layer=${encodeURIComponent(name)}&kind=${kind}&id=${encodeURIComponent(id)}`
+  const v = await versionHeard().catch(() => 'saved')
+  if (v === 'saved') return api<ClipAudio>(base)
+  return api<ClipAudio>(`${base}&version=${v}`).catch(() => api<ClipAudio>(base))
+}
 
 /** Set (or clear, null) the Level reference for a tag. */
 export function useSetReference() {

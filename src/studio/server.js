@@ -1639,8 +1639,9 @@ const reels = createReels({
   fullScape: (s) => scapeFor(s, { mode: 'mix' }, seedOf(s)),
   audition: (s, name, seconds, keys, seed) => auditionRender(s, name, seconds, keys, seed),
 })
-const compiledNow = () => {
-  const s = current()
+/** The saved project, or with ?version= a draft (POST /api/version), compiled. */
+const compiledNow = (version) => {
+  const s = version ? versionOf(String(version)) : current()
   if (!s.compiled) throw httpError(400, s.error ?? 'project has problems')
   return s
 }
@@ -1660,8 +1661,11 @@ let countsRun = null // { key, done, counts, error }
  * missing in the background; the counts fill in as it goes).
  */
 api['GET /api/audits/checks'] = async (q) => {
+  if (q.layer) {
+    const s = compiledNow(q.version)
+    return reels.checks(s, layerNamed(s, q), auditRefs())
+  }
   const s = compiledNow()
-  if (q.layer) return reels.checks(s, layerNamed(s, q), auditRefs())
   const refs = auditRefs()
   const key = `${s.key}|${JSON.stringify(refs)}`
   if (countsRun?.key !== key) {
@@ -1686,9 +1690,9 @@ api['GET /api/audits/reel'] = async (q) => {
   if (!KIND_IDS.includes(kind)) throw httpError(400, `kind: one of ${KIND_IDS.join(', ')}`)
   return reels.reel(s, layerNamed(s, q), kind, auditRefs())
 }
-/** A clip's audio, rendered once and cached: { url, lufs? } (the url serves it). */
+/** A clip's audio, rendered once and cached: { url, lufs? } (the url serves it). ?version=: of a draft. */
 api['GET /api/audits/clip'] = async (q) => {
-  const s = compiledNow()
+  const s = compiledNow(q.version)
   const r = await reels.clip(s, layerNamed(s, q), String(q.kind ?? ''), String(q.id ?? ''), auditRefs())
   return { url: `/renders/audits/${path.basename(r.file)}`, type: r.type, lufs: r.lufs ?? null }
 }

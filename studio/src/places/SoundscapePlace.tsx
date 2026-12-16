@@ -13,6 +13,7 @@ import { BoxPanelOnce, StreamPanel, VisualsPanel } from './StreamsPlace'
 import { PictureView } from './PictureView'
 import { RunsView } from './RunsView'
 import { AuditMatrix } from './AuditViews'
+import { ChecksView } from './ChecksView'
 
 interface StreamsList { streams: { name: string; kind: string; mode: string }[] }
 
@@ -21,7 +22,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: 'forecast', label: 'Forecast' },
   { value: 'picture', label: 'Picture' },
   { value: 'runs', label: 'Runs' },
-  { value: 'audits', label: 'Audits' },
+  { value: 'audits', label: 'Checks' },
 ]
 
 function Heading({ children }: { children: React.ReactNode }) {
@@ -77,7 +78,15 @@ export function SoundscapeMain({ onOpenLayer }: { onOpenLayer: (n: string, set?:
       {view === 'forecast' && <ForecastView onListen={() => setView('timeline')} />}
       {view === 'picture' && <PictureView />}
       {view === 'runs' && <RunsView />}
-      {view === 'audits' && <AuditMatrix onOpenLayer={onOpenLayer} />}
+      {view === 'audits' && (
+        <Stack gap="lg">
+          <ChecksView onOpenLayer={onOpenLayer} />
+          <Stack gap={4}>
+            <Text size="sm" fw={600}>Listening audits by layer</Text>
+            <AuditMatrix onOpenLayer={onOpenLayer} />
+          </Stack>
+        </Stack>
+      )}
     </Stack>
   )
 }

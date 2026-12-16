@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActionIcon, Badge, Button, Group, Kbd, Loader, Select, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import { playPreview, stopPreview, togglePreview, usePreview } from '../transport/preview'
-import { clipAudio, useChecks, useReel, useSetReference, type AuditWarning, type ClipAudio, type ReelClip } from '../state/audits'
+import { clipAudio, useAuditWarnings, useReel, useSetReference, type AuditWarning, type ClipAudio, type ReelClip } from '../state/audits'
 
 const ORANGE = 'var(--mantine-color-orange-5)'
 
@@ -21,7 +21,7 @@ export function AuditReel({ name, kind, active, onActivate, onFlag, onPass }: {
   onPass: () => void
 }) {
   const reel = useReel(name, kind)
-  const checks = useChecks(name)
+  const checks = useAuditWarnings(name)
   const preview = usePreview()
   const clips = reel.data?.clips ?? []
   const warnings: AuditWarning[] = (checks.data?.warnings ?? []).filter((w) => w.kind === kind)
@@ -223,7 +223,7 @@ function ClipRow({ clip, current, playing, lufs, onSelect, onPlay }: { clip: Ree
 
 /** The Level reference for this layer's tag: the default (closest to the tag's median) or one chosen. */
 function ReferencePicker({ name }: { name: string }) {
-  const checks = useChecks(name)
+  const checks = useAuditWarnings(name)
   const setRef = useSetReference()
   const [busy, setBusy] = useState(false)
   const lv = checks.data?.level

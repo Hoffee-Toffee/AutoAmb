@@ -9,6 +9,7 @@ import { useDraft } from './state/draft'
 import { keepDraft, readKept } from './state/keepDraft'
 import { KIND_LABEL, kindOf, type Kind } from './model/kinds'
 import { LayerPlace } from './places/LayerPlace'
+import { LayerReadiness, useIssues } from './places/ChecksView'
 import { Light } from './places/StatusLight'
 import { NewLayerDialog } from './places/LayerActions'
 import { SoundscapeAside, SoundscapeMain, SoundscapeNav } from './places/SoundscapePlace'
@@ -73,6 +74,7 @@ export function App() {
     nav.go({ place: 'layer', layer: n, ...(set ? { set } : {}), ...(file ? { file } : {}) })
   }
   const [find, setFind] = useState('')
+  const { issues } = useIssues()
   const [drawer, setDrawer] = useState<'changes' | 'marks' | null>(null)
   // Keyboard: Ctrl+S saves, Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo and redo the
   // draft. In a text field, undo and redo stay the field's own.
@@ -247,6 +249,7 @@ export function App() {
                     key={n}
                     label={n}
                     leftSection={<Light json={draft[`layers/${n}.json`] as { status?: unknown } | undefined} dirty={dirty.includes(`layers/${n}.json`)} />}
+                    rightSection={<LayerReadiness issues={issues} layer={n} />}
                     active={n === layer}
                     onClick={() => setLayer(n)}
                     py={2}

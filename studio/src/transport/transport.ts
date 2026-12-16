@@ -77,6 +77,8 @@ export async function versionFor(files: Files): Promise<string> {
   registered.set(k, data.version)
   return data.version
 }
+/** The version being heard (Saved, Draft or a variant), as the server knows it. */
+export const versionHeard = () => versionFor(filesOf(useTransport.getState().version))
 export const filesOf = (label: string): Files =>
   label === 'Saved' ? {} : label === 'Draft' ? draftFiles() : (useTransport.getState().variants.find((v) => v.name === label)?.files ?? {})
 

@@ -6,7 +6,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Anchor, Badge, Button, Checkbox, CloseButton, Group, Modal, Paper, Select, Stack, Table, Text, Textarea, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { useDraft } from '../state/draft'
 import { useNav } from '../state/nav'
-import { AUDIT_COLOR, AUDIT_RANK, AUDIT_TEXT, kindsOf, useAudits, useCheckCounts, useChecks, useLayerAudits, useRecordAudit, type Audit, type AuditState, type Gaps, type ReelClip } from '../state/audits'
+import { AUDIT_COLOR, AUDIT_RANK, AUDIT_TEXT, kindsOf, useAudits, useCheckCounts, useAuditWarnings, useLayerAudits, useRecordAudit, type Audit, type AuditState, type Gaps, type ReelClip } from '../state/audits'
 import { AuditReel } from './AuditReel'
 
 function Dot({ state, size = 9, title }: { state: AuditState; size?: number; title: string }) {
@@ -33,7 +33,7 @@ function WarnCount({ n, title }: { n: number; title: string }) {
 /** One dot per audit that applies, live against the draft, and the count of automatic warnings. */
 export function AuditDots({ name, onOpen }: { name: string; onOpen?: () => void }) {
   const { kinds, live } = useLayerAudits(name)
-  const checks = useChecks(name)
+  const checks = useAuditWarnings(name)
   if (!live.length) return null
   const label = (a: Audit) => `${kinds.find((k) => k.id === a.kind)?.label ?? a.kind}: ${AUDIT_TEXT[a.state]}`
   const warned = Object.values(checks.data?.counts ?? {}).reduce((x, n) => x + n, 0)
@@ -66,7 +66,7 @@ export function AuditPanel({ name }: { name: string }) {
   // Accordion: open while not yet passed, closed once passed or waived. A click overrides that
   // until the audit's state changes (so passing closes it, and a reset opens it again).
   const [toggled, setToggled] = useState<Record<string, { open: boolean; state: AuditState }>>({})
-  const checks = useChecks(name)
+  const checks = useAuditWarnings(name)
 
   const run = async (kind: string, body: Parameters<typeof record>[0]) => {
     setBusy(kind)
