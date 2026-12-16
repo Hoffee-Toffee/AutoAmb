@@ -1495,7 +1495,7 @@ const api = {
 const AUDITS = path.join(DIR, 'audits.json')
 const readAudits = () => (existsSync(AUDITS) ? JSON.parse(readFileSync(AUDITS, 'utf8')) : { layers: {}, waivers: [] })
 const writeAudits = (a) => writeFileSync(AUDITS, formatJson({ layers: a.layers ?? {}, waivers: a.waivers ?? [], ...(a.references && Object.keys(a.references).length ? { references: a.references } : {}) }))
-const auditCtx = (read) => ({ project: read.project, fileIds: read.fileIds ?? {} })
+const auditCtx = (read) => ({ project: read.project, fileIds: read.fileIds ?? {}, fixes: read.fixes ?? {}, fileSettings: read.fileSettings ?? {} })
 const publishedNames = (read) => Object.keys(read.layers).filter((n) => read.layers[n]?.status === 'published')
 /**
  * Before something that plays the published layers (a pack, going live): the

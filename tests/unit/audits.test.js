@@ -142,3 +142,22 @@ describe('states', () => {
     expect(d).toEqual(['engine changed (1 → 2)', 'a.ogg: file changed on disk', 'b.ogg: added'])
   })
 })
+
+describe("a file's fixes and own settings count toward its audits", () => {
+  test('files without them keep their fingerprints', () => {
+    expect(hashes(layer(), { ...ctx, fixes: {}, fileSettings: {} })).toEqual(hashes(layer()))
+    // a file no layer set lists changes nothing either
+    expect(hashes(layer(), { ...ctx, fixes: { 'other.ogg': [{ type: 'declick' }] } })).toEqual(hashes(layer()))
+  })
+  test('a fix resets the file kinds; an own fade only those a fade touches', () => {
+    const a = hashes(layer())
+    const fixed = hashes(layer(), { ...ctx, fixes: { 'sfx/a.ogg': [{ type: 'repair', start: 1, end: 2 }] } })
+    const changed = KIND_IDS.filter((k) => a[k] !== fixed[k])
+    expect(changed).toEqual(expect.arrayContaining(['level', 'evenness', 'ends']))
+    expect(changed).not.toContain('comings')
+    const faded = hashes(layer(), { ...ctx, fileSettings: { 'sfx/b.ogg': { fadeOut: 0.5 } } })
+    const changed2 = KIND_IDS.filter((k) => a[k] !== faded[k])
+    expect(changed2).toContain('ends')
+    expect(changed2).not.toContain('level')
+  })
+})

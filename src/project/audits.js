@@ -176,9 +176,12 @@ export const kindsFor = (layer) => KIND_IDS.filter((k) => appliesTo(k, layer))
 
 /**
  * The inputs one kind of audit depends on, for a layer (source JSON, as
- * edited), given the project and the files' fingerprints (files.json).
+ * edited), given the project, the files' fingerprints (files.json), their
+ * fixes (fixes.json) and their own settings (fileSettings.json). A file's
+ * fixes and own settings are only part of it when it has some, so files
+ * without them keep the fingerprints they had.
  */
-export function auditInputs(kind, layer, { project = {}, fileIds = {} } = {}) {
+export function auditInputs(kind, layer, { project = {}, fileIds = {}, fixes = {}, fileSettings = {} } = {}) {
   const meta = AUDIT_KINDS.find((k) => k.id === kind)
   if (!meta) throw new Error(`unknown audit kind '${kind}'`)
   const sets = {}
@@ -212,6 +215,15 @@ export function auditInputs(kind, layer, { project = {}, fileIds = {} } = {}) {
     const files = {}
     for (const set of Object.values(layer?.sets ?? {})) for (const f of set?.files ?? []) files[f] = fileIds[f] ?? null
     if (nonEmpty(files)) inputs.files = files
+    const fixed = {}
+    const own = {}
+    for (const f of Object.keys(files)) {
+      if (fixes[f]?.length) fixed[f] = fixes[f]
+      const o = pick(fileSettings[f], FIELDS.file, kind)
+      if (nonEmpty(o)) own[f] = o
+    }
+    if (nonEmpty(fixed)) inputs.fixes = fixed
+    if (nonEmpty(own)) inputs.fileOwn = own
   }
   return inputs
 }
