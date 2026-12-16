@@ -16,8 +16,9 @@ export interface ProjectResponse {
   now: number
 }
 
-export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+export async function api<T>(path: string, init?: { method?: string; body?: unknown; signal?: AbortSignal }): Promise<T> {
   const res = await fetch(path, {
+    signal: init?.signal,
     method: init?.method ?? 'GET',
     headers: init?.body ? { 'Content-Type': 'application/json' } : {},
     body: init?.body ? JSON.stringify(init.body) : undefined,

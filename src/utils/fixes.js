@@ -144,10 +144,11 @@ function windowFilters(from, to, list, shape) {
 
 const repairs = (list) => (list ?? []).filter((f) => f.type === 'repair')
 
-/** Run FFmpeg with `args`, feeding it `input` (or nothing); resolves with its output. */
-function run(args, input) {
+/** Run FFmpeg with `args`, feeding it `input` (or nothing); resolves with its output. `signal`: stop it (no one wants it now). */
+function run(args, input, signal) {
   return new Promise((resolve, reject) => {
-    const ff = spawn(ffmpegPath, args, { windowsHide: true, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'] })
+    if (signal?.aborted) return reject(new Error('cancelled'))
+    const ff = spawn(ffmpegPath, args, { windowsHide: true, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'], ...(signal ? { signal } : {}) })
     const out = []
     let err = ''
     ff.stdout.on('data', (c) => out.push(c))
@@ -162,8 +163,8 @@ function run(args, input) {
 }
 
 /** Decode [from, from + dur] of a file (dur null: to the end) to float channels. */
-export async function decode(abs, from = 0, dur = null) {
-  const wav = await run(['-v', 'error', ...(from > 0 ? ['-ss', String(t(from))] : []), '-i', abs, ...(dur ? ['-t', String(t(dur))] : []), '-vn', '-c:a', 'pcm_f32le', '-f', 'wav', '-'])
+export async function decode(abs, from = 0, dur = null, signal) {
+  const wav = await run(['-v', 'error', ...(from > 0 ? ['-ss', String(t(from))] : []), '-i', abs, ...(dur ? ['-t', String(t(dur))] : []), '-vn', '-c:a', 'pcm_f32le', '-f', 'wav', '-'], null, signal)
   const out = parseWav(wav)
   if (!out) throw new Error(`could not decode ${path.basename(abs)}`)
   return out
@@ -287,14 +288,14 @@ const rawIn = (rate, ch) => ['-f', 'f32le', '-ar', String(rate), '-ac', String(c
  * A window of a file as WAV with its fixes (see windowArgs). With "Remove odd sound" fixes in or near the window,
  * the window and their surroundings are decoded, repaired here, then the other fixes, fades and trim applied.
  */
-export async function listenWindow(abs, from, to, list, shape) {
+export async function listenWindow(abs, from, to, list, shape, signal) {
   const near = repairs(list).filter((f) => f.end + (f.context ?? 1) > from && f.start - (f.context ?? 1) < to)
-  if (!near.length) return run(windowArgs(abs, from, to, list, shape))
+  if (!near.length) return run(windowArgs(abs, from, to, list, shape), null, signal)
   const lo = Math.max(0, Math.min(from, ...near.map((f) => f.start - (f.context ?? 1))) - 0.1)
   const hi = Math.max(to, ...near.map((f) => f.end + (f.context ?? 1))) + 0.1
-  const { channels, rate } = await decode(abs, lo, hi - lo)
+  const { channels, rate } = await decode(abs, lo, hi - lo, signal)
   repairPcm(channels, rate, near, lo)
   // back in the file's own times, so the other fixes, fades and trim line up
   const af = `asetpts=PTS+${t(lo)}/TB,${windowFilters(from, to, list, shape)}`
-  return run(['-v', 'error', ...rawIn(rate, channels.length), '-af', af, '-f', 'wav', '-'], interleave(channels))
+  return run(['-v', 'error', ...rawIn(rate, channels.length), '-af', af, '-f', 'wav', '-'], interleave(channels), signal)
 }

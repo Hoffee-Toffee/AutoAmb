@@ -5,6 +5,7 @@
 // "Use this part" (from the Library) adds the selection to a layer as a trimmed file.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActionIcon, Badge, Button, Group, Modal, Paper, NumberInput, SegmentedControl, Stack, Switch, Text, Tooltip } from '@mantine/core'
+import { useDebouncedValue } from '@mantine/hooks'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { nameOf } from '../model/library'
@@ -361,11 +362,12 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   const fixKey = fixes.length ? JSON.stringify(fixes) : ''
   const rangeUrl = (a?: number, b?: number, withFixes = false) =>
     `/api/waveform/range?path=${encodeURIComponent(path!)}${a != null ? `&from=${a}&to=${b}` : ''}&buckets=1500${withFixes && fixKey ? `&fixes=${encodeURIComponent(fixKey)}` : ''}`
-  const whole = useQuery({ queryKey: ['wave-range', path, 'whole'], enabled: Boolean(path), queryFn: () => api<Range>(rangeUrl()), staleTime: Infinity })
+  // superseded (a newer zoom, other fixes): the request is dropped, and the server stops its render
+  const whole = useQuery({ queryKey: ['wave-range', path, 'whole'], enabled: Boolean(path), queryFn: ({ signal }) => api<Range>(rangeUrl(), { signal }), staleTime: Infinity })
   const wholeFixed = useQuery({
     queryKey: ['wave-range', path, 'whole', fixKey],
     enabled: Boolean(path && fixKey),
-    queryFn: () => api<Range>(rangeUrl(undefined, undefined, true)),
+    queryFn: ({ signal }) => api<Range>(rangeUrl(undefined, undefined, true), { signal }),
     staleTime: Infinity,
     placeholderData: (prev) => prev,
   })
@@ -376,23 +378,28 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     return top > 0 ? Math.min(8, 0.95 / top) < 1.2 ? 1 : Math.round(Math.min(8, 0.95 / top) * 10) / 10 : 1
   }, [whole.data])
   const [from, to] = view ?? [0, dur]
+  // the detail is fetched once a zoom or move settles (the last one is drawn stretched meanwhile)
+  const [settled] = useDebouncedValue(view, 180)
+  const [qa, qb] = settled ?? [0, dur]
   const zoomed = useQuery({
-    queryKey: ['wave-range', path, from, to],
-    enabled: Boolean(path && dur && view),
-    queryFn: () => api<Range>(rangeUrl(from, to)),
+    queryKey: ['wave-range', path, qa, qb],
+    enabled: Boolean(path && dur && settled),
+    queryFn: ({ signal }) => api<Range>(rangeUrl(qa, qb), { signal }),
     staleTime: Infinity,
     placeholderData: (prev) => prev,
   })
   const zoomedFixed = useQuery({
-    queryKey: ['wave-range', path, from, to, fixKey],
-    enabled: Boolean(path && dur && view && fixKey),
-    queryFn: () => api<Range>(rangeUrl(from, to, true)),
+    queryKey: ['wave-range', path, qa, qb, fixKey],
+    enabled: Boolean(path && dur && settled && fixKey),
+    queryFn: ({ signal }) => api<Range>(rangeUrl(qa, qb, true), { signal }),
     staleTime: Infinity,
     placeholderData: (prev) => prev,
   })
   const fixedOk = (r?: Range) => (fixKey && r?.fixed ? r : undefined)
-  const shown = view ? fixedOk(zoomedFixed.data) ?? zoomed.data : fixedOk(wholeFixed.data) ?? whole.data
-  const shownBase = view ? zoomed.data : whole.data
+  // while a zoom or move settles: the last detail if it covers the view, else the whole file's (coarser)
+  const covers = (r?: Range) => (r && r.from <= from + 1e-3 && r.to >= to - 1e-3 ? r : undefined)
+  const shown = view ? covers(fixedOk(zoomedFixed.data) ?? zoomed.data) ?? fixedOk(wholeFixed.data) ?? whole.data : fixedOk(wholeFixed.data) ?? whole.data
+  const shownBase = view ? covers(zoomed.data) ?? whole.data : whole.data
   const overviewShown = fixedOk(wholeFixed.data) ?? whole.data
 
   // a new file: whole view, nothing selected; its saved fixes and settings once they load (and after a save)

@@ -1039,7 +1039,7 @@ const api = {
   },
   'GET /api/waveform': async (q) => waveformOf(String(q.path ?? ''), Math.min(2000, Math.max(50, Number(q.buckets ?? 600)))),
   /** Part of a file's waveform, for the editor's zoom: [from, to] seconds in `buckets` min/max pairs (8 kHz mono). */
-  'GET /api/waveform/range': async (q) => {
+  'GET /api/waveform/range': async (q, body, req) => {
     const rel = String(q.path ?? '')
     let x = await monoFor(rel)
     let rate = RATE
@@ -1061,7 +1061,7 @@ const api = {
       const problems = checkFixes(list)
       if (problems.length) throw httpError(400, problems.join('; '))
       if (list.length) {
-        const w = parseWav(await fixedWindow(under(current().audioDir, rel), from, to, list))
+        const w = parseWav(await fixedWindow(under(current().audioDir, rel), from, to, list, undefined, req?.signal))
         if (w) {
           x = w.channels.length === 1 ? w.channels[0] : w.channels[0].map((v, i) => w.channels.reduce((s2, c) => s2 + c[i], 0) / w.channels.length)
           rate = w.rate
@@ -1136,7 +1136,7 @@ const api = {
    * Listen to part of a file as WAV: [from, to] seconds, with fixes (JSON, unsaved ones too) or without. The fixes
    * run on the whole file up to `to`, as they will in its fixed copy.
    */
-  'GET /api/fixes/listen': async (q) => {
+  'GET /api/fixes/listen': async (q, body, req) => {
     const s = current()
     const rel = String(q.path ?? '')
     const abs = s.audioDir && rel && under(s.audioDir, rel)
@@ -1175,7 +1175,7 @@ const api = {
       })
       return { binary: wav, type: 'audio/wav', headers: { 'X-Loop-Period': String(period) } }
     }
-    const wav = await fixedWindow(abs, from, to, list, shape).catch((e) => {
+    const wav = await fixedWindow(abs, from, to, list, shape, req?.signal).catch((e) => {
       throw httpError(500, e.message)
     })
     return { binary: wav, type: 'audio/wav' }
@@ -2239,7 +2239,10 @@ const server = http.createServer(async (req, res) => {
       // (only renders whose address says everything about them: a file's listen or seam)
       const binKey = req.method === 'GET' && KEEP_BINARY.has(url.pathname) ? `${url.pathname}${url.search}|${url.pathname === '/api/listen/file' ? current().key : ''}` : null
       const kept = binKey ? recentBinary.get(binKey) : null
-      const out = kept ?? (await route(Object.fromEntries(url.searchParams), body))
+      // the page gone or no longer wanting it (a newer zoom, another listen): renders for it stop
+      const gone = new AbortController()
+      res.on('close', () => { if (!res.writableFinished) gone.abort() })
+      const out = kept ?? (await route(Object.fromEntries(url.searchParams), body, { signal: gone.signal }))
       if (out?.binary) {
         if (binKey && !kept) {
           recentBinary.set(binKey, out)
@@ -2331,6 +2334,7 @@ const server = http.createServer(async (req, res) => {
     }
     return file ? sendFile(req, res, file) : res.writeHead(404).end()
   } catch (err) {
+    if (res.destroyed) return // the page stopped waiting (a cancelled render)
     res.writeHead(err.status ?? 500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: err.message, ...(err.data ?? {}) }))
   }
 })
