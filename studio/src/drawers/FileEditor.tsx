@@ -10,7 +10,7 @@ import { nameOf } from '../model/library'
 import { playPreview, stopPreview, usePreview, type LevelOf } from '../transport/preview'
 import type { FileSettings } from '../model/sets'
 
-export interface Fix { type: 'declick' | 'declip' | 'denoise' | 'gain'; start?: number; end?: number; db?: number; amount?: number }
+export interface Fix { type: 'repair' | 'declick' | 'declip' | 'denoise' | 'gain'; start?: number; end?: number; db?: number; amount?: number; context?: number }
 interface Range { duration: number; from: number; to: number; peaks: [number, number][] }
 /** What a listen plays: as heard in the set (fixes, part, fades, level), with fixes, or the file as it is. */
 type Mode = 'set' | 'fixed' | 'original'
@@ -32,10 +32,11 @@ const envAt = (s: Shape, t: number) =>
 const dB = (v: number) => (v > 0 ? Number((20 * Math.log10(v)).toFixed(1)) : -60)
 const fromDb = (d: number) => Number((10 ** (d / 20)).toPrecision(4))
 
-const LABEL: Record<Fix['type'], string> = { declick: 'Remove clicks', declip: 'Smooth clipping', denoise: 'Reduce noise', gain: 'Change level' }
-const COLOR: Record<Fix['type'], string> = { declick: '#fa5252', declip: '#fd7e14', denoise: '#40c057', gain: '#7950f2' }
+const LABEL: Record<Fix['type'], string> = { repair: 'Remove odd sound', declick: 'Remove clicks', declip: 'Smooth clipping', denoise: 'Reduce noise', gain: 'Change level' }
+const COLOR: Record<Fix['type'], string> = { repair: '#e64980', declick: '#fa5252', declip: '#fd7e14', denoise: '#40c057', gain: '#7950f2' }
 const HELP: Record<Fix['type'], string> = {
-  declick: 'Finds clicks and crackles and rebuilds them from the sound around them',
+  repair: 'Compares the selection with the sound either side and lowers whatever stands out (a thump, knock or click). Anything only in the selection goes too, so select just the fault',
+  declick: 'Finds very short clicks (a few ms) and rebuilds them. For a longer fault use Remove odd sound',
   declip: 'Rebuilds peaks that were cut off',
   denoise: 'Lowers a steady hiss or hum',
   gain: 'Makes this part louder or quieter, with short fades',
@@ -206,6 +207,8 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   const [view, setView] = useState<[number, number] | null>(null)
   const [sel, setSel] = useState<[number, number] | null>(null)
   const [db, setDb] = useState<number | string>(-12)
+  // Remove odd sound: how much either side to compare with
+  const [around, setAround] = useState<number | string>(1)
   const [amount, setAmount] = useState<number | string>(12)
   const [listenAs, setListenAs] = useState<Mode>(inSet ? 'set' : 'fixed')
   const [saving, setSaving] = useState(false)
@@ -363,6 +366,8 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
 
         <Group gap="xs" align="flex-end">
           <Text size="sm" fw={600} w={90}>{sel ? 'Selection' : 'Select a part'}</Text>
+          <Tooltip label={HELP.repair}><Button size="compact-sm" variant="light" disabled={!sel} onClick={() => ranged('repair', Number(around) !== 1 ? { context: Number(around) } : {})}>{LABEL.repair}</Button></Tooltip>
+          <NumberInput size="xs" w={110} value={around} onChange={setAround} min={0.2} max={5} step={0.25} decimalScale={2} prefix="± " suffix=" s" aria-label="Compare with this much either side" />
           {(['declick', 'declip'] as const).map((t) => (
             <Tooltip key={t} label={HELP[t]}><Button size="compact-sm" variant="default" disabled={!sel} onClick={() => ranged(t)}>{LABEL[t]}</Button></Tooltip>
           ))}
@@ -383,7 +388,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
           {fixes.map((f, i) => (
             <Group key={i} gap="xs">
               <span style={{ width: 10, height: 10, borderRadius: 2, background: COLOR[f.type], display: 'inline-block' }} />
-              <Text size="sm" w={130}>{LABEL[f.type]}{f.type === 'gain' ? ` ${f.db! > 0 ? '+' : ''}${f.db} dB` : f.type === 'denoise' ? ` ${f.amount ?? 12} dB` : ''}</Text>
+              <Text size="sm" w={130}>{LABEL[f.type]}{f.type === 'gain' ? ` ${f.db! > 0 ? '+' : ''}${f.db} dB` : f.type === 'denoise' ? ` ${f.amount ?? 12} dB` : f.type === 'repair' ? ` ±${f.context ?? 1} s` : ''}</Text>
               <Text size="xs" c="dimmed" w={150}>{where(f)}</Text>
               {f.start != null && <Button size="compact-xs" variant="subtle" onClick={() => { setSel([f.start!, f.end!]); setView([r3(Math.max(0, f.start! - 1)), r3(Math.min(dur, f.end! + 1))]) }}>Show</Button>}
               {f.start != null && <Button size="compact-xs" variant="subtle" onClick={() => listen(r3(Math.max(0, f.start! - 0.5)), r3(Math.min(dur, f.end! + 0.5)), 'fixed')}>▶ Fixed</Button>}

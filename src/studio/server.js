@@ -35,7 +35,7 @@ import { boxHost, setBoxHost, boxStatus, boxStream, boxRemove, boxYoutube, boxYo
 import { renderChunk } from '../engine/renderChunk.js'
 import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
 import { readFile, unlink } from 'fs/promises'
-import { checkFixes, fixedPath, renderFixed, windowArgs } from '../utils/fixes.js'
+import { checkFixes, fixedPath, listenWindow as fixedWindow, renderFixed } from '../utils/fixes.js'
 import { ffmpegPath } from '../utils/ffmpeg.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -1111,13 +1111,8 @@ const api = {
       const ok = (v) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 36000)
       if (!shape || typeof shape !== 'object' || !['start', 'end', 'fadeIn', 'fadeOut'].every((k) => ok(shape[k]))) throw httpError(400, 'shape: start, end, fadeIn, fadeOut in seconds')
     }
-    const wav = await new Promise((resolve, reject) => {
-      const ff = spawn(ffmpegPath, windowArgs(abs, from, to, list, shape), { windowsHide: true })
-      const out = []
-      let err = ''
-      ff.stdout.on('data', (c) => out.push(c))
-      ff.stderr.on('data', (c) => (err += c))
-      ff.on('close', (code) => (code === 0 ? resolve(Buffer.concat(out)) : reject(httpError(500, err.trim().split('\n').pop() || 'FFmpeg failed'))))
+    const wav = await fixedWindow(abs, from, to, list, shape).catch((e) => {
+      throw httpError(500, e.message)
     })
     return { binary: wav, type: 'audio/wav' }
   },
