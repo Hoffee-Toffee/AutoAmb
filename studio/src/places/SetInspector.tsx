@@ -13,6 +13,9 @@ import { useTransport } from '../transport/transport'
 import { useSelection } from '../model/selection'
 import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
 import { FilePicker } from './FilePicker'
+import { FileEditor, type Fix } from '../drawers/FileEditor'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../api'
 
 type Sort = 'order' | 'name' | 'duration' | 'loudness'
 
@@ -31,6 +34,9 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
   const [sort, setSort] = useState<Sort>('order')
   const [adding, setAdding] = useState(false)
   const [locating, setLocating] = useState<string | null>(null)
+  // The file editor: the listed path (its trim in this set) and where the file is now.
+  const [editing, setEditing] = useState<{ listed: string; now: string } | null>(null)
+  const fixes = useQuery({ queryKey: ['fixes'], queryFn: () => api<{ fixes: Record<string, Fix[]> }>('/api/fixes') })
   const [ask, setAsk] = useState<null | { title: string; label: string; initial: string; run: (v: string) => void }>(null)
   const [value, setValue] = useState('')
   // The layer's name (for preview levels): the layer on screen.
@@ -202,6 +208,7 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
                     {nameOf(p)}
                     {f?.movedTo && <Tooltip label={`Listed as ${p}`}><Badge ml={6} size="xs" color="yellow" variant="light">moved to {f.movedTo}</Badge></Tooltip>}
                     {gone && <Badge ml={6} size="xs" color="red" variant="light">missing</Badge>}
+                    {(fixes.data?.fixes[now]?.length ?? 0) > 0 && <Tooltip label={`Fixes: ${fixes.data!.fixes[now].length} (Edit to see them)`}><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>fixed</Badge></Tooltip>}
                     {ownSummary(def?.fileSettings?.[p]) && <Badge ml={6} size="xs" color="violet" variant="light" style={{ textTransform: 'none' }}>{ownSummary(def?.fileSettings?.[p])}</Badge>}
                   </Table.Td>
                   <Table.Td c="dimmed">{folderOf(p)}</Table.Td>
@@ -210,6 +217,7 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
                   <Table.Td w={gone ? 120 : 24}>
                     <Group gap={2} wrap="nowrap">
                       {gone && <Button size="compact-xs" variant="subtle" onClick={() => setLocating(p)}>Locate…</Button>}
+                      {!gone && <Tooltip label="Edit: fix clicks, clipping, noise or level, or play only a part" openDelay={400}><ActionIcon size="xs" variant="subtle" color="gray" aria-label={`Edit ${p}`} onClick={() => setEditing({ listed: p, now })}>✎</ActionIcon></Tooltip>}
                       <FileOwn name={nameOf(p)} own={def?.fileSettings?.[p]} length={f?.duration ?? undefined}
                         onPut={(k, v, what) => onChange(setFileSetting(layer, set, p, k, v), `${nameOf(p)}: ${what}`)} />
                       <Tooltip label="Remove from the set" openDelay={400}><ActionIcon size="xs" variant="subtle" color="gray" aria-label={`Remove ${p}`} onClick={() => onChange(removeFiles(layer, set, [p]), `remove ${nameOf(p)} from ${set}`)}>✕</ActionIcon></Tooltip>
@@ -221,6 +229,17 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
           </Table.Tbody>
         </Table>
       </div>
+
+      <FileEditor path={editing?.now ?? null} onClose={() => setEditing(null)}
+        partLabel="Play only this part" partHelp={`In ${set}, this file plays just the selection (its trim)`}
+        trim={editing ? def?.fileSettings?.[editing.listed] : undefined}
+        onUsePart={(_, trimStart, trimEnd) => {
+          if (!editing) return
+          const p = editing.listed
+          const l1 = setFileSetting(layer, set, p, 'trimStart', trimStart > 0.005 ? trimStart : undefined)
+          onChange(setFileSetting(l1, set, p, 'trimEnd', trimEnd > 0.005 ? trimEnd : undefined), `${nameOf(p)}: plays only a part`)
+          setEditing(null)
+        }} />
 
       <FilePicker opened={adding} onClose={() => setAdding(false)} title={`Add files to ${set}`} exclude={members} target={layerName ? { layer: layerName, set } : null}
         initial={members.length ? nameOf(members[0]).replace(/[_\s-]*\d+.*$/, '').replace(/[_-]/g, ' ') : ''}

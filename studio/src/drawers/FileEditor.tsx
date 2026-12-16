@@ -1,6 +1,7 @@
 // The file editor (opened from the Library): a zoomable waveform, a selection, and fixes kept as settings
 // (fixes.json, src/utils/fixes.js): the file itself never changes. Saving builds a fixed copy that everything
-// playing the file uses. "Use this part" adds the selection to a layer as a trimmed file.
+// playing the file uses. "Use this part" adds the selection to a layer as a trimmed file (from the Library),
+// or trims the file in its set (from a set's file list: partLabel, trim).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActionIcon, Badge, Button, Group, Modal, NumberInput, SegmentedControl, Stack, Text, Tooltip } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -136,7 +137,15 @@ function Wave({ data, scale, from, to, fixes, sel, pos, height, onSelect, onZoom
   )
 }
 
-export function FileEditor({ path, onClose, onUsePart }: { path: string | null; onClose: () => void; onUsePart: (path: string, trimStart: number, trimEnd: number) => void }) {
+export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this part…', partHelp = 'Add just the selection to a layer', trim }: {
+  path: string | null
+  onClose: () => void
+  onUsePart: (path: string, trimStart: number, trimEnd: number) => void
+  partLabel?: string
+  partHelp?: string
+  /** The file's trim where it is used (a set): shown selected when the editor opens. */
+  trim?: { trimStart?: number; trimEnd?: number }
+}) {
   const qc = useQueryClient()
   const saved = useQuery({ queryKey: ['fixes'], queryFn: () => api<{ fixes: Record<string, Fix[]> }>('/api/fixes'), enabled: Boolean(path) })
   const savedList = useMemo(() => (path ? saved.data?.fixes[path] ?? [] : []), [saved.data, path])
@@ -178,6 +187,11 @@ export function FileEditor({ path, onClose, onUsePart }: { path: string | null; 
     setMessage(null)
   }, [path])
   useEffect(() => setFixes(savedList), [savedList])
+  // the trim it plays with, selected (once the length is known)
+  useEffect(() => {
+    if (!path || !dur || !(trim?.trimStart || trim?.trimEnd)) return
+    setSel([r3(trim.trimStart ?? 0), r3(dur - (trim.trimEnd ?? 0))])
+  }, [path, dur])
 
   const key = path ? `edit:${path}` : ''
   const playing = preview.key?.startsWith(key) ? preview.key : null
@@ -266,7 +280,7 @@ export function FileEditor({ path, onClose, onUsePart }: { path: string | null; 
           </Tooltip>
           <SegmentedControl size="xs" value={listenAs} onChange={(v) => setListenAs(v as 'fixed' | 'original')} data={[{ value: 'fixed', label: 'With fixes' }, { value: 'original', label: 'Original' }]} />
           <div style={{ flex: 1 }} />
-          <Button size="compact-sm" variant="light" disabled={!sel} onClick={() => path && sel && onUsePart(path, sel[0], r3(dur - sel[1]))}>Use this part…</Button>
+          <Tooltip label={partHelp}><Button size="compact-sm" variant="light" disabled={!sel} onClick={() => path && sel && onUsePart(path, sel[0], r3(dur - sel[1]))}>{partLabel}</Button></Tooltip>
         </Group>
 
         <Group gap="xs" align="flex-end">
