@@ -8,7 +8,7 @@ import { ActionIcon, Badge, Button, Group, Modal, NumberInput, SegmentedControl,
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { nameOf } from '../model/library'
-import { playPreview, stopPreview, usePreview } from '../transport/preview'
+import { playPreview, seekPreview, stopPreview, usePreview } from '../transport/preview'
 
 export interface Fix { type: 'repair' | 'declick' | 'declip' | 'denoise' | 'gain'; start?: number; end?: number; db?: number; amount?: number; context?: number }
 /** How the file plays wherever it is used (fileSettings.json): seconds cut from each end, fades, level (a gain). */
@@ -32,6 +32,12 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart
 const r3 = (x: number) => Math.round(x * 1000) / 1000
 const where = (f: Fix) => (f.start == null ? 'whole file' : `${fmt(f.start)}–${fmt(f.end!)}`)
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+/** A short hash of a string (to tell one loop render from another). */
+const hashOf = (s: string) => {
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
+  return (h >>> 0).toString(36)
+}
 const dB = (v: number) => (v > 0 ? 20 * Math.log10(v) : -60)
 const envAt = (s: Shape, t: number) =>
   t < s.a || t > s.b ? 0 : Math.min(1, s.fin > 0 ? (t - s.a) / s.fin : 1, s.fout > 0 ? (s.b - t) / s.fout : 1)
@@ -370,13 +376,13 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   const key = path ? `edit:${path}` : ''
   const playing = preview.key?.startsWith(key) ? preview.key : null
   const pos = playing && preview.pos != null
-    ? playing.endsWith('|loop') ? Number(playing.split('|')[1]) + (preview.pos % loopPeriod) : Number(playing.split('|')[1] ?? 0) + preview.pos
+    ? playing.split('|')[2] === 'loop' ?Number(playing.split('|')[1]) + (preview.pos % loopPeriod) : Number(playing.split('|')[1] ?? 0) + preview.pos
     : null
   const shapeParam = () => (shape ? `&shape=${encodeURIComponent(JSON.stringify({ start: r3(shape.a), end: r3(shape.b), fadeIn: r3(shape.fin), fadeOut: r3(shape.fout), volume: Number(shape.gain.toPrecision(4)) }))}` : '')
   const fixesParam = () => (fixes.length ? `&fixes=${encodeURIComponent(JSON.stringify(fixes))}` : '')
   const listen = (a: number, b: number, mode: Mode) => {
     if (!path) return
-    if (mode === 'as' && loop && shape) return listenLoop()
+    if (mode === 'as' && loop && shape) return listenLoop(a)
     if (mode === 'as' && shape) {
       // only the part it plays
       a = r3(Math.max(a, shape.a))
@@ -388,14 +394,16 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     const q = `path=${encodeURIComponent(path)}&from=${a}&to=${b}${mode === 'as' ? fixesParam() + shapeParam() : ''}`
     void playPreview(`/api/fixes/listen?${q}`, { key: k, label: `${nameOf(path)} (${mode === 'as' ? 'as it plays' : 'original'})`, level: null })
   }
-  // loop: the part over and over, each repeat starting under the last one's fade out; again when it ends
-  const listenLoop = () => {
+  // loop: the part over and over, each repeat starting under the last one's fade out; again when it ends.
+  // `at` (a click on the wave): from there, in the loop that is playing if nothing changed since it started.
+  const listenLoop = (at?: number) => {
     if (!path || !shape) return
-    const k = `${key}|${r3(shape.a)}|loop`
-    if (playing === k) return stopPreview()
     const q = `path=${encodeURIComponent(path)}&from=${r3(shape.a)}&to=${r3(shape.b)}${fixesParam()}${shapeParam()}&loop=${r3(joinOverlap)}`
-    const go = () => void playPreview(`/api/fixes/listen?${q}`, { key: k, label: `${nameOf(path)} (looping)`, level: null, onEnded: go })
-    go()
+    const k = `${key}|${r3(shape.a)}|loop|${q.length}:${hashOf(q)}`
+    const off = at != null ? Math.max(0, Math.min(shape.b - shape.a, at - shape.a)) : 0
+    if (playing === k) return at == null ? stopPreview() : seekPreview(off)
+    const go = (from = 0) => void playPreview(`/api/fixes/listen?${q}`, { key: k, label: `${nameOf(path)} (looping)`, level: null, at: from, onEnded: () => go() })
+    go(off)
   }
   const listenSel = () => {
     if (listenAs === 'as' && loop) return listenLoop()
