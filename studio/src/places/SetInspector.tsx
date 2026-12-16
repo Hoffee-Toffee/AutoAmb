@@ -222,6 +222,13 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
                   <Table.Td c="dimmed">{folderOf(p)}</Table.Td>
                   <Table.Td style={{ whiteSpace: 'nowrap' }}>{f?.duration != null ? `${f.duration.toFixed(1)} s` : ''}</Table.Td>
                   <Table.Td>{f?.loudness != null && f.loudness > -70 ? `${f.loudness.toFixed(0)}` : '–'}</Table.Td>
+                  <Table.Td w={64}>
+                    <Tooltip label={`How often it's picked in ${set}: 1 = as often as the others, 0.5 = half as often`} openDelay={500}>
+                      <NumberInput size="xs" variant="unstyled" w={56} min={0} step={0.25} decimalScale={3} placeholder="×1" prefix="×" aria-label={`Pick weight of ${nameOf(p)}`}
+                        value={def?.fileSettings?.[p]?.weight ?? ''}
+                        onChange={(v) => onChange(setFileSetting(layer, set, p, 'weight', v === '' || Number(v) === 1 ? undefined : Number(v)), `${nameOf(p)}: pick weight ${v === '' ? 'cleared' : v}`)} />
+                    </Tooltip>
+                  </Table.Td>
                   <Table.Td w={gone ? 120 : 24}>
                     <Group gap={2} wrap="nowrap">
                       {gone && <Button size="compact-xs" variant="subtle" onClick={() => setLocating(p)}>Locate…</Button>}
@@ -238,7 +245,18 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
         </Table>
       </div>
 
-      <FileEditor path={editing?.now ?? null} onClose={() => setEditing(null)} />
+      <FileEditor path={editing?.now ?? null} onClose={() => setEditing(null)}
+        context={editing && layerName ? {
+          layer: layerName,
+          layerJson: layer,
+          set,
+          listed: editing.listed,
+          onSetOwn: (patch, what) => {
+            let l = layer
+            for (const [k, v] of Object.entries(patch)) l = setFileSetting(l, set, editing.listed, k as keyof FileSettings, v)
+            onChange(l, `${nameOf(editing.listed)}: ${what}`)
+          },
+        } : undefined} />
 
       <FilePicker opened={adding} onClose={() => setAdding(false)} title={`Add files to ${set}`} exclude={members} target={layerName ? { layer: layerName, set } : null}
         initial={members.length ? nameOf(members[0]).replace(/[_\s-]*\d+.*$/, '').replace(/[_-]/g, ' ') : ''}

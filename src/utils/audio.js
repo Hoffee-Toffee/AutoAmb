@@ -1,5 +1,6 @@
 // Audio processing utility functions
 import { promises as fs } from 'fs'
+import { mergeOwn } from './fileOptions.js'
 import path from 'path'
 import {
   getAudioDuration as getAudioDurationCli,
@@ -269,15 +270,15 @@ export function fileOptions(layerData, found, fileLevel = {}) {
     for (const [set, list] of Object.entries(layerData.sets ?? {})) {
       for (const p of Array.isArray(list) ? list : []) {
         const now = found.get(p)
-        const own = now && (fileLevel[now] ?? fileLevel[p])
-        if (own) (out[set] ??= {})[now] = { ...own }
+        const own = now && mergeOwn(fileLevel[now] ?? fileLevel[p], undefined)
+        if (own) (out[set] ??= {})[now] = own
       }
     }
   }
   for (const [set, byPath] of Object.entries(layerData.fileSettings ?? {})) {
     for (const [p, v] of Object.entries(byPath)) {
       const now = found.get(p)
-      if (now) (out[set] ??= {})[now] = { ...(out[set]?.[now] ?? {}), ...v }
+      if (now) (out[set] ??= {})[now] = mergeOwn(out[set]?.[now], v)
     }
   }
   return out
