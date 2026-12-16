@@ -386,13 +386,14 @@ export async function runStream({
       const due = liveAt + (written - leadSeconds) * 1000
       const waitStart = performance.now()
       const { file, took, renderStart, renderEnd } = await ready.get(writeIndex)
+      // An underrun: the writer had to wait for rendering past the moment the
+      // audio was due, so the encoder (and the stream) ran dry meanwhile.
+      // Measured before the chunk's record is handed on (that is not rendering).
+      const late = performance.now() - Math.max(due, waitStart)
       // The chunk's own record: when it rendered, and (real time) when it was due.
       const [from, to] = windowOf(writeIndex)
       const dueAt = liveAtEpoch + (due - liveAt) / 1000
       onChunk({ index: writeIndex, from, to, took, renderStart, renderEnd, dueAt: realtime ? dueAt : null, margin: realtime ? dueAt - renderEnd : null })
-      // An underrun: the writer had to wait for rendering past the moment the
-      // audio was due, so the encoder (and the stream) ran dry meanwhile.
-      const late = performance.now() - Math.max(due, waitStart)
       if (realtime && late > leadSeconds * 1000) {
         underruns++
         stalledSeconds += (late - leadSeconds * 1000) / 1000

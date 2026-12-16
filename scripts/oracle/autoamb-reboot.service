@@ -1,0 +1,6 @@
+[Unit]
+Description=AutoAmb: reboot if an upgrade needs it (/run/reboot-required)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'if [ -f /run/reboot-required ]; then echo "rebooting for: $(tr "\n" " " </run/reboot-required.pkgs 2>/dev/null)"; systemctl reboot; else echo "no reboot needed"; fi'

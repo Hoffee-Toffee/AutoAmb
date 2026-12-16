@@ -49,6 +49,7 @@
  * and stops cleanly when a file named `stop` appears there (or on Ctrl+C).
  */
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs'
+import { rename, rm, writeFile } from 'fs/promises'
 import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -320,8 +321,10 @@ let runLog = {
   chunks: [],
   result: null,
 }
+let synced = 0 // sync writes so far: an async one started before the latest isn't put in place
 const writeRunLog = () => {
   if (preview) return // a preview's render times say nothing about keeping up
+  synced++
   try {
     writeFileSync(path.join(runsDir, `${runLog.id}.json`), JSON.stringify(runLog))
   } catch {
@@ -329,6 +332,28 @@ const writeRunLog = () => {
   }
 }
 writeRunLog()
+// Each chunk's record, written without holding up the stream (a slow disk once paused the writer long
+// enough to count an underrun). Written aside and renamed into place, so a run cut short never leaves half
+// a file, and not put in place if a sync write (a new day, the end) came after it started. Writes don't
+// overlap; one asked for meanwhile follows with the latest.
+let writing = null
+let again = false
+const writeRunLogSoon = () => {
+  if (preview) return
+  if (writing) return void (again = true)
+  const file = path.join(runsDir, `${runLog.id}.json`)
+  const at = synced
+  writing = writeFile(`${file}.tmp`, JSON.stringify(runLog))
+    .then(() => (at === synced ? rename(`${file}.tmp`, file) : rm(`${file}.tmp`, { force: true })))
+    .catch(() => {})
+    .finally(() => {
+      writing = null
+      if (again) {
+        again = false
+        writeRunLogSoon()
+      }
+    })
+}
 
 say(
   `Streaming ${projectKey}/${name} '${config.seed ?? 'autoamb'}' from ${formatNz(start)}: ${what}` +
@@ -460,7 +485,7 @@ try {
         runLog = { ...runLog, id: next, created: Date.now() / 1000, continues: runLog.id, next: undefined, day, state: 'running', chunks: [], result: null }
       }
       runLog.chunks.push({ i: c.index, from: c.from, to: c.to, took: +c.took.toFixed(3), r0: +c.renderStart.toFixed(3), r1: +c.renderEnd.toFixed(3), due: c.dueAt == null ? null : +c.dueAt.toFixed(3) })
-      writeRunLog()
+      writeRunLogSoon()
     },
     onStatus: (st) => {
       last = { chunk: st.chunk, streamTime: st.streamTime, buffered: st.buffered, renderSpeed: st.renderSpeed, underruns: st.underruns, start, lead: aligned ? lead : null, loop: path.basename(loop.file), lateStart: st.lateStart, behind: st.behind }
