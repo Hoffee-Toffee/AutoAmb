@@ -35,7 +35,8 @@ import { boxHost, setBoxHost, boxStatus, boxStream, boxRemove, boxYoutube, boxYo
 import { renderChunk } from '../engine/renderChunk.js'
 import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
 import { readFile, unlink } from 'fs/promises'
-import { checkFixes, fixedPath, listenWindow as fixedWindow, loopWindow, parseWav, renderFixed } from '../utils/fixes.js'
+import { checkFixes, fixedPath, listenWindow as fixedWindow, loopWindow, seamWindow, parseWav, renderFixed } from '../utils/fixes.js'
+import { resolveFile, shapeOf } from '../utils/fileOptions.js'
 import { ffmpegPath } from '../utils/ffmpeg.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -52,7 +53,7 @@ const RENDERS = path.join(REPO, 'out/studio')
 // A file not decoded yet plays from just the slice needed while its copy is made in the background (background).
 /** Recent listen renders by address, so seeking in one doesn't render it again (see the request handler). */
 const recentBinary = new Map()
-const KEEP_BINARY = new Set(['/api/fixes/listen', '/api/seam'])
+const KEEP_BINARY = new Set(['/api/fixes/listen', '/api/seam', '/api/listen/file'])
 const DECODE_CACHE = { dir: path.join(REPO, 'out', 'decoded'), mb: 4096, background: true }
 const schemas = Object.fromEntries(
   ['project', 'tags', 'layer'].map((n) => [n, JSON.parse(readFileSync(path.join(HERE, '../project/schema', `${n}.schema.json`), 'utf8'))]),
@@ -574,7 +575,7 @@ function versionOf(key) {
 function makeVersion(files) {
   const s = current()
   const read = mergeRead(s.read, files)
-  const full = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds])).digest('hex')
+  const full = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds, read.fixes, read.fileSettings])).digest('hex')
   if (full === s.key) return { key: 'saved', s }
   const key = full.slice(0, 16)
   if (!versions.has(key)) {
@@ -1168,6 +1169,58 @@ const api = {
       throw httpError(500, e.message)
     })
     return { binary: wav, type: 'audio/wav' }
+  },
+  /**
+   * Listen to a file as it plays (R4: the one way a file is heard): its saved fixes, and the part, fades and own
+   * level it plays with in `layer` › `set` of `version` (the draft; default: saved), or wherever it plays when no
+   * layer is given. The layer's level is the player's (preview-levels), so here the own level applies only
+   * without a layer. from: start here (file seconds; a window is at most 10 min). loop: how it loops: seconds
+   * of overlap, "auto" (over its quiet ends) or "layer" (the set's / layer's crossfade); a part over 2 min gives
+   * the join only. Headers: X-Listen-From (file seconds at 0), X-Loop-Period or X-Seam-Join (seconds).
+   */
+  'GET /api/listen/file': async (q) => {
+    const s = current()
+    const rel = String(q.path ?? '')
+    const abs = s.audioDir && rel && under(s.audioDir, rel)
+    if (!abs || !existsSync(abs)) throw httpError(404, `no file ${rel}`)
+    const read = q.version ? versionOf(String(q.version)).read : s.read
+    const layerName = q.layer ? String(q.layer) : null
+    const layer = layerName ? read.layers?.[layerName] : null
+    if (layerName && !layer) throw httpError(404, `no layer '${layerName}'`)
+    const set = q.set ? String(q.set) : null
+    if (set && !layer?.sets?.[set]) throw httpError(404, `no set '${set}' in ${layerName}`)
+    const env = await envelopeFor(rel)
+    const ends = builtInFades(env)
+    const list = read.fixes?.[rel] ?? []
+    const shape = shapeOf(resolveFile(layer, set, rel, read.fileSettings?.[rel]), env.duration, ends)
+    if (layer) shape.volume = 1
+    const fail = (e) => {
+      throw httpError(500, e.message)
+    }
+    if (q.loop !== undefined && q.loop !== '') {
+      let overlap
+      if (q.loop === 'auto') {
+        overlap = ends.head + ends.tail
+        shape.fadeIn = Math.max(shape.fadeIn, ends.head)
+        shape.fadeOut = Math.max(shape.fadeOut, ends.tail)
+      } else if (q.loop === 'layer') {
+        const x = (set && layer?.sets?.[set]?.crossfade) ?? layer?.crossfade
+        overlap = x === 'auto' ? ends.head + ends.tail : Number(x ?? shape.fadeOut)
+      } else overlap = Number(q.loop)
+      if (!(overlap >= 0)) throw httpError(400, 'loop: seconds of overlap, "auto" or "layer"')
+      if (shape.end - shape.start <= 120) {
+        const { wav, period } = await loopWindow(abs, list, shape, overlap).catch(fail)
+        return { binary: wav, type: 'audio/wav', headers: { 'X-Listen-From': String(shape.start), 'X-Loop-Period': String(period) } }
+      }
+      const { wav, join } = await seamWindow(abs, list, shape, overlap).catch(fail)
+      return { binary: wav, type: 'audio/wav', headers: { 'X-Seam-Join': String(join) } }
+    }
+    const from = Math.max(shape.start, Math.min(shape.end - 0.01, Number(q.from ?? shape.start) || shape.start))
+    const to = Math.min(shape.end, from + 600)
+    const plain = !list.length && from === 0 && to >= env.duration - 0.01 && !shape.fadeIn && !shape.fadeOut && shape.volume === 1
+    if (plain) return { binary: await readFile(abs), type: TYPES[path.extname(abs).toLowerCase()] ?? 'application/octet-stream', headers: { 'X-Listen-From': '0' } }
+    const wav = await fixedWindow(abs, from, to, list, shape).catch(fail)
+    return { binary: wav, type: 'audio/wav', headers: { 'X-Listen-From': String(from) } }
   },
   /**
    * A file's quiet regions (FILES-SPEC.md section 2), from its level envelope
@@ -2121,7 +2174,7 @@ api['POST /api/projects/new'] = async (q, body) => {
 }
 
 // ── static files ──
-const TYPES ={ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.TTF': 'font/ttf', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav', '.mp4': 'video/mp4' }
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.TTF': 'font/ttf', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav', '.mp4': 'video/mp4' }
 function sendFile(req, res, file) {
   if (!existsSync(file) || !statSync(file).isFile()) {
     res.writeHead(404).end('not found')
@@ -2170,7 +2223,7 @@ const server = http.createServer(async (req, res) => {
       }
       // A render the player asked for moments ago (it asks again, by byte range, when you seek): served from here.
       // (only renders whose address says everything about them: a file's listen or seam)
-      const binKey = req.method === 'GET' && KEEP_BINARY.has(url.pathname) ? url.pathname + url.search : null
+      const binKey = req.method === 'GET' && KEEP_BINARY.has(url.pathname) ? `${url.pathname}${url.search}|${url.pathname === '/api/listen/file' ? current().key : ''}` : null
       const kept = binKey ? recentBinary.get(binKey) : null
       const out = kept ?? (await route(Object.fromEntries(url.searchParams), body))
       if (out?.binary) {

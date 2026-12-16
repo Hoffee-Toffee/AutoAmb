@@ -8,10 +8,10 @@ import { useDraft } from '../state/draft'
 import { deleteSet, membersOf, mergeSet, moveFiles, removeFiles, addFiles, renameSet, reorderSet, setDisabled, splitSet, rekeySettings, setFileSetting, type FileSettings, type SetsLayer } from '../model/sets'
 import { PositionPicker, positionLabel, type Position } from './PositionPicker'
 import { DistanceInput, distanceLabel, type Distance } from './DistanceInput'
-import { audioUrl, folderOf, nameOf, useFileInfo, type FileInfo } from '../model/library'
+import { folderOf, nameOf, useFileInfo, type FileInfo } from '../model/library'
 import { useTransport } from '../transport/transport'
 import { useSelection } from '../model/selection'
-import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
+import { PreviewButton } from '../transport/PreviewControls'
 import { FilePicker } from './FilePicker'
 import { FileEditor, type Fix, type Play } from '../drawers/FileEditor'
 import { useNav } from '../state/nav'
@@ -196,7 +196,6 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
           <Button key={s} size="compact-xs" variant={sort === s ? 'light' : 'subtle'} onClick={() => setSort(s)}>{s === 'duration' ? 'length' : s === 'order' ? 'play order' : s}</Button>
         ))}
         <div style={{ flex: 1 }} />
-        <RawSwitch />
       </Group>
       {/* The panel scrolls as a whole: no scroll box inside it. */}
       <div>
@@ -208,7 +207,7 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
               return (
                 <Table.Tr key={p}>
                   <Table.Td w={24}><Checkbox size="xs" aria-label={`Select ${p}`} checked={picked.includes(p)} readOnly onClick={(e) => check(p, e)} /></Table.Td>
-                  <Table.Td w={24}>{!gone && <PreviewButton url={audioUrl(now)} k={`set:${now}`} label={nameOf(p)} level={layerName ? { layer: layerName, set, file: now } : null} />}</Table.Td>
+                  <Table.Td w={24}>{!gone && <PreviewButton file={layerName ? { path: now, layer: layerName, set } : { path: now }} k={`set:${now}`} label={nameOf(p)} />}</Table.Td>
                   <Table.Td ff="monospace" style={{ wordBreak: 'break-all' }}>
                     {nameOf(p)}
                     {f?.movedTo && <Tooltip label={`Listed as ${p}`}><Badge ml={6} size="xs" color="yellow" variant="light">moved to {f.movedTo}</Badge></Tooltip>}

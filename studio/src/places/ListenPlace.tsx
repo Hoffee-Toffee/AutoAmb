@@ -18,8 +18,7 @@ import { filesOf, useLanes, useTransport, versionFor } from '../transport/transp
 import { kindOf, type LayerJson } from '../model/kinds'
 import { replanReasons } from '../model/replan'
 import { playPreview, stopPreview, usePreview } from '../transport/preview'
-import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
-import { audioUrl } from '../model/library'
+import { PreviewButton } from '../transport/PreviewControls'
 
 interface Sound { start: number; duration: number; set: string; file: string; peak: number; env: [number, number][]; fadeIn: number; fadeOut: number; pan: number | null; pitch: number | null }
 interface Lane { events: Sound[]; constant?: boolean; intensity?: (number | null)[]; presence?: number[] }
@@ -416,12 +415,10 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (n: string, set?: st
             <Text size="xs" c="dimmed" maw={280}>Why this file and set was picked: the director's reasons come in stage 5 (E3).</Text>
             <Group gap={6}>
               <Group gap={2} wrap="nowrap">
-                <PreviewButton size="sm" what="Play the file (at the level this layer plays it)"
-                  url={audioUrl(picked.sound.file)}
-                  k={`listen:${picked.layer}/${picked.sound.file}`} label={picked.sound.file}
-                  level={{ layer: picked.layer, set: picked.sound.set, file: picked.sound.file }} />
+                <PreviewButton size="sm" what="Play the file as this set plays it"
+                  file={{ path: picked.sound.file, layer: picked.layer, set: picked.sound.set }}
+                  k={`listen:${picked.layer}/${picked.sound.file}`} label={picked.sound.file} />
                 <Text size="xs">the file</Text>
-                <RawSwitch />
               </Group>
               <Button size="compact-xs" variant="light" onClick={() => playFrom(picked.sound.start - 2)}>▶ from here in the mix</Button>
               <Button size="compact-xs" variant="subtle" onClick={() => onOpenLayer(picked.layer, picked.sound.set, picked.sound.file)}>Open {picked.layer}</Button>

@@ -249,6 +249,31 @@ export async function loopWindow(abs, list, shape, overlap = 0) {
   return { wav: wavOf(out, rate), period: step / rate }
 }
 
+/**
+ * The join of a long part: its last `seconds` then its first, the second starting `overlap` seconds before the
+ * first ends (as loopWindow, for parts too long to repeat whole). Resolves with the WAV and where the join starts.
+ */
+export async function seamWindow(abs, list, shape, overlap = 0, seconds = 6) {
+  const a = shape.start ?? 0
+  const b = shape.end
+  const O = Math.min(overlap, (b - a) / 2)
+  const tail = parseWav(await listenWindow(abs, Math.max(a, b - seconds - O), b, list, shape))
+  const head = parseWav(await listenWindow(abs, a, Math.min(b, a + seconds), list, shape))
+  if (!tail || !head) throw new Error('could not render the join')
+  const { rate } = tail
+  const T = tail.channels[0].length
+  const H = head.channels[0].length
+  const o = Math.min(Math.round(O * rate), T, H)
+  const out = tail.channels.map((x, c) => {
+    const y = new Float32Array(T - o + H)
+    y.set(x)
+    const h = head.channels[c] ?? head.channels[0]
+    for (let i = 0; i < H; i++) y[T - o + i] += h[i]
+    return y
+  })
+  return { wav: wavOf(out, rate), join: (T - o) / rate }
+}
+
 function interleave(channels) {
   const ch = channels.length
   const n = channels[0].length

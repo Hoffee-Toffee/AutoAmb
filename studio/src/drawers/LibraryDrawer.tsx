@@ -17,9 +17,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { useDraft } from '../state/draft'
 import { kindOf, type LayerJson } from '../model/kinds'
-import { applyMoves, audioUrl, folderOf, nameOf, removeEverywhere, usersOf } from '../model/library'
-import { playPreview, seekPreview, stopPreview, togglePreview, usePreview } from '../transport/preview'
-import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
+import { applyMoves, folderOf, nameOf, removeEverywhere, usersOf } from '../model/library'
+import { playFile, seekPreview, stopPreview, togglePreview, usePreview } from '../transport/preview'
+import { PreviewButton } from '../transport/PreviewControls'
 import { useLibFolders } from '../places/FilePicker'
 import { NewLayerDialog } from '../places/LayerActions'
 import { useSelection } from '../model/selection'
@@ -184,9 +184,9 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
     queryFn: () => api<Quiet>(`/api/quiet?path=${encodeURIComponent(selected!)}&loops=${loops ? 1 : 0}`),
     staleTime: Infinity,
   })
-  // "Listen to the seam": the 4 s around the loop join (end → start), plain or with the auto crossfade.
+  // Hear it loop, from just before the join (end → start): plain, or with the auto crossfade.
   const playSeam = (p: string, auto: boolean) =>
-    void playPreview(`/api/seam?path=${encodeURIComponent(p)}${auto ? '&crossfade=auto' : ''}`, { key: `seam:${p}:${auto ? 'auto' : 'plain'}`, label: `${nameOf(p)} (seam${auto ? ', auto crossfade' : ''})`, level: null })
+    void playFile({ path: p, loop: auto ? 'auto' : 0 }, { key: `seam:${p}:${auto ? 'auto' : 'plain'}`, label: `${nameOf(p)} (loop${auto ? ', auto crossfade' : ''})` })
   const seamKey = preview.key?.startsWith('seam:') ? preview.key : null
 
   // Read by the audio's "ended" handler, which outlives the render that made it.
@@ -195,11 +195,10 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
   const play = (p: string, at = 0) => {
     // At the level of the first layer that uses it; raw when none does.
     const use = users.get(p)?.[0]
-    void playPreview(audioUrl(p), {
+    void playFile({ path: p, layer: use?.layer, set: use?.set }, {
       key: `lib:${p}`,
       label: nameOf(p),
       at,
-      level: use ? { layer: use.layer, set: use.set, file: p } : null,
       onEnded: () => {
         const { rows: list, through: on } = live.current
         const next = list[list.findIndex((r) => r.path === p) + 1]
@@ -432,7 +431,6 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
                   <RangeSlider size="xs" min={-60} max={0} step={1} value={loud} onChange={setLoud} label={null} />
                 </Stack>
                 <Checkbox size="xs" label="Listen through" checked={through} onChange={(e) => setThrough(e.currentTarget.checked)} />
-                <RawSwitch />
               </Group>
               {problem && <Text size="xs" c="red">{problem}</Text>}
               <Group gap="xs" wrap="nowrap">
@@ -465,12 +463,12 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
                       </Tooltip>
                     )}
                     <div style={{ flex: 1 }} />
-                    <Tooltip label="Listen to the seam: the 4 s around the loop join (its end running into its start), as a plain loop">
-                      <Button size="compact-xs" variant={seamKey === `seam:${current.path}:plain` ? 'light' : 'subtle'} onClick={() => (seamKey === `seam:${current.path}:plain` ? stopPreview() : playSeam(current.path, false))}>{seamKey === `seam:${current.path}:plain` ? '■' : '▶'} Seam</Button>
+                    <Tooltip label="Hear it loop, from just before its end runs into its start">
+                      <Button size="compact-xs" variant={seamKey === `seam:${current.path}:plain` ? 'light' : 'subtle'} onClick={() => (seamKey === `seam:${current.path}:plain` ? stopPreview() : playSeam(current.path, false))}>{seamKey === `seam:${current.path}:plain` ? '■' : '▶'} Loop</Button>
                     </Tooltip>
                     {quiet.data && quiet.data.autoCrossfade > 0 && (
-                      <Tooltip label={`The seam with crossfade "auto": the start comes in ${quiet.data.autoCrossfade.toFixed(2)} s early (the file's own fade-out + fade-in), filling the dip`}>
-                        <Button size="compact-xs" variant={seamKey === `seam:${current.path}:auto` ? 'light' : 'subtle'} onClick={() => (seamKey === `seam:${current.path}:auto` ? stopPreview() : playSeam(current.path, true))}>{seamKey === `seam:${current.path}:auto` ? '■' : '▶'} Seam, auto crossfade</Button>
+                      <Tooltip label={`Looping with crossfade "auto": the start comes in ${quiet.data.autoCrossfade.toFixed(2)} s early (the file's own fade-out + fade-in), filling the dip`}>
+                        <Button size="compact-xs" variant={seamKey === `seam:${current.path}:auto` ? 'light' : 'subtle'} onClick={() => (seamKey === `seam:${current.path}:auto` ? stopPreview() : playSeam(current.path, true))}>{seamKey === `seam:${current.path}:auto` ? '■' : '▶'} Loop, auto crossfade</Button>
                       </Tooltip>
                     )}
                     <Tooltip label="Fix clicks, clipping, noise or level, or use just a part of it"><Button size="compact-xs" variant="default" onClick={() => { stopPreview(); setEditing(current.path) }}>Edit…</Button></Tooltip>
@@ -558,7 +556,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
                     <Table.Td>
                       {g.files.slice(0, 12).map((f) => (
                         <Group key={f.file} gap={6}>
-                          <PreviewButton url={audioUrl(f.file)} k={`copy:${f.file}`} label={nameOf(f.file)} level={null} />
+                          <PreviewButton file={{ path: f.file }} k={`copy:${f.file}`} label={nameOf(f.file)} />
                           <Text size="xs" ff="monospace">{f.file}</Text>
                           <Text size="xs" c="dimmed">{mmss(f.duration)}</Text>
                           {f.usedBy.map((u) => <Badge key={u} size="xs" variant="light">{u}</Badge>)}
@@ -632,7 +630,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
               </Group>
               {[...a.exact.map((p) => ({ p, how: 'same bytes' })), ...a.similar.map((p) => ({ p, how: 'maybe the same sound' }))].map(({ p, how }) => (
                 <Group key={p} gap="xs" pl="md">
-                  <PreviewButton url={audioUrl(p)} k={`import-old:${p}`} label={nameOf(p)} level={null} what="Play the library's file" />
+                  <PreviewButton file={{ path: p }} k={`import-old:${p}`} label={nameOf(p)} what="Play the library's file" />
                   <Text size="xs" ff="monospace">{p}</Text>
                   <Badge size="xs" color={how === 'same bytes' ? 'red' : 'yellow'} variant="light">{how}</Badge>
                 </Group>

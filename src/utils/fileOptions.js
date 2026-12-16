@@ -60,3 +60,20 @@ export const SOURCE_LABEL = {
   crossfade: 'crossfade',
   default: 'default',
 }
+
+/**
+ * The part of a file that plays and how (in the file's seconds), from resolveFile's values:
+ * { start, end, fadeIn, fadeOut, volume }. `ends`: the file's quiet ends ({ head, tail }), for 'auto' fades.
+ */
+export function shapeOf(resolved, duration, ends = {}) {
+  const num = (x, auto) => (x == null ? 0 : x.v === 'auto' ? auto ?? 0 : x.v ?? 0)
+  const start = Math.min(duration, num(resolved.trimStart))
+  const end = Math.max(start + 0.01, duration - num(resolved.trimEnd))
+  return {
+    start,
+    end,
+    fadeIn: Math.min(num(resolved.fadeIn, ends.head), end - start),
+    fadeOut: Math.min(num(resolved.fadeOut, ends.tail), end - start),
+    volume: resolved.volume?.v ?? 1,
+  }
+}

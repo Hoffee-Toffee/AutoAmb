@@ -6,7 +6,9 @@
 // A file in a layer plays at the level the layer would play it (3.2): its
 // normalisation gain × the set's volume × the master volume, from the
 // server's /api/preview-levels. Without a layer (a library file no layer
-// uses) or with "raw" on, it plays as the file is. The level goes through a
+// uses) it plays at the file's own level. A file plays through playFile (R4:
+// /api/listen/file, with its fixes, part and fades as it plays there), or as
+// it is with "Original" on (setPreviewOriginal). The level goes through a
 // Web Audio GainNode, so boosts work as well as cuts, then the same safety
 // limiter as the transport.
 import { create } from 'zustand'
@@ -22,15 +24,17 @@ export interface PreviewState {
   playing: boolean
   pos: number | null
   duration: number | null
-  /** Play files as they are, not at their layer's level. */
-  raw: boolean
+  /** Play files as they are: no fixes, part, fades or level. */
+  original: boolean
+  /** File seconds at the start of what is loaded (pos counts from here). */
+  offset: number
   /** The level this preview plays at (dB) and where it came from; null: as the file is. */
   level: { db: number; note: string } | null
   error: string | null
 }
 
-const IDLE = { key: null, label: null, playing: false, pos: null, duration: null, level: null, error: null }
-export const usePreview = create<PreviewState>(() => ({ ...IDLE, raw: false }))
+const IDLE = { key: null, label: null, playing: false, pos: null, duration: null, level: null, error: null, offset: 0 }
+export const usePreview = create<PreviewState>(() => ({ ...IDLE, original: false }))
 
 // Hooks the transport fills in (no import cycle): stop it, and which version's levels to use.
 let hooks: { onStart: () => void; version: () => Promise<string> } = { onStart: () => {}, version: async () => 'saved' }
@@ -42,7 +46,7 @@ let ctx: AudioContext | null = null
 let el: HTMLAudioElement | null = null
 let gain: GainNode | null = null
 let ended: (() => void) | null = null
-let current: { url: string; level: LevelOf | null } | null = null
+let current: { url: string; level: LevelOf | null; file?: { of: FileListen; opts: FileOpts } } | null = null
 let token = 0
 
 function graph() {
@@ -54,7 +58,7 @@ function graph() {
     gain = new GainNode(ctx, { gain: 1 })
     const limiter = new DynamicsCompressorNode(ctx, { threshold: -1, knee: 0, ratio: 20, attack: 0.003, release: 0.1 })
     src.connect(gain).connect(limiter).connect(ctx.destination)
-    el.ontimeupdate = () => usePreview.setState({ pos: el!.currentTime })
+    el.ontimeupdate = () => usePreview.setState((s) => ({ pos: el!.currentTime + s.offset }))
     el.onloadedmetadata = () => usePreview.setState({ duration: Number.isFinite(el!.duration) ? el!.duration : null })
     el.onplay = () => usePreview.setState({ playing: true })
     el.onpause = () => usePreview.setState({ playing: false })
@@ -102,7 +106,7 @@ export async function levelFor(of: LevelOf): Promise<{ gain: number; note: strin
 async function applyLevel(mine: number) {
   const { gain: g } = graph()
   const of = current?.level
-  if (!of || usePreview.getState().raw) {
+  if (!of || usePreview.getState().original) {
     g.gain.value = 1
     usePreview.setState({ level: null })
     return
@@ -124,14 +128,13 @@ async function applyLevel(mine: number) {
  * Play a file (or a render) from `at` seconds, stopping the transport and any
  * other preview. `level`: the file's layer (null: as the file is).
  */
-export async function playPreview(url: string, opts: { key?: string; label?: string; at?: number; level?: LevelOf | null; onEnded?: () => void } = {}) {
+export async function playPreview(url: string, opts: { key?: string; label?: string; at?: number; level?: LevelOf | null; onEnded?: () => void; offset?: number; file?: { of: FileListen; opts: FileOpts } } = {}, mine = ++token) {
   hooks.onStart()
   const { ctx: c, el: a } = graph()
-  const mine = ++token
   ended = null
   a.pause()
-  current = { url, level: opts.level ?? null }
-  usePreview.setState({ ...IDLE, key: opts.key ?? url, label: opts.label ?? url.split('/').pop() ?? url })
+  current = { url, level: opts.level ?? null, file: opts.file }
+  usePreview.setState({ ...IDLE, key: opts.key ?? url, label: opts.label ?? url.split('/').pop() ?? url, offset: opts.offset ?? 0 })
   // The level first, so a file never starts at full level before its gain lands.
   await Promise.all([c.resume(), applyLevel(mine)])
   if (mine !== token) return
@@ -165,14 +168,64 @@ export function togglePreview() {
   } else el.pause()
 }
 
+/** Seek to `t`: file seconds for a file (as pos counts). */
 export function seekPreview(t: number) {
   if (!el || !current) return
-  el.currentTime = Math.max(0, Math.min(Number.isFinite(el.duration) ? el.duration : t, t))
+  const x = t - usePreview.getState().offset
+  el.currentTime = Math.max(0, Math.min(Number.isFinite(el.duration) ? el.duration : x, x))
 }
 
-export function setPreviewRaw(raw: boolean) {
-  usePreview.setState({ raw })
-  if (current) void applyLevel(token)
+/** Original on: files play as they are. What is playing through playFile switches over where it is. */
+export function setPreviewOriginal(original: boolean) {
+  const was = usePreview.getState()
+  usePreview.setState({ original })
+  const f = current?.file
+  if (f && el) {
+    const at = f.of.loop !== undefined ? undefined : el.currentTime + was.offset
+    void playFile(f.of, { ...f.opts, at })
+  } else if (current) void applyLevel(token)
+}
+
+/** A file to hear as it plays: in `layer` › `set` (its level, part, fades), or wherever it plays. `loop`: hear it repeat. */
+export interface FileListen { path: string; layer?: string | null; set?: string | null; candidate?: boolean; loop?: 'layer' | 'auto' | number }
+type FileOpts = { key?: string; label?: string; at?: number; onEnded?: () => void }
+
+const fileUrl = (p: string) => `/audio/${p.split('/').map(encodeURIComponent).join('/')}`
+export function listenUrl(f: FileListen, version?: string) {
+  const q = new URLSearchParams({ path: f.path })
+  if (f.layer) q.set('layer', f.layer)
+  if (f.layer && f.set && !f.candidate) q.set('set', f.set)
+  if (version && version !== 'saved') q.set('version', version)
+  if (f.loop !== undefined) q.set('loop', String(f.loop))
+  return `/api/listen/file?${q}`
+}
+
+/**
+ * Play a file as it plays (R4), or as it is with Original on. `at`: file seconds; for a loop, seconds into the
+ * repeats (default: just before the first join). A loop repeats until stopped.
+ */
+export async function playFile(of: FileListen, opts: FileOpts = {}) {
+  const mine = ++token
+  const level: LevelOf | null = of.layer ? { layer: of.layer, set: of.set ?? undefined, file: of.path, candidate: of.candidate } : null
+  const loop = of.loop !== undefined
+  const again = loop ? () => void playFile(of, { ...opts, at: 0 }) : opts.onEnded
+  const base = { key: opts.key ?? `file:${of.path}`, label: opts.label, level, onEnded: again, file: { of, opts } }
+  if (usePreview.getState().original) return playPreview(fileUrl(of.path), { ...base, at: opts.at }, mine)
+  hooks.onStart()
+  usePreview.setState({ ...IDLE, key: base.key, label: base.label ?? of.path.split('/').pop() ?? of.path })
+  try {
+    const url = listenUrl(of, await hooks.version())
+    // the first bytes (the server keeps the render a while): where it starts, where it joins
+    const r = await fetch(url, { headers: { Range: 'bytes=0-1' } })
+    if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? r.statusText)
+    if (mine !== token) return
+    const from = Number(r.headers.get('X-Listen-From') ?? 0) || 0
+    const join = Number(r.headers.get('X-Loop-Period') ?? r.headers.get('X-Seam-Join') ?? NaN)
+    const at = loop ? opts.at ?? (Number.isFinite(join) ? Math.max(0, join - 3) : 0) : Math.max(0, (opts.at ?? from) - from)
+    return playPreview(url, { ...base, at, offset: loop ? 0 : from }, mine)
+  } catch (err) {
+    if (mine === token) usePreview.setState({ error: `couldn't play it: ${err instanceof Error ? err.message : String(err)}` })
+  }
 }
 
 /** Whether `key` is loaded (playing or paused). */
