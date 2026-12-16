@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { nameOf } from '../model/library'
 import { useDraft } from '../state/draft'
+import { create } from 'zustand'
 import { playPreview, seekPreview, stopPreview, usePreview } from '../transport/preview'
 import { resolveFile, SOURCE_LABEL } from '@engine/utils/fileOptions.js'
 import type { SetsLayer } from '../model/sets'
@@ -68,7 +69,7 @@ function clean(p: Play): Play {
  * A canvas waveform of [from, to]: the sound as it plays (`data`, through `shape`), the file as it is faint behind
  * (`base`), fixes and the selection. With `onShape`: the trim edges, fade squares and level dot can be dragged.
  */
-function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, onShape, onShapeEnd, onSelect, onZoom, onSeek }: {
+function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, onShape, onShapeEnd, onSelect, onZoom, onPan, onSeek }: {
   data?: Range
   base?: Range
   scale: number
@@ -84,9 +85,35 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, onS
   onShapeEnd?: () => void
   onSelect?: (s: [number, number] | null) => void
   onZoom?: (at: number, factor: number) => void
+  /** Move the view by seconds (a sideways swipe, or Shift + wheel). */
+  onPan?: (seconds: number) => void
   onSeek?: (t: number) => void
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  // The wheel is the wave's alone (a passive React listener can't stop the page scrolling or the browser zooming):
+  // up / down or a pinch zooms, as far as you scroll; sideways or Shift + wheel moves along.
+  const wheelTo = useRef({ onZoom, onPan, from, to })
+  wheelTo.current = { onZoom, onPan, from, to }
+  useEffect(() => {
+    const c = ref.current
+    if (!c) return
+    const onWheel = (e: WheelEvent) => {
+      const h = wheelTo.current
+      if (!h.onZoom && !h.onPan) return
+      e.preventDefault()
+      const px = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? c.clientWidth : 1
+      const dx = (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * px
+      const dy = (e.shiftKey ? 0 : e.deltaY) * px
+      const span = h.to - h.from
+      if (Math.abs(dx) > Math.abs(dy)) return h.onPan?.((dx / c.clientWidth) * span)
+      const r = c.getBoundingClientRect()
+      const at = h.from + ((e.clientX - r.left) / r.width) * span
+      // a pinch (ctrlKey) sends small steps: more per pixel; a wheel notch (~100 px) is about ×1.2
+      h.onZoom?.(at, Math.exp(dy * (e.ctrlKey ? 0.01 : 0.0018)))
+    }
+    c.addEventListener('wheel', onWheel, { passive: false })
+    return () => c.removeEventListener('wheel', onWheel)
+  }, [])
   const drag = useRef<number | null>(null)
   const grab = useRef<Grab | null>(null)
   const [hover, setHover] = useState<Grab | null>(null)
@@ -252,6 +279,8 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, onS
       onPointerMove={(e) => {
         const { px, py, t, level } = local(e)
         if (grab.current) return onShape?.(grab.current, t, level)
+        // no selecting here (the overview): dragging moves the view along
+        if (!onSelect && e.buttons & 1) return onSeek?.(t)
         if (drag.current == null) {
           const k = hit(px, py)
           if (k !== hover) setHover(k)
@@ -278,10 +307,18 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, onS
         } else onSelect([r3(a), r3(b)])
       }}
       onPointerLeave={() => hover && !grab.current && setHover(null)}
-      onWheel={(e) => onZoom?.(local(e).t, e.deltaY > 0 ? 1.5 : 1 / 1.5)}
     />
   )
 }
+
+/** ▶ on a file in a set: open it here and play it as it plays (the editor picks it up once it knows the part). */
+const playOnOpen = create<{ path: string | null }>(() => ({ path: null }))
+export function openAndPlay(path: string, open: () => void) {
+  playOnOpen.setState({ path })
+  open()
+}
+/** The editor is playing this file (a ▶ elsewhere shows ■ for it). */
+export const useEditorPlaying = (path: string) => usePreview((s) => Boolean(s.playing && s.key?.startsWith(`edit:${path}|`)))
 
 export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this part…', partHelp = 'Add just the selection to a layer', context, inline = false }: {
   path: string | null
@@ -486,6 +523,15 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     const go = (from = 0) => void playPreview(`/api/fixes/listen?${q}`, { key: k, label: `${nameOf(path)} (looping)`, level: listenLevel, at: from, onEnded: () => go() })
     go(off)
   }
+  // asked to play on open: the whole part (up to 10 min), as it plays
+  const wantPlay = playOnOpen((s) => s.path)
+  useEffect(() => {
+    if (!path || wantPlay !== path || !shape || (needsAuto && !ends.data)) return
+    playOnOpen.setState({ path: null })
+    if (loop) listenLoop()
+    else listen(r3(shape.a), r3(Math.min(shape.b, shape.a + 600)), 'as')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantPlay, path, Boolean(shape), ends.data])
   const listenSel = () => {
     if (listenAs === 'as' && loop) return listenLoop()
     const [a, b] = sel ?? (listenAs === 'as' && shape && !view ? [shape.a, Math.min(shape.b, shape.a + 30)] : [from, Math.min(to, from + 30)])
@@ -496,6 +542,12 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     const span = Math.min(dur, Math.max(0.05, (to - from) * f))
     const a = Math.max(0, Math.min(dur - span, at - ((at - from) / (to - from)) * span))
     setView(span >= dur ? null : [r3(a), r3(a + span)])
+  }
+  const pan = (dt: number) => {
+    if (!dur || !view) return
+    const span = to - from
+    const a = Math.max(0, Math.min(dur - span, from + dt))
+    setView([r3(a), r3(a + span)])
   }
   const add = (f: Fix) => {
     setFixes((l) => [...l, f])
@@ -567,14 +619,22 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   const showShape = listenAs === 'as' ? shape : null
 
   return (
-    <Frame inline={inline} opened={Boolean(path)} onClose={() => { stopPreview(); onClose() }} title={<Group gap="xs"><Text fw={600}>{inline ? 'File' : 'Edit'}</Text><Text ff="monospace" size="sm">{path ? nameOf(path) : ''}</Text>{context && <Text size="xs" c="dimmed">in {context.layer} › {context.set}</Text>}{dur > 0 && <Text size="xs" c="dimmed">{fmt(dur)}</Text>}{unsaved && <Badge size="sm" color="yellow" variant="light">fixes not saved</Badge>}</Group>}>
+    <Frame inline={inline} opened={Boolean(path)} onClose={() => { stopPreview(); onClose() }} title={<Group gap="xs"><Text fw={600}>{inline ? 'File' : 'Edit'}</Text><Text ff="monospace" size="sm">{path ? nameOf(path) : ''}</Text>{context && <Text size="xs" c="dimmed">in {context.layer} › {context.set}</Text>}{dur > 0 && <Text size="xs" c="dimmed">{fmt(dur)}</Text>}{unsaved && <Badge size="sm" color="yellow" variant="light">fixes not saved</Badge>}</Group>}
+      actions={
+        <Group gap="xs" wrap="nowrap">
+          {message && <Text size="xs" c={message.startsWith('Not') ? 'red' : 'dimmed'} maw={260} truncate title={message}>{message}</Text>}
+          <Button size="xs" variant="default" disabled={!unsaved} onClick={() => setFixes(savedList)}>Undo fixes</Button>
+          <Button size="xs" loading={saving} disabled={!unsaved} onClick={() => void save()}>Save fixes</Button>
+        </Group>
+      }>
       <Stack gap="xs">
-        <Text size="xs" c="dimmed">Drag the white edges to trim, the yellow squares to fade, the yellow dot for level. Drag elsewhere to select · scroll to zoom · click to play. The file itself never changes.</Text>
+        <Text size="xs" c="dimmed">Drag the white edges to trim, the yellow squares to fade, the yellow dot for level. Drag elsewhere to select · scroll or pinch to zoom, swipe sideways or Shift + scroll to move · click to play. The file itself never changes.</Text>
 
         <Wave data={overviewShown} base={whole.data} scale={scale} from={0} to={dur || 1} fixes={fixes} sel={view} pos={pos} height={36} shape={showShape}
           onSeek={(t) => { const span = to - from; if (view) setView([r3(Math.max(0, Math.min(dur - span, t - span / 2))), r3(Math.min(dur, Math.max(span, t + span / 2)))]) }} />
         <Wave data={shown} base={shownBase} scale={scale} from={from} to={to || 1} fixes={fixes} sel={sel} pos={pos} height={220} shape={showShape} onShape={listenAs === 'as' ? onShape : undefined} onShapeEnd={onShapeEnd}
-          onSelect={setSel} onZoom={zoom} onSeek={(t) => listen(r3(t), r3(Math.min(dur, t + 30)), listenAs)} />
+          onSelect={setSel} onZoom={zoom} onPan={pan} onSeek={(t) => listen(r3(t), r3(Math.min(dur, t + 30)), listenAs)} />
+        {view && dur > 0 && <ViewBar dur={dur} from={from} to={to} onMove={(a) => setView([r3(a), r3(a + (to - from))])} />}
 
         <Group gap="xs" justify="space-between">
           <Group gap="xs">
@@ -665,29 +725,62 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
           ))}
         </Stack>
 
-        <Group justify="space-between">
-          <Text size="xs" c={message?.startsWith('Not') ? 'red' : 'dimmed'}>{message ?? ''}</Text>
-          <Group gap="xs">
-            <Button variant="default" disabled={!unsaved} onClick={() => setFixes(savedList)}>Undo fixes</Button>
-            <Button loading={saving} disabled={!unsaved} onClick={() => void save()}>Save fixes</Button>
-          </Group>
-        </Group>
       </Stack>
     </Frame>
   )
 }
 
-/** The editor's frame: a dialog, or (inline) a panel in the page with a Close button. */
-function Frame({ inline, opened, onClose, title, children }: { inline: boolean; opened: boolean; onClose: () => void; title: React.ReactNode; children: React.ReactNode }) {
-  if (!inline) return <Modal opened={opened} onClose={onClose} size="90%" title={title}>{children}</Modal>
+/** The editor's frame: a dialog, or (inline) a panel in the page; its header (title, Save fixes, Close) stays in view. */
+function Frame({ inline, opened, onClose, title, actions, children }: { inline: boolean; opened: boolean; onClose: () => void; title: React.ReactNode; actions: React.ReactNode; children: React.ReactNode }) {
+  if (!inline)
+    return (
+      <Modal opened={opened} onClose={onClose} size="90%" styles={{ title: { flex: 1 } }}
+        title={<Group justify="space-between" wrap="nowrap" mr="md">{title}{actions}</Group>}>
+        {children}
+      </Modal>
+    )
   if (!opened) return null
   return (
-    <Paper withBorder p="md">
-      <Group justify="space-between" mb="xs" wrap="nowrap">
+    <Paper withBorder p="md" pt={0}>
+      <Group justify="space-between" wrap="nowrap" py="sm" mb="xs"
+        style={{ position: 'sticky', top: 'var(--app-shell-header-height, 48px)', zIndex: 3, background: 'var(--mantine-color-body)', borderBottom: '1px solid var(--mantine-color-dark-4)' }}>
         {title}
-        <Button size="xs" variant="default" onClick={onClose}>Close</Button>
+        <Group gap="xs" wrap="nowrap">
+          {actions}
+          <Button size="xs" variant="default" onClick={onClose}>Close</Button>
+        </Group>
       </Group>
       {children}
     </Paper>
+  )
+}
+
+/** A scrollbar for the zoomed view: drag the thumb, or click the track to go there. */
+function ViewBar({ dur, from, to, onMove }: { dur: number; from: number; to: number; onMove: (a: number) => void }) {
+  const track = useRef<HTMLDivElement>(null)
+  const grabAt = useRef<number | null>(null)
+  const span = to - from
+  const at = (e: React.PointerEvent) => {
+    const r = track.current!.getBoundingClientRect()
+    return ((e.clientX - r.left) / r.width) * dur
+  }
+  const clamp = (a: number) => Math.max(0, Math.min(dur - span, a))
+  return (
+    <div ref={track} role="scrollbar" aria-label="Move along the file" aria-valuemin={0} aria-valuemax={dur} aria-valuenow={from}
+      style={{ position: 'relative', height: 12, borderRadius: 6, background: 'var(--mantine-color-dark-6)', cursor: 'pointer', touchAction: 'none' }}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        const t = at(e)
+        // on the thumb: hold where it was grabbed; on the track: centre the view there
+        if (t >= from && t <= to) grabAt.current = t - from
+        else {
+          grabAt.current = span / 2
+          onMove(clamp(t - span / 2))
+        }
+      }}
+      onPointerMove={(e) => { if (grabAt.current != null && e.buttons & 1) onMove(clamp(at(e) - grabAt.current)) }}
+      onPointerUp={() => { grabAt.current = null }}>
+      <div style={{ position: 'absolute', top: 2, bottom: 2, left: `${(from / dur) * 100}%`, width: `max(${(span / dur) * 100}%, 16px)`, borderRadius: 4, background: 'var(--mantine-color-gray-5)' }} />
+    </div>
   )
 }

@@ -149,6 +149,11 @@ describe('studio library routes', () => {
     expect(JSON.parse(readFileSync(path.join(p.dir, 'fileSettings.json'), 'utf8'))).toEqual(own)
     expect((await studio.post('/api/save', { files: { 'fileSettings.json': null }, base: { 'fileSettings.json': own } })).data).toMatchObject({ saved: true })
     expect(existsSync(path.join(p.dir, 'fileSettings.json'))).toBe(false)
+    // no file: the page gets null, and a base of {} (an older page) is the same as none, not a conflict
+    expect((await studio.get('/api/project')).data.fileSettings).toBeNull()
+    expect((await studio.post('/api/save', { files: { 'fileSettings.json': own }, base: { 'fileSettings.json': {} } })).data).toMatchObject({ saved: true })
+    expect((await studio.post('/api/save', { files: { 'fileSettings.json': {} }, base: { 'fileSettings.json': own } })).data).toMatchObject({ saved: true })
+    expect(existsSync(path.join(p.dir, 'fileSettings.json'))).toBe(false)
   }, 30_000)
 
   test('saving records the listed files’ ids; a move keeps them under the new path', async () => {

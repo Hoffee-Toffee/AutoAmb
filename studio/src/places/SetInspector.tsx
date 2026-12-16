@@ -11,9 +11,9 @@ import { DistanceInput, distanceLabel, type Distance } from './DistanceInput'
 import { folderOf, nameOf, useFileInfo, type FileInfo } from '../model/library'
 import { useTransport } from '../transport/transport'
 import { useSelection } from '../model/selection'
-import { PreviewButton } from '../transport/PreviewControls'
 import { FilePicker } from './FilePicker'
-import { type Fix, type Play } from '../drawers/FileEditor'
+import { openAndPlay, useEditorPlaying, type Fix, type Play } from '../drawers/FileEditor'
+import { stopPreview } from '../transport/preview'
 import { useNav } from '../state/nav'
 import { useSounding } from '../transport/transport'
 import { useQuery } from '@tanstack/react-query'
@@ -209,14 +209,15 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
               return (
                 <Table.Tr key={p} bg={p === editingListed ? 'var(--mantine-color-blue-light)' : undefined} style={{ boxShadow: sounding.files.has(now) || sounding.files.has(p) ? 'inset 3px 0 0 var(--mantine-color-teal-6)' : undefined }}>
                   <Table.Td w={24}><Checkbox size="xs" aria-label={`Select ${p}`} checked={picked.includes(p)} readOnly onClick={(e) => check(p, e)} /></Table.Td>
-                  <Table.Td w={24}>{!gone && <PreviewButton file={layerName ? { path: now, layer: layerName, set } : { path: now }} k={`set:${now}`} label={nameOf(p)} />}</Table.Td>
-                  <Table.Td ff="monospace" style={{ overflowWrap: 'anywhere' }} title={p}>
+                  <Table.Td w={24}>{!gone && <PlayEdit path={now} label={nameOf(p)} open={() => setEditing({ listed: p, now })} />}</Table.Td>
+                  <Table.Td ff="monospace" style={{ overflowWrap: 'anywhere', cursor: gone ? undefined : 'pointer' }} title={gone ? p : `${p}: click to open (no play)`}
+                    onClick={() => { if (!gone) setEditing({ listed: p, now }) }}>
                     {nameOf(p)}
                     <Text size="xs" c="dimmed" ff="text">{[folderOf(p), f?.duration != null ? `${f.duration.toFixed(1)} s` : null, f?.loudness != null && f.loudness > -70 ? `${f.loudness.toFixed(0)} LUFS` : null].filter(Boolean).join(' · ')}</Text>
                     {f?.movedTo && <Tooltip label={`Listed as ${p}`}><Badge ml={6} size="xs" color="yellow" variant="light">moved to {f.movedTo}</Badge></Tooltip>}
                     {gone && <Badge ml={6} size="xs" color="red" variant="light">missing</Badge>}
-                    {(fixes.data?.fixes[now]?.length ?? 0) > 0 && <Tooltip label={`Fixes: ${fixes.data!.fixes[now].length} (✎ to see them)`}><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>fixed</Badge></Tooltip>}
-                    {ownSummary(filePlay?.[now]) && <Tooltip label="How the file plays, everywhere it is used (✎ to change)"><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>{ownSummary(filePlay?.[now])}</Badge></Tooltip>}
+                    {(fixes.data?.fixes[now]?.length ?? 0) > 0 && <Tooltip label={`Fixes: ${fixes.data!.fixes[now].length} (▶ to hear and see them)`}><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>fixed</Badge></Tooltip>}
+                    {ownSummary(filePlay?.[now]) && <Tooltip label="How the file plays, everywhere it is used (▶ to hear and change)"><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>{ownSummary(filePlay?.[now])}</Badge></Tooltip>}
                     {ownSummary(def?.fileSettings?.[p]) && (
                       <Tooltip label={`Only in ${set}, over the file's own. ✕ clears them`}>
                         <Badge ml={6} size="xs" color="violet" variant="light" style={{ textTransform: 'none' }}
@@ -236,9 +237,6 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
                   <Table.Td w={gone ? 120 : 24}>
                     <Group gap={2} wrap="nowrap">
                       {gone && <Button size="compact-xs" variant="subtle" onClick={() => setLocating(p)}>Locate…</Button>}
-                      {!gone && <Tooltip label="Edit the file: trim, fades, level and fixes, wherever it plays" openDelay={400}>
-                        <ActionIcon size="xs" variant="subtle" color="gray" aria-label={`Edit ${p}`} onClick={() => setEditing({ listed: p, now })}>✎</ActionIcon>
-                      </Tooltip>}
                       <Tooltip label="Remove from the set" openDelay={400}><ActionIcon size="xs" variant="subtle" color="gray" aria-label={`Remove ${p}`} onClick={() => onChange(removeFiles(layer, set, [p]), `remove ${nameOf(p)} from ${set}`)}>✕</ActionIcon></Tooltip>
                     </Group>
                   </Table.Td>
@@ -295,6 +293,19 @@ function ownSummary(own: (FileSettings & Play) | Play | undefined): string | nul
 
 /** The layer without this set's own settings for a file. */
 export const membersOfDef = (layer: SetsLayer, set: string) => membersOf(layer.sets?.[set])
+
+/** One control for a file: ▶ opens it in the File view and plays it there, as it plays in the set; ■ stops. */
+function PlayEdit({ path, label, open }: { path: string; label: string; open: () => void }) {
+  const on = useEditorPlaying(path)
+  return (
+    <Tooltip label={on ? 'Stop (Esc)' : 'Play and edit: trim, fades, level and fixes while it plays'} openDelay={400}>
+      <ActionIcon size="xs" variant={on ? 'light' : 'subtle'} color={on ? 'red' : undefined} aria-label={on ? `Stop ${label}` : `Play and edit ${label}`}
+        onClick={(e) => { e.stopPropagation(); if (on) stopPreview(); else openAndPlay(path, open) }}>
+        {on ? '■' : '▶'}
+      </ActionIcon>
+    </Tooltip>
+  )
+}
 
 function clearOwn(layer: SetsLayer, set: string, file: string): SetsLayer {
   let l = layer

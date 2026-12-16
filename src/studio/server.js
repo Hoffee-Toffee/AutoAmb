@@ -143,6 +143,8 @@ const onDisk = (p) => {
   return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null
 }
 const sameJson = (a, b) => (a == null && b == null) || (a != null && b != null && formatJson(a) === formatJson(b))
+/** fileSettings.json with nothing in it is the same as no file (the page may hold either). */
+const noneIfEmpty = (p, json) => (p === 'fileSettings.json' && json && typeof json === 'object' && !Object.keys(json).length ? null : json ?? null)
 /** Problems a draft has that the disk doesn't (so old problems never block a save). */
 function draftProblems(s, files) {
   const merged = mergeRead(s.read, files)
@@ -843,7 +845,7 @@ const api = {
       dir: path.relative(REPO, DIR),
       project: s.read.project,
       tags: s.read.tags,
-      fileSettings: s.read.fileSettings ?? null,
+      fileSettings: s.read.fileSettings && Object.keys(s.read.fileSettings).length ? s.read.fileSettings : null,
       layers: s.read.layers,
       problems: s.read.problems,
       error: s.error,
@@ -1397,11 +1399,11 @@ const api = {
     const all = body?.files ?? {}
     for (const p of Object.keys(all)) if (!DRAFT_PATH.test(p)) throw httpError(400, `not a project file: ${p}`)
     // Files the save wouldn't change (e.g. deleting a layer that isn't there) are left out.
-    const files = Object.fromEntries(Object.entries(all).filter(([p, json]) => !sameJson(onDisk(p), json ?? null)))
+    const files = Object.fromEntries(Object.entries(all).map(([p, json]) => [p, noneIfEmpty(p, json)]).filter(([p, json]) => !sameJson(onDisk(p), json)))
     const paths = Object.keys(files)
     if (!paths.length) return { saved: true, id: null, unchanged: true, problems: [], conflicts: [] }
     if (files['project.json'] === null || files['tags.json'] === null) throw httpError(400, "project.json and tags.json can't be deleted")
-    const conflicts = paths.filter((p) => !sameJson(onDisk(p), body.base?.[p] ?? null))
+    const conflicts = paths.filter((p) => !sameJson(onDisk(p), noneIfEmpty(p, body.base?.[p])))
     if (conflicts.length) return { saved: false, problems: [], conflicts }
     const { problems, error } = draftProblems(s, files)
     if (problems.length || error) return { saved: false, problems, error, conflicts: [] }
