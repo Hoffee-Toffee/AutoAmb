@@ -101,10 +101,19 @@ export function renderFixed(abs, list, out) {
   })
 }
 
-/** A window of a file as WAV (for listening): [from, to] seconds, with the fixes or without. */
-export function windowArgs(abs, from, to, list) {
-  const chain = list?.length ? filterChain(list) : null
+/**
+ * A window of a file as WAV (for listening): [from, to] seconds, with the fixes or without.
+ * `shape` (as heard in a set): the part that plays [start, end] with its fade in and out, in the file's times.
+ */
+export function windowArgs(abs, from, to, list, shape) {
+  const parts = []
+  if (list?.length) parts.push(filterChain(list))
+  if (shape) {
+    const { start = 0, end, fadeIn = 0, fadeOut = 0 } = shape
+    if (fadeIn > 0) parts.push(`afade=t=in:st=${t(start)}:d=${t(fadeIn)}`)
+    if (fadeOut > 0 && end != null) parts.push(`afade=t=out:st=${t(Math.max(start, end - fadeOut))}:d=${t(fadeOut)}`)
+  }
   // the filters see the file's own times: trim after them
-  const trim = `atrim=start=${t(from)}:end=${t(to)},asetpts=PTS-STARTPTS`
-  return ['-v', 'error', '-i', abs, '-vn', '-af', chain ? `${chain},${trim}` : trim, '-f', 'wav', '-']
+  parts.push(`atrim=start=${t(from)}:end=${t(to)},asetpts=PTS-STARTPTS`)
+  return ['-v', 'error', '-i', abs, '-vn', '-af', parts.join(','), '-f', 'wav', '-']
 }

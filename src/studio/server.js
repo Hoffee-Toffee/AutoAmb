@@ -1100,8 +1100,19 @@ const api = {
       const problems = checkFixes(list)
       if (problems.length) throw httpError(400, problems.join('; '))
     }
+    // as heard in a set: start / end (the part it plays) and its fades, in the file's seconds
+    let shape
+    if (q.shape) {
+      try {
+        shape = JSON.parse(String(q.shape))
+      } catch {
+        throw httpError(400, 'shape: JSON')
+      }
+      const ok = (v) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 36000)
+      if (!shape || typeof shape !== 'object' || !['start', 'end', 'fadeIn', 'fadeOut'].every((k) => ok(shape[k]))) throw httpError(400, 'shape: start, end, fadeIn, fadeOut in seconds')
+    }
     const wav = await new Promise((resolve, reject) => {
-      const ff = spawn(ffmpegPath, windowArgs(abs, from, to, list), { windowsHide: true })
+      const ff = spawn(ffmpegPath, windowArgs(abs, from, to, list, shape), { windowsHide: true })
       const out = []
       let err = ''
       ff.stdout.on('data', (c) => out.push(c))
