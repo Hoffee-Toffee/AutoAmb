@@ -14,6 +14,7 @@ import { useSelection } from '../model/selection'
 import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
 import { FilePicker } from './FilePicker'
 import { FileEditor, type Fix, type Play } from '../drawers/FileEditor'
+import { useNav } from '../state/nav'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 
@@ -35,7 +36,10 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
   const [adding, setAdding] = useState(false)
   const [locating, setLocating] = useState<string | null>(null)
   // The file editor: the listed path (its trim in this set) and where the file is now.
-  const [editing, setEditing] = useState<{ listed: string; now: string } | null>(null)
+  // the file open in the editor is part of the address: the path as listed in the set
+  const navFile = useNav((s) => s.file)
+  const editingListed = navFile && membersOfDef(layer, set).includes(navFile) ? navFile : null
+  const setEditing = (e: { listed: string; now: string } | null) => useNav.getState().go({ file: e?.listed ?? null })
   const fixes = useQuery({ queryKey: ['fixes'], queryFn: () => api<{ fixes: Record<string, Fix[]>; play?: Record<string, Play> }>('/api/fixes') })
   const [ask, setAsk] = useState<null | { title: string; label: string; initial: string; run: (v: string) => void }>(null)
   const [value, setValue] = useState('')
@@ -58,6 +62,7 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
   const info = useFileInfo(members)
   const { picked, setPicked, check } = useSelection(members)
   const facts = (p: string): FileInfo | undefined => info.data?.[p]
+  const editing = editingListed ? { listed: editingListed, now: facts(editingListed)?.movedTo ?? editingListed } : null
   const files = useMemo(() => {
     const list = members.map((p, i) => ({ path: p, i, f: info.data?.[p] }))
     if (sort === 'order') return list
@@ -302,6 +307,8 @@ function ownSummary(own: (FileSettings & Play) | Play | undefined): string | nul
 }
 
 /** The layer without this set's own settings for a file. */
+const membersOfDef = (layer: SetsLayer, set: string) => membersOf(layer.sets?.[set])
+
 function clearOwn(layer: SetsLayer, set: string, file: string): SetsLayer {
   let l = layer
   for (const k of ['volume', 'weight', 'trimStart', 'trimEnd', 'fadeIn', 'fadeOut'] as (keyof FileSettings)[]) l = setFileSetting(l, set, file, k, undefined)

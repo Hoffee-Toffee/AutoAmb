@@ -12,6 +12,7 @@ import { membersOf, moveToLayer, reorderSet, type SetsLayer } from '../model/set
 import { ResponseView } from './ResponseView'
 import { Inspector } from './Inspector'
 import { SetInspector } from './SetInspector'
+import { useNav } from '../state/nav'
 import { AddPairDialog, BedTiersEditor, StemLevelsEditor } from './KindEditors'
 import { useProject } from '../api'
 import { LayerMenu } from './LayerActions'
@@ -46,7 +47,9 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
   }
   const isDirty = useDraft((s) => s.dirty().includes(path))
   const layerChecks = useChecks(useShallow((s) => checksFor(s, path)))
-  const [selected, setSelected] = useState<string | null>(null)
+  // the selected set is part of the address (state/nav.ts)
+  const selected = useNav((s) => s.set)
+  const setSelected = (set: string | null) => useNav.getState().go({ set })
   const [tab, setTab] = useState<string | null>('inspector')
   const [pairOpen, setPairOpen] = useState(false)
   // Dragging a set chip onto another moves it to that place (in-turn layers start with the first set).

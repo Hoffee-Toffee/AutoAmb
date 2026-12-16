@@ -73,7 +73,7 @@ function toPickerValue(t: number) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
-export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => void }) {
+export function ListenPlace({ onOpenLayer }: { onOpenLayer: (n: string, set?: string | null, file?: string | null) => void }) {
   const { from, length, mark, show } = useListen()
   const to = from + length
   const draft = useDraft((s) => s.draft)
@@ -424,7 +424,7 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
                 <RawSwitch />
               </Group>
               <Button size="compact-xs" variant="light" onClick={() => playFrom(picked.sound.start - 2)}>▶ from here in the mix</Button>
-              <Button size="compact-xs" variant="subtle" onClick={() => onOpenLayer(picked.layer)}>Open {picked.layer}</Button>
+              <Button size="compact-xs" variant="subtle" onClick={() => onOpenLayer(picked.layer, picked.sound.set, picked.sound.file)}>Open {picked.layer}</Button>
             </Group>
           </Group>
         </Paper>

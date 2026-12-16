@@ -219,11 +219,11 @@ export function NewTag({ onAdded }: { onAdded: (tag: string) => void }) {
 }
 
 /** One tag's rules and members (the Soundscape place's right sidebar). */
-export function TagCard({ tag, onOpenLayer }: { tag: string; onOpenLayer: (n: string) => void }) {
+export function TagCard({ tag, onOpenLayer }: { tag: string; onOpenLayer: (n: string, set?: string | null, file?: string | null) => void }) {
   return <Tags only={tag} onOpenLayer={onOpenLayer} />
 }
 
-function Tags({ onOpenLayer, only }: { onOpenLayer: (n: string) => void; only?: string }) {
+function Tags({ onOpenLayer, only }: { onOpenLayer: (n: string, set?: string | null, file?: string | null) => void; only?: string }) {
   const draft = useDraft((s) => s.draft)
   const edit = useDraft((s) => s.edit)
   const tags = (draft['tags.json'] ?? {}) as Record<string, { limit?: number; excludes?: string[]; notes?: string; with?: Record<string, PairRule>; intensity?: string; strength?: number }>

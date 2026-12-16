@@ -90,7 +90,7 @@ function useSearch(q: string, under: string, hidden: boolean, limit: number, ena
   })
 }
 
-export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolean; onClose: () => void; onOpenLayer?: (name: string) => void }) {
+export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolean; onClose: () => void; onOpenLayer?: (name: string, set?: string | null, file?: string | null) => void }) {
   const qc = useQueryClient()
   const draft = useDraft((s) => s.draft)
   const edit = useDraft((s) => s.edit)
@@ -507,7 +507,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
                           <Table.Td style={{ whiteSpace: 'nowrap' }}>{mmss(r.duration)}</Table.Td>
                           <Table.Td>{r.loudness != null && r.loudness > -70 ? r.loudness.toFixed(0) : '–'}</Table.Td>
                           <Table.Td>
-                            {used.map((s) => <Badge key={s.layer + s.set} size="xs" variant="light" mr={4}>{s.layer}/{s.set}</Badge>)}
+                            {used.map((s) => <Badge key={s.layer + s.set} size="xs" variant="light" mr={4} style={{ cursor: 'pointer', textTransform: 'none' }} title={`Open it in ${s.layer} › ${s.set}`} onClick={(e) => { e.stopPropagation(); onOpenLayer?.(s.layer, s.set, r.path) }}>{s.layer}/{s.set}</Badge>)}
                             {r.copies > 0 && <Badge size="xs" color="gray" variant="outline" title={r.copyOf ? `A copy of ${r.copyOf}` : `${r.copies} other file${r.copies > 1 ? 's are' : ' is'} the same sound`}>{r.copyOf ? 'copy' : `+${r.copies} copies`}</Badge>}
                           </Table.Td>
                           <Table.Td onClick={(e) => e.stopPropagation()}>

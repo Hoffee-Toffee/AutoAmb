@@ -60,7 +60,7 @@ export function SoundscapeNav() {
   )
 }
 
-export function SoundscapeMain({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
+export function SoundscapeMain({ onOpenLayer }: { onOpenLayer: (n: string, set?: string | null, file?: string | null) => void }) {
   const { view, setView, stream } = useSoundscape()
   return (
     <Stack gap="sm">
@@ -77,7 +77,7 @@ export function SoundscapeMain({ onOpenLayer }: { onOpenLayer: (n: string) => vo
   )
 }
 
-export function SoundscapeAside({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
+export function SoundscapeAside({ onOpenLayer }: { onOpenLayer: (n: string, set?: string | null, file?: string | null) => void }) {
   const selected = useSoundscape((s) => s.selected)
   const select = useSoundscape((s) => s.select)
   const title = selected?.kind === 'director' ? 'Director' : selected?.kind === 'defaults' ? 'Project defaults' : selected?.kind === 'tag' ? `Tag: ${selected.tag}` : selected?.kind === 'stream' ? `Stream: ${selected.stream}` : ''

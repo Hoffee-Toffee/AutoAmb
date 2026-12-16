@@ -3,8 +3,9 @@
 // the project's matrix (layers × audits), and the warning shown before
 // publishing, building a pack or going live with audits not passed.
 import { useMemo, useRef, useState } from 'react'
-import { Badge, Button, Checkbox, CloseButton, Group, Modal, Paper, Select, Stack, Table, Text, Textarea, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
+import { Anchor, Badge, Button, Checkbox, CloseButton, Group, Modal, Paper, Select, Stack, Table, Text, Textarea, TextInput, Tooltip, UnstyledButton } from '@mantine/core'
 import { useDraft } from '../state/draft'
+import { useNav } from '../state/nav'
 import { AUDIT_COLOR, AUDIT_RANK, AUDIT_TEXT, kindsOf, useAudits, useCheckCounts, useChecks, useLayerAudits, useRecordAudit, type Audit, type AuditState, type Gaps, type ReelClip } from '../state/audits'
 import { AuditReel } from './AuditReel'
 
@@ -141,7 +142,7 @@ export function AuditPanel({ name }: { name: string }) {
               {s.reason && <Text size="xs" c="blue">Skipped: {s.reason}</Text>}
               {open.map((f) => (
                 <Group key={f.i} gap={6} wrap="nowrap" align="flex-start">
-                  <Text size="xs" c="red" style={{ flex: 1 }}>⚑ {f.note}{f.set ? ` (${f.set}${f.file ? `: ${f.file.split('/').pop()}` : ''})` : ''}</Text>
+                  <Text size="xs" c="red" style={{ flex: 1 }}>⚑ {f.note}{f.set && <> (<Anchor size="xs" title="Open it" onClick={() => useNav.getState().go({ place: 'layer', layer: name, set: f.set, file: f.file })}>{f.set}{f.file ? `: ${f.file.split('/').pop()}` : ''}</Anchor>)</>}</Text>
                   <Button size="compact-xs" variant="default" loading={busy === a.kind}
                     onClick={() => void run(a.kind, { layer: name, kind: a.kind, flag: { resolve: f.i, as: 'fixed' } })}>Fixed</Button>
                   <Button size="compact-xs" variant="subtle" onClick={() => setWontFix({ kind: a.kind, i: f.i })}>Won't fix…</Button>
@@ -204,7 +205,7 @@ export function AuditPanel({ name }: { name: string }) {
 }
 
 /** Layers × audits for the whole project, most behind first (saved state). */
-export function AuditMatrix({ onOpenLayer }: { onOpenLayer: (n: string) => void }) {
+export function AuditMatrix({ onOpenLayer }: { onOpenLayer: (n: string, set?: string | null, file?: string | null) => void }) {
   const q = useAudits()
   const counts = useCheckCounts()
   const draft = useDraft((s) => s.draft)

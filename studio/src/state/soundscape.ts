@@ -47,7 +47,7 @@ const pick = <T extends string>(k: string, ok: readonly T[]): T | undefined => (
 const qStream = q.get('stream') && /^[a-z0-9_-]+$/i.test(q.get('stream')!) ? q.get('stream')! : undefined
 
 export const useSoundscape = create<SoundscapeState>((set) => ({
-  view: pick('view', ['timeline', 'forecast', 'picture', 'runs'] as const) ?? kept.view ?? 'timeline',
+  view: pick('view', ['timeline', 'forecast', 'picture', 'runs', 'audits'] as const) ?? kept.view ?? 'timeline',
   selected: qStream ? { kind: 'stream', stream: qStream } : (kept.selected ?? null),
   stream: qStream ?? kept.stream ?? 'main',
   // Default: the desktop picture with no overlay (the user, 2026-12-09).
