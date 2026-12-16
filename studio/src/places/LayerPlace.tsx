@@ -2,6 +2,7 @@
 // editor (and, for stems and beds, their own level editors), and the side
 // panel: the inspector (the layer, or the selected set), plays with, why / when.
 import { useState } from 'react'
+import { useSounding } from '../transport/transport'
 import { Badge, Button, Group, Paper, ScrollArea, Stack, Tabs, Text, Title, Tooltip, UnstyledButton } from '@mantine/core'
 import { compileLayer } from '@engine/project/compile.js'
 import { weightAt } from '@engine/utils/intensity.js'
@@ -53,6 +54,7 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
   const selected = useNav((s) => s.set)
   const setSelected = (set: string | null) => useNav.getState().go({ set })
   // The File view: a file of the open set, named in the address, takes the main column
+  const sounding = useSounding(name)
   const navFile = useNav((s) => s.file)
   const fileListed = navFile && selected && layer?.sets?.[selected] && membersOfDef(layer as SetsLayer, selected).includes(navFile) ? navFile : null
   const fileInfo = useFileInfo(fileListed ? [fileListed] : [])
@@ -149,7 +151,7 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
                   onDragEnd={() => { setDragging(null); setDropAt(null) }}
                   style={{ cursor: sets.length > 1 ? 'grab' : undefined, opacity: dragging === s ? 0.4 : 1, boxShadow: mark === 'left' ? '-3px 0 0 #fab005' : mark === 'right' ? '3px 0 0 #fab005' : undefined, borderRadius: 4 }}
                 >
-                  <Paper withBorder px="sm" py={4} style={{ borderColor: selected === s ? '#fab005' : undefined, opacity: off ? 0.5 : 1 }} title={off ? 'Disabled: kept in the layer, never played (enable it from the set menu)' : undefined}>
+                  <Paper withBorder px="sm" py={4} style={{ borderColor: selected === s ? '#fab005' : undefined, opacity: off ? 0.5 : 1, boxShadow: sounding.sets.has(s) ? '0 0 0 2px var(--mantine-color-teal-6)' : undefined, transition: 'box-shadow 120ms' }} title={off ? 'Disabled: kept in the layer, never played (enable it from the set menu)' : undefined}>
                     <Group gap={6}>
                       <span style={{ width: 9, height: 9, borderRadius: 9, background: COLORS[k % COLORS.length] }} />
                       <Text size="sm" fw={600} td={off ? 'line-through' : undefined}>{setLabel(layer, s)}</Text>

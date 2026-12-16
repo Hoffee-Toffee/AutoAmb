@@ -143,6 +143,10 @@ export function TransportBar({ layer: onScreen }: { layer: string | null }) {
   const st = t.status
   const playingLayer = t.playing?.layer
   const events = useScheduled(alone ? layer : null, shape.keys, shape.length, playingLayer === layer && st.playing ? (t.playing?.sets ?? null) : null)
+  // shared, so set chips and file rows light up as their sounds play
+  useEffect(() => {
+    useTransport.setState({ scheduled: alone && layer && events ? { layer, events } : null })
+  }, [alone, layer, events])
   const layerSets = useDraft((s) => (s.draft[`layers/${layer}.json`] as { sets?: object } | undefined)?.sets)
   const sets = Object.keys(layerSets ?? {})
   const toggle = () => (st.playing ? t.stop() : void t.play(layer))

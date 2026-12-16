@@ -455,11 +455,28 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     }
     const k = `${key}|${a}|${mode}`
     if (playing === k) return stopPreview()
+    lastListen.current = { a, b, mode }
     const q = `path=${encodeURIComponent(path)}&from=${a}&to=${b}${mode === 'as' ? fixesParam() + shapeParam() : ''}`
     void playPreview(`/api/fixes/listen?${q}`, { key: k, label: `${nameOf(path)} (${mode === 'as' ? (context ? `as it plays in ${context.set}` : 'as it plays') : 'original'})`, level: mode === 'as' ? listenLevel : null })
   }
   // loop: the part over and over, each repeat starting under the last one's fade out; again when it ends.
   // `at` (a click on the wave): from there, in the loop that is playing if nothing changed since it started.
+  // a change while it plays (a drag, a fix) is heard from where it is, without stopping
+  const lastListen = useRef<{ a: number; b: number; mode: Mode } | null>(null)
+  const heardAs = shape ? fixesParam() + shapeParam() + (loop ? `|loop${joinOverlap}` : '') : ''
+  useEffect(() => {
+    const p = usePreview.getState()
+    if (!key || !p.playing || !p.key?.startsWith(`${key}|`) || !shape) return
+    const loopOn = p.key.includes('|loop|')
+    if (!loopOn && lastListen.current?.mode !== 'as') return
+    const t = setTimeout(() => {
+      const pos = usePreview.getState().pos ?? 0
+      if (loopOn) listenLoop(shape.a + (pos % loopPeriod))
+      else if (lastListen.current) listen(r3(lastListen.current.a + pos), lastListen.current.b, 'as')
+    }, 300)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heardAs])
   const listenLoop = (at?: number) => {
     if (!path || !shape) return
     const q = `path=${encodeURIComponent(path)}&from=${r3(shape.a)}&to=${r3(shape.b)}${fixesParam()}${shapeParam()}&loop=${r3(joinOverlap)}`

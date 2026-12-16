@@ -15,6 +15,7 @@ import { PreviewButton } from '../transport/PreviewControls'
 import { FilePicker } from './FilePicker'
 import { type Fix, type Play } from '../drawers/FileEditor'
 import { useNav } from '../state/nav'
+import { useSounding } from '../transport/transport'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
 
@@ -46,6 +47,7 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
   const [value, setValue] = useState('')
   // The layer's name (for preview levels): the layer on screen.
   const layerName = useTransport((s) => s.onScreen)
+  const sounding = useSounding(layerName ?? null)
   // ▶ this set alone, along the transport's shape.
   const soloing = useTransport((s) => Boolean(s.status.playing && s.playing?.layer === layerName && s.playing?.sets?.length === 1 && s.playing.sets[0] === set))
   const playSet = () => {
@@ -205,7 +207,7 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
               const now = f?.movedTo ?? p
               const gone = Boolean(f && !f.exists && !f.movedTo)
               return (
-                <Table.Tr key={p} bg={p === editingListed ? "var(--mantine-color-blue-light)" : undefined}>
+                <Table.Tr key={p} bg={p === editingListed ? 'var(--mantine-color-blue-light)' : undefined} style={{ boxShadow: sounding.files.has(now) || sounding.files.has(p) ? 'inset 3px 0 0 var(--mantine-color-teal-6)' : undefined }}>
                   <Table.Td w={24}><Checkbox size="xs" aria-label={`Select ${p}`} checked={picked.includes(p)} readOnly onClick={(e) => check(p, e)} /></Table.Td>
                   <Table.Td w={24}>{!gone && <PreviewButton file={layerName ? { path: now, layer: layerName, set } : { path: now }} k={`set:${now}`} label={nameOf(p)} />}</Table.Td>
                   <Table.Td ff="monospace" style={{ overflowWrap: 'anywhere' }} title={p}>
