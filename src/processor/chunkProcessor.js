@@ -318,10 +318,16 @@ async function mixInNode(events, chunkStartTime, chunkDuration, config, tempFile
     if (s.need === 0) continue
     const job = (out, trim) =>
       jobs.push({ file: s.event.file, chainAt: (k) => sourceChain(s.event, s.duration, s.channels, k), out, trim })
-    if (cacheDir) {
+    if (cacheDir && (!cache.background || lookup(cacheDir, s.key))) {
       s.src = entry(cacheDir, s.key)
       if (!lookup(cacheDir, s.key) && !jobs.some((j) => j.out === s.src)) job(s.src, null)
     } else {
+      // Not cached, and someone is waiting (the Studio, cache.background): just the slice this chunk
+      // needs now; the whole decoded copy is made in the background for the chunks after.
+      if (cacheDir) {
+        const { parts, label } = sourceChain(s.event, s.duration, s.channels, 0)
+        build(cacheDir, s.key, s.event.file, parts.join(';'), label, { maxBytes: (cache.mb ?? 4096) * 2 ** 20 })
+      }
       s.src = path.join(path.dirname(tempFile), `src_${process.pid}_${chunkIndex}_${i}.f32`)
       s.at = 0
       temps.push(s.src)

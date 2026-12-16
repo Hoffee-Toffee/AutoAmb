@@ -49,7 +49,8 @@ const DIR = path.resolve(REPO, arg('project', defaultProjectDir()))
 const RENDERS = path.join(REPO, 'out/studio')
 // Decoded copies of the sounds the transport plays (src/processor/decodeCache.js), shared with local stream runs
 // (scripts/stream.js), so a chunk reads where a sound is instead of decoding the file up to there again.
-const DECODE_CACHE = { dir: path.join(REPO, 'out', 'decoded'), mb: 4096 }
+// A file not decoded yet plays from just the slice needed while its copy is made in the background (background).
+const DECODE_CACHE = { dir: path.join(REPO, 'out', 'decoded'), mb: 4096, background: true }
 const schemas = Object.fromEntries(
   ['project', 'tags', 'layer'].map((n) => [n, JSON.parse(readFileSync(path.join(HERE, '../project/schema', `${n}.schema.json`), 'utf8'))]),
 )
