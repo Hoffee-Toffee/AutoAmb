@@ -47,6 +47,9 @@ const arg = (name, fallback) => {
 const PORT = Number(arg('port', process.env.AUTOAMB_STUDIO_PORT ?? 5177))
 const DIR = path.resolve(REPO, arg('project', defaultProjectDir()))
 const RENDERS = path.join(REPO, 'out/studio')
+// Decoded copies of the sounds the transport plays (src/processor/decodeCache.js), shared with local stream runs
+// (scripts/stream.js), so a chunk reads where a sound is instead of decoding the file up to there again.
+const DECODE_CACHE = { dir: path.join(REPO, 'out', 'decoded'), mb: 4096 }
 const schemas = Object.fromEntries(
   ['project', 'tags', 'layer'].map((n) => [n, JSON.parse(readFileSync(path.join(HERE, '../project/schema', `${n}.schema.json`), 'utf8'))]),
 )
@@ -1343,7 +1346,8 @@ const api = {
     const t0 = performance.now()
     const { cfg, sc, offset } = await scapeFor(v, what, seed)
     mkdirSync(cfg.config.outDir, { recursive: true })
-    const r = await quietly(() => renderChunk(sc, cfg, `studio_${process.pid}_${chunkCounter++}`, offset + from, offset + from + seconds))
+    const withCache = { ...cfg, config: { ...cfg.config, decodeCache: DECODE_CACHE } }
+    const r = await quietly(() => renderChunk(sc, withCache, `studio_${process.pid}_${chunkCounter++}`, offset + from, offset + from + seconds))
     const wav = await readFile(r.tempFile)
     unlink(r.tempFile).catch(() => {})
     return { binary: wav, type: 'audio/wav', headers: { 'X-Render-Ms': String(Math.round(performance.now() - t0)), 'X-Events': String(r.events), 'X-Seed': seed } }
