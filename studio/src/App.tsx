@@ -134,7 +134,7 @@ export function App() {
   useEffect(() => {
     const d = project.data
     if (!d) return
-    const files: Record<string, unknown> = { 'project.json': d.project, 'tags.json': d.tags }
+    const files: Record<string, unknown> = { 'project.json': d.project, 'tags.json': d.tags, 'fileSettings.json': d.fileSettings ?? null }
     for (const [name, json] of Object.entries(d.layers)) files[`layers/${name}.json`] = json
     if (!loaded.current) {
       load(files)

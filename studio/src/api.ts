@@ -7,6 +7,8 @@ export interface ProjectResponse {
   project: Record<string, unknown>
   tags: Record<string, { limit?: number; excludes?: string[]; notes?: string }>
   layers: Record<string, LayerJson>
+  /** Each file's own settings (fileSettings.json: library path → trim, fades, level); null: none. */
+  fileSettings: Record<string, Record<string, number>> | null
   problems: string[]
   error: string | null
   library: string | null

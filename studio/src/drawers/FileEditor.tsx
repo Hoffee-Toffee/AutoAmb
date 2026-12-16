@@ -8,6 +8,7 @@ import { ActionIcon, Badge, Button, Group, Modal, NumberInput, SegmentedControl,
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
 import { nameOf } from '../model/library'
+import { useDraft } from '../state/draft'
 import { playPreview, seekPreview, stopPreview, usePreview } from '../transport/preview'
 import { resolveFile, SOURCE_LABEL } from '@engine/utils/fileOptions.js'
 import type { SetsLayer } from '../model/sets'
@@ -293,11 +294,14 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   partHelp?: string
 }) {
   const qc = useQueryClient()
-  const saved = useQuery({ queryKey: ['fixes'], queryFn: () => api<{ fixes: Record<string, Fix[]>; play?: Record<string, Play> }>('/api/fixes'), enabled: Boolean(path) })
+  const saved = useQuery({ queryKey: ['fixes'], queryFn: () => api<{ fixes: Record<string, Fix[]> }>('/api/fixes'), enabled: Boolean(path) })
   const savedList = useMemo(() => (path ? saved.data?.fixes[path] ?? [] : []), [saved.data, path])
-  const savedPlay = useMemo(() => clean(path ? saved.data?.play?.[path] ?? {} : {}), [saved.data, path])
   const [fixes, setFixes] = useState<Fix[]>([])
-  const [play, setPlay] = useState<Play>({})
+  // how it plays everywhere (fileSettings.json) is in the draft: Undo, Changes and Save cover it; a drag is kept
+  // here until it ends (one undo step)
+  const draftPlay = useDraft((s) => (path ? ((s.draft['fileSettings.json'] ?? null) as Record<string, Play> | null)?.[path] : undefined))
+  const [pendingFile, setPendingFile] = useState<Play | null>(null)
+  const play = useMemo(() => clean({ ...(draftPlay ?? {}), ...(pendingFile ?? {}) }), [draftPlay, pendingFile])
   const [view, setView] = useState<[number, number] | null>(null)
   const [sel, setSel] = useState<[number, number] | null>(null)
   const [db, setDb] = useState<number | string>(-12)
@@ -361,9 +365,9 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     setOverlap('')
     setScope('file')
     setPendingSet(null)
+    setPendingFile(null)
   }, [path])
   useEffect(() => setFixes(savedList), [savedList])
-  useEffect(() => setPlay(savedPlay), [savedPlay])
 
   // how it plays. Opened from a set: what wins there, value by value (the set's own for the file, the file's own,
   // then the set's / layer's fades or crossfade); else the file's own (fades not set: the layer's, drawn as none).
@@ -412,9 +416,13 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
       n.volume = Number(Math.max(0.01, g).toPrecision(4))
     }
     if (inSet) setPendingSet((p) => ({ ...(p ?? {}), ...n }))
-    else setPlay((p) => ({ ...p, ...n }))
+    else setPendingFile((p) => ({ ...(p ?? {}), ...n }))
   }
   const onShapeEnd = () => {
+    if (pendingFile) {
+      putFile(pendingFile, Object.keys(pendingFile).join(', '))
+      setPendingFile(null)
+    }
     if (!inSet || !pendingSet || !context) return
     context.onSetOwn(pendingSet, `${Object.keys(pendingSet).join(', ')} in ${context.set}`)
     setPendingSet(null)
@@ -429,7 +437,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     : null
   // in a set it plays at the set's level, which already holds the file's level as saved / in the draft: only the
   // unsaved difference goes in the shape
-  const levelOwn = context ? setOwnDraft.volume ?? savedPlay.volume ?? 1 : 1
+  const levelOwn = context ? setOwnDraft.volume ?? draftPlay?.volume ?? 1 : 1
   const shapeGain = shape ? shape.gain / levelOwn : 1
   const listenLevel = context ? { layer: context.layer, set: context.set, file: path! } : null
   const shapeParam = () => (shape ? `&shape=${encodeURIComponent(JSON.stringify({ start: r3(shape.a), end: r3(shape.b), fadeIn: r3(shape.fin), fadeOut: r3(shape.fout), volume: Number(shapeGain.toPrecision(4)) }))}` : '')
@@ -475,26 +483,37 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     setMessage(null)
   }
   const ranged = (type: Fix['type'], extra: Partial<Fix> = {}) => sel && add({ type, start: sel[0], end: sel[1], ...extra })
+  /** Change how the file plays everywhere: a draft change (undefined clears a value). */
+  function putFile(p: Partial<Play>, what: string) {
+    if (!path) return
+    useDraft.getState().edit(`${what}: ${nameOf(path)}`, (d) => {
+      const all = { ...((d['fileSettings.json'] ?? {}) as Record<string, Play>) }
+      const next = clean({ ...(all[path] ?? {}), ...p })
+      if (Object.keys(next).length) all[path] = next
+      else delete all[path]
+      d['fileSettings.json'] = Object.keys(all).length ? Object.fromEntries(Object.keys(all).sort().map((k) => [k, all[k]])) : null
+    })
+  }
   const put = (p: Partial<Play>, what: string) => {
     setMessage(null)
     if (inSet && context) return context.onSetOwn(p, `${what} in ${context.set}`)
-    setPlay((x) => ({ ...x, ...p }))
+    putFile(p, what)
   }
   const save = async () => {
     if (!path) return
     setSaving(true)
     setMessage(null)
     try {
-      await api('/api/fixes', { method: 'PUT', body: { path, fixes, play: clean(play) } })
+      await api('/api/fixes', { method: 'PUT', body: { path, fixes } })
       await qc.invalidateQueries({ queryKey: ['fixes'] })
-      setMessage('Saved. It plays like this wherever it is used.')
+      setMessage('Fixes saved. They apply wherever it plays.')
     } catch (e) {
       setMessage(`Not saved: ${(e as Error).message}`)
     } finally {
       setSaving(false)
     }
   }
-  const unsaved = !same(fixes, savedList) || !same(clean(play), savedPlay)
+  const unsaved = !same(fixes, savedList)
 
   // keys: Space plays the selection (or the view), Esc clears the selection
   useEffect(() => {
@@ -531,7 +550,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   return (
     <Modal opened={Boolean(path)} onClose={() => { stopPreview(); onClose() }} size="90%" title={<Group gap="xs"><Text fw={600}>Edit</Text><Text ff="monospace" size="sm">{path ? nameOf(path) : ''}</Text>{context && <Text size="xs" c="dimmed">in {context.layer} › {context.set}</Text>}{dur > 0 && <Text size="xs" c="dimmed">{fmt(dur)}</Text>}{unsaved && <Badge size="sm" color="yellow" variant="light">unsaved</Badge>}</Group>}>
       <Stack gap="xs">
-        <Text size="xs" c="dimmed">The file never changes: what you set here is saved beside it and applies wherever it plays. Drag the white edges to trim, the yellow squares for fades, the yellow dot for its level. Drag elsewhere to select · scroll to zoom · click to play from there.</Text>
+        <Text size="xs" c="dimmed">The file itself never changes. Drag the white edges to trim, the yellow squares for fades, the yellow dot for its level: these are changes like any other (Undo, Save at the top). Fixes are saved here. Drag elsewhere to select · scroll to zoom · click to play from there.</Text>
 
         <Wave data={overviewShown} base={whole.data} scale={scale} from={0} to={dur || 1} fixes={fixes} sel={view} pos={pos} height={36} shape={showShape}
           onSeek={(t) => { const span = to - from; if (view) setView([r3(Math.max(0, Math.min(dur - span, t - span / 2))), r3(Math.min(dur, Math.max(span, t + span / 2)))]) }} />
@@ -630,8 +649,8 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
         <Group justify="space-between">
           <Text size="xs" c={message?.startsWith('Not') ? 'red' : 'dimmed'}>{message ?? ''}</Text>
           <Group gap="xs">
-            <Button variant="default" disabled={!unsaved} onClick={() => { setFixes(savedList); setPlay(savedPlay) }}>Undo changes</Button>
-            <Button loading={saving} disabled={!unsaved} onClick={() => void save()}>Save</Button>
+            <Button variant="default" disabled={!unsaved} onClick={() => setFixes(savedList)}>Undo fixes</Button>
+            <Button loading={saving} disabled={!unsaved} onClick={() => void save()}>Save fixes</Button>
           </Group>
         </Group>
       </Stack>

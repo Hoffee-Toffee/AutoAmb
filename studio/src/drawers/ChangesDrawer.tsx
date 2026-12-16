@@ -17,7 +17,7 @@ import { useAuditGate } from '../places/AuditViews'
 interface HistoryEntry { id: string; at: string; note: string; files: { path: string; existed: boolean; deleted: boolean }[] }
 
 const LEVEL_COLOR = { error: 'red', warning: 'yellow', note: 'gray' } as const
-const nameOf = (p: string) => (p.startsWith('layers/') ? p.slice(7, -5) : p)
+const nameOf = (p: string) => (p.startsWith('layers/') ? p.slice(7, -5) : p === 'fileSettings.json' ? 'files: trims, fades, levels' : p)
 
 function CheckLine({ c }: { c: Check }) {
   return (

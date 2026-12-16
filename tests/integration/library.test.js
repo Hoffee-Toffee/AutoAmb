@@ -137,6 +137,18 @@ describe('studio library routes', () => {
     expect((await studio.get('/api/listen/file?path=rooms/hum.wav&layer=nope')).status).toBe(404)
     expect((await studio.get('/api/listen/file?path=rooms/hum.wav&loop=x')).status).toBe(400)
     rmSync(path.join(p.dir, 'fileSettings.json'))
+    // A draft's file settings are heard (by version) and saved like any project file
+    const own = { 'rooms/hum.wav': { trimStart: 4 } }
+    const v = await studio.post('/api/version', { files: { 'fileSettings.json': own } })
+    expect(v.status).toBe(200)
+    expect(v.data.version).not.toBe('saved')
+    const drafted = await studio.get(`/api/listen/file?path=rooms/hum.wav&version=${v.data.version}`)
+    expect(drafted.headers.get('x-listen-from')).toBe('4')
+    const saved = await studio.post('/api/save', { files: { 'fileSettings.json': own }, base: { 'fileSettings.json': null } })
+    expect(saved.data).toMatchObject({ saved: true })
+    expect(JSON.parse(readFileSync(path.join(p.dir, 'fileSettings.json'), 'utf8'))).toEqual(own)
+    expect((await studio.post('/api/save', { files: { 'fileSettings.json': null }, base: { 'fileSettings.json': own } })).data).toMatchObject({ saved: true })
+    expect(existsSync(path.join(p.dir, 'fileSettings.json'))).toBe(false)
   }, 30_000)
 
   test('saving records the listed files’ ids; a move keeps them under the new path', async () => {

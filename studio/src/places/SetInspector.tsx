@@ -40,7 +40,8 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
   const navFile = useNav((s) => s.file)
   const editingListed = navFile && membersOfDef(layer, set).includes(navFile) ? navFile : null
   const setEditing = (e: { listed: string; now: string } | null) => useNav.getState().go({ file: e?.listed ?? null })
-  const fixes = useQuery({ queryKey: ['fixes'], queryFn: () => api<{ fixes: Record<string, Fix[]>; play?: Record<string, Play> }>('/api/fixes') })
+  const fixes = useQuery({ queryKey: ['fixes'], queryFn: () => api<{ fixes: Record<string, Fix[]> }>('/api/fixes') })
+  const filePlay = useDraft((s) => (s.draft['fileSettings.json'] ?? null) as Record<string, Play> | null)
   const [ask, setAsk] = useState<null | { title: string; label: string; initial: string; run: (v: string) => void }>(null)
   const [value, setValue] = useState('')
   // The layer's name (for preview levels): the layer on screen.
@@ -213,7 +214,7 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
                     {f?.movedTo && <Tooltip label={`Listed as ${p}`}><Badge ml={6} size="xs" color="yellow" variant="light">moved to {f.movedTo}</Badge></Tooltip>}
                     {gone && <Badge ml={6} size="xs" color="red" variant="light">missing</Badge>}
                     {(fixes.data?.fixes[now]?.length ?? 0) > 0 && <Tooltip label={`Fixes: ${fixes.data!.fixes[now].length} (✎ to see them)`}><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>fixed</Badge></Tooltip>}
-                    {ownSummary(fixes.data?.play?.[now]) && <Tooltip label="How the file plays, everywhere it is used (✎ to change)"><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>{ownSummary(fixes.data?.play?.[now])}</Badge></Tooltip>}
+                    {ownSummary(filePlay?.[now]) && <Tooltip label="How the file plays, everywhere it is used (✎ to change)"><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>{ownSummary(filePlay?.[now])}</Badge></Tooltip>}
                     {ownSummary(def?.fileSettings?.[p]) && (
                       <Tooltip label={`Only in ${set}, over the file's own. ✕ clears them`}>
                         <Badge ml={6} size="xs" color="violet" variant="light" style={{ textTransform: 'none' }}

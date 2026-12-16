@@ -28,7 +28,7 @@ import { formatJson } from '../project/format.js'
 import { AUDIT_KINDS, KIND_IDS, layerAudits, auditGaps, recordAudit } from '../project/audits.js'
 import { createDirector } from '../director/stateless.js'
 import { createSoundscape, normalizeLayers, directorKeyOf } from '../engine/soundscape.js'
-import { loadAudioFiles, normalizeSets, measurementStore } from '../utils/audio.js'
+import { loadAudioFiles, normalizeSets, measurementStore, fileOptions } from '../utils/audio.js'
 import { libraryIndex, indexOfRoot, dropIndex, searchLibrary, libraryFolders, resolveListed, fingerprint, toLibPath, isHidden, HIDDEN_FOLDERS, AUDIO_EXT } from '../utils/library.js'
 import { runStream } from '../stream/streamer.js'
 import { boxHost, setBoxHost, boxStatus, boxStream, boxRemove, boxYoutube, boxYoutubeState, boxLog, deployLog, deployNow, localGit } from './box.js'
@@ -122,8 +122,9 @@ function directorOf(s, seed) {
 }
 
 // ── drafts: check, save, history (stage 3) ──
-// A draft is { "project.json" | "tags.json" | "layers/<name>.json": json | null } (null: delete the layer).
-const DRAFT_PATH = /^(project\.json|tags\.json|layers\/[a-z0-9_-]+\.json)$/i
+// A draft is { "project.json" | "tags.json" | "fileSettings.json" | "layers/<name>.json": json | null }
+// (null: delete the layer; no file settings).
+const DRAFT_PATH = /^(project\.json|tags\.json|fileSettings\.json|layers\/[a-z0-9_-]+\.json)$/i
 const HISTORY = path.join(DIR, 'history')
 function mergeRead(read, files) {
   const out = { ...read, layers: { ...read.layers } }
@@ -131,6 +132,7 @@ function mergeRead(read, files) {
     if (!DRAFT_PATH.test(p)) throw httpError(400, `not a project file: ${p}`)
     if (p === 'project.json') out.project = json
     else if (p === 'tags.json') out.tags = json ?? {}
+    else if (p === 'fileSettings.json') out.fileSettings = json ?? {}
     else if (json == null) delete out.layers[p.slice(7, -5)]
     else out.layers[p.slice(7, -5)] = json
   }
@@ -602,7 +604,12 @@ function filesFor(compiled, name) {
     p.catch(() => loaded.delete(k))
     loaded.set(k, p)
   }
-  return loaded.get(k)
+  // a file's own settings can differ between versions: its options follow this one's
+  return loaded.get(k).then((f) => {
+    const gone = new Set(f.missing ?? [])
+    const found = new Map(Object.values(sets).flat().filter((x) => typeof x === 'string' && !gone.has(x)).map((x) => [x, f.moved?.[x] ?? x]))
+    return { ...f, options: fileOptions({ ...layer, sets }, found, compiled.config.fileSettings) }
+  })
 }
 /**
  * One layer alone along a drawn shape (keys [[seconds, intensity], ...],
@@ -836,6 +843,7 @@ const api = {
       dir: path.relative(REPO, DIR),
       project: s.read.project,
       tags: s.read.tags,
+      fileSettings: s.read.fileSettings ?? null,
       layers: s.read.layers,
       problems: s.read.problems,
       error: s.error,
