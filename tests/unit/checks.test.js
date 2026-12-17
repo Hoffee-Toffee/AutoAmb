@@ -71,3 +71,23 @@ describe('layer checks', () => {
     expect(msgs({ ...json, play: 'stems' })).toContain('note: set b: pitch is ignored (stems never change pitch, so they stay aligned)')
   })
 })
+
+describe('stem trims', () => {
+  const stems = (own = {}) => ({
+    play: 'stems',
+    sets: Object.fromEntries(['core1', 'core2', 'buildup'].map((s) => [s, { files: [`m/${s}.ogg`], ...(own[s] ? { fileSettings: { [`m/${s}.ogg`]: own[s] } } : {}) }])),
+  })
+  const lengths = (d) => Object.fromEntries(Object.entries(d).map(([s, n]) => [`m/${s}.ogg`, { ...info(`m/${s}.ogg`), duration: n }]))
+  test('trims at the end that leave the stems the same length are fine (every stem starts together each round)', () => {
+    const json = stems({ core1: { trimEnd: 120.05 }, core2: { trimEnd: 120.06 }, buildup: { trimEnd: 130 } })
+    expect(msgs(json, lengths({ core1: 240.1, core2: 240.1, buildup: 250.05 })).filter((m) => m.startsWith('warning'))).toEqual([])
+  })
+  test('a different trim at the start plays out of line', () => {
+    expect(msgs(stems({ core2: { trimStart: 1.5 } }))).toContain('warning: set core2: trimmed at the start by 1.50 s, the others by 0.00 s, so it plays out of line with them')
+  })
+  test('a stem much shorter than the longest goes quiet before the piece repeats', () => {
+    const m = msgs(stems({ core2: { trimEnd: 1.4 } }), lengths({ core1: 120, core2: 120, buildup: 120.1 }))
+    expect(m).toContain('warning: set core2: 1.50 s shorter than the longest stem, so it goes quiet before the piece repeats')
+    expect(m.filter((x) => x.includes('shorter'))).toHaveLength(1)
+  })
+})

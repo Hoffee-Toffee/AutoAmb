@@ -128,8 +128,40 @@ export function layerChecks(name: string, json: LayerJson, files?: Record<string
     const listed = new Set((def.files ?? []) as string[])
     const stale = Object.keys(own).filter((p) => !listed.has(p))
     if (stale.length) out.push({ file, level: 'note', set: s, message: `set ${s}: settings for ${stale.length} file${stale.length > 1 ? 's' : ''} not in the set (${stale[0].split('/').pop()}${stale.length > 1 ? ', …' : ''}) do nothing` })
-    if (c.cycleMode === 'stems' && Object.values(own).some((o) => o.trimStart || o.trimEnd)) {
-      out.push({ file, level: 'warning', set: s, message: `set ${s}: a stem with a trim no longer lines up with the other stems` })
+  }
+  if (c.cycleMode === 'stems') out.push(...stemChecks(file, json, files))
+  return out
+}
+
+/**
+ * Stems: every stem of a piece starts together on each round (the scheduler), so a trim at the end keeps them in
+ * line. A different trim at the start doesn't; and stems of different lengths leave the shorter ones quiet before
+ * the piece comes round again. Only for one file per set (one piece), with the lengths known.
+ */
+function stemChecks(file: string, json: LayerJson, files?: Record<string, FileInfo>): Check[] {
+  const sets = Object.entries((json.sets ?? {}) as Record<string, Record<string, unknown>>)
+  const one = sets.filter(([, d]) => ((d.files ?? []) as string[]).length === 1)
+  if (one.length < 2 || one.length !== sets.length) return []
+  const stems = one.map(([s, d]) => {
+    const path = (d.files as string[])[0]
+    const own = ((d.fileSettings ?? {}) as Record<string, Record<string, number>>)[path] ?? {}
+    const duration = files?.[path]?.duration ?? null
+    const start = own.trimStart ?? 0
+    return { s, start, length: duration === null ? null : duration - start - (own.trimEnd ?? 0) }
+  })
+  const out: Check[] = []
+  const starts = stems.map((x) => x.start)
+  if (Math.max(...starts) - Math.min(...starts) > 0.01) {
+    const common = starts.sort((a, b) => starts.filter((x) => x === b).length - starts.filter((x) => x === a).length)[0]
+    for (const x of stems) if (Math.abs(x.start - common) > 0.01) out.push({ file, level: 'warning', set: x.s, message: `set ${x.s}: trimmed at the start by ${x.start.toFixed(2)} s, the others by ${common.toFixed(2)} s, so it plays out of line with them` })
+  }
+  const known = stems.filter((x) => x.length !== null) as { s: string; length: number }[]
+  if (known.length === stems.length) {
+    const longest = Math.max(...known.map((x) => x.length))
+    const xfade = typeof json.crossfade === 'number' ? json.crossfade : 0.05
+    for (const x of known) {
+      const short = longest - x.length
+      if (short > Math.max(0.25, xfade)) out.push({ file, level: 'warning', set: x.s, message: `set ${x.s}: ${short.toFixed(2)} s shorter than the longest stem, so it goes quiet before the piece repeats` })
     }
   }
   return out
