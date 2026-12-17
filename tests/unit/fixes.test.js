@@ -16,8 +16,10 @@ describe('fixes', () => {
 
   it('makes one FFmpeg chain, ranged fixes only within their range', () => {
     expect(filterChain([])).toBe(null)
-    const c = filterChain([{ type: 'declick', start: 1.25, end: 2 }, { type: 'denoise' }])
-    expect(c).toBe("adeclick=w=55:o=75:enable='between(t,1.25,2)',afftdn=nr=12:nf=-50")
+    // clicks, noise and odd sounds are fixed on the decoded audio (cleanup.js, repair.js), not in the chain
+    expect(filterChain([{ type: 'declick', start: 1.25, end: 2 }, { type: 'denoise' }])).toBe(null)
+    const c = filterChain([{ type: 'declip', start: 1.25, end: 2 }])
+    expect(c).toBe("adeclip=w=55:o=75:enable='between(t,1.25,2)'")
     const g = filterChain([{ type: 'gain', start: 1, end: 2, db: -20 }])
     expect(g).toMatch(/^volume=volume='if\(between\(t,1,2\),0\.1,/)
     expect(g).toMatch(/:eval=frame$/)

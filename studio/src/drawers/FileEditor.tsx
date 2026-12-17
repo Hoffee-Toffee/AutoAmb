@@ -4,7 +4,7 @@
 // settings for the file still win where it has them. The wave is drawn as it plays: with the fixes and the shape.
 // "Use this part" (from the Library) adds the selection to a layer as a trimmed file.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActionIcon, Badge, Button, Group, Modal, Paper, NumberInput, SegmentedControl, Stack, Switch, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Modal, Paper, NumberInput, SegmentedControl, Stack, Switch, Table, Text, Tooltip } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
@@ -15,14 +15,14 @@ import { playPreview, seekPreview, stopPreview, usePreview } from '../transport/
 import { resolveFile, SOURCE_LABEL } from '@engine/utils/fileOptions.js'
 import type { SetsLayer } from '../model/sets'
 
-export interface Fix { type: 'repair' | 'declick' | 'declip' | 'denoise' | 'gain'; start?: number; end?: number; db?: number; amount?: number; context?: number }
+export interface Fix { type: 'repair' | 'declick' | 'declip' | 'denoise' | 'gain'; start?: number; end?: number; db?: number; amount?: number; context?: number; strength?: number }
 /** How the file plays wherever it is used (fileSettings.json): seconds cut from each end, fades, level (a gain). */
 export interface Play { trimStart?: number; trimEnd?: number; fadeIn?: number; fadeOut?: number; volume?: number }
 interface Range { duration: number; from: number; to: number; peaks: [number, number][]; fixed?: boolean }
 /** The part it plays [a, b], its fades and its level (a gain). */
 interface Shape { a: number; b: number; fin: number; fout: number; gain: number }
 type Mode = 'as' | 'original'
-type Grab = 'a' | 'b' | 'fin' | 'fout' | 'gain'
+type Grab = 'a' | 'b' | 'fin' | 'fout' | 'gain' | 'join'
 /** Opened from a set: the layer, the set, the file as listed there, and how to change the set's own settings for it. */
 export interface EditContext {
   layer: string
@@ -37,9 +37,9 @@ const LABEL: Record<Fix['type'], string> = { repair: 'Remove odd sound', declick
 const COLOR: Record<Fix['type'], string> = { repair: '#e64980', declick: '#fa5252', declip: '#fd7e14', denoise: '#40c057', gain: '#7950f2' }
 const HELP: Record<Fix['type'], string> = {
   repair: 'Compares the selection with the sound either side and lowers whatever stands out (a thump, knock or click). Anything only in the selection goes too, so select just the fault',
-  declick: 'Finds very short clicks (a few ms) and rebuilds them. For a longer fault use Remove odd sound',
+  declick: 'Finds sharp clicks (up to 20 ms) and redraws them smoothly. For a longer fault use Remove odd sound',
   declip: 'Rebuilds peaks that were cut off',
-  denoise: 'Lowers a steady hiss or hum',
+  denoise: "Lowers the file's steady background (hiss, hum, distant roar) by up to this much; what stands above it stays",
   gain: 'Makes this part louder or quieter, with short fades',
 }
 const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`
@@ -70,7 +70,7 @@ function clean(p: Play): Play {
  * A canvas waveform of [from, to]: the sound as it plays (`data`, through `shape`), the file as it is faint behind
  * (`base`), fixes and the selection. With `onShape`: the trim edges, fade squares and level dot can be dragged.
  */
-function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, onShape, onShapeEnd, onSelect, onZoom, onPan, onSeek }: {
+function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, join, onShape, onShapeEnd, onSelect, onZoom, onPan, onSeek }: {
   data?: Range
   base?: Range
   scale: number
@@ -81,6 +81,8 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, onS
   pos: number | null
   height: number
   shape?: Shape | null
+  /** Looping: where the next repeat starts (drawn violet to the end, its top handle dragged). */
+  join?: number | null
   onShape?: (grab: Grab, t: number, level: number) => void
   /** A drag of a handle ended. */
   onShapeEnd?: () => void
@@ -138,6 +140,7 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, onS
     const y = ly(shape.gain)
     const mid = shape.fin + shape.fout < shape.b - shape.a ? (shape.a + shape.fin + shape.b - shape.fout) / 2 : (shape.a + shape.b) / 2
     const near = (hx: number, hy: number) => Math.abs(px - hx) <= 7 && Math.abs(py - hy) <= 7
+    if (join != null && Math.abs(px - x(join)) <= 7 && py <= 18) return 'join'
     if (near(x(mid), y)) return 'gain'
     if (near(x(shape.a + shape.fin), y)) return 'fin'
     if (near(x(shape.b - shape.fout), y)) return 'fout'
@@ -250,6 +253,28 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, onS
         g.fillText(label, Math.min(w - 50, x(mid) + 10), y > 16 ? y - 6 : y + 16)
       }
     }
+    if (shape && join != null && join < to && shape.b > from) {
+      // the join: from here the next repeat plays over this one's end
+      g.fillStyle = '#9775fa'
+      g.globalAlpha = 0.18
+      g.fillRect(x(join), 0, Math.max(1, x(shape.b) - x(join)), height)
+      g.globalAlpha = 1
+      g.strokeStyle = '#9775fa'
+      g.setLineDash([4, 3])
+      g.beginPath()
+      g.moveTo(x(join), 0)
+      g.lineTo(x(join), height)
+      g.stroke()
+      g.setLineDash([])
+      if (onShape) {
+        const s = hover === 'join' ? 14 : 11
+        g.fillStyle = '#9775fa'
+        g.fillRect(x(join) - s / 2, 0, s, s)
+      }
+      g.font = '11px sans-serif'
+      g.fillStyle = '#b197fc'
+      g.fillText(`next repeat · ${(shape.b - join).toFixed(2)} s overlap`, Math.max(4, Math.min(w - 170, x(join) - 170)), 28)
+    }
     if (pos != null && pos >= from && pos <= to) {
       g.strokeStyle = '#fff'
       g.lineWidth = 2
@@ -259,7 +284,7 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, onS
       g.stroke()
       g.lineWidth = 1
     }
-  }, [data, base, scale, from, to, fixes, sel, pos, w, height, shape, hover, onShape])
+  }, [data, base, scale, from, to, fixes, sel, pos, w, height, shape, join, hover, onShape])
   const cursor = hover === 'gain' ? 'ns-resize' : hover ? 'ew-resize' : onSelect ? 'crosshair' : 'pointer'
   return (
     <canvas
@@ -444,12 +469,12 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
         return { a, b, fin: Math.min(own.fadeIn ?? 0, b - a), fout: Math.min(own.fadeOut ?? 0, b - a), gain: own.volume ?? 1 }
       })()
     : null
-  const shaped = Object.keys(clean(play)).length > 0 || Object.keys(setOwnDraft).length > 0
   const inSet = Boolean(context && scope === 'set')
   // which values the set's own setting decides (a change to the file's own doesn't show there)
   const setWins = resolved ? (['trimStart', 'trimEnd', 'fadeIn', 'fadeOut', 'volume'] as const).filter((k) => resolved[k].from === 'this set') : []
   const onShape = (k: Grab, t: number, level: number) => {
     if (!shape) return
+    if (k === 'join') return setOverlap(r3(Math.max(0, Math.min((shape.b - shape.a) / 2, shape.b - t))))
     setMessage(null)
     const n: Play = {}
     if (k === 'a') n.trimStart = r3(Math.max(0, Math.min(t, shape.b - 0.05)))
@@ -478,9 +503,14 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
 
   const key = path ? `edit:${path}` : ''
   const playing = preview.key?.startsWith(key) ? preview.key : null
-  const pos = playing && preview.pos != null
-    ? playing.split('|')[2] === 'loop' ?Number(playing.split('|')[1]) + (preview.pos % loopPeriod) : Number(playing.split('|')[1] ?? 0) + preview.pos
-    : null
+  // what is playing → file seconds. Keys: <key>|<file s at 0>|<mode> or <key>|<part start>|loop|<id>|<s into the repeats at 0>
+  const fileAt = (k: string | null, p: number | null) => {
+    if (!k || p == null) return null
+    const parts = k.split('|')
+    if (parts[2] === 'loop') return Number(parts[1]) + ((Number(parts[4]) + p) % loopPeriod)
+    return Number(parts[1]) + p
+  }
+  const pos = fileAt(playing, preview.pos)
   // in a set it plays at the set's level, which already holds the file's level as saved / in the draft: only the
   // unsaved difference goes in the shape
   const levelOwn = context ? setOwnDraft.volume ?? draftPlay?.volume ?? 1 : 1
@@ -499,37 +529,43 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     }
     const k = `${key}|${a}|${mode}`
     if (playing === k) return stopPreview()
-    lastListen.current = { a, b, mode }
     const q = `path=${encodeURIComponent(path)}&from=${a}&to=${b}${mode === 'as' ? fixesParam() + shapeParam() : ''}`
     void playPreview(`/api/fixes/listen?${q}`, { key: k, label: `${nameOf(path)} (${mode === 'as' ? (context ? `as it plays in ${context.set}` : 'as it plays') : 'original'})`, level: mode === 'as' ? listenLevel : null })
   }
-  // loop: the part over and over, each repeat starting under the last one's fade out; again when it ends.
-  // `at` (a click on the wave): from there, in the loop that is playing if nothing changed since it started.
-  // a change while it plays (a drag, a fix) is heard from where it is, without stopping
-  const lastListen = useRef<{ a: number; b: number; mode: Mode } | null>(null)
-  const heardAs = shape ? fixesParam() + shapeParam() + (loop ? `|loop${joinOverlap}` : '') : ''
+  // loop: the part over and over, each repeat starting under the last one's end; played a window at a time (a
+  // minute, or a whole repeat and its join), the next window when one ends. `at`: file seconds to play from (in
+  // the first repeat); a click inside the window that is playing seeks there.
+  const listenLoop = (at?: number, into?: number) => {
+    if (!path || !shape) return
+    const base = `path=${encodeURIComponent(path)}&from=${r3(shape.a)}&to=${r3(shape.b)}${fixesParam()}${shapeParam()}&loop=${r3(joinOverlap)}`
+    const id = `${key}|${r3(shape.a)}|loop|${base.length}:${hashOf(base)}`
+    const tau = into ?? (at != null ? Math.max(0, Math.min(shape.b - shape.a, at - shape.a)) : 0)
+    const cur = usePreview.getState()
+    if (cur.key?.startsWith(`${id}|`)) {
+      if (at == null && into == null) return stopPreview()
+      const t0 = Number(cur.key.split('|')[4])
+      if (tau >= t0 && tau < t0 + (cur.duration ?? 0) - 0.5) return seekPreview(tau - t0)
+    }
+    const t0 = r3(Math.max(0, tau - 1))
+    const len = Math.round(Math.min(660, Math.max(60, loopPeriod + 15)))
+    void playPreview(`/api/fixes/listen?${base}&at=${t0}&len=${len}`, { key: `${id}|${t0}`, label: `${nameOf(path)} (looping)`, level: listenLevel, at: tau - t0, onEnded: () => listenLoop(undefined, t0 + len) })
+  }
+  // a change while it plays (loop on / off, the overlap, As it plays / Original, a drag, a fix): heard from where it is
+  const heardAs = shape ? `${listenAs}|${loop ? `loop${joinOverlap}` : 'once'}|${listenAs === 'as' ? fixesParam() + shapeParam() : ''}` : ''
   useEffect(() => {
+    // playing or still loading (a change made while it loads counts too)
     const p = usePreview.getState()
-    if (!key || !p.playing || !p.key?.startsWith(`${key}|`) || !shape) return
-    const loopOn = p.key.includes('|loop|')
-    if (!loopOn && lastListen.current?.mode !== 'as') return
+    if (!key || !p.key?.startsWith(`${key}|`) || !shape) return
     const t = setTimeout(() => {
-      const pos = usePreview.getState().pos ?? 0
-      if (loopOn) listenLoop(shape.a + (pos % loopPeriod))
-      else if (lastListen.current) listen(r3(lastListen.current.a + pos), lastListen.current.b, 'as')
-    }, 300)
+      const s = usePreview.getState()
+      const at = fileAt(s.key, s.pos ?? 0)
+      if (at == null || !s.key?.startsWith(`${key}|`)) return
+      if (listenAs === 'as' && loop) listenLoop(at)
+      else listen(r3(at), r3(Math.min(listenAs === 'as' ? shape.b : dur, at + 600)), listenAs)
+    }, 250)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heardAs])
-  const listenLoop = (at?: number) => {
-    if (!path || !shape) return
-    const q = `path=${encodeURIComponent(path)}&from=${r3(shape.a)}&to=${r3(shape.b)}${fixesParam()}${shapeParam()}&loop=${r3(joinOverlap)}`
-    const k = `${key}|${r3(shape.a)}|loop|${q.length}:${hashOf(q)}`
-    const off = at != null ? Math.max(0, Math.min(shape.b - shape.a, at - shape.a)) : 0
-    if (playing === k) return at == null ? stopPreview() : seekPreview(off)
-    const go = (from = 0) => void playPreview(`/api/fixes/listen?${q}`, { key: k, label: `${nameOf(path)} (looping)`, level: listenLevel, at: from, onEnded: () => go() })
-    go(off)
-  }
   // asked to play on open: the whole part (up to 10 min), as it plays
   const wantPlay = playOnOpen((s) => s.path)
   useEffect(() => {
@@ -612,14 +648,6 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   })
 
   const src = (k: keyof Resolved) => (resolved ? ` (${SOURCE_LABEL[resolved[k].from as keyof typeof SOURCE_LABEL] ?? resolved[k].from}${resolved[k].v === 'auto' ? ', auto' : ''})` : '')
-  const playsNote = shape
-    ? [
-        (shape.a > 0 || shape.b < dur ? `plays ${fmt(shape.a)}–${fmt(shape.b)}` : 'plays all of it') + (shape.a > 0 || shape.b < dur ? src('trimStart') : ''),
-        resolved || play.fadeIn != null ? `fade in ${shape.fin.toFixed(2)} s${src('fadeIn')}` : 'fade in: the layer’s',
-        resolved || play.fadeOut != null ? `fade out ${shape.fout.toFixed(2)} s${src('fadeOut')}` : 'fade out: the layer’s',
-        `${dB(shape.gain) >= 0 ? '+' : ''}${dB(shape.gain).toFixed(1)} dB${src('volume')}`,
-      ].join(' · ')
-    : ''
   // what the buttons clear: the set's own settings with "Only in", else the file's own
   const edited: Play = inSet ? setOwnDraft : play
   const WORD: Record<string, string> = { trimStart: 'trim', trimEnd: 'trim', fadeIn: 'fade in', fadeOut: 'fade out', volume: 'level' }
@@ -635,105 +663,167 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
         </Group>
       }>
       <Stack gap="xs">
-        <Text size="xs" c="dimmed">Drag the white edges to trim, the yellow squares to fade, the yellow dot for level. Drag elsewhere to select · scroll or pinch to zoom, swipe sideways or Shift + scroll to move · click to play. The file itself never changes.</Text>
+        <Text size="xs" c="dimmed">Drag on the wave to select, click to play from there. Scroll or pinch to zoom, swipe or Shift + scroll to move. White edges trim, yellow squares fade, the yellow dot sets the level{loop ? ', the violet square the overlap' : ''}. The file itself never changes.</Text>
 
         <Wave data={overviewShown} base={whole.data} scale={scale} from={0} to={dur || 1} fixes={fixes} sel={view} pos={pos} height={36} shape={showShape}
           onSeek={(t) => { const span = to - from; if (view) setView([r3(Math.max(0, Math.min(dur - span, t - span / 2))), r3(Math.min(dur, Math.max(span, t + span / 2)))]) }} />
-        <Wave data={shown} base={shownBase} scale={scale} from={from} to={to || 1} fixes={fixes} sel={sel} pos={pos} height={220} shape={showShape} onShape={listenAs === 'as' ? onShape : undefined} onShapeEnd={onShapeEnd}
-          onSelect={setSel} onZoom={zoom} onPan={pan} onSeek={(t) => listen(r3(t), r3(Math.min(dur, t + 30)), listenAs)} />
+        <Wave data={shown} base={shownBase} scale={scale} from={from} to={to || 1} fixes={fixes} sel={sel} pos={pos} height={220} shape={showShape}
+          join={loop && showShape ? r3(showShape.b - Math.min(joinOverlap, (showShape.b - showShape.a) / 2)) : null}
+          onShape={listenAs === 'as' ? onShape : undefined} onShapeEnd={onShapeEnd}
+          onSelect={setSel} onZoom={zoom} onPan={pan} onSeek={(t) => listen(r3(t), r3(Math.min(dur, t + 600)), listenAs)} />
         {view && dur > 0 && <ViewBar dur={dur} from={from} to={to} onMove={(a) => setView([r3(a), r3(a + (to - from))])} />}
 
-        <Group gap="xs" justify="space-between">
-          <Group gap="xs">
-            <Text size="xs" c="dimmed">{view ? `${fmt(from)}–${fmt(to)}` : 'Whole file'}</Text>
-            {scale > 1 && <Tooltip label="A quiet file: drawn taller than it is"><Text size="xs" c="dimmed">drawn ×{scale}</Text></Tooltip>}
-            {fixKey && (view ? zoomedFixed : wholeFixed).isFetching && <Text size="xs" c="dimmed">drawing the fixes…</Text>}
-            {sel && <Text size="xs">Selected {fmt(sel[0])}–{fmt(sel[1])} ({(sel[1] - sel[0]).toFixed(2)} s)</Text>}
-          </Group>
-          <Group gap="xs">
-            <Button size="compact-xs" variant="default" disabled={!sel} onClick={() => sel && setView([r3(Math.max(0, sel[0] - (sel[1] - sel[0]) * 0.25)), r3(Math.min(dur, sel[1] + (sel[1] - sel[0]) * 0.25))])}>Zoom to selection</Button>
-            <Button size="compact-xs" variant="default" disabled={!view} onClick={() => setView(null)}>Whole file</Button>
-          </Group>
-        </Group>
-
-        <Group gap="xs">
-          <Tooltip label="Play the selection with half a second either side, or from the start of the part (Space)">
-            <ActionIcon variant="light" color={playing ? 'red' : undefined} aria-label={playing ? 'Stop' : 'Play'} onClick={() => (playing ? stopPreview() : listenSel())}>{playing ? '■' : '▶'}</ActionIcon>
+        {/* playing, and what is shown */}
+        <Group gap="sm" wrap="nowrap">
+          <Tooltip label="Play the selection, or the part from the start (Space)">
+            <ActionIcon size="lg" variant="filled" color={playing ? 'red' : undefined} aria-label={playing ? 'Stop' : 'Play'} onClick={() => (playing ? stopPreview() : listenSel())}>{playing ? '■' : '▶'}</ActionIcon>
           </Tooltip>
           <SegmentedControl size="xs" value={listenAs} onChange={(v) => setListenAs(v as Mode)} data={[{ value: 'as', label: 'As it plays' }, { value: 'original', label: 'Original' }]} />
-          <Tooltip label="Play the part over and over, as a looping layer plays it: each repeat starts under the last one's fade out">
-            <Switch size="xs" label="Loop" checked={loop} disabled={listenAs !== 'as'} onChange={(e) => { setLoop(e.currentTarget.checked); stopPreview() }} />
+          <Tooltip label="Play the part over and over, as a looping layer does: each repeat starts before the last one ends (the overlap)">
+            <Switch size="sm" label="Loop" checked={loop} disabled={listenAs !== 'as'} onChange={(e) => setLoop(e.currentTarget.checked)} />
           </Tooltip>
-          {loop && listenAs === 'as' && (
-            <Tooltip label="How long each repeat overlaps the last one. Empty: the fade out's length">
-              <NumberInput size="xs" w={140} min={0} step={0.1} decimalScale={2} prefix="overlap " suffix=" s" placeholder={`overlap ${(shape?.fout ?? 0).toFixed(2)} s`} value={overlap} onChange={(v) => { setOverlap(v === '' ? '' : Number(v)); stopPreview() }} aria-label="Overlap at the join" />
-            </Tooltip>
-          )}
-          <div style={{ flex: 1 }} />
-          {onUsePart && <Tooltip label={partHelp}><Button size="compact-sm" variant="light" disabled={!sel} onClick={() => path && sel && onUsePart(path, sel[0], r3(dur - sel[1]))}>{partLabel}</Button></Tooltip>}
+          <Text size="xs" c="dimmed" style={{ flex: 1 }} ta="right">
+            {sel ? `Selected ${fmt(sel[0])}–${fmt(sel[1])} (${(sel[1] - sel[0]).toFixed(2)} s)` : view ? `Showing ${fmt(from)}–${fmt(to)}` : 'Whole file'}
+            {scale > 1 ? ` · drawn ×${scale}` : ''}{fixKey && (view ? zoomedFixed : wholeFixed).isFetching ? ' · drawing the fixes…' : ''}
+          </Text>
+          <Button size="compact-xs" variant="default" disabled={!sel} onClick={() => sel && setView([r3(Math.max(0, sel[0] - (sel[1] - sel[0]) * 0.25)), r3(Math.min(dur, sel[1] + (sel[1] - sel[0]) * 0.25))])}>Zoom to selection</Button>
+          <Button size="compact-xs" variant="default" disabled={!view} onClick={() => setView(null)}>Whole file</Button>
+          {onUsePart && <Tooltip label={partHelp}><Button size="compact-xs" variant="light" disabled={!sel} onClick={() => path && sel && onUsePart(path, sel[0], r3(dur - sel[1]))}>{partLabel}</Button></Tooltip>}
         </Group>
 
-        <Group gap="xs">
-          <Text size="sm" fw={600} w={90}>Plays</Text>
-          <Text size="xs" c={shaped ? undefined : 'dimmed'}>{playsNote}</Text>
-          <div style={{ flex: 1 }} />
-          <Button size="compact-xs" variant="light" disabled={!sel} onClick={() => sel && put({ trimStart: sel[0], trimEnd: r3(dur - sel[1]) }, 'trim')}>Trim to selection</Button>
-          <Button size="compact-xs" variant="subtle" disabled={!(edited.trimStart || edited.trimEnd)} onClick={() => put({ trimStart: undefined, trimEnd: undefined }, 'trim cleared')}>All of it</Button>
-          <Tooltip label={inSet ? "Back to the file's or the set's fades" : "Back to the layer's fades"}><Button size="compact-xs" variant="subtle" disabled={edited.fadeIn == null && edited.fadeOut == null} onClick={() => put({ fadeIn: undefined, fadeOut: undefined }, 'fades cleared')}>{inSet ? 'Clear fades' : "Layer's fades"}</Button></Tooltip>
-          <Button size="compact-xs" variant="subtle" disabled={edited.volume == null} onClick={() => put({ volume: undefined }, 'level cleared')}>0 dB</Button>
-        </Group>
-        {context && (
-          <Group gap="xs">
-            <Text size="sm" fw={600} w={90}>Applies to</Text>
-            <SegmentedControl size="xs" value={scope} onChange={(v) => { setScope(v as 'file' | 'set'); setPendingSet(null) }}
-              data={[{ value: 'file', label: 'Everywhere' }, { value: 'set', label: `Only in ${context.set}` }]} />
-            <Text size="xs" c="dimmed">{inSet ? `Changes go into the draft for ${context.set} (Undo works).` : 'Every set that plays the file uses it. A draft change: Undo works, Save at the top.'}</Text>
-            {!inSet && setWins.length > 0 && (
-              <Group gap={4}>
-                <Text size="xs" c="orange">In {context.set}, its own {[...new Set(setWins.map((k) => WORD[k]))].join(', ')} wins.</Text>
-                <Button size="compact-xs" variant="subtle" onClick={() => context.onSetOwn(Object.fromEntries(setWins.map((k) => [k, undefined])), `${context.set} uses the file's settings`)}>Use the file's</Button>
-              </Group>
-            )}
-          </Group>
-        )}
-        {listenAs !== 'as' && shaped && <Text size="xs" c="dimmed">Trim, fades and level show with “As it plays”.</Text>}
-
-        <Group gap="xs" align="flex-end">
-          <Text size="sm" fw={600} w={90}>{sel ? 'Selection' : 'Select a part'}</Text>
-          <Tooltip label={HELP.repair}><Button size="compact-sm" variant="light" disabled={!sel} onClick={() => ranged('repair', Number(around) !== 1 ? { context: Number(around) } : {})}>{LABEL.repair}</Button></Tooltip>
-          <NumberInput size="xs" w={110} value={around} onChange={setAround} min={0.2} max={5} step={0.25} decimalScale={2} prefix="± " suffix=" s" aria-label="Compare with this much either side" />
-          {(['declick', 'declip'] as const).map((t) => (
-            <Tooltip key={t} label={HELP[t]}><Button size="compact-sm" variant="default" disabled={!sel} onClick={() => ranged(t)}>{LABEL[t]}</Button></Tooltip>
-          ))}
-          <Tooltip label={HELP.gain}><Button size="compact-sm" variant="default" disabled={!sel || typeof db !== 'number'} onClick={() => ranged('gain', { db: Number(db) })}>Change level</Button></Tooltip>
-          <NumberInput size="xs" w={90} value={db} onChange={setDb} min={-60} max={24} step={1} suffix=" dB" aria-label="Level change in dB" />
-          <Tooltip label={HELP.denoise}><Button size="compact-sm" variant="default" disabled={!sel || typeof amount !== 'number'} onClick={() => ranged('denoise', { amount: Number(amount) })}>Reduce noise</Button></Tooltip>
-        </Group>
-        <Group gap="xs" align="flex-end">
-          <Text size="sm" fw={600} w={90}>Whole file</Text>
-          <Tooltip label={HELP.denoise}><Button size="compact-sm" variant="default" disabled={typeof amount !== 'number'} onClick={() => add({ type: 'denoise', amount: Number(amount) })}>Reduce noise</Button></Tooltip>
-          <NumberInput size="xs" w={90} value={amount} onChange={setAmount} min={1} max={40} step={1} suffix=" dB" aria-label="Noise reduction in dB" />
-          <Tooltip label={HELP.declick}><Button size="compact-sm" variant="default" onClick={() => add({ type: 'declick' })}>Remove clicks</Button></Tooltip>
-        </Group>
-
-        <Stack gap={4}>
-          <Text size="sm" fw={600}>Fixes{fixes.length ? ` (${fixes.length})` : ''}</Text>
-          {fixes.length === 0 && <Text size="xs" c="dimmed">None yet.</Text>}
-          {fixes.map((f, i) => (
-            <Group key={i} gap="xs">
-              <span style={{ width: 10, height: 10, borderRadius: 2, background: COLOR[f.type], display: 'inline-block' }} />
-              <Text size="sm" w={150}>{LABEL[f.type]}{f.type === 'gain' ? ` ${f.db! > 0 ? '+' : ''}${f.db} dB` : f.type === 'denoise' ? ` ${f.amount ?? 12} dB` : f.type === 'repair' ? ` ±${f.context ?? 1} s` : ''}</Text>
-              <Text size="xs" c="dimmed" w={150}>{where(f)}</Text>
-              {f.start != null && <Button size="compact-xs" variant="subtle" onClick={() => { setSel([f.start!, f.end!]); setView([r3(Math.max(0, f.start! - 1)), r3(Math.min(dur, f.end! + 1))]) }}>Show</Button>}
-              {f.start != null && <Button size="compact-xs" variant="subtle" onClick={() => listen(r3(Math.max(0, f.start! - 0.5)), r3(Math.min(dur, f.end! + 0.5)), 'as')}>▶ Fixed</Button>}
-              {f.start != null && <Button size="compact-xs" variant="subtle" onClick={() => listen(r3(Math.max(0, f.start! - 0.5)), r3(Math.min(dur, f.end! + 0.5)), 'original')}>▶ Original</Button>}
-              <Button size="compact-xs" variant="subtle" color="red" onClick={() => setFixes((l) => l.filter((_, k) => k !== i))}>Remove</Button>
+        {/* how it plays: the numbers behind the handles */}
+        <Paper withBorder p="xs" radius="sm">
+          <Group justify="space-between" mb={6} wrap="nowrap">
+            <Text size="sm" fw={600}>How it plays</Text>
+            <Group gap="xs" wrap="nowrap">
+              {context && (
+                <Tooltip multiline w={300} label={inSet ? `Changes apply only when ${context.set} plays it.` : `Changes apply wherever the file plays.${setWins.length ? ` In ${context.set} its own ${[...new Set(setWins.map((k) => WORD[k]))].join(', ')} still wins.` : ''}`}>
+                  <SegmentedControl size="xs" value={scope} onChange={(v) => { setScope(v as 'file' | 'set'); setPendingSet(null) }}
+                    data={[{ value: 'file', label: 'Everywhere' }, { value: 'set', label: `Only in ${context.set}` }]} />
+                </Tooltip>
+              )}
+              {context && !inSet && setWins.length > 0 && <Button size="compact-xs" variant="subtle" color="orange" onClick={() => context.onSetOwn(Object.fromEntries(setWins.map((k) => [k, undefined])), `${context.set} uses the file's settings`)}>{context.set} uses the file's</Button>}
+              <Button size="compact-xs" variant="light" disabled={!sel} onClick={() => sel && put({ trimStart: sel[0], trimEnd: r3(dur - sel[1]) }, 'trim')}>Trim to selection</Button>
             </Group>
-          ))}
-        </Stack>
+          </Group>
+          {listenAs !== 'as' ? (
+            <Text size="xs" c="dimmed">Switch to “As it plays” to see and change these.</Text>
+          ) : shape ? (
+            <Group gap="sm" align="flex-start">
+              <Field label="Start" suffix=" s" value={shape.a} note={src('trimStart')} max={shape.b - 0.05} cleared={!(edited.trimStart)}
+                onCommit={(v) => put({ trimStart: v == null ? undefined : r3(v) }, 'start')} />
+              <Field label="End" suffix=" s" value={shape.b} note={src('trimEnd')} min={shape.a + 0.05} max={dur} cleared={!(edited.trimEnd)}
+                onCommit={(v) => put({ trimEnd: v == null ? undefined : r3(Math.max(0, dur - v)) }, 'end')} />
+              <Field label="Fade in" suffix=" s" value={shape.fin} note={src('fadeIn')} max={shape.b - shape.a} cleared={edited.fadeIn == null}
+                onCommit={(v) => put({ fadeIn: v == null ? undefined : r3(v) }, 'fade in')} />
+              <Field label="Fade out" suffix=" s" value={shape.fout} note={src('fadeOut')} max={shape.b - shape.a} cleared={edited.fadeOut == null}
+                onCommit={(v) => put({ fadeOut: v == null ? undefined : r3(v) }, 'fade out')} />
+              <Field label="Level" suffix=" dB" value={dB(shape.gain)} note={src('volume')} min={-40} max={6} step={0.5} cleared={edited.volume == null}
+                onCommit={(v) => put({ volume: v == null ? undefined : Number((10 ** (v / 20)).toPrecision(4)) }, 'level')} />
+              {loop && (
+                <Field label="Overlap" suffix=" s" value={joinOverlap} note={overlap === '' ? 'the fade out' : 'set here'} max={(shape.b - shape.a) / 2} cleared={overlap === ''}
+                  help="How long each repeat plays over the end of the last one. Only for listening here: a layer's own crossfade decides it in the mix."
+                  onCommit={(v) => setOverlap(v == null ? '' : r3(v))} />
+              )}
+            </Group>
+          ) : null}
+        </Paper>
 
+        {/* fixes: the selected part, or the whole file */}
+        <Paper withBorder p="xs" radius="sm">
+          <Text size="sm" fw={600} mb={6}>Fix the sound</Text>
+          <Stack gap={6}>
+            <Group gap="xs" wrap="wrap">
+              <Text size="xs" c={sel ? undefined : 'dimmed'} w={96}>{sel ? 'Selected part' : 'Select a part first'}</Text>
+              <FixButton type="repair" disabled={!sel} onClick={() => ranged('repair', Number(around) !== 1 ? { context: Number(around) } : {})}>
+                <NumberInput size="xs" w={78} value={around} onChange={setAround} min={0.2} max={5} step={0.25} decimalScale={2} prefix="± " suffix=" s" aria-label="Compare with this much either side" />
+              </FixButton>
+              <FixButton type="declick" disabled={!sel} onClick={() => ranged('declick')} />
+              <FixButton type="declip" disabled={!sel} onClick={() => ranged('declip')} />
+              <FixButton type="gain" disabled={!sel || typeof db !== 'number'} onClick={() => ranged('gain', { db: Number(db) })}>
+                <NumberInput size="xs" w={72} value={db} onChange={setDb} min={-60} max={24} step={1} suffix=" dB" aria-label="Level change in dB" />
+              </FixButton>
+              <FixButton type="denoise" disabled={!sel || typeof amount !== 'number'} onClick={() => ranged('denoise', { amount: Number(amount) })} />
+            </Group>
+            <Group gap="xs" wrap="wrap">
+              <Text size="xs" w={96}>Whole file</Text>
+              <FixButton type="denoise" disabled={typeof amount !== 'number'} onClick={() => add({ type: 'denoise', amount: Number(amount) })}>
+                <NumberInput size="xs" w={72} value={amount} onChange={setAmount} min={1} max={40} step={1} suffix=" dB" aria-label="Noise reduction in dB (also for a selected part)" />
+              </FixButton>
+              <FixButton type="declick" onClick={() => add({ type: 'declick' })} />
+            </Group>
+          </Stack>
+          {fixes.length > 0 && (
+            <Table fz="xs" mt="xs" verticalSpacing={2} withRowBorders={false}>
+              <Table.Tbody>
+                {fixes.map((f, i) => (
+                  <Table.Tr key={i}>
+                    <Table.Td w={14}><span style={{ width: 10, height: 10, borderRadius: 2, background: COLOR[f.type], display: 'inline-block' }} /></Table.Td>
+                    <Table.Td style={{ whiteSpace: 'nowrap' }}>{LABEL[f.type]}{f.type === 'gain' ? ` ${f.db! > 0 ? '+' : ''}${f.db} dB` : f.type === 'denoise' ? ` ${f.amount ?? 12} dB` : f.type === 'repair' ? ` ±${f.context ?? 1} s` : ''}</Table.Td>
+                    <Table.Td c="dimmed" style={{ whiteSpace: 'nowrap' }}>{where(f)}</Table.Td>
+                    <Table.Td>
+                      <Group gap={2} wrap="nowrap" justify="flex-end">
+                        {f.start != null && <Button size="compact-xs" variant="subtle" onClick={() => { setSel([f.start!, f.end!]); setView([r3(Math.max(0, f.start! - 1)), r3(Math.min(dur, f.end! + 1))]) }}>Show</Button>}
+                        {f.start != null && <Button size="compact-xs" variant="subtle" onClick={() => listen(r3(Math.max(0, f.start! - 0.5)), r3(Math.min(dur, f.end! + 0.5)), 'as')}>▶ Fixed</Button>}
+                        {f.start != null && <Button size="compact-xs" variant="subtle" onClick={() => listen(r3(Math.max(0, f.start! - 0.5)), r3(Math.min(dur, f.end! + 0.5)), 'original')}>▶ Original</Button>}
+                        <Tooltip label="Remove this fix"><ActionIcon size="sm" variant="subtle" color="red" aria-label="Remove this fix" onClick={() => setFixes((l) => l.filter((_, k) => k !== i))}>✕</ActionIcon></Tooltip>
+                      </Group>
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          )}
+        </Paper>
       </Stack>
     </Frame>
+  )
+}
+
+/** One number of how it plays: shows what plays (and where it comes from); a change is kept on Enter or leaving it, ✕ clears it. */
+function Field({ label, value, suffix, note, min = 0, max, step = 0.1, cleared, help, onCommit }: {
+  label: string
+  value: number
+  suffix: string
+  note: string
+  min?: number
+  max?: number
+  step?: number
+  /** Nothing set here (what shows comes from elsewhere). */
+  cleared: boolean
+  help?: string
+  onCommit: (v: number | null) => void
+}) {
+  const shown = Math.round(value * 100) / 100
+  const [v, setV] = useState<number | string>(shown)
+  useEffect(() => setV(shown), [shown])
+  const commit = () => {
+    if (v === '' || typeof v !== 'number' || Math.abs(v - shown) < 0.005) return setV(shown)
+    onCommit(Math.max(min, max != null ? Math.min(max, v) : v))
+  }
+  return (
+    <Stack gap={0} w={104}>
+      <Tooltip label={help ?? `${label}: ${cleared ? 'not set here' : 'set here'}${note ? ` (${note.replace(/^ \(|\)$/g, '')})` : ''}`} multiline w={260} openDelay={400}>
+        <Text size="xs" c="dimmed">{label}</Text>
+      </Tooltip>
+      <NumberInput size="xs" value={v} onChange={setV} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} step={step} decimalScale={2} suffix={suffix} hideControls
+        rightSection={!cleared ? <Tooltip label="Clear (back to the default)"><ActionIcon size="xs" variant="subtle" color="gray" aria-label={`Clear ${label}`} onClick={() => onCommit(null)}>✕</ActionIcon></Tooltip> : null} />
+    </Stack>
+  )
+}
+
+/** A fix's button (its colour, its help on hover), with its setting beside it when it has one. */
+function FixButton({ type, disabled, onClick, children }: { type: Fix['type']; disabled?: boolean; onClick: () => void; children?: React.ReactNode }) {
+  return (
+    <Group gap={4} wrap="nowrap">
+      <Tooltip label={HELP[type]} multiline w={280} openDelay={300}>
+        <Button size="compact-sm" variant="default" disabled={disabled} onClick={onClick}
+          leftSection={<span style={{ width: 8, height: 8, borderRadius: 2, background: COLOR[type], display: 'inline-block', opacity: disabled ? 0.4 : 1 }} />}>
+          {LABEL[type]}
+        </Button>
+      </Tooltip>
+      {children}
+    </Group>
   )
 }
 

@@ -8,37 +8,61 @@
 const N = 2048
 const HOP = N / 4
 
+// per size: the bit-reversed order and the twiddles (cos, sin of -2πk/n)
+const tables = new Map()
+function tableOf(n) {
+  let t = tables.get(n)
+  if (!t) {
+    const rev = new Uint32Array(n)
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1
+      for (; j & bit; bit >>= 1) j ^= bit
+      j ^= bit
+      rev[i] = j
+    }
+    const cos = new Float64Array(n / 2)
+    const sin = new Float64Array(n / 2)
+    for (let k = 0; k < n / 2; k++) {
+      cos[k] = Math.cos((-2 * Math.PI * k) / n)
+      sin[k] = Math.sin((-2 * Math.PI * k) / n)
+    }
+    t = { rev, cos, sin }
+    tables.set(n, t)
+  }
+  return t
+}
+
 /** In-place radix-2 complex FFT (re, im of length a power of two). inverse: unscaled inverse transform. */
 export function fft(re, im, inverse = false) {
   const n = re.length
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1
-    for (; j & bit; bit >>= 1) j ^= bit
-    j ^= bit
+  const { rev, cos, sin } = tableOf(n)
+  for (let i = 1; i < n; i++) {
+    const j = rev[i]
     if (i < j) {
-      ;[re[i], re[j]] = [re[j], re[i]]
-      ;[im[i], im[j]] = [im[j], im[i]]
+      let x = re[i]
+      re[i] = re[j]
+      re[j] = x
+      x = im[i]
+      im[i] = im[j]
+      im[j] = x
     }
   }
+  const sg = inverse ? -1 : 1
   for (let len = 2; len <= n; len <<= 1) {
-    const ang = ((inverse ? 2 : -2) * Math.PI) / len
-    const wr = Math.cos(ang)
-    const wi = Math.sin(ang)
+    const half = len >> 1
+    const stride = n / len
     for (let i = 0; i < n; i += len) {
-      let cr = 1
-      let ci = 0
-      for (let k = 0; k < len / 2; k++) {
+      for (let k = 0; k < half; k++) {
+        const cr = cos[k * stride]
+        const ci = sg * sin[k * stride]
         const a = i + k
-        const b = a + len / 2
+        const b = a + half
         const tr = re[b] * cr - im[b] * ci
         const ti = re[b] * ci + im[b] * cr
         re[b] = re[a] - tr
         im[b] = im[a] - ti
         re[a] += tr
         im[a] += ti
-        const nr = cr * wr - ci * wi
-        ci = cr * wi + ci * wr
-        cr = nr
       }
     }
   }

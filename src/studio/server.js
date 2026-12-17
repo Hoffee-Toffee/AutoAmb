@@ -1169,11 +1169,15 @@ const api = {
     if (q.loop !== undefined) {
       const overlap = Number(q.loop)
       if (!shape || !(shape.end > (shape.start ?? 0)) || !(overlap >= 0)) throw httpError(400, 'loop: overlap seconds, with shape start / end')
-      if (shape.end - (shape.start ?? 0) > 120) throw httpError(400, 'loop: the part must be 2 minutes or less')
-      const { wav, period } = await loopWindow(abs, list, shape, overlap).catch((e) => {
+      if (shape.end - (shape.start ?? 0) > 600) throw httpError(400, 'loop: the part must be 10 minutes or less')
+      // at / len: a window of the repeats (seconds into them), so a part of any length loops
+      const at = Math.max(0, Number(q.at ?? 0) || 0)
+      const len = q.len != null ? Math.min(660, Math.max(5, Number(q.len) || 60)) : null
+      if (len == null && shape.end - (shape.start ?? 0) > 120) throw httpError(400, 'loop: the part must be 2 minutes or less (or give at / len)')
+      const { wav, period } = await loopWindow(abs, list, shape, overlap, { at, len, signal: req?.signal }).catch((e) => {
         throw httpError(500, e.message)
       })
-      return { binary: wav, type: 'audio/wav', headers: { 'X-Loop-Period': String(period) } }
+      return { binary: wav, type: 'audio/wav', headers: { 'X-Loop-Period': String(period), 'X-Loop-From': String(at) } }
     }
     const wav = await fixedWindow(abs, from, to, list, shape, req?.signal).catch((e) => {
       throw httpError(500, e.message)
