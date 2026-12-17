@@ -82,8 +82,8 @@ describe('stem trims', () => {
     const json = stems({ core1: { trimEnd: 120.05 }, core2: { trimEnd: 120.06 }, buildup: { trimEnd: 130 } })
     expect(msgs(json, lengths({ core1: 240.1, core2: 240.1, buildup: 250.05 })).filter((m) => m.startsWith('warning'))).toEqual([])
   })
-  test('a different trim at the start plays out of line', () => {
-    expect(msgs(stems({ core2: { trimStart: 1.5 } }))).toContain('warning: set core2: trimmed at the start by 1.50 s, the others by 0.00 s, so it plays out of line with them')
+  test('a different trim at the start is a note (right only for an offset recording)', () => {
+    expect(msgs(stems({ core2: { trimStart: 1.5 } }))).toContain('note: set core2: starts 1.50 s into its file, the others 0.00 s. Right only if its recording is offset by the difference')
   })
   test('a stem much shorter than the longest goes quiet before the piece repeats', () => {
     const m = msgs(stems({ core2: { trimEnd: 1.4 } }), lengths({ core1: 120, core2: 120, buildup: 120.1 }))

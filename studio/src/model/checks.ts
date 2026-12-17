@@ -135,7 +135,8 @@ export function layerChecks(name: string, json: LayerJson, files?: Record<string
 
 /**
  * Stems: every stem of a piece starts together on each round (the scheduler), so a trim at the end keeps them in
- * line. A different trim at the start doesn't; and stems of different lengths leave the shorter ones quiet before
+ * line. A different trim at the start moves a stem against the others: right only when its recording is offset
+ * by that much (some uploads are), so a note, not a warning. Stems of different lengths leave the shorter ones quiet before
  * the piece comes round again. Only for one file per set (one piece), with the lengths known.
  */
 function stemChecks(file: string, json: LayerJson, files?: Record<string, FileInfo>): Check[] {
@@ -153,7 +154,7 @@ function stemChecks(file: string, json: LayerJson, files?: Record<string, FileIn
   const starts = stems.map((x) => x.start)
   if (Math.max(...starts) - Math.min(...starts) > 0.01) {
     const common = starts.sort((a, b) => starts.filter((x) => x === b).length - starts.filter((x) => x === a).length)[0]
-    for (const x of stems) if (Math.abs(x.start - common) > 0.01) out.push({ file, level: 'warning', set: x.s, message: `set ${x.s}: trimmed at the start by ${x.start.toFixed(2)} s, the others by ${common.toFixed(2)} s, so it plays out of line with them` })
+    for (const x of stems) if (Math.abs(x.start - common) > 0.01) out.push({ file, level: 'note', set: x.s, message: `set ${x.s}: starts ${x.start.toFixed(2)} s into its file, the others ${common.toFixed(2)} s. Right only if its recording is offset by the difference` })
   }
   const known = stems.filter((x) => x.length !== null) as { s: string; length: number }[]
   if (known.length === stems.length) {
