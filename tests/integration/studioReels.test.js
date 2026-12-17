@@ -126,8 +126,8 @@ describe.skipIf(!hasFfmpeg)('studio server: audit reels and checks', () => {
   }, 120_000)
 
   test('Coming and going: real activations from the director, entering and leaving per transition, and cuts', async () => {
-    // mus_chase: slow transitions, onCut 'stop' (the stingers come with its cut clip).
-    const r = await studio.get('/api/audits/reel?layer=mus_chase&kind=comings')
+    // mus_hunter: slow transitions, onCut 'stop' (the stingers come with its cut clip).
+    const r = await studio.get('/api/audits/reel?layer=mus_hunter&kind=comings')
     expect(r.status, JSON.stringify(r.data)).toBe(200)
     const ids = r.data.clips.map((c) => c.id)
     expect(ids).toEqual(expect.arrayContaining(['come:enter:slow', 'come:leave:slow', 'come:cut']))
@@ -141,10 +141,10 @@ describe.skipIf(!hasFfmpeg)('studio server: audit reels and checks', () => {
     const bg = await studio.get('/api/audits/reel?layer=bg&kind=comings')
     expect(bg.data.clips).toEqual([])
     // The clip renders (and is cached).
-    const c = await studio.get('/api/audits/clip?layer=mus_chase&kind=comings&id=come:leave:slow')
+    const c = await studio.get('/api/audits/clip?layer=mus_hunter&kind=comings&id=come:leave:slow')
     expect(c.status, JSON.stringify(c.data)).toBe(200)
     expect(c.data.url).toMatch(/\/renders\/audits\/.+\.wav$/)
-    expect((await studio.get('/api/audits/clip?layer=mus_chase&kind=comings&id=come:nope')).status).toBe(404)
+    expect((await studio.get('/api/audits/clip?layer=mus_hunter&kind=comings&id=come:nope')).status).toBe(404)
   }, 300_000)
 
   test('counts for the matrix start measuring in the background and never block', async () => {
