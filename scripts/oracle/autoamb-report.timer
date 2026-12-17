@@ -1,0 +1,11 @@
+# Friday 08:00 NZ time (daylight saving follows): the weekly report. Install: see autoamb-report.service.
+[Unit]
+Description=AutoAmb: weekly report, Friday 08:00 NZ time
+
+[Timer]
+OnCalendar=Fri *-*-* 08:00 Pacific/Auckland
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

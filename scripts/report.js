@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+/**
+ * The weekly report: the last 7 days of the heartbeat's samples (~/.autoamb/metrics, src/host/metrics.js) summed up
+ * per stream (time on air and off, underruns, restarts, viewers, views, likes) and for the box (CPU, memory, data
+ * out against Oracle's free 10 TB), sent as an email. Run by autoamb-report.timer on Friday at 08:00 NZ time.
+ *
+ *   node scripts/report.js             build it, send it, keep it in ~/.autoamb/report-last.txt
+ *   node scripts/report.js --dry-run   build it and print it, send nothing
+ *   node scripts/report.js --days 1    a shorter window (ending now)
+ *
+ * Sending: through ntfy (as the egress and deploy pushes), with ntfy's email forwarding: the message goes to the
+ * address in ~/.autoamb/keys.json "report_email" (never printed) and as a push to NTFY_TOPIC
+ * (~/.autoamb/egress.env). Without an address it only pushes; without a topic it only prints.
+ */
+import { existsSync, readFileSync, writeFileSync } from 'fs'
+import os from 'os'
+import path from 'path'
+import { filesFor, parseLines, renderReport, summarise } from '../src/host/metrics.js'
+
+const STATE_DIR = path.join(os.homedir(), '.autoamb')
+const METRICS_DIR = path.join(STATE_DIR, 'metrics')
+const dryRun = process.argv.includes('--dry-run')
+const i = process.argv.indexOf('--days')
+const days = i > 0 ? Number(process.argv[i + 1]) || 7 : 7
+
+const readJson = (f, d = null) => {
+  try {
+    return JSON.parse(readFileSync(f, 'utf8'))
+  } catch {
+    return d
+  }
+}
+
+const to = Math.floor(Date.now() / 1000)
+const from = to - days * 86400
+const samples = []
+for (const f of filesFor(from, to)) {
+  const p = path.join(METRICS_DIR, f)
+  if (existsSync(p)) samples.push(...parseLines(readFileSync(p, 'utf8')))
+}
+
+// Display names: each project's name (project.json), as "Dead Space · debug".
+const names = {}
+const ids = [...new Set(samples.flatMap((x) => Object.keys(x.s ?? {})))]
+for (const id of ids) {
+  const [project, stream] = id.split('/')
+  const p = readJson(path.join(process.cwd(), 'projects', project, 'project.json'))
+  if (p?.name) names[id] = `${p.name} · ${stream}`
+}
+
+// The egress month ends at the next UTC month (src/host/egress.js counts in UTC).
+const d = new Date(to * 1000)
+const monthEnd = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 1000
+
+const summary = summarise(samples, from, to)
+const body = samples.length ? renderReport(summary, { names, monthEnd }) : `No samples in ${METRICS_DIR} for the last ${days} days: is the heartbeat running?\n`
+const title = `AutoAmb: the week to ${new Date(to * 1000).toLocaleDateString('en-NZ', { timeZone: 'Pacific/Auckland', weekday: 'short', day: 'numeric', month: 'short' })}`
+
+if (dryRun) {
+  process.stdout.write(`${title}\n\n${body}`)
+  process.exit(0)
+}
+writeFileSync(path.join(STATE_DIR, 'report-last.txt'), `${title}\n\n${body}`)
+
+const topic = process.env.NTFY_TOPIC
+if (!topic) {
+  console.log(`report: no NTFY_TOPIC, so not sent (kept in ~/.autoamb/report-last.txt)`)
+  process.exit(0)
+}
+const email = readJson(path.join(STATE_DIR, 'keys.json'), {}).report_email
+const headers = { Title: title, Tags: 'bar_chart' }
+if (typeof email === 'string' && email.includes('@')) headers.Email = email
+try {
+  const r = await fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body, headers, signal: AbortSignal.timeout(30_000) })
+  if (!r.ok) {
+    console.error(`report: sending failed (HTTP ${r.status})`)
+    process.exit(1)
+  }
+  console.log(`report: sent${headers.Email ? ' (push and email)' : ' (push only: no report_email in keys.json)'}`)
+} catch (e) {
+  console.error(`report: sending failed (${e.name === 'TimeoutError' ? 'timed out' : 'network error'})`)
+  process.exit(1)
+}

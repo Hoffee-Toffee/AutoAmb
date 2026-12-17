@@ -1,0 +1,18 @@
+# The weekly report (scripts/report.js): the last 7 days of the heartbeat's samples, sent as an email and a push
+# through ntfy. Run by autoamb-report.timer on Friday at 08:00 NZ time.
+#
+#   sudo install -m 644 scripts/oracle/autoamb-report.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now autoamb-report.timer
+#   node scripts/report.js --dry-run              # this week so far, printed
+#
+# The address comes from ~/.autoamb/keys.json "report_email"; NTFY_TOPIC from ~/.autoamb/egress.env.
+[Unit]
+Description=AutoAmb: weekly report
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/AutoAmb
+EnvironmentFile=-/home/ubuntu/.autoamb/egress.env
+TimeoutStartSec=120
+ExecStart=/usr/bin/node scripts/report.js

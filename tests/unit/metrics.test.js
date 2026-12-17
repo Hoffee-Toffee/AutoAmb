@@ -1,0 +1,110 @@
+import { describe, expect, test } from 'vitest'
+import { cpuFromStat, duration, filesFor, memFromMeminfo, parseLines, renderReport, summarise } from '../../src/host/metrics.js'
+
+const T0 = Date.UTC(2026, 11, 12, 0, 0, 0) / 1000 // Sat 12 Dec 13:00 NZDT
+
+/** A minute-by-minute run of samples for one stream; `at(i)` gives the stream's entry for minute i (or null). */
+function run(minutes, at, extra = () => ({})) {
+  const out = []
+  for (let i = 0; i < minutes; i++) {
+    const e = at(i)
+    out.push({ t: T0 + i * 60, s: e ? { 'deadspace/debug': e } : {}, ...extra(i) })
+  }
+  return out
+}
+
+describe('metrics: reading /proc', () => {
+  test('cpu and memory', () => {
+    expect(cpuFromStat('cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3')).toEqual({ total: 1000, idle: 850 })
+    expect(memFromMeminfo('MemTotal:       12000000 kB\nMemFree: 1 kB\nMemAvailable:    9000000 kB\n')).toEqual({ total: 12000000 * 1024, available: 9000000 * 1024 })
+  })
+  test('files for a window cover the day before (UTC dates)', () => {
+    expect(filesFor(T0, T0 + 86400)).toEqual(['2026-12-11.jsonl', '2026-12-12.jsonl', '2026-12-13.jsonl'])
+  })
+  test('bad lines are skipped', () => {
+    expect(parseLines('{"t":1}\nnot json\n\n{"x":2}\n{"t":3}')).toEqual([{ t: 1 }, { t: 3 }])
+  })
+})
+
+describe('metrics: a week summed up', () => {
+  test('time on air and off, in spells', () => {
+    const xs = run(100, (i) => ({ ok: !(i >= 10 && i < 13) && i !== 50, pid: 1, underruns: 0, restarts: 0 }))
+    const s = summarise(xs, T0, T0 + 6000).streams['deadspace/debug']
+    expect(s.down).toBe(4 * 60)
+    expect(s.spells).toEqual([
+      { from: T0 + 600, to: T0 + 780 },
+      { from: T0 + 3000, to: T0 + 3060 },
+    ])
+    expect(s.onAir).toBe(96 * 60)
+    expect(s.noChecks).toBe(0)
+  })
+  test('a gap in the samples is time not checked, not time off', () => {
+    const xs = run(60, (i) => ({ ok: true, pid: 1 })).filter((x, i) => i < 20 || i >= 40)
+    const s = summarise(xs, T0, T0 + 3600).streams['deadspace/debug']
+    expect(s.noChecks).toBe(20 * 60)
+    expect(s.down).toBe(0)
+  })
+  test('underruns per process, restarts from systemd, other new processes are handovers', () => {
+    const xs = run(6, (i) => [
+      { ok: true, pid: 1, underruns: 0, restarts: 0 },
+      { ok: true, pid: 1, underruns: 2, restarts: 0 },
+      { ok: true, pid: 2, underruns: 1, restarts: 1 }, // restarted by systemd, 1 underrun since
+      { ok: true, pid: 2, underruns: 1, restarts: 1 },
+      { ok: true, pid: 3, underruns: 0, restarts: 1 }, // a deploy's handover
+      { ok: true, pid: 3, underruns: 3, restarts: 1 },
+    ][i])
+    const s = summarise(xs, T0, T0 + 360).streams['deadspace/debug']
+    expect(s.underruns).toBe(2 + 1 + 3)
+    expect(s.restarts).toBe(1)
+    expect(s.pidChanges).toBe(2)
+  })
+  test('viewers, views and likes from YouTube, a new broadcast counted on its own', () => {
+    const yt = { 0: { video: 'a', viewers: 1, views: 100, likes: 5 }, 5: { video: 'a', viewers: 4, views: 130, likes: 6 }, 10: { video: 'b', viewers: 2, views: 0, likes: 0 }, 15: { video: 'b', viewers: 1, views: 20, likes: 1 } }
+    const xs = run(20, (i) => ({ ok: true, pid: 1, ...(yt[i] ? { yt: yt[i] } : {}) }))
+    const s = summarise(xs, T0, T0 + 1200).streams['deadspace/debug']
+    expect(s.viewers).toEqual({ average: 2, peak: 4, peakAt: T0 + 300 })
+    expect(s.views).toBe(30 + 20)
+    expect(s.likes).toBe(1 + 1)
+  })
+  test('the box: CPU between samples, memory, data out across a new month', () => {
+    const xs = run(
+      4,
+      () => ({ ok: true, pid: 1 }),
+      (i) => ({ cpu: { total: 1000 * i, idle: 900 * i - (i === 3 ? 100 : 0) }, mem: { total: 10e9, available: 10e9 - (i + 1) * 1e9 }, egress: [5e9, 6e9, 1e9, 3e9][i] }),
+    )
+    const b = summarise(xs, T0, T0 + 240).box
+    expect(b.cpu.average).toBeCloseTo((0.1 + 0.1 + 0.2) / 3)
+    expect(b.cpu.peak).toBeCloseTo(0.2)
+    expect(b.mem).toEqual({ average: 2.5e9, peak: 4e9, total: 10e9 })
+    expect(b.egressWeek).toBe(1e9 + 1e9 + 2e9)
+    expect(b.egressMonth).toBe(3e9)
+  })
+})
+
+describe('metrics: the report', () => {
+  test('durations', () => {
+    expect(duration(0)).toBe('0 min')
+    expect(duration(30)).toBe('<1 min')
+    expect(duration(3725)).toBe('1 h 2 min')
+    expect(duration(7200)).toBe('2 h')
+  })
+  test('plain text with each stream and the box', () => {
+    const xs = run(
+      7 * 1440,
+      (i) => ({ ok: i < 100 || i >= 175, pid: 1, underruns: 0, restarts: 0, ...(i % 5 === 0 ? { yt: { video: 'a', viewers: i === 500 ? 7 : 1, views: Math.floor(i / 10), likes: 0 } } : {}) }),
+      (i) => ({ cpu: { total: 1000 * i, idle: 940 * i }, mem: { total: 12e9, available: 10e9 }, egress: 1e9 + i * 1e7 }),
+    )
+    xs[0].subs = 10
+    xs.at(-1).subs = 12
+    const text = renderReport(summarise(xs, T0, T0 + 7 * 86400), { names: { 'deadspace/debug': 'Dead Space · debug' }, monthEnd: Date.UTC(2027, 0, 1) / 1000 })
+    expect(text).toMatch(/^Sat 12 Dec 13:00 – Sat 19 Dec 13:00 \(NZ time\)/)
+    expect(text).toContain('Dead Space · debug (deadspace/debug)')
+    expect(text).toContain('On air 99.3%, off 1 h 15 min in 1 spell')
+    expect(text).toContain('Sat 12 Dec 14:40, 1 h 15 min')
+    expect(text).toMatch(/Viewers 1\.0 on average, peak 7 \(Sat 12 Dec 21:20\)/)
+    expect(text).toContain('CPU 6% on average')
+    expect(text).toContain('Memory 2.0 GB on average, peak 2.0 GB of 12.0 GB')
+    expect(text).toMatch(/Data out: 101 GB this week; 102 GB so far this month/)
+    expect(text).toContain('Channel: 12 subscribers (+2 this week)')
+  })
+})
