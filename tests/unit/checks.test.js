@@ -90,4 +90,8 @@ describe('stem trims', () => {
     expect(m).toContain('warning: set core2: 1.50 s shorter than the longest stem, so it goes quiet before the piece repeats')
     expect(m.filter((x) => x.includes('shorter'))).toHaveLength(1)
   })
+  test('a stem up to 0.5% shorter is slowed to fit, so no warning', () => {
+    const m = msgs(stems(), lengths({ core1: 120, core2: 119.6, buildup: 120 }))
+    expect(m.filter((x) => x.includes('shorter'))).toHaveLength(0)
+  })
 })

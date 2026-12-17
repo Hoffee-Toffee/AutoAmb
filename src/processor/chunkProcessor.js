@@ -5,6 +5,7 @@ import { getAudioDuration, getAudioChannels } from '../utils/audio.js'
 import { distanceFilters } from './distance.js'
 import { processAudioChunk as processAudioChunkCli } from '../utils/ffmpeg.js'
 import { BYTES_PER_SAMPLE, MIN_SECONDS, build, cacheKey, entry, lookup } from './decodeCache.js'
+import { SPEED_RATE } from '../scheduler/scheduler.js'
 import { evictSometimes, gainFunction, mix, readFrames, renderSources, writeWav } from './nodeMixer.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -134,10 +135,14 @@ export function sourceChain(event, duration, channels, index) {
   // seconds in, and is shaped from there like any sound of its duration.
   // A distant sound (event.distance, see distance.js) is filtered before
   // the fades, so its echo ends inside the sound's own fade-out.
+  // A stem slowed to end with the others (event.speed, see scheduler.js
+  // stemSpeed) is slowed after the join point (in the file) and before the
+  // cut (in the sound's own time).
   const far = distanceFilters(event.distance, `a${index}_cut`, `a${index}_far`, `a${index}_dist`)
   const cut = [
     'aresample=44100',
     event.fileOffset > 0 ? `atrim=start_sample=${samples(event.fileOffset)},asetpts=PTS-STARTPTS` : '',
+    event.speed > 0 && event.speed !== 1 ? `aresample=${SPEED_RATE},asetrate=${Math.round(SPEED_RATE * event.speed)},aresample=44100` : '',
     `atrim=end_sample=${samples(duration)}`,
   ].filter(Boolean)
   const fades = fadeFilters(event, duration)

@@ -618,7 +618,24 @@ export const pieceKey = (name) =>
  * With several pieces per set, each stem is matched to the lead stem by its
  * piece name (see pieceKey), so stems of different pieces are never mixed: a
  * piece missing a stem plays without it.
+ *
+ * A stem a little shorter than the longest (up to STEM_STRETCH of it) plays
+ * that much slower (event.speed), so every stem ends together and each one's
+ * loop point meets its own start. Uploads of one piece's stems often loop a
+ * few tens of ms apart; restarting them together otherwise jumps the shorter
+ * ones back by that much at every join. 0.5% slower is under 9 cents.
  */
+export const STEM_STRETCH = 0.005
+/** The rate a slowed stem is resampled at (chunkProcessor): its speed is a whole number of Hz of it, so a 4 min stem lands within 0.7 ms (inside the crossfade). */
+export const SPEED_RATE = 176400
+/**
+ * The speed that makes `length` seconds last `target` (< 1: slower), on whole
+ * Hz of SPEED_RATE (the nearest); 1 when it's not a little shorter.
+ */
+export function stemSpeed(length, target) {
+  if (!(length < target - 0.001) || length < target * (1 - STEM_STRETCH)) return 1
+  return Math.round((SPEED_RATE * length) / target) / SPEED_RATE
+}
 function scheduleStems(
   layerName,
   layerData,
@@ -710,7 +727,8 @@ function scheduleStems(
       ? positionFor(getInterpolatedLayerData(layerData, intensity, setName).directionality, sharedPosition, ((state.ownSides ??= {})[setName] ??= {}))
       : piecePosition
     const fileName = validFiles[setName][i]
-    const duration = durations[setName][i] - skip
+    const speed = stemSpeed(durations[setName][i], pieceLength)
+    const duration = durations[setName][i] / speed - skip
     playCounts[setName][i] = (playCounts[setName][i] || 0) + 1
     lastPlayedFiles[setName] = fileName
     if (duration > longest && layerData.fileFades) state.stemsLastAuto = autoCrossfade(layerData.fileFades[setName]?.[i])
@@ -728,9 +746,10 @@ function scheduleStems(
         setName,
         position,
         undefined, // no per-stem pitch shift: it would break alignment
-        skip,
+        skip * speed, // in the file
       ),
     )
+    if (speed !== 1) events.at(-1).speed = speed
   }
 
   const chunkIndex = Math.floor(startTime / config.chunkDuration)

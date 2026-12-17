@@ -136,9 +136,11 @@ export function layerChecks(name: string, json: LayerJson, files?: Record<string
 /**
  * Stems: every stem of a piece starts together on each round (the scheduler), so a trim at the end keeps them in
  * line. A different trim at the start moves a stem against the others: right only when its recording is offset
- * by that much (some uploads are), so a note, not a warning. Stems of different lengths leave the shorter ones quiet before
+ * by that much (some uploads are), so a note, not a warning. A stem up to 0.5% shorter is played that much slower
+ * so it ends with the others (the engine's STEM_STRETCH, scheduler.js); stems of different lengths leave the shorter ones quiet before
  * the piece comes round again. Only for one file per set (one piece), with the lengths known.
  */
+const STEM_STRETCH = 0.005 // as in src/scheduler/scheduler.js
 function stemChecks(file: string, json: LayerJson, files?: Record<string, FileInfo>): Check[] {
   const sets = Object.entries((json.sets ?? {}) as Record<string, Record<string, unknown>>)
   const one = sets.filter(([, d]) => ((d.files ?? []) as string[]).length === 1)
@@ -162,7 +164,7 @@ function stemChecks(file: string, json: LayerJson, files?: Record<string, FileIn
     const xfade = typeof json.crossfade === 'number' ? json.crossfade : 0.05
     for (const x of known) {
       const short = longest - x.length
-      if (short > Math.max(0.25, xfade)) out.push({ file, level: 'warning', set: x.s, message: `set ${x.s}: ${short.toFixed(2)} s shorter than the longest stem, so it goes quiet before the piece repeats` })
+      if (short > Math.max(0.25, xfade) && short > longest * STEM_STRETCH) out.push({ file, level: 'warning', set: x.s, message: `set ${x.s}: ${short.toFixed(2)} s shorter than the longest stem, so it goes quiet before the piece repeats` })
     }
   }
   return out

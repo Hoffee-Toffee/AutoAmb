@@ -100,13 +100,13 @@ describe("startAt 'anywhere'", () => {
     const names = (n) => [`Piece ${n}.ogg`]
     const files = {
       validFiles: { 0: names(1), 1: names(2), 2: names(3) }, playCounts: { 0: {}, 1: {}, 2: {} },
-      lastPlayedFiles: { 0: null, 1: null, 2: null }, durations: { 0: [400], 1: [400], 2: [398] },
+      lastPlayedFiles: { 0: null, 1: null, 2: null }, durations: { 0: [400], 1: [400], 2: [390] }, // 390: past STEM_STRETCH, so not slowed
     }
     const evs = events(layer, files, T, T + EPOCH, { includeEarlier: false })
     const first = evs.filter((e) => e.start === evs[0].start)
     expect(first).toHaveLength(3)
     expect(first[0].fileOffset).toBeGreaterThan(0)
     expect(new Set(first.map((e) => e.fileOffset)).size).toBe(1)
-    expect(first[2].duration).toBeCloseTo(398 - first[0].fileOffset, 6)
+    expect(first[2].duration).toBeCloseTo(390 - first[0].fileOffset, 6)
   })
 })

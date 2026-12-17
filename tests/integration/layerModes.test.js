@@ -6,7 +6,8 @@
 import { describe, test, expect } from 'vitest'
 import { createSoundscape } from '../../src/engine/soundscape.js'
 import { createDirector } from '../../src/director/stateless.js'
-import { pieceKey } from '../../src/scheduler/scheduler.js'
+import { pieceKey, stemSpeed } from '../../src/scheduler/scheduler.js'
+import { sourceChain } from '../../src/processor/chunkProcessor.js'
 import { compileLayer } from '../../src/project/compile.js'
 
 const T = 1_764_000_000
@@ -104,6 +105,38 @@ describe('stems pair by piece name', () => {
       expect(new Set(g.map(pieceKey)).size).toBe(1)
       expect(g.length).toBe(g.some((f) => f.includes(' B ')) ? 2 : 3)
     }
+  })
+})
+
+describe('stems a little shorter than the longest', () => {
+  test('play slower to end with it; much shorter ones are left as they are', () => {
+    const stems = { 0: [['a.ogg', 120]], 1: [['b.ogg', 119.932]], 2: [['c.ogg', 110]] }
+    const layer = { sets: { 0: 'x', 1: 'y', 2: 'z' }, cycleMode: 'stems', crossfade: 0.05, intensity: { 0: { '0_volume': 1, '1_volume': 1, '2_volume': 1 } } }
+    const events = played(layer, stems, 'mix', 600)
+    const full = (set, d) => events.filter((e) => e.set === set && e.duration >= d) // the block's last round is cut short
+    const b = full('1', 119), a = full('0', 119), c = full('2', 109)
+    expect(b.length).toBeGreaterThan(2)
+    for (const e of b) {
+      expect(e.speed).toBeLessThan(1)
+      expect(e.duration * e.speed).toBeCloseTo(119.932, 6) // the whole stem, slowed
+      expect(Math.abs(e.duration - 120)).toBeLessThan(0.001) // ends with the longest, within the speed's step
+    }
+    expect(a.every((e) => e.speed === undefined && e.duration === 120)).toBe(true)
+    expect(c.every((e) => e.speed === undefined && e.duration === 110)).toBe(true)
+    expect(b.map((e) => e.start)).toEqual(a.map((e) => e.start))
+  })
+
+  test('stemSpeed: on whole Hz of 176.4 kHz, 1 outside 0.5%', () => {
+    const f = stemSpeed(46.633, 46.701)
+    expect(Math.abs(Math.round(f * 176400) - f * 176400)).toBeLessThan(1e-6)
+    expect(Math.abs(46.633 / f - 46.701)).toBeLessThan(0.0005)
+    expect(stemSpeed(46.701, 46.701)).toBe(1)
+    expect(stemSpeed(46.0, 46.701)).toBe(1)
+  })
+
+  test('the renderer slows a stem after its join point and before the cut', () => {
+    const { parts } = sourceChain({ speed: 0.9985, fileOffset: 2 }, 120, 'stereo', 0)
+    expect(parts[0]).toMatch(/atrim=start_sample=88200,asetpts=PTS-STARTPTS,aresample=176400,asetrate=176135,aresample=44100,atrim=end_sample=5292000/)
   })
 })
 
