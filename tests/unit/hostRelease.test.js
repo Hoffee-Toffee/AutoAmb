@@ -164,4 +164,20 @@ describe('host-sync against a local folder', () => {
     expect(again.upToDate).toBe(true)
     expect(manifestHash(currentRelease(host).manifest)).toBe(manifestHash(manifestOf(items)))
   })
+
+  test('--upload-only sends but keeps the current release; the next run switches without sending again', async () => {
+    const one = [write('audio/a.ogg', big(50_000, 1))].map((f) => item(path.relative(src, f).split(path.sep).join('/')))
+    await sync({ items: one, project: 'p', local: host, limit: 0, log: () => {} })
+    const before = currentRelease(host).name
+    const items = [...one, write('audio/c.ogg', big(60_000, 3))].map((f) => (typeof f === 'string' ? item(path.relative(src, f).split(path.sep).join('/')) : f))
+    const sent = await sync({ items, project: 'p', local: host, limit: 0, uploadOnly: true, log: () => {} })
+    expect(sent.uploaded).toBe(true)
+    expect(currentRelease(host).name).toBe(before)
+    const log = []
+    const res = await sync({ items, project: 'p', local: host, limit: 0, log: (m) => log.push(m) })
+    expect(log.join('\n')).not.toMatch(/Resuming|Sending/)
+    expect(currentRelease(host).name).not.toBe(before)
+    expect(res.files).toBe(2)
+    expect(fs.readFileSync(path.join(host, 'current', 'audio', 'c.ogg')).equals(big(60_000, 3))).toBe(true)
+  })
 })

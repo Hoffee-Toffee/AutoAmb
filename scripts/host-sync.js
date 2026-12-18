@@ -11,6 +11,9 @@
  *   --host <user@host>  over ssh (your ssh keys or ~/.ssh/config, as for scp)
  *   --limit <KB/s>      upload cap (default 100, about 0.8 Mbit/s; 0: none)
  *   --dry-run           say what would be sent, send nothing
+ *   --upload-only       send what's missing but don't switch to it: the host keeps playing its current
+ *                       release. Run again without it to switch (nothing is sent again if the project
+ *                       hasn't changed; a change in between means a new upload)
  *   --project <dir>     the project (default: as everywhere else)
  *   --root <dir>        the host's folder for this project (default ~/autoamb-content/<project>;
  *                       with --library, ~/autoamb-library)
@@ -163,7 +166,7 @@ export async function hostManifest(projectDir, { content = true } = {}) {
  * Sync: plan on the host, send what's missing (resuming, capped, retried), commit.
  * Returns the host's commit answer (or the plan, with --dry-run / when up to date).
  */
-export async function sync({ items, project, host, local, root = '~/autoamb-library', content = false, seeds = [], repo = '~/AutoAmb', limit = 100, keep = 3, dryRun = false, retryWait = 15_000, maxFailures = 20, log = console.log }) {
+export async function sync({ items, project, host, local, root = '~/autoamb-library', content = false, seeds = [], repo = '~/AutoAmb', limit = 100, keep = 3, dryRun = false, uploadOnly = false, retryWait = 15_000, maxFailures = 20, log = console.log }) {
   const t = transport({ host, local, root })
   const manifest = { version: MANIFEST_VERSION, project, files: Object.fromEntries(items.map((it) => [it.rel, { size: it.size, id: it.id }])) }
   const hash = manifestHash(manifest)
@@ -228,6 +231,10 @@ export async function sync({ items, project, host, local, root = '~/autoamb-libr
     }
   }
 
+  if (uploadOnly) {
+    log(`Sent; not switched to it (--upload-only). Run again without --upload-only to switch.`)
+    return { ...plan, uploaded: true }
+  }
   const projectDir = `${repo.replace(/\/+$/, '')}/projects/${project}`
   const res = await t.release([
     'commit', '--manifest', manifestRel, ...(needed.length ? ['--tar', tarRel] : []),
@@ -266,8 +273,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
       limit: Number(arg('limit', 100)),
       keep: parseInt(arg('keep', '3'), 10),
       dryRun: process.argv.includes('--dry-run'),
+      uploadOnly: process.argv.includes('--upload-only'),
     })
-    if (res.release && !res.upToDate && !process.argv.includes('--dry-run')) {
+    if (res.release && !res.upToDate && !res.uploaded && !process.argv.includes('--dry-run')) {
       console.log(content
         ? `Its running streams move to it at the next deploy check (every 10 min); a stream started now plays it (autoamb-stream@${project}.<stream>).`
         : `Streams move to it at the next deploy check (every 10 min), if the host's autoamb.local.json points at ${root}/current/audio (LINUX.md step 3).`)
