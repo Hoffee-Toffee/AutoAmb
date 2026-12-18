@@ -242,6 +242,27 @@ describe('host-sync against a local folder', () => {
     expect(currentRelease(host).manifest.files['stream.json']).toBeTruthy()
   })
 
+  test('switches only once the host runs the code: waits for main, not for a branch', async () => {
+    const rel = (f) => item(path.relative(src, f).split(path.sep).join('/'))
+    const items = [write('audio/a.ogg', big(5000, 1)), write('stream.json', '{"v":1}')].map(rel)
+    const real = transport({ local: host })
+    let checks = 0
+    const deployedOnThird = { ...real, hasCode: async () => ++checks >= 3 }
+    const log = []
+    const opts = { items, project: 'p', local: host, limit: 0, retryWait: 1, codePoll: 1, log: (m) => log.push(m) }
+    // On a branch: sent, not switched, and says why.
+    const branch = await sync({ ...opts, via: { ...real, hasCode: async () => false }, code: { sha: 'b'.repeat(40), onMain: false } })
+    expect(branch).toMatchObject({ uploaded: true, waitingFor: 'b'.repeat(40) })
+    expect(fs.existsSync(path.join(host, 'current'))).toBe(false)
+    expect(log.join('\n')).toMatch(/not on main yet/)
+    // On main: waits until the host has deployed it, then switches (nothing sent again).
+    const res = await sync({ ...opts, via: deployedOnThird, code: { sha: 'a'.repeat(40), onMain: true } })
+    expect(checks).toBe(3)
+    expect(res.files).toBe(2)
+    expect(log.join('\n')).toMatch(/waiting for it/)
+    expect(log.join('\n')).toMatch(/to send: 0 file|has 2 of them/)
+  })
+
   test('batches: in order, about the given size, a big file on its own', async () => {
     const { batches } = await import('../../scripts/host-sync.js')
     const it = (n, size) => ({ rel: n, size })

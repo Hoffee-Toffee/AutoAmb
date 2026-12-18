@@ -22,6 +22,8 @@
  *   --repo <dir>        the host's checkout (default ~/AutoAmb)
  *   --keep <n>          releases kept on the host (default 3; never one a running stream reads)
  *   --local <dir>       a folder on this machine plays the host's library folder (to try it out)
+ *   --any-code          switch even if the host doesn't run the code this was made with (it
+ *                       waits for main's, up to 30 min; for a branch's, it sends without switching)
  *   --force             send even when a layer uses a file that isn't on this machine (it is left out)
  *
  * What it sends: the project's config (content releases), the files the layers use (as host-bundle),
@@ -37,7 +39,7 @@
  * whose answer was lost is checked rather than redone. Nothing is sent while a layer uses a file
  * that is missing here, unless --force. No rsync needed (this PC has none).
  */
-import { spawn } from 'child_process'
+import { execFileSync, spawn } from 'child_process'
 import { createHash } from 'crypto'
 import fs from 'fs'
 import path from 'path'
@@ -76,7 +78,7 @@ function run(cmd, args, input = null) {
  * The host, over ssh, or a local folder standing in for it (`local`): run host-release there,
  * write a file, append to one. Paths are inside the library folder.
  */
-export function transport({ host = null, local = null, root = '~/autoamb-library' }) {
+export function transport({ host = null, local = null, root = '~/autoamb-library', repo = '~/AutoAmb' }) {
   if (local) {
     const dir = path.resolve(local)
     const at = (rel) => path.join(dir, ...rel.split('/'))
@@ -117,6 +119,17 @@ export function transport({ host = null, local = null, root = '~/autoamb-library
     async append(rel, chunks) {
       const r = await ssh(`mkdir -p "$(dirname ${file(rel)})" && cat >> ${file(rel)}`, chunks)
       if (r.code !== 0) throw new Error(`the upload stopped (ssh exit ${r.code})`)
+    },
+    /** Whether the host's checkout runs commit `sha` (or a later one). */
+    async hasCode(sha) {
+      const r = await ssh(`git -C ${sh(repo)} merge-base --is-ancestor ${q(sha)} HEAD`)
+      if (r.code === 255) throw new Error(`ssh to ${host} failed`)
+      return r.code === 0
+    },
+    /** Starts the host's deploy now (it moves the streams to the new release) instead of within 10 minutes. */
+    async deployNow() {
+      const r = await ssh('sudo -n systemctl start --no-block autoamb-deploy.service')
+      return r.code === 0
     },
   }
 }
@@ -264,8 +277,8 @@ async function sendTar({ t, tarRel, tar, plan, planArgs, rate, progress, log, re
  * Sync: plan on the host, send what's missing (resuming, capped, retried), commit.
  * Returns the host's commit answer (or the plan, with --dry-run / when up to date).
  */
-export async function sync({ items, project, host, local, root = '~/autoamb-library', content = false, seeds = [], repo = '~/AutoAmb', limit = 100, keep = 3, dryRun = false, uploadOnly = false, batchBytes = BATCH_BYTES, retryWait = 15_000, patience = PATIENCE_MS, log = console.log, via = null }) {
-  const t = via ?? transport({ host, local, root })
+export async function sync({ items, project, host, local, root = '~/autoamb-library', content = false, seeds = [], repo = '~/AutoAmb', limit = 100, keep = 3, dryRun = false, uploadOnly = false, code = null, codeWait = 30 * 60_000, codePoll = 60_000, batchBytes = BATCH_BYTES, retryWait = 15_000, patience = PATIENCE_MS, log = console.log, via = null }) {
+  const t = via ?? transport({ host, local, root, repo })
   const step = (what, fn) => retrying(what, fn, { log, retryWait, patience })
   const manifest = { version: MANIFEST_VERSION, project, files: Object.fromEntries(items.map((it) => [it.rel, { size: it.size, id: it.id }])) }
   const hash = manifestHash(manifest)
@@ -311,6 +324,25 @@ export async function sync({ items, project, host, local, root = '~/autoamb-libr
     needed = plan.needed.map((rel) => byRel.get(rel))
   }
 
+  // The host switches only once it runs the code this was made with (code: { sha, onMain }), so
+  // content never goes live on code that can't read it. Code on main reaches the host within 10
+  // minutes (its deploy), so that is waited for; code that isn't on main isn't.
+  if (code && t.hasCode && !uploadOnly) {
+    const short = code.sha.slice(0, 7)
+    const check = () => step("checking the host's code", () => t.hasCode(code.sha))
+    let has = await check()
+    if (!has && code.onMain) {
+      log(`The host doesn't run ${short} yet (it's on main, so it gets it within 10 minutes): waiting for it…`)
+      for (const until = Date.now() + codeWait; !has && Date.now() < until; ) {
+        await sleep(codePoll)
+        has = await check()
+      }
+    }
+    if (!has) {
+      log(`Sent; not switched to it: the host doesn't run the code this was made with (${short}${code.onMain ? '' : ', not on main yet'}). Run again once it does: nothing is sent again.`)
+      return { ...plan, uploaded: true, waitingFor: code.sha }
+    }
+  }
   if (uploadOnly) {
     log(`Sent; not switched to it (--upload-only). Run again without --upload-only to switch: it sends nothing it has.`)
     return { ...plan, uploaded: true }
@@ -336,7 +368,33 @@ export async function sync({ items, project, host, local, root = '~/autoamb-libr
     }
   })
   log(`Release ${res.release} is current: ${res.files} files, ${mb(res.bytes)}${res.pruned.length ? `; removed ${res.pruned.join(', ')}` : ''}`)
+  // The streams move at the host's next deploy run; started now, it builds what the release needs
+  // (the loop) and hands over without the wait. A failure only means the 10-minute timer does it.
+  if (t.deployNow) {
+    const started = await t.deployNow().catch(() => false)
+    log(started ? 'The host is moving its streams to it now (builds the loop first if the picture changed).' : 'The host moves its streams to it within 10 minutes.')
+  }
   return res
+}
+
+/**
+ * The code a release made here needs on the host: { sha, onMain }. If the engine (src/) here is
+ * main's as of where this branch left it, that main commit; if this branch changed it, this commit,
+ * on main or not yet. Null outside git (no check).
+ */
+export function codeNeeded({ cwd = ROOT, log = console.log } = {}) {
+  const git = (...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  const ok = (...a) => { try { git(...a); return true } catch { return false } }
+  try {
+    try { git('fetch', '-q', 'origin', 'main') } catch {}
+    const head = git('rev-parse', 'HEAD')
+    if (!ok('diff', '--quiet', 'HEAD', '--', 'src')) log('Note: src/ has changes not committed here; the host runs without them.')
+    const base = git('merge-base', 'HEAD', 'origin/main')
+    if (ok('diff', '--quiet', base, head, '--', 'src')) return { sha: base, onMain: true }
+    return { sha: head, onMain: ok('merge-base', '--is-ancestor', head, 'origin/main') }
+  } catch {
+    return null
+  }
 }
 
 const self = fileURLToPath(import.meta.url)
@@ -365,9 +423,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
     console.error('Fix the layers (or send anyway with --force).')
     process.exit(1)
   }
+  const code = local || process.argv.includes('--any-code') ? null : codeNeeded()
   try {
     const res = await sync({
-      items, project, host, local, content, root,
+      items, project, host, local, content, root, code,
       seeds: content && !local ? ['~/autoamb-library/current', '~/autoamb-library'] : [],
       repo: arg('repo', '~/AutoAmb'),
       limit: Number(arg('limit', 100)),
