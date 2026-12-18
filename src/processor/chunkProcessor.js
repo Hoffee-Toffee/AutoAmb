@@ -90,7 +90,9 @@ export function volumeExpression(
     .filter(([a, b]) => b.v !== a.v)
     .map(
       ([a, b]) =>
-        `(${n(b.v - a.v)})*clip((t-${n(a.t)})/${n(b.t - a.t)},0,1)`,
+        // A step at least 0.1 ms long: two points closer than the 4 decimals written
+        // (e.g. a cut's fade start and a stinger's duck) would divide by 0 (NaN samples).
+        `(${n(b.v - a.v)})*clip((t-${n(a.t)})/${n(Math.max(1e-4, b.t - a.t))},0,1)`,
     )
   return [n(segments[0][0].v), ...terms].join('+')
 }

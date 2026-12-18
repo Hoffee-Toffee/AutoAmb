@@ -73,6 +73,7 @@ export const FIELDS = {
     pitch: ['evenness', 'ends', 'energy'],
     transition: ['comings'],
     onCut: ['comings'],
+    overMusic: ['level', 'comings'],
     trigger: ['comings'],
     wholeFiles: ['joins', 'comings'],
     startAt: ['ends', 'joins', 'comings'],

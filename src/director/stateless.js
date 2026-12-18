@@ -56,6 +56,20 @@ export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'pickRang
 export const CUT_LEAD = 0.25
 
 /**
+ * The longest a stinger may start before its cut (a swell's rise, seconds):
+ * how far ahead cuts are looked for when a layer might be fading under one.
+ */
+export const LEAD_MAX = 10
+
+/**
+ * Under a stinger that rises (a swell), the music it stops holds until this
+ * many seconds before the cut, then fades on an equal-power curve: the swell
+ * is near its loudest by then and covers the fade. Fading over the whole
+ * rise was heard as the music dipping before the stinger.
+ */
+export const UNDER_FADE = 1
+
+/**
  * A layer's intensity at a global level g (V2, before buildIn and the 0–2
  * clamp): rest + follow × (g − rest), from its `intensityRange`.
  */
@@ -64,7 +78,22 @@ export const followIntensity = (l, g) => {
   return rest + (l?.follow ?? 1) * (g - rest)
 }
 
-export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
+/**
+ * hooks.cutPlan(cut): what the soundscape plays at a cut (it knows the files),
+ * { layer, set, file, lead, fade? } or null. lead: how many seconds before the cut
+ * the stinger starts, so its loudest moment lands on the cut (a swell rises
+ * for seconds, a hit is loud at once). The layers the cut stops fade out
+ * over the end of that rise (CUT_LEAD to UNDER_FADE seconds; `fade`,
+ * if given: how long the stinger is already loud before the cut).
+ * Without the hook: stingers start on the cut, the music fades over CUT_LEAD.
+ */
+export function createDirector(layers, directorConfig = {}, seed = 'autoamb', hooks = {}) {
+  const cutPlan = hooks.cutPlan ?? (() => null)
+  /** How long the music fades before a cut: the end of the stinger's rise, CUT_LEAD to UNDER_FADE. */
+  const fadeLead = (c) => {
+    const p = cutPlan(c)
+    return Math.min(UNDER_FADE, Math.max(CUT_LEAD, p?.fade ?? p?.lead ?? 0))
+  }
   // Trigger layers (`trigger: 'cut'`, e.g. stingers) are never picked for a
   // lane: they play one sound when something happens (see triggerActivations).
   const triggered = Object.keys(layers).filter((name) => layers[name].trigger)
@@ -1058,18 +1087,23 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     // already stopped by an earlier cut. A stinger over near-silence sounds
     // like it came from nowhere.
     const audible = directorConfig.global?.highs?.cut?.audible ?? 0.6
-    return global.cutsInRange(t0, t1).filter((c) =>
-      stoppers.some((n) => presenceAt(n, c.time - CUT_LEAD - 1e-3) * Math.min(1, intensityAt(n, c.time - CUT_LEAD - 1e-3)) >= audible),
-    )
+    return global.cutsInRange(t0, t1).filter((c) => {
+      const before = c.time - fadeLead(c) - 1e-3
+      return stoppers.some((n) => presenceAt(n, before) * Math.min(1, intensityAt(n, before)) >= audible)
+    })
   }
 
   function triggerActivations(t0, t1) {
     if (!triggered.length) return []
     const out = []
-    for (const c of cutsInRange(t0 - TRIGGER_WINDOW, t1)) {
+    // A stinger can start up to LEAD_MAX before its cut (a swell, landing on it).
+    for (const c of cutsInRange(t0 - TRIGGER_WINDOW, t1 + LEAD_MAX)) {
+      const plan = cutPlan(c)
       for (const layer of triggered) {
         if (layers[layer].trigger !== 'cut') continue
-        const a = { id: `cut${c.slot}`, layer, lane: -1, activationTime: c.time, retirement: c.time + TRIGGER_WINDOW, duration: TRIGGER_WINDOW, cutLevel: c.level }
+        const own = plan?.layer === layer ? plan : null
+        const start = c.time - (own?.lead ?? 0)
+        const a = { id: `cut${c.slot}`, layer, lane: -1, activationTime: start, retirement: c.time + TRIGGER_WINDOW, duration: c.time + TRIGGER_WINDOW - start, cutLevel: c.level, cutTime: c.time, cutSlot: c.slot, ...(own ? { set: own.set, file: own.file } : {}) }
         if (a.activationTime < t1 && a.retirement > t0) out.push(a)
       }
     }
@@ -1156,13 +1190,18 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     // whole files that fit).
     if (layers[layer]?.trigger || layers[layer]?.wholeFiles) return 1
     let p = presenceBeforeCut(a, t, noFadeOut)
-    // onCut 'stop': fades out over the CUT_LEAD seconds before a cut in the
-    // activation, silent from the cut for the rest of it.
+    // onCut 'stop': fades out before a cut in the activation (over CUT_LEAD,
+    // or under the end of a stinger's rise: fadeLead), silent from the cut for the rest of it.
     if (onCut(layer) === 'stop' && p > 0) {
-      const cut = global.cutsInRange(a.activationTime + CUT_LEAD, t + CUT_LEAD + 1e-9)[0]
+      const cut = global.cutsInRange(a.activationTime + CUT_LEAD, t + LEAD_MAX + 1e-9)[0]
       if (cut) {
-        const from = cut.time - CUT_LEAD
-        p = t >= cut.time - 1e-6 ? 0 : t <= from ? p : p * Math.max(0, (cut.time - t) / CUT_LEAD)
+        const lead = fadeLead(cut)
+        const from = cut.time - lead
+        // Equal power under a swell: stays near full, drops at the end
+        // (linear for a plain CUT_LEAD fade, as before).
+        const x = Math.max(0, (cut.time - t) / lead)
+        const shape = lead > CUT_LEAD ? Math.sin((Math.PI / 2) * x) : x
+        p = t >= cut.time - 1e-6 ? 0 : t <= from ? p : p * shape
       }
     }
     return p
@@ -1189,6 +1228,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb') {
     globalAt: (t) => (v2 ? global.at(t) : null),
     highsInRange: global.highsInRange,
     cutsInRange,
+    fadeLead,
     fadesOf,
     choicesInRange,
     tagHolders,

@@ -179,7 +179,12 @@ describe('set actions', async () => {
   const { compileLayer } = await import('../../src/project/compile.js')
   const { weightAt } = await import('../../src/utils/intensity.js')
   const onAt = (l) => (at) => Object.keys(l.sets).filter((s) => weightAt(compileLayer(l), s, at) > 0)
-  const stinger = layers.stinger
+  // Its own fixture: the real stinger layer is edited in the Studio.
+  const stinger = {
+    tags: [], volume: 1, trigger: 'cut',
+    sets: { small: { files: ['sfx/s1.ogg', 'sfx/s2.ogg'] }, medium: { files: ['sfx/m1.ogg', 'sfx/m2.ogg', 'sfx/m3.ogg'] }, large: { files: ['sfx/l1.ogg', 'sfx/l2.ogg'] } },
+    intensity: [{ at: 0, volume: 1, on: ['small', 'medium'] }, { at: 1.85, volume: 1, on: ['large'] }],
+  }
 
   test('deleting the small stingers removes it from every point, and the layer still saves', () => {
     const l = S.deleteSet(stinger, 'small')

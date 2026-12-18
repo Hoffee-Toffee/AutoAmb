@@ -685,7 +685,7 @@
         "stop"
       ],
       "default": "ease",
-      "description": "What the layer does when a high ends in a cut (director: global > highs > cut). 'ease': falls quickly over the cut's ease time (e.g. heartbeat, breath). 'instant': drops at once with the global level. 'stop': goes silent within 0.3 s and stays silent for the rest of its activation (music); a cut only fires stingers when it stops something.",
+      "description": "What the layer does when a high ends in a cut (director: global > highs > cut). 'ease': falls quickly over the cut's ease time (e.g. heartbeat, breath). 'instant': drops at once with the global level. 'stop': fades out just before the cut (over 0.25 s, or under a stinger's rise so the stinger's loudest moment lands as the music goes) and stays silent for the rest of its activation (music); a cut only fires stingers when it stops something.",
       "x-label": "On a cut",
       "x-level": "more",
       "x-section": "When it plays",
@@ -711,6 +711,22 @@
       "x-help": "Plays one sound each time a cut stops the music (stingers). Never picked otherwise.",
       "x-level": "more",
       "x-section": "When it plays"
+    },
+    "overMusic": {
+      "type": "number",
+      "minimum": -12,
+      "maximum": 12,
+      "description": "Stingers (trigger 'cut'): how much louder, in dB, the stinger's loudest moment is than the music it ends was just before it began to fade. A quiet passage then gets a quiet sting, a loud one a big one (kept within -24 to +6 dB of the stinger's own level). Not set: the stinger plays at its own level.",
+      "x-label": "Louder than the music by",
+      "x-help": "How much louder the stinger hits than the music it ends (dB). Not set: its own level.",
+      "x-unit": "dB",
+      "x-level": "more",
+      "x-section": "When it plays",
+      "x-when": {
+        "when": [
+          "cut"
+        ]
+      }
     },
     "wholeFiles": {
       "type": "boolean",
