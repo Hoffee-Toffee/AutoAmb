@@ -11,7 +11,8 @@
  *
  * Sending: through ntfy (as the egress and deploy pushes), with ntfy's email forwarding: the message goes to the
  * address in ~/.autoamb/keys.json "report_email" (never printed) and as a push to NTFY_TOPIC
- * (~/.autoamb/egress.env). Without an address it only pushes; without a topic it only prints.
+ * (~/.autoamb/egress.env). Without an address it only pushes; without a topic it only prints. ntfy.sh sends email
+ * only for a signed-in account: keys.json "ntfy_token" (an access token, never printed). Refused email still pushes.
  */
 import { existsSync, readFileSync, writeFileSync } from 'fs'
 import os from 'os'
@@ -71,16 +72,27 @@ if (!topic) {
   console.log(`report: no NTFY_TOPIC, so not sent (kept in ~/.autoamb/report-last.txt)`)
   process.exit(0)
 }
-const email = readJson(path.join(STATE_DIR, 'keys.json'), {}).report_email
+const keys = readJson(path.join(STATE_DIR, 'keys.json'), {})
+const email = keys.report_email
 const headers = { Title: title, Tags: 'bar_chart' }
+if (typeof keys.ntfy_token === 'string' && keys.ntfy_token) headers.Authorization = `Bearer ${keys.ntfy_token}`
 if (typeof email === 'string' && email.includes('@')) headers.Email = email
+const send = (h) => fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body, headers: h, signal: AbortSignal.timeout(30_000) })
 try {
-  const r = await fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body, headers, signal: AbortSignal.timeout(30_000) })
+  let r = await send(headers)
+  let note = headers.Email ? ' (push and email)' : ' (push only: no report_email in keys.json)'
+  if (!r.ok && headers.Email && r.status === 400) {
+    // ntfy.sh: email needs a signed-in account (ntfy_token); push without it rather than not at all.
+    const why = ((await r.json().catch(() => ({}))).error ?? '').slice(0, 120)
+    const { Email, ...rest } = headers
+    r = await send(rest)
+    note = ` (push only: email refused${why ? `, "${why}"` : ''}${headers.Authorization ? '' : '; add ntfy_token to keys.json'})`
+  }
   if (!r.ok) {
     console.error(`report: sending failed (HTTP ${r.status})`)
     process.exit(1)
   }
-  console.log(`report: sent${headers.Email ? ' (push and email)' : ' (push only: no report_email in keys.json)'}`)
+  console.log(`report: sent${note}`)
 } catch (e) {
   console.error(`report: sending failed (${e.name === 'TimeoutError' ? 'timed out' : 'network error'})`)
   process.exit(1)
