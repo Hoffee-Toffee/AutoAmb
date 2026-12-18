@@ -111,6 +111,23 @@ function checkProcess(s, last, now) {
   return out
 }
 
+/**
+ * What YouTube says of a stream's video that a copyright claim or a wrong setting would change (claims
+ * themselves aren't in the API for a channel like ours; YouTube emails them): its privacy, the
+ * countries it's blocked in, a rejection, made for kids, embeddable.
+ */
+function videoChecks(x) {
+  const r = x.contentDetails?.regionRestriction
+  return {
+    privacy: x.status?.privacyStatus ?? null,
+    blocked: r?.blocked?.length ?? 0,
+    onlyIn: r?.allowed ? r.allowed.length : null,
+    rejected: x.status?.uploadStatus === 'rejected' ? x.status.rejectionReason ?? 'rejected' : null,
+    kids: x.status?.madeForKids ?? null,
+    embeddable: x.status?.embeddable ?? null,
+  }
+}
+
 /** YouTube's view of each stream, by id: { status, health } (cached YOUTUBE_EVERY_S), or null if it can't say. */
 async function youtubeView(ids, cache, now) {
   if (cache?.at && now - cache.at < YOUTUBE_EVERY_S) return cache
@@ -135,10 +152,10 @@ async function youtubeView(ids, cache, now) {
       const b = await yt.call('GET', 'liveBroadcasts', { part: 'id,contentDetails', broadcastStatus: 'active', broadcastType: 'all', maxResults: 50 })
       const idOfVideo = new Map(b.items.map((x) => [x.id, idOfKey.get(keyOfStream.get(x.contentDetails?.boundStreamId))]).filter(([, id]) => id))
       if (idOfVideo.size) {
-        const v = await yt.call('GET', 'videos', { part: 'statistics,liveStreamingDetails', id: [...idOfVideo.keys()].join(',') })
+        const v = await yt.call('GET', 'videos', { part: 'statistics,liveStreamingDetails,status,contentDetails', id: [...idOfVideo.keys()].join(',') })
         for (const x of v.items) {
           const id = idOfVideo.get(x.id)
-          Object.assign(view[id], { video: x.id, viewers: n0(x.liveStreamingDetails?.concurrentViewers) ?? 0, views: n0(x.statistics?.viewCount), likes: n0(x.statistics?.likeCount) })
+          Object.assign(view[id], { video: x.id, viewers: n0(x.liveStreamingDetails?.concurrentViewers) ?? 0, views: n0(x.statistics?.viewCount), likes: n0(x.statistics?.likeCount), checks: videoChecks(x) })
         }
       }
       const c = await yt.call('GET', 'channels', { part: 'statistics', mine: true })

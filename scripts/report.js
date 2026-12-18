@@ -7,6 +7,7 @@
  *   node scripts/report.js             build it, send it, keep it in ~/.autoamb/report-last.txt
  *   node scripts/report.js --dry-run   build it and print it, send nothing
  *   node scripts/report.js --days 1    a shorter window (ending now)
+ *   node scripts/report.js --test      send it with "Test:" in the title (not kept as the last report)
  *
  * Sending: through ntfy (as the egress and deploy pushes), with ntfy's email forwarding: the message goes to the
  * address in ~/.autoamb/keys.json "report_email" (never printed) and as a push to NTFY_TOPIC
@@ -54,13 +55,14 @@ const monthEnd = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 1000
 
 const summary = summarise(samples, from, to)
 const body = samples.length ? renderReport(summary, { names, monthEnd }) : `No samples in ${METRICS_DIR} for the last ${days} days: is the heartbeat running?\n`
-const title = `AutoAmb: the week to ${new Date(to * 1000).toLocaleDateString('en-NZ', { timeZone: 'Pacific/Auckland', weekday: 'short', day: 'numeric', month: 'short' })}`
+const test = process.argv.includes('--test')
+const title = `${test ? 'Test: ' : ''}AutoAmb: the week to ${new Date(to * 1000).toLocaleDateString('en-NZ', { timeZone: 'Pacific/Auckland', weekday: 'short', day: 'numeric', month: 'short' })}`
 
 if (dryRun) {
   process.stdout.write(`${title}\n\n${body}`)
   process.exit(0)
 }
-writeFileSync(path.join(STATE_DIR, 'report-last.txt'), `${title}\n\n${body}`)
+if (!test) writeFileSync(path.join(STATE_DIR, 'report-last.txt'), `${title}\n\n${body}`)
 
 const topic = process.env.NTFY_TOPIC
 if (!topic) {

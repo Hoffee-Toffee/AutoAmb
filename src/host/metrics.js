@@ -3,7 +3,8 @@
 //
 // A sample is one line of JSON in ~/.autoamb/metrics/<UTC date>.jsonl:
 //   { t, cpu: { total, idle }, mem: { total, available }, egress: <bytes this month>, subs,
-//     s: { "<project>/<stream>": { ok, pid, underruns, restarts, yt: { status, health, video, viewers, views, likes } } } }
+//     s: { "<project>/<stream>": { ok, pid, underruns, restarts, yt: { status, health, video, viewers, views, likes, checks } } } }
+// checks (heartbeat.js videoChecks): { privacy, blocked, onlyIn, rejected, kids, embeddable }.
 // t is in seconds. cpu holds /proc/stat's counters (jiffies since boot), so two samples give the busy share
 // between them. yt is only there when YouTube was asked (every 5 min); a stream's ok is the heartbeat's verdict.
 
@@ -68,6 +69,8 @@ export function summarise(samples, from, to) {
     let cur = null // the current down spell
     const viewers = []
     const counts = new Map() // video → { first, last } of views / likes
+    let checks = null // the latest
+    const flagged = new Set() // every problem the checks showed this week
     for (let i = 0; i < xs.length; i++) {
       const x = xs[i]
       const v = x.s?.[id]
@@ -94,6 +97,10 @@ export function summarise(samples, from, to) {
       prev = v
       const yt = v.yt
       if (yt && typeof yt.viewers === 'number') viewers.push({ t: x.t, n: yt.viewers })
+      if (yt?.checks) {
+        checks = yt.checks
+        for (const p of checkProblems(yt.checks)) flagged.add(p)
+      }
       if (yt?.video) {
         const c = counts.get(yt.video) ?? { first: yt, last: yt }
         c.last = yt
@@ -114,6 +121,8 @@ export function summarise(samples, from, to) {
       viewers: viewers.length ? { average: sum(viewers.map((v) => v.n)) / viewers.length, peak: peak.n, peakAt: peak.t } : null,
       views: counts.size ? gain('views') : null,
       likes: counts.size ? gain('likes') : null,
+      checks,
+      flagged: [...flagged],
     }
   }
   // The box: CPU busy share between samples, memory in use, egress sent.
@@ -147,6 +156,17 @@ export function summarise(samples, from, to) {
     },
     subs: subs.length ? { now: subs.at(-1).subs, gained: subs.at(-1).subs - subs[0].subs } : null,
   }
+}
+
+/** What's wrong in a video's checks (heartbeat.js videoChecks), in words; [] if nothing. */
+export function checkProblems(c) {
+  const out = []
+  if (c.rejected) out.push(`rejected by YouTube (${c.rejected})`)
+  if (c.blocked) out.push(`blocked in ${c.blocked} countr${c.blocked > 1 ? 'ies' : 'y'} (likely a copyright claim)`)
+  if (c.onlyIn !== null && c.onlyIn !== undefined) out.push(`only allowed in ${c.onlyIn} countr${c.onlyIn === 1 ? 'y' : 'ies'} (likely a copyright claim)`)
+  if (c.kids) out.push('marked made for kids (chat and comments are off)')
+  if (c.embeddable === false) out.push("can't be embedded")
+  return out
 }
 
 const TZ = 'Pacific/Auckland'
@@ -183,6 +203,12 @@ export function renderReport(sum_, { names = {}, egressCap = 10e12, monthEnd = n
     if (s.viewers) lines.push(`  Viewers ${s.viewers.average.toFixed(1)} on average, peak ${s.viewers.peak} (${day(s.viewers.peakAt)} ${clock(s.viewers.peakAt)})`)
     else lines.push('  Viewers: no numbers from YouTube')
     if (s.views !== null) lines.push(`  Views +${s.views}, likes +${s.likes}`)
+    if (s.checks) {
+      const now = checkProblems(s.checks)
+      const gone = (s.flagged ?? []).filter((p) => !now.includes(p))
+      lines.push(`  YouTube checks: ${s.checks.privacy ?? '?'}, ${now.length ? now.join('; ') : 'no blocks or rejections'}`)
+      if (gone.length) lines.push(`    earlier this week: ${gone.join('; ')}`)
+    } else lines.push('  YouTube checks: no numbers from YouTube')
     lines.push('')
   }
   lines.push('Box')
@@ -196,5 +222,6 @@ export function renderReport(sum_, { names = {}, egressCap = 10e12, monthEnd = n
     lines.push(`  Oracle: $0 expected (Always Free)${forecast > egressCap ? ' — but data out is heading over the free amount' : ''}`)
   }
   if (subs) lines.push('', `Channel: ${subs.now} subscribers (${subs.gained >= 0 ? '+' : ''}${subs.gained} this week)`)
+  lines.push('', 'Copyright claims are emailed by YouTube and listed in YouTube Studio (they are not in its API); a block or rejection above is what a claim would do to a stream.')
   return lines.join('\n') + '\n'
 }

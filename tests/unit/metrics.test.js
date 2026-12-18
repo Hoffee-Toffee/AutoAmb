@@ -106,5 +106,20 @@ describe('metrics: the report', () => {
     expect(text).toContain('Memory 2.0 GB on average, peak 2.0 GB of 12.0 GB')
     expect(text).toMatch(/Data out: 101 GB this week; 102 GB so far this month/)
     expect(text).toContain('Channel: 12 subscribers (+2 this week)')
+    expect(text).toContain('YouTube checks: no numbers from YouTube')
+  })
+
+  test('YouTube checks: the latest, and a problem from earlier in the week', () => {
+    const ok = { privacy: 'unlisted', blocked: 0, onlyIn: null, rejected: null, kids: false, embeddable: true }
+    const yt = { 0: { video: 'a', checks: ok }, 5: { video: 'a', checks: { ...ok, blocked: 3 } }, 10: { video: 'a', checks: ok } }
+    const xs = run(15, (i) => ({ ok: true, pid: 1, ...(yt[i] ? { yt: yt[i] } : {}) }))
+    const sum = summarise(xs, T0, T0 + 900)
+    expect(sum.streams['deadspace/debug'].flagged).toEqual(['blocked in 3 countries (likely a copyright claim)'])
+    const text = renderReport(sum)
+    expect(text).toContain('YouTube checks: unlisted, no blocks or rejections')
+    expect(text).toContain('earlier this week: blocked in 3 countries (likely a copyright claim)')
+    expect(text).toContain('Copyright claims are emailed by YouTube')
+    const bad = renderReport(summarise(run(2, () => ({ ok: true, pid: 1, yt: { video: 'a', checks: { ...ok, kids: true, rejected: 'copyright' } } })), T0, T0 + 120))
+    expect(bad).toContain('YouTube checks: unlisted, rejected by YouTube (copyright); marked made for kids')
   })
 })
