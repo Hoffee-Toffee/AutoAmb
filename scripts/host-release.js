@@ -18,7 +18,8 @@
  *   releases/.new-<hash>/   a release being made: kept, so an interrupted sync carries on
  *   current -> releases/<id>  the release in use (a library release: autoamb.local.json points at
  *                           <root>/current/audio)
- *   incoming/<hash>.tar     the changed files as they arrive (appended to, so an upload resumes)
+ *   incoming/<name>.tar     a batch of files as it arrives (appended to, so an upload resumes)
+ *   store/<size>-<id>       files received (receive), kept by content until a release holds them
  * Unchanged files are hard links to the same file in an older release (or the hand-unpacked
  * <root>/audio, cache, fonts of a host-bundle, or the same path under a --seed folder, e.g. another
  * root's current release), so a release costs only the disk of what changed.
@@ -30,6 +31,8 @@
  *                                [--runs <dir>] [--keep 3]
  *       unpack what was sent, check every file, switch `current` (atomically), copy the cache
  *       into the project and the fonts to ~/.fonts, prune old releases
+ *   node host-release.mjs receive --manifest <file> --tar <file>   unpack an uploaded batch into store/,
+ *                                     kept by content, so any later release can link it
  *   node host-release.mjs discard --tar <file>        drop a broken upload
  *   (all take --root <dir>; relative file paths are inside it; answers are JSON on stdout)
  *
@@ -271,6 +274,9 @@ export function listReleases(root) {
 }
 
 const partialDir = (root, hash) => path.join(releasesDir(root), `.new-${hash}`)
+/** Files received but not yet in a release, by content: store/<size>-<id>. */
+export const storeDir = (root) => path.join(root, 'store')
+const storeKey = (size, id) => `${size}-${id}`
 const sizeOf = (file) => {
   try {
     const st = fs.statSync(file)
@@ -295,6 +301,14 @@ export function plan(root, manifest, { seeds = [] } = {}) {
   // Every file we have, by content: the current release first, then the others.
   const releases = listReleases(root).sort((a, b) => (a.name === cur?.name ? -1 : b.name === cur?.name ? 1 : 0))
   const byContent = new Map()
+  // Files that arrived in earlier uploads (receive), whatever release they were sent for.
+  const store = storeDir(root)
+  if (fs.existsSync(store)) {
+    for (const n of fs.readdirSync(store)) {
+      const m = /^(\d+)-([0-9a-f]+)$/.exec(n)
+      if (m) byContent.set(`${m[1]}:${m[2]}`, path.join(store, n))
+    }
+  }
   for (const r of releases) {
     for (const [rel, f] of Object.entries(r.manifest?.files ?? {})) {
       const key = `${f.size}:${f.id}`
@@ -422,6 +436,65 @@ function copyInto(from, to) {
 }
 
 /**
+ * Unpack an uploaded batch (a tar of whole files) into the store, each kept by its content, so a
+ * later release finds it whatever else changed. A file whose content doesn't match the manifest is
+ * dropped (sent again). The tar is removed. Returns { stored, dropped }.
+ */
+export function receive(root, manifest, tar) {
+  // Already received (a repeat after a dropped answer): nothing to do.
+  if (!tar || !fs.existsSync(tar)) return { stored: 0, dropped: [] }
+  const store = storeDir(root)
+  const tmp = path.join(store, `.in-${process.pid}`)
+  fs.rmSync(tmp, { recursive: true, force: true })
+  fs.mkdirSync(tmp, { recursive: true })
+  let stored = 0
+  const dropped = []
+  try {
+    const got = untar(tar, tmp, (rel) => rel in manifest.files)
+    for (const { rel } of got) {
+      const f = manifest.files[rel]
+      const file = path.join(tmp, ...rel.split('/'))
+      const size = sizeOf(file)
+      if (size !== f.size || fileId(rel, file, size) !== f.id) {
+        dropped.push(rel)
+        continue
+      }
+      const dest = path.join(store, storeKey(f.size, f.id))
+      if (sizeOf(dest) === f.size) continue
+      fs.renameSync(file, dest)
+      stored++
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+    fs.rmSync(tar, { force: true })
+  }
+  return { stored, dropped }
+}
+
+/** Remove stored files a release now holds (hard links: the release keeps them), and any older than `days`. */
+export function pruneStore(root, { days = 14, now = Date.now() } = {}) {
+  const store = storeDir(root)
+  if (!fs.existsSync(store)) return 0
+  const held = new Set()
+  for (const r of listReleases(root)) for (const f of Object.values(r.manifest?.files ?? {})) held.add(storeKey(f.size, f.id))
+  let n = 0
+  for (const name of fs.readdirSync(store)) {
+    const file = path.join(store, name)
+    let st
+    try {
+      st = fs.statSync(file)
+    } catch {
+      continue
+    }
+    if (held.has(name) || now - st.mtimeMs > days * 86400e3) {
+      fs.rmSync(file, { recursive: true, force: true })
+      n++
+    }
+  }
+  return n
+}
+
+/**
  * Finish the release for `manifest`: unpack the upload (if any), check every file's size and
  * id, then switch `current` to it, copy its cache and fonts where they're read, and prune.
  * Throws (removing the bad files, so the next sync sends them again) if anything is wrong.
@@ -452,6 +525,7 @@ export function commit(root, manifest, { tar = null, cache = null, fonts = null,
   const cacheFiles = cache ? copyInto(path.join(final, 'cache'), cache) : 0
   const fontFiles = fonts ? copyInto(path.join(final, 'fonts'), fonts) : 0
   const pruned = prune(root, { keep, runs })
+  pruneStore(root)
   return { release: name, files: Object.keys(manifest.files).length, bytes, unpacked: unpacked.length, cacheFiles, fontFiles, pruned }
 }
 
@@ -479,12 +553,13 @@ function main(argv) {
   }
   if (cmd === 'commit')
     return done(commit(root, manifest(), { tar: inRoot(opt('tar')), cache: inRoot(opt('cache')), fonts: inRoot(opt('fonts')), runs: inRoot(opt('runs')), keep: parseInt(opt('keep', '3'), 10) }))
+  if (cmd === 'receive') return receive(root, manifest(), inRoot(opt('tar')))
   if (cmd === 'discard') {
     fs.rmSync(inRoot(opt('tar')), { force: true })
     return { discarded: true }
   }
   if (cmd === 'current') return { release: currentRelease(root)?.name ?? null }
-  throw new Error(`unknown command ${cmd ?? '(none)'}: plan, commit, discard or current`)
+  throw new Error(`unknown command ${cmd ?? '(none)'}: plan, receive, commit, discard or current`)
 }
 
 const self = fileURLToPath(import.meta.url)

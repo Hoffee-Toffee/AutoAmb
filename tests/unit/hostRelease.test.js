@@ -8,7 +8,7 @@ import os from 'os'
 import path from 'path'
 import { fingerprint } from '../../src/utils/library.js'
 import { fileId, tarStream, untar, plan, commit, prune, currentRelease, listReleases, manifestHash } from '../../scripts/host-release.js'
-import { sync } from '../../scripts/host-sync.js'
+import { sync, transport } from '../../scripts/host-sync.js'
 
 let tmp, src, host
 const write = (rel, content) => {
@@ -179,5 +179,72 @@ describe('host-sync against a local folder', () => {
     expect(currentRelease(host).name).not.toBe(before)
     expect(res.files).toBe(2)
     expect(fs.readFileSync(path.join(host, 'current', 'audio', 'c.ogg')).equals(big(60_000, 3))).toBe(true)
+  })
+
+  test('a change after an upload sends only the changed file: received batches are kept by content', async () => {
+    const rel = (f) => item(path.relative(src, f).split(path.sep).join('/'))
+    const audio = [write('audio/a.ogg', big(50_000, 1)), write('audio/b.ogg', big(80_000, 2))].map(rel)
+    const first = [...audio, rel(write('stream.json', '{"v":1}'))]
+    // Small batches: each file is its own, as a big upload's would be.
+    await sync({ items: first, project: 'p', local: host, limit: 0, uploadOnly: true, batchBytes: 1, log: () => {} })
+    expect(fs.readdirSync(path.join(host, 'store'))).toHaveLength(3)
+    // The project changes before the switch (as a font's date did on 18-12).
+    const second = [...audio, rel(write('stream.json', '{"v":2}'))]
+    const log = []
+    const res = await sync({ items: second, project: 'p', local: host, limit: 0, batchBytes: 1, log: (m) => log.push(m) })
+    expect(log.join('\n')).toMatch(/to send: 1 file\(s\)/)
+    expect(res.files).toBe(3)
+    expect(fs.readFileSync(path.join(host, 'current', 'stream.json'), 'utf8')).toBe('{"v":2}')
+    // The store is emptied of what the release now holds.
+    expect(fs.readdirSync(path.join(host, 'store')).filter((n) => !n.startsWith('.'))).toEqual([expect.stringMatching(/^7-/)])
+  })
+
+  test('a host that drops every call once, cuts uploads short and loses the switch\'s answer: the sync still lands', async () => {
+    const rel = (f) => item(path.relative(src, f).split(path.sep).join('/'))
+    const items = [write('audio/a.ogg', big(50_000, 1)), write('audio/b.ogg', big(80_000, 2)), write('stream.json', '{}')].map(rel)
+    const real = transport({ local: host })
+    const seen = new Map()
+    const once = (k) => {
+      const n = (seen.get(k) ?? 0) + 1
+      seen.set(k, n)
+      return n === 1
+    }
+    const down = () => Object.assign(new Error('ssh: connect to host: Connection refused'), { code: 255 })
+    const flaky = {
+      ...real,
+      async write(r, buf) {
+        if (once(`write ${r}`)) throw down()
+        return real.write(r, buf)
+      },
+      async release(args) {
+        if (once(`release ${args[0]}`)) throw down()
+        if (args[0] === 'commit' && once('commit answer')) {
+          await real.release(args) // it switches, but the answer is lost
+          throw down()
+        }
+        return real.release(args)
+      },
+      async append(r, chunks) {
+        if (!once(`append ${r}`)) return real.append(r, chunks)
+        // Half of it arrives, then the connection drops.
+        const all = []
+        for await (const c of chunks) all.push(c)
+        const buf = Buffer.concat(all)
+        await real.append(r, [buf.subarray(0, buf.length >> 1)])
+        throw down()
+      },
+    }
+    const log = []
+    const res = await sync({ items, project: 'p', local: host, via: flaky, limit: 0, batchBytes: 60_000, retryWait: 1, log: (m) => log.push(m) })
+    expect(log.join('\n')).toMatch(/trying again/)
+    expect(res.files).toBe(3)
+    expect(fs.readFileSync(path.join(host, 'current', 'audio', 'b.ogg')).equals(big(80_000, 2))).toBe(true)
+    expect(currentRelease(host).manifest.files['stream.json']).toBeTruthy()
+  })
+
+  test('batches: in order, about the given size, a big file on its own', async () => {
+    const { batches } = await import('../../scripts/host-sync.js')
+    const it = (n, size) => ({ rel: n, size })
+    expect(batches([it('a', 5), it('b', 5), it('c', 20), it('d', 1)], 10).map((b) => b.map((x) => x.rel))).toEqual([['a', 'b'], ['c'], ['d']])
   })
 })
