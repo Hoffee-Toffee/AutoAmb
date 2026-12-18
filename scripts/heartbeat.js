@@ -18,6 +18,10 @@
  *   - its underruns didn't go up since the last run (the same process);
  *   - YouTube (checked every 5 min, one call for all streams): the stream is active and its health isn't bad
  *     or noData. If the YouTube call itself fails (network, quota), that alone doesn't stop the ping.
+ * Off air (no process, stale status, YouTube not active or noData) stops the ping at once. Rough but on air
+ * (underruns going up, YouTube's health "bad": a few seconds' send stall to YouTube, which the stream rides out)
+ * stops it only after ROUGH_GRACE_S (default 600 s) of it without a break, so a blip isn't an alert; the
+ * metrics still count it for the weekly report.
  * The last result is kept in ~/.autoamb/heartbeat.json (the Studio's box card can show it).
  *
  * Each run also writes a sample for the weekly report (scripts/report.js, src/host/metrics.js) to
@@ -190,6 +194,19 @@ if (yt.view) {
 }
 if (!list.length) problems['(host)'] = ['no stream enabled']
 
+// Rough but on air (underruns, YouTube health "bad") counts only after ROUGH_GRACE_S of it without a break.
+const ROUGH_GRACE_S = Number(process.env.ROUGH_GRACE_S ?? 600)
+const isRough = (p) => /^underruns /.test(p) || /^YouTube: active, bad$/.test(p)
+const roughSince = {}
+const rough = []
+for (const [id, p] of Object.entries(problems)) {
+  if (!p.every(isRough)) continue
+  roughSince[id] = prev.roughSince?.[id] ?? now
+  if (now - roughSince[id] < ROUGH_GRACE_S) {
+    rough.push(`${id}: ${p.join('; ')} (rough for ${Math.round((now - roughSince[id]) / 60)} min, on air)`)
+    delete problems[id]
+  } else problems[id] = [...p, `rough for ${Math.round((now - roughSince[id]) / 60)} min`]
+}
 const healthy = Object.keys(problems).length === 0
 /** The ping URL with its key filled in, or null. */
 function pingUrl() {
@@ -216,7 +233,7 @@ if (healthy && due && url && !dryRun) {
 }
 
 const summary = healthy
-  ? `ok: ${list.map((s) => s.id).join(', ')}${pinged ? ', pinged' : !due ? '' : url && !dryRun ? `, ping failed (${pingError})` : ' (no ping: ' + (dryRun ? 'dry run' : 'no HEARTBEAT_URL or heartbeat_key') + ')'}`
+  ? `ok: ${list.map((s) => s.id).join(', ')}${pinged ? ', pinged' : !due ? '' : url && !dryRun ? `, ping failed (${pingError})` : ' (no ping: ' + (dryRun ? 'dry run' : 'no HEARTBEAT_URL or heartbeat_key') + ')'}${rough.length ? ` | ${rough.join(' | ')}` : ''}`
   : `not pinging: ${Object.entries(problems)
       .map(([id, p]) => `${id}: ${p.join('; ')}`)
       .join(' | ')}`
@@ -228,7 +245,7 @@ function writeSample() {
   for (const st of list) {
     const status = readJson(path.join(st.runDir, 'status.json'), {})
     const restarts = st.units.reduce((a, u) => a + (Number(show(u, 'NRestarts')) || 0), 0)
-    const e = { ok: !problems[st.id], pid: status.pid ?? null, underruns: status.underruns ?? 0, restarts }
+    const e = { ok: !problems[st.id], rough: !!roughSince[st.id], pid: status.pid ?? null, underruns: status.underruns ?? 0, restarts }
     const v = yt.at === now ? yt.view?.[st.id] : null // only fresh numbers, so each is counted once
     if (v) e.yt = v
     s[st.id] = e
@@ -256,5 +273,5 @@ if (!dryRun) {
   } catch (e) {
     console.error(`heartbeat: couldn't write the metrics sample (${e.message})`)
   }
-  writeFileSync(STATE, JSON.stringify({ at: now, healthy, pinged, lastPing: pinged ? now : lastPing, lastBad, problems, streams: list.map((s) => s.id), last, youtube: yt }, null, 2) + '\n')
+  writeFileSync(STATE, JSON.stringify({ at: now, healthy, pinged, lastPing: pinged ? now : lastPing, lastBad, problems, roughSince, rough, streams: list.map((s) => s.id), last, youtube: yt }, null, 2) + '\n')
 }
