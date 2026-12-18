@@ -43,6 +43,7 @@ case $cmd in
     streams
     free -h | awk 'NR==2{print "memory: " $3 " used of " $2 ", " $7 " available"}'
     df -h / | awk 'NR==2{print "disk: " $3 " used of " $2 " (" $5 ")"}'
+    df -h /dev/shm | awk 'NR==2{print "memory files (/dev/shm, the decode cache): " $3 " used of " $2 " (" $5 ")"}'
     egress
     heartbeat_state
     [ -f /run/reboot-required ] && echo "reboot pending for: $(tr '\n' ' ' </run/reboot-required.pkgs 2>/dev/null)"
