@@ -86,6 +86,9 @@ other() {
   local s; s=$(slot_of "$1")
   if [[ $s == *:b ]]; then echo "autoamb-stream@${s%:b}.service"; else echo "autoamb-stream@$s:b.service"; fi
 }
+# Whether stream $1 (a unit) is meant to run: one of its slots starts at boot. A stream being taken off
+# (youtube-broadcast forget, or stopped by hand) has both disabled first, and is left alone.
+wanted() { systemctl is-enabled -q "$1" 2>/dev/null || systemctl is-enabled -q "$(other "$1")" 2>/dev/null; }
 # The status.json written by the process running unit $1 (its pid = the unit's main pid).
 status_file() {
   local pid f; pid=$(systemctl show -p MainPID --value "$1")
@@ -127,7 +130,11 @@ git fetch -q origin "$BRANCH" || { say "fetch failed (network?), will try again"
 old=$(git rev-parse HEAD)
 new=$(git rev-parse FETCH_HEAD)
 short() { git log -1 --format='%h %s' "$1" | cut -c1-80; }
-running=$(systemctl list-units --type=service --state=running --no-legend --plain 'autoamb-stream@*' | awk '{print $1}')
+running=""
+for u in $(systemctl list-units --type=service --state=running --no-legend --plain 'autoamb-stream@*' | awk '{print $1}'); do
+  if wanted "$u"; then running="$running $u"; else say "leaving $(slot_of "$u") alone: neither slot starts at boot (being stopped?)"; fi
+done
+running=${running# }
 
 # Streams on an older library release than `current` (an audio update: npm run host-sync).
 stale=()
@@ -276,6 +283,8 @@ hand_over() {
 moved=()
 for u in $targets; do
   s=$(slot_of "$u")
+  # Stopped or turned off while the loops were built: left as it is.
+  if ! systemctl is-active -q "$u" || ! wanted "$u"; then say "leaving $s alone: it was stopped or turned off"; continue; fi
   if can_hand_over "$u"; then
     v=$(other "$u")
     say "handing $s over to $(slot_of "$v")"
@@ -286,6 +295,12 @@ for u in $targets; do
       2) touched+=("$u" "$v")
          rollback "$s handed over, but $(slot_of "$v") isn't running" ;;
     esac
+    # Turned off while it was handed over (both slots disabled): the new slot is stopped too.
+    if ! wanted "$u"; then
+      sudo -n systemctl stop "$v"
+      say "$s was turned off during the handover: $(slot_of "$v") stopped too"
+      continue
+    fi
     { sudo -n systemctl enable -q "$v" && sudo -n systemctl disable -q "$u"; } ||
       notify_once "enable-$new-$v" "Couldn't swap which slot starts at boot ($u -> $v); do it by hand."
     u=$v

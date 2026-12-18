@@ -16,8 +16,9 @@ nz() { TZ=Pacific/Auckland date "$@"; }
 journal() { journalctl --no-pager -o short-iso "$@"; }
 streams() {
   for u in $(systemctl list-units --plain --no-legend 'autoamb-stream@*' | awk '{print $1}'); do
-    printf '%-44s %s, since %s, restarts %s\n' "$u" "$(systemctl show -p ActiveState --value "$u")" \
-      "$(nz -d "$(systemctl show -p ActiveEnterTimestamp --value "$u")" '+%d-%m %H:%M')" "$(systemctl show -p NRestarts --value "$u")"
+    printf '%-44s %s, since %s, restarts %s, at boot: %s\n' "$u" "$(systemctl show -p ActiveState --value "$u")" \
+      "$(nz -d "$(systemctl show -p ActiveEnterTimestamp --value "$u")" '+%d-%m %H:%M')" "$(systemctl show -p NRestarts --value "$u")" \
+      "$(systemctl is-enabled "$u" 2>/dev/null || true)"
   done
 }
 heartbeat_state() {
