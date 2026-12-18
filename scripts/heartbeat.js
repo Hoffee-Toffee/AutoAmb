@@ -19,9 +19,14 @@
  *   - YouTube (checked every 5 min, one call for all streams): the stream is active and its health isn't bad
  *     or noData. If the YouTube call itself fails (network, quota), that alone doesn't stop the ping.
  * The last result is kept in ~/.autoamb/heartbeat.json (the Studio's box card can show it).
+ *
+ * Each run also writes a sample for the weekly report (scripts/report.js, src/host/metrics.js) to
+ * ~/.autoamb/metrics/<UTC date>.jsonl: each stream's verdict, process, underruns and restarts, the box's CPU,
+ * memory and data out, and from YouTube (with the 5-minute check) each stream's live viewers, views and likes and
+ * the channel's subscribers. Samples older than KEEP_DAYS are deleted.
  */
 import { execFileSync } from 'child_process'
-import { existsSync, readFileSync, writeFileSync } from 'fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs'
 import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -32,6 +37,8 @@ const STATE = path.join(STATE_DIR, 'heartbeat.json')
 const FRESH_S = 60
 const EVERY_S = Number(process.env.HEARTBEAT_EVERY_S) || 360
 const YOUTUBE_EVERY_S = 300
+const METRICS_DIR = path.join(STATE_DIR, 'metrics')
+const KEEP_DAYS = 60
 const dryRun = process.argv.includes('--dry-run')
 
 const readJson = (f, d = null) => {
@@ -58,6 +65,8 @@ const alive = (pid) => {
   }
 }
 
+/** A number from YouTube's string counts, or null. */
+const n0 = (s) => (s === undefined || s === null ? null : Number(s))
 const { parseSlot, projectId } = await import('../src/stream/slot.js')
 const { defaultProjectDir } = await import('../src/project/load.js')
 const defaultProject = projectId(defaultProjectDir())
@@ -116,7 +125,26 @@ async function youtubeView(ids, cache, now) {
       const st = byKey.get(keyOf(keys[id]))
       view[id] = st ? { status: st.streamStatus, health: st.healthStatus?.status ?? null } : { status: 'no key', health: null }
     }
-    return { at: now, view }
+    // For the weekly report: each live broadcast's viewers, views and likes, and the channel's subscribers.
+    // A failure here only leaves the numbers out; it never changes the verdict.
+    let subs = null
+    try {
+      const yt = youtube()
+      const keyOfStream = new Map(r.items.map((x) => [x.id, x.cdn?.ingestionInfo?.streamName]))
+      const idOfKey = new Map(ids.map((id) => [keyOf(keys[id]), id]))
+      const b = await yt.call('GET', 'liveBroadcasts', { part: 'id,contentDetails', broadcastStatus: 'active', broadcastType: 'all', maxResults: 50 })
+      const idOfVideo = new Map(b.items.map((x) => [x.id, idOfKey.get(keyOfStream.get(x.contentDetails?.boundStreamId))]).filter(([, id]) => id))
+      if (idOfVideo.size) {
+        const v = await yt.call('GET', 'videos', { part: 'statistics,liveStreamingDetails', id: [...idOfVideo.keys()].join(',') })
+        for (const x of v.items) {
+          const id = idOfVideo.get(x.id)
+          Object.assign(view[id], { video: x.id, viewers: n0(x.liveStreamingDetails?.concurrentViewers) ?? 0, views: n0(x.statistics?.viewCount), likes: n0(x.statistics?.likeCount) })
+        }
+      }
+      const c = await yt.call('GET', 'channels', { part: 'statistics', mine: true })
+      subs = n0(c.items?.[0]?.statistics?.subscriberCount)
+    } catch {}
+    return { at: now, view, subs }
   } catch (e) {
     return { at: now, view: null, error: String(e.message ?? e).slice(0, 200) }
   }
@@ -177,6 +205,39 @@ const summary = healthy
       .join(' | ')}`
 console.log(summary + (yt.error ? ` [YouTube check failed: ${yt.error}]` : ''))
 
+/** This run as a sample for the weekly report (src/host/metrics.js), with YouTube's numbers if just asked. */
+function writeSample() {
+  const s = {}
+  for (const st of list) {
+    const status = readJson(path.join(st.runDir, 'status.json'), {})
+    const restarts = st.units.reduce((a, u) => a + (Number(show(u, 'NRestarts')) || 0), 0)
+    const e = { ok: !problems[st.id], pid: status.pid ?? null, underruns: status.underruns ?? 0, restarts }
+    const v = yt.at === now ? yt.view?.[st.id] : null // only fresh numbers, so each is counted once
+    if (v) e.yt = v
+    s[st.id] = e
+  }
+  const read = (f) => {
+    try {
+      return readFileSync(f, 'utf8')
+    } catch {
+      return ''
+    }
+  }
+  const egress = readJson(path.join(STATE_DIR, 'egress.json'))?.total ?? null
+  const line = { t: Math.round(now), s, cpu: metrics.cpuFromStat(read('/proc/stat')), mem: metrics.memFromMeminfo(read('/proc/meminfo')), egress }
+  if (yt.at === now && typeof yt.subs === 'number') line.subs = yt.subs
+  mkdirSync(METRICS_DIR, { recursive: true })
+  appendFileSync(path.join(METRICS_DIR, new Date(now * 1000).toISOString().slice(0, 10) + '.jsonl'), JSON.stringify(line) + '\n')
+  const oldest = new Date((now - KEEP_DAYS * 86400) * 1000).toISOString().slice(0, 10)
+  for (const f of readdirSync(METRICS_DIR)) if (/^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f) && f.slice(0, 10) < oldest) unlinkSync(path.join(METRICS_DIR, f))
+}
+const metrics = await import('../src/host/metrics.js')
+
 if (!dryRun) {
+  try {
+    writeSample()
+  } catch (e) {
+    console.error(`heartbeat: couldn't write the metrics sample (${e.message})`)
+  }
   writeFileSync(STATE, JSON.stringify({ at: now, healthy, pinged, lastPing: pinged ? now : lastPing, lastBad, problems, streams: list.map((s) => s.id), last, youtube: yt }, null, 2) + '\n')
 }

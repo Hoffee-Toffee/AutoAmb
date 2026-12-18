@@ -5,7 +5,7 @@
 # and is only read as words here (never run by a shell). It never prints keys.json or stream keys.
 # New commands come only through a commit on main (the deploy), so each one is reviewed.
 #   box.sh status | streams | logs <project.stream> [lines] | heartbeat [lines] | deploy [lines]
-#          | egress | upgrades | timers | runs <project/stream> | help
+#          | egress | upgrades | timers | runs <project/stream> | report | help
 set -u
 read -r -a w <<<"${SSH_ORIGINAL_COMMAND:-${*:-help}}"
 cmd=${w[0]:-help}
@@ -57,6 +57,7 @@ case $cmd in
     systemctl list-timers --no-legend apt-daily-upgrade.timer autoamb-reboot.timer
     tail -n 5 /var/log/unattended-upgrades/unattended-upgrades.log 2>/dev/null
     [ -f /run/reboot-required ] && echo "reboot pending for: $(tr '\n' ' ' </run/reboot-required.pkgs 2>/dev/null)" || echo "no reboot pending" ;;
+  report) cat "$HOME/.autoamb/report-last.txt" 2>/dev/null || echo "no report yet" ;;
   timers) systemctl list-timers --no-legend 'autoamb-*' apt-daily.timer apt-daily-upgrade.timer ;;
   runs)
     [[ $arg =~ ^[a-z0-9-]+/[a-z0-9-]+$ ]] || { echo "runs <project/stream>, e.g. runs deadspace/debug"; exit 2; }
