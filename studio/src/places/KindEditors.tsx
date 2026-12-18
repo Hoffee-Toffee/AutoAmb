@@ -91,7 +91,7 @@ export function StemLevelsEditor({ layer, onChange, name }: { layer: { stemLevel
         </Group>
         <Button size="compact-xs" variant="subtle" onClick={() => onChange([...rows, { at: Math.min(2, (rows.at(-1)?.at ?? 0) + 0.2), levels: [...(rows.at(-1)?.levels ?? Array.from({ length: n }, (_, j) => (j ? 0 : 0.5)))] }], 'add stem level point')}>+ Point</Button>
       </Group>
-      <Text size="xs" c="dimmed" mb={4}>Each stem's level at points along intensity (× the layer volume); levels blend between points, so a stem at 0 fades in toward its next point. ▶ plays a stem alone along the transport's shape ({SHAPE_LABEL[transportShape]}).</Text>
+      <Text size="xs" c="dimmed" mb={4}>Each stem's level at each intensity. Levels blend between points, so a stem at 0 fades in toward the next one. ▶ plays a stem alone.</Text>
       <Paper withBorder p={6} mb={6}>
         <Group gap="sm" align="flex-end" wrap="wrap">
           <Stack gap={2} style={{ flex: 1, minWidth: 200 }}>
@@ -148,7 +148,7 @@ export function BedTiersEditor({ layer, onChange }: { layer: { tiers?: Tier[]; s
         <Text size="sm" fw={600}>Bed tiers</Text>
         <Button size="compact-xs" variant="subtle" onClick={() => onChange([...tiers, { at: Math.min(2, (tiers.at(-1)?.at ?? 0) + 0.4), set: sets[0], volume: 1 }], 'add tier')}>+ Tier</Button>
       </Group>
-      <Text size="xs" c="dimmed" mb={4}>Each tier is loudest at its point and fades in a straight line to its neighbours' points.</Text>
+      <Text size="xs" c="dimmed" mb={4}>Each tier is loudest at its intensity and fades into its neighbours.</Text>
       <Table fz="xs">
         <Table.Thead><Table.Tr><Table.Th>peak at</Table.Th><Table.Th>set</Table.Th><Table.Th>level</Table.Th><Table.Th /></Table.Tr></Table.Thead>
         <Table.Tbody>

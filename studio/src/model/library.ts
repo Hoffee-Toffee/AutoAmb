@@ -24,7 +24,6 @@ export interface FileInfo {
 export const nameOf = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 export const folderOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 /** The URL a library file plays from. */
-export const audioUrl = (p: string) => `/audio/${p.split('/').map(encodeURIComponent).join('/')}`
 
 /** Facts about listed files, keyed by path (one request for all of them). */
 export function useFileInfo(paths: string[]) {

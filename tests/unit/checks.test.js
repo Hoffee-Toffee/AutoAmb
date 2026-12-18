@@ -71,3 +71,27 @@ describe('layer checks', () => {
     expect(msgs({ ...json, play: 'stems' })).toContain('note: set b: pitch is ignored (stems never change pitch, so they stay aligned)')
   })
 })
+
+describe('stem trims', () => {
+  const stems = (own = {}) => ({
+    play: 'stems',
+    sets: Object.fromEntries(['core1', 'core2', 'buildup'].map((s) => [s, { files: [`m/${s}.ogg`], ...(own[s] ? { fileSettings: { [`m/${s}.ogg`]: own[s] } } : {}) }])),
+  })
+  const lengths = (d) => Object.fromEntries(Object.entries(d).map(([s, n]) => [`m/${s}.ogg`, { ...info(`m/${s}.ogg`), duration: n }]))
+  test('trims at the end that leave the stems the same length are fine (every stem starts together each round)', () => {
+    const json = stems({ core1: { trimEnd: 120.05 }, core2: { trimEnd: 120.06 }, buildup: { trimEnd: 130 } })
+    expect(msgs(json, lengths({ core1: 240.1, core2: 240.1, buildup: 250.05 })).filter((m) => m.startsWith('warning'))).toEqual([])
+  })
+  test('a different trim at the start is a note (right only for an offset recording)', () => {
+    expect(msgs(stems({ core2: { trimStart: 1.5 } }))).toContain('note: set core2: starts 1.50 s into its file, the others 0.00 s. Right only if its recording is offset by the difference')
+  })
+  test('a stem much shorter than the longest goes quiet before the piece repeats', () => {
+    const m = msgs(stems({ core2: { trimEnd: 1.4 } }), lengths({ core1: 120, core2: 120, buildup: 120.1 }))
+    expect(m).toContain('warning: set core2: 1.50 s shorter than the longest stem, so it goes quiet before the piece repeats')
+    expect(m.filter((x) => x.includes('shorter'))).toHaveLength(1)
+  })
+  test('a stem up to 0.5% shorter is slowed to fit, so no warning', () => {
+    const m = msgs(stems(), lengths({ core1: 120, core2: 119.6, buildup: 120 }))
+    expect(m.filter((x) => x.includes('shorter'))).toHaveLength(0)
+  })
+})

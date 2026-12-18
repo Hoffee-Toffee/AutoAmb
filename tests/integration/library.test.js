@@ -118,6 +118,42 @@ describe('studio library routes', () => {
     expect(s.data.toString('ascii', 0, 4)).toBe('RIFF')
     expect(s.data.length).toBeGreaterThan(4 * 44100 * 4 * 0.95)
     expect((await studio.get('/api/seam?path=rooms/hum.wav&crossfade=-1')).status).toBe(400)
+    // One listen path (R4): as it plays. Untouched, in no set: the file itself.
+    const plain = await studio.get('/api/listen/file?path=rooms/hum.wav')
+    expect(plain.status).toBe(200)
+    expect(plain.data.equals(readFileSync(path.join(p.lib, 'rooms/hum.wav')))).toBe(true)
+    // With its own trim and fade: the part it plays, as WAV, starting where the part starts.
+    writeFileSync(path.join(p.dir, 'fileSettings.json'), JSON.stringify({ 'rooms/hum.wav': { trimStart: 2, trimEnd: 3, fadeIn: 1 } }))
+    const part = await studio.get('/api/listen/file?path=rooms/hum.wav&layer=test&set=main')
+    expect(part.status).toBe(200)
+    expect(part.headers.get('x-listen-from')).toBe('2')
+    expect(part.data.toString('ascii', 0, 4)).toBe('RIFF')
+    expect(part.data.length).toBeGreaterThan(5 * 44100 * 2 * 0.9)
+    expect(part.data.length).toBeLessThan(5 * 44100 * 4 * 2 * 1.1)
+    // Looping: about a minute of repeats, 5 s apart with no overlap.
+    const loop = await studio.get('/api/listen/file?path=rooms/hum.wav&loop=0')
+    expect(loop.status).toBe(200)
+    expect(Number(loop.headers.get('x-loop-period'))).toBeCloseTo(5, 1)
+    expect((await studio.get('/api/listen/file?path=rooms/hum.wav&layer=nope')).status).toBe(404)
+    expect((await studio.get('/api/listen/file?path=rooms/hum.wav&loop=x')).status).toBe(400)
+    rmSync(path.join(p.dir, 'fileSettings.json'))
+    // A draft's file settings are heard (by version) and saved like any project file
+    const own = { 'rooms/hum.wav': { trimStart: 4 } }
+    const v = await studio.post('/api/version', { files: { 'fileSettings.json': own } })
+    expect(v.status).toBe(200)
+    expect(v.data.version).not.toBe('saved')
+    const drafted = await studio.get(`/api/listen/file?path=rooms/hum.wav&version=${v.data.version}`)
+    expect(drafted.headers.get('x-listen-from')).toBe('4')
+    const saved = await studio.post('/api/save', { files: { 'fileSettings.json': own }, base: { 'fileSettings.json': null } })
+    expect(saved.data).toMatchObject({ saved: true })
+    expect(JSON.parse(readFileSync(path.join(p.dir, 'fileSettings.json'), 'utf8'))).toEqual(own)
+    expect((await studio.post('/api/save', { files: { 'fileSettings.json': null }, base: { 'fileSettings.json': own } })).data).toMatchObject({ saved: true })
+    expect(existsSync(path.join(p.dir, 'fileSettings.json'))).toBe(false)
+    // no file: the page gets null, and a base of {} (an older page) is the same as none, not a conflict
+    expect((await studio.get('/api/project')).data.fileSettings).toBeNull()
+    expect((await studio.post('/api/save', { files: { 'fileSettings.json': own }, base: { 'fileSettings.json': {} } })).data).toMatchObject({ saved: true })
+    expect((await studio.post('/api/save', { files: { 'fileSettings.json': {} }, base: { 'fileSettings.json': own } })).data).toMatchObject({ saved: true })
+    expect(existsSync(path.join(p.dir, 'fileSettings.json'))).toBe(false)
   }, 30_000)
 
   test('saving records the listed files’ ids; a move keeps them under the new path', async () => {

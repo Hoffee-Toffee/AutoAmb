@@ -8,11 +8,16 @@ import { useDraft } from '../state/draft'
 import { deleteSet, membersOf, mergeSet, moveFiles, removeFiles, addFiles, renameSet, reorderSet, setDisabled, splitSet, rekeySettings, setFileSetting, type FileSettings, type SetsLayer } from '../model/sets'
 import { PositionPicker, positionLabel, type Position } from './PositionPicker'
 import { DistanceInput, distanceLabel, type Distance } from './DistanceInput'
-import { audioUrl, folderOf, nameOf, useFileInfo, type FileInfo } from '../model/library'
+import { folderOf, nameOf, useFileInfo, type FileInfo } from '../model/library'
 import { useTransport } from '../transport/transport'
 import { useSelection } from '../model/selection'
-import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
 import { FilePicker } from './FilePicker'
+import { openAndPlay, useEditorPlaying, type Fix, type Play } from '../drawers/FileEditor'
+import { stopPreview } from '../transport/preview'
+import { useNav } from '../state/nav'
+import { useSounding } from '../transport/transport'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../api'
 
 type Sort = 'order' | 'name' | 'duration' | 'loudness'
 
@@ -31,10 +36,18 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
   const [sort, setSort] = useState<Sort>('order')
   const [adding, setAdding] = useState(false)
   const [locating, setLocating] = useState<string | null>(null)
+  // The file editor: the listed path (its trim in this set) and where the file is now.
+  // the file open in the editor is part of the address: the path as listed in the set
+  const navFile = useNav((s) => s.file)
+  const editingListed = navFile && membersOfDef(layer, set).includes(navFile) ? navFile : null
+  const setEditing = (e: { listed: string; now: string } | null) => useNav.getState().go({ file: e?.listed ?? null })
+  const fixes = useQuery({ queryKey: ['fixes'], queryFn: () => api<{ fixes: Record<string, Fix[]> }>('/api/fixes') })
+  const filePlay = useDraft((s) => (s.draft['fileSettings.json'] ?? null) as Record<string, Play> | null)
   const [ask, setAsk] = useState<null | { title: string; label: string; initial: string; run: (v: string) => void }>(null)
   const [value, setValue] = useState('')
   // The layer's name (for preview levels): the layer on screen.
   const layerName = useTransport((s) => s.onScreen)
+  const sounding = useSounding(layerName ?? null)
   // ▶ this set alone, along the transport's shape.
   const soloing = useTransport((s) => Boolean(s.status.playing && s.playing?.layer === layerName && s.playing?.sets?.length === 1 && s.playing.sets[0] === set))
   const playSet = () => {
@@ -185,7 +198,6 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
           <Button key={s} size="compact-xs" variant={sort === s ? 'light' : 'subtle'} onClick={() => setSort(s)}>{s === 'duration' ? 'length' : s === 'order' ? 'play order' : s}</Button>
         ))}
         <div style={{ flex: 1 }} />
-        <RawSwitch />
       </Group>
       {/* The panel scrolls as a whole: no scroll box inside it. */}
       <div>
@@ -195,23 +207,36 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
               const now = f?.movedTo ?? p
               const gone = Boolean(f && !f.exists && !f.movedTo)
               return (
-                <Table.Tr key={p}>
+                <Table.Tr key={p} bg={p === editingListed ? 'var(--mantine-color-blue-light)' : undefined} style={{ boxShadow: sounding.files.has(now) || sounding.files.has(p) ? 'inset 3px 0 0 var(--mantine-color-teal-6)' : undefined }}>
                   <Table.Td w={24}><Checkbox size="xs" aria-label={`Select ${p}`} checked={picked.includes(p)} readOnly onClick={(e) => check(p, e)} /></Table.Td>
-                  <Table.Td w={24}>{!gone && <PreviewButton url={audioUrl(now)} k={`set:${now}`} label={nameOf(p)} level={layerName ? { layer: layerName, set, file: now } : null} />}</Table.Td>
-                  <Table.Td ff="monospace" style={{ wordBreak: 'break-all' }}>
+                  <Table.Td w={24}>{!gone && <PlayEdit path={now} label={nameOf(p)} open={() => setEditing({ listed: p, now })} />}</Table.Td>
+                  <Table.Td ff="monospace" style={{ overflowWrap: 'anywhere', cursor: gone ? undefined : 'pointer' }} title={gone ? p : `${p}: click to open (no play)`}
+                    onClick={() => { if (!gone) setEditing({ listed: p, now }) }}>
                     {nameOf(p)}
+                    <Text size="xs" c="dimmed" ff="text">{[folderOf(p), f?.duration != null ? `${f.duration.toFixed(1)} s` : null, f?.loudness != null && f.loudness > -70 ? `${f.loudness.toFixed(0)} LUFS` : null].filter(Boolean).join(' · ')}</Text>
                     {f?.movedTo && <Tooltip label={`Listed as ${p}`}><Badge ml={6} size="xs" color="yellow" variant="light">moved to {f.movedTo}</Badge></Tooltip>}
                     {gone && <Badge ml={6} size="xs" color="red" variant="light">missing</Badge>}
-                    {ownSummary(def?.fileSettings?.[p]) && <Badge ml={6} size="xs" color="violet" variant="light" style={{ textTransform: 'none' }}>{ownSummary(def?.fileSettings?.[p])}</Badge>}
+                    {(fixes.data?.fixes[now]?.length ?? 0) > 0 && <Tooltip label={`Fixes: ${fixes.data!.fixes[now].length} (▶ to hear and see them)`}><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>fixed</Badge></Tooltip>}
+                    {ownSummary(filePlay?.[now]) && <Tooltip label="How the file plays, everywhere it is used (▶ to hear and change)"><Badge ml={6} size="xs" color="teal" variant="light" style={{ textTransform: 'none' }}>{ownSummary(filePlay?.[now])}</Badge></Tooltip>}
+                    {ownSummary(def?.fileSettings?.[p]) && (
+                      <Tooltip label={`Only in ${set}, over the file's own. ✕ clears them`}>
+                        <Badge ml={6} size="xs" color="violet" variant="light" style={{ textTransform: 'none' }}
+                          rightSection={<span role="button" aria-label={`Clear ${set}'s settings for ${nameOf(p)}`} style={{ cursor: 'pointer' }} onClick={() => onChange(clearOwn(layer, set, p), `${nameOf(p)}: ${set}'s own settings cleared`)}>✕</span>}>
+                          in {set}: {ownSummary(def?.fileSettings?.[p])}
+                        </Badge>
+                      </Tooltip>
+                    )}
                   </Table.Td>
-                  <Table.Td c="dimmed">{folderOf(p)}</Table.Td>
-                  <Table.Td style={{ whiteSpace: 'nowrap' }}>{f?.duration != null ? `${f.duration.toFixed(1)} s` : ''}</Table.Td>
-                  <Table.Td>{f?.loudness != null && f.loudness > -70 ? `${f.loudness.toFixed(0)}` : '–'}</Table.Td>
+                  <Table.Td w={48}>
+                    <Tooltip label={`How often it's picked in ${set}: 1 = as often as the others, 0.5 = half as often`} openDelay={500}>
+                      <NumberInput size="xs" variant="unstyled" w={44} min={0} step={0.25} decimalScale={3} placeholder="×1" prefix="×" aria-label={`Pick weight of ${nameOf(p)}`}
+                        value={def?.fileSettings?.[p]?.weight ?? ''}
+                        onChange={(v) => onChange(setFileSetting(layer, set, p, 'weight', v === '' || Number(v) === 1 ? undefined : Number(v)), `${nameOf(p)}: pick weight ${v === '' ? 'cleared' : v}`)} />
+                    </Tooltip>
+                  </Table.Td>
                   <Table.Td w={gone ? 120 : 24}>
                     <Group gap={2} wrap="nowrap">
                       {gone && <Button size="compact-xs" variant="subtle" onClick={() => setLocating(p)}>Locate…</Button>}
-                      <FileOwn name={nameOf(p)} own={def?.fileSettings?.[p]} length={f?.duration ?? undefined}
-                        onPut={(k, v, what) => onChange(setFileSetting(layer, set, p, k, v), `${nameOf(p)}: ${what}`)} />
                       <Tooltip label="Remove from the set" openDelay={400}><ActionIcon size="xs" variant="subtle" color="gray" aria-label={`Remove ${p}`} onClick={() => onChange(removeFiles(layer, set, [p]), `remove ${nameOf(p)} from ${set}`)}>✕</ActionIcon></Tooltip>
                     </Group>
                   </Table.Td>
@@ -221,6 +246,7 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
           </Table.Tbody>
         </Table>
       </div>
+
 
       <FilePicker opened={adding} onClose={() => setAdding(false)} title={`Add files to ${set}`} exclude={members} target={layerName ? { layer: layerName, set } : null}
         initial={members.length ? nameOf(members[0]).replace(/[_\s-]*\d+.*$/, '').replace(/[_-]/g, ' ') : ''}
@@ -255,62 +281,36 @@ export function SetInspector({ layer, set, onChange, onSelect, others: otherLaye
 }
 
 /** A short note of a file's own settings for its row (null when it has none). */
-function ownSummary(own: FileSettings | undefined): string | null {
+function ownSummary(own: (FileSettings & Play) | Play | undefined): string | null {
   if (!own) return null
   const parts: string[] = []
   if (own.volume !== undefined && own.volume !== 1) parts.push(`${dB(own.volume) > 0 ? '+' : ''}${dB(own.volume)} dB`)
-  if (own.weight !== undefined && own.weight !== 1) parts.push(`×${own.weight}`)
+  if ('weight' in own && own.weight !== undefined && own.weight !== 1) parts.push(`×${own.weight}`)
   if (own.trimStart || own.trimEnd) parts.push('trimmed')
   if (own.fadeIn !== undefined || own.fadeOut !== undefined) parts.push('own fades')
   return parts.length ? parts.join(' · ') : null
 }
 
-/** One file's own settings in this set: level, pick weight, trims and fades. */
-function FileOwn({ name, own, length, onPut }: {
-  name: string
-  own: FileSettings | undefined
-  length?: number
-  onPut: (k: keyof FileSettings, v: number | undefined, what: string) => void
-}) {
-  const num = (v: string | number) => (v === '' || v === undefined ? undefined : Number(v))
-  const field = (k: keyof FileSettings, label: string, props: Record<string, unknown>, help: string) => (
-    <Group gap={6} wrap="nowrap" align="flex-start">
-      <Text size="xs" w={78} pt={4}>{label}</Text>
-      <Stack gap={0} style={{ flex: 1 }}>
-        <NumberInput size="xs" min={0} {...props} value={own?.[k] ?? ''}
-          onChange={(v) => onPut(k, num(v), `${label.toLowerCase()} ${v === '' ? 'cleared' : v}`)} />
-        <Text size="xs" c="dimmed">{help}</Text>
-      </Stack>
-    </Group>
-  )
+/** The layer without this set's own settings for a file. */
+export const membersOfDef = (layer: SetsLayer, set: string) => membersOf(layer.sets?.[set])
+
+/** One control for a file: ▶ opens it in the File view and plays it there, as it plays in the set; ■ stops. */
+function PlayEdit({ path, label, open }: { path: string; label: string; open: () => void }) {
+  const on = useEditorPlaying(path)
   return (
-    <Popover position="left-start" withinPortal shadow="md" width={290}>
-      <Popover.Target>
-        <Tooltip label="This file's own settings" openDelay={400}>
-          <ActionIcon size="xs" variant={own ? 'light' : 'subtle'} color={own ? 'violet' : 'gray'} aria-label={`${name}: own settings`}>⚙</ActionIcon>
-        </Tooltip>
-      </Popover.Target>
-      <Popover.Dropdown>
-        <Stack gap={6}>
-          <Text size="xs" fw={600} style={{ wordBreak: 'break-all' }}>{name} in this set</Text>
-          <Group gap={6} wrap="nowrap" align="flex-start">
-            <Text size="xs" w={78} pt={4}>Level</Text>
-            <Stack gap={0} style={{ flex: 1 }}>
-              <NumberInput size="xs" suffix=" dB" step={1} max={12} min={-40} placeholder="0 dB"
-                value={own?.volume !== undefined ? dB(own.volume) : ''}
-                onChange={(v) => onPut('volume', v === '' ? undefined : fromDb(Number(v)), v === '' ? 'level cleared' : `level ${v} dB`)} />
-              <Text size="xs" c="dimmed">Over the set's level.</Text>
-            </Stack>
-          </Group>
-          {field('weight', 'Pick weight', { step: 0.05, decimalScale: 3, placeholder: '1' }, '1 = as often as the others; 0.05 ≈ 1 in 20 as often.')}
-          {field('trimStart', 'Trim start', { step: 0.1, decimalScale: 2, suffix: ' s', max: length, placeholder: '0 s' }, 'Seconds cut from the start.')}
-          {field('trimEnd', 'Trim end', { step: 0.1, decimalScale: 2, suffix: ' s', max: length, placeholder: '0 s' }, 'Seconds cut from the end.')}
-          {field('fadeIn', 'Fade in', { step: 0.05, decimalScale: 2, suffix: ' s', placeholder: 'set’s' }, 'Overrides the set’s and layer’s.')}
-          {field('fadeOut', 'Fade out', { step: 0.05, decimalScale: 2, suffix: ' s', placeholder: 'set’s' }, 'e.g. a short fade for a sharp tail.')}
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
+    <Tooltip label={on ? 'Stop (Esc)' : 'Play and edit: trim, fades, level and fixes while it plays'} openDelay={400}>
+      <ActionIcon size="xs" variant={on ? 'light' : 'subtle'} color={on ? 'red' : undefined} aria-label={on ? `Stop ${label}` : `Play and edit ${label}`}
+        onClick={(e) => { e.stopPropagation(); if (on) stopPreview(); else openAndPlay(path, open) }}>
+        {on ? '■' : '▶'}
+      </ActionIcon>
+    </Tooltip>
   )
+}
+
+function clearOwn(layer: SetsLayer, set: string, file: string): SetsLayer {
+  let l = layer
+  for (const k of ['volume', 'weight', 'trimStart', 'trimEnd', 'fadeIn', 'fadeOut'] as (keyof FileSettings)[]) l = setFileSetting(l, set, file, k, undefined)
+  return l
 }
 
 type Burst = { count: number[]; gap: number[] }

@@ -3,19 +3,17 @@
 A design for the stream's picture, for running several projects, and for going live from the Studio. It builds on
 `audits/2026-12-09-streaming-audit.md` (what exists, the gaps, the constraints).
 
-**Built (2026-12-09), with nothing streamed:**
-- **Step 1:** `npm run stream-bench`; the dev box's numbers are in 1.3.
-- **Step 2:** `stream.json` and its schema, the migration (`npm run migrate-stream`; deadspace moved), the loop
-  cache, the start phase (by a rotated remux: `-ss` and `-stream_loop` don't work together with stream copy, see
-  1.4), and the dry run (null output, or a file with `--minutes`). Not run: the 3-hour soak; a 60 s drift check
-  is in the tests.
-- **Step 3:** background layers with pan, zoom, drift and breathe; the three bar text modes with a bundled font
-  (DejaVu Sans Bold, `assets/fonts/`); the checks (3); tests for seamless joins and periods; a 2-minute render of
-  deadspace (two layers, rotating text).
-- **Scaffolding, marked as not built in the code and the UI:** the Streams place (cards, a working Preview 30 s,
-  copyable YouTube fields, the visuals read-only; Start / Stop disabled and 501 on the server), the project menu
-  (switching not built; New project works), `GET /api/streams` and `/api/projects`, the secrets path helper
-  (reads no key), and the debug panel's signature (step 7). HANDOFF.md lists the details.
+**Status (2026-12-11):**
+- **Steps 1–3 are built:** stream-bench, `stream.json`, the loop cache and start phase, the background layers and bar text.
+- **Step 4 is under way:**
+  - live on YouTube from the Oracle VM (HOSTING-SPEC);
+  - keys are read from `~/.autoamb/keys.json` (`--live`);
+  - `youtube-broadcast` handles 6.2's broadcast settings, because recording can't be turned off (HANDOFF);
+  - a 24 h soak is running.
+- **Steps 5–6:** the scaffolding is in place. The Streams place has Preview, the visuals editor, and "Start test stream" for a detached run. Project switching works through the launcher (`npm run studio` runs `src/studio/main.js`, which starts the server again on the chosen project; the page reloads, and drafts are kept per project).
+- **Step 7, segment mode:**
+  - not built;
+  - the live-text prototype measured the cost (HOSTING-SPEC §4).
 
 **The user's goals:** keep it relatively simple; a layered, animated background; a bottom bar with text, perhaps
 scrolling; several projects in the Studio, with creating them and going live; YouTube settings such as the title,
@@ -378,35 +376,17 @@ project's live stream also shows in the header as a red "LIVE: deadspace/main" b
   URL).
 - The old `testLog.txt` files next to the 2024 bots may hold a key: treat them as sensitive and never copy them.
 
-## 7. Questions for the user
+## 7. Decisions (user, 2026-12-09)
 
-**Answers (user, 2026-12-09):** 1, loop first and stepped content later. 2, a separate private debug stream
-stepping every 10 s. 5, `stream.json`. 8, YouTube settings by hand first, the API later. Not asked yet, so the
-recommended defaults apply: 3 (1080p at 4500k, 720p if the upload can't keep up), 4 (120 s loops), 6 (the
-streaming machine isn't known yet; the dev box is the weak tier), 7 (a detached process started by the Studio),
-9 (secrets in `%USERPROFILE%\.autoamb\`).
-
-1. **Stepped content on normal streams** ("now playing", a clock to the minute, intensity)? It's known ahead, so it
-   fits segment mode, but it needs the stronger tier. *Recommended:* normal streams start in loop mode (periodic
-   only). Stepped bar text is added once the streaming machine is known and measured.
-2. **Debug streams:** a separate private stream, or local only? *Recommended:* a separate stream id (`debug`) in
-   segment mode, private on YouTube, or a dry run to file. Never the public stream with an overlay switched on.
-   **Step:** 10 s by default (5–20 allowed).
-3. **Resolution for normal streams:** 1080p at 4500k, or 720p at 2500k? *Recommended:* 1080p at 4500k if the upload
-   allows about 5 Mbps steady; otherwise 720p.
-4. **Loop length:** *Recommended:* 120 s by default, up to 300 s for long ticker text. The build time and file
-   size grow with it.
-5. **Stream settings in `stream.json`, or kept in `project.json`?** *Recommended:* `stream.json` (phone packs
-   don't need it; several streams per project).
-6. **The streaming machine:** what will it be (cores, GPU, OS, upload speed)? The dev box is the weak tier, so
-   everything is tested there in loop mode. *Recommended:* the design needs no answer now. The answer decides
-   whether stepped text on normal streams is on by default, and which hardware encoder to try (QSV is Intel-only,
-   NVENC needs NVIDIA).
-7. **Where the stream runs:** *Recommended:* a detached process started by the Studio (5.2b), not a separate
-   service.
-8. **YouTube API:** *Recommended:* by hand in YouTube Studio first (v1), with the API as a later step.
-9. **Secrets folder:** `%USERPROFILE%\.autoamb\`, or a gitignored `secrets/` in the repo? *Recommended:* the user
-   folder.
+1. **Normal streams:** loop mode first; stepped content comes later.
+2. **Debug streams:** a separate private `debug` stream, stepping every 10 s.
+3. **Normal-stream video:** 1080p at 4500k.
+4. **Loops:** 120 s.
+5. **Config:** `stream.json`.
+6. **Hosting:** the Oracle A1 VM (HOSTING-SPEC).
+7. **Process:** a detached process.
+8. **YouTube:** by hand first, then the API (now partly built).
+9. **Secrets:** `~/.autoamb/`.
 
 ## 8. Suggested build order
 

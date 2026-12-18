@@ -5,6 +5,7 @@ import { getAudioDuration, getAudioChannels } from '../utils/audio.js'
 import { distanceFilters } from './distance.js'
 import { processAudioChunk as processAudioChunkCli } from '../utils/ffmpeg.js'
 import { BYTES_PER_SAMPLE, MIN_SECONDS, build, cacheKey, entry, lookup } from './decodeCache.js'
+import { SPEED_RATE } from '../scheduler/scheduler.js'
 import { evictSometimes, gainFunction, mix, readFrames, renderSources, writeWav } from './nodeMixer.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -89,7 +90,9 @@ export function volumeExpression(
     .filter(([a, b]) => b.v !== a.v)
     .map(
       ([a, b]) =>
-        `(${n(b.v - a.v)})*clip((t-${n(a.t)})/${n(b.t - a.t)},0,1)`,
+        // A step at least 0.1 ms long: two points closer than the 4 decimals written
+        // (e.g. a cut's fade start and a stinger's duck) would divide by 0 (NaN samples).
+        `(${n(b.v - a.v)})*clip((t-${n(a.t)})/${n(Math.max(1e-4, b.t - a.t))},0,1)`,
     )
   return [n(segments[0][0].v), ...terms].join('+')
 }
@@ -134,10 +137,14 @@ export function sourceChain(event, duration, channels, index) {
   // seconds in, and is shaped from there like any sound of its duration.
   // A distant sound (event.distance, see distance.js) is filtered before
   // the fades, so its echo ends inside the sound's own fade-out.
+  // A stem slowed to end with the others (event.speed, see scheduler.js
+  // stemSpeed) is slowed after the join point (in the file) and before the
+  // cut (in the sound's own time).
   const far = distanceFilters(event.distance, `a${index}_cut`, `a${index}_far`, `a${index}_dist`)
   const cut = [
     'aresample=44100',
     event.fileOffset > 0 ? `atrim=start_sample=${samples(event.fileOffset)},asetpts=PTS-STARTPTS` : '',
+    event.speed > 0 && event.speed !== 1 ? `aresample=${SPEED_RATE},asetrate=${Math.round(SPEED_RATE * event.speed)},aresample=44100` : '',
     `atrim=end_sample=${samples(duration)}`,
   ].filter(Boolean)
   const fades = fadeFilters(event, duration)
@@ -318,10 +325,16 @@ async function mixInNode(events, chunkStartTime, chunkDuration, config, tempFile
     if (s.need === 0) continue
     const job = (out, trim) =>
       jobs.push({ file: s.event.file, chainAt: (k) => sourceChain(s.event, s.duration, s.channels, k), out, trim })
-    if (cacheDir) {
+    if (cacheDir && (!cache.background || lookup(cacheDir, s.key))) {
       s.src = entry(cacheDir, s.key)
       if (!lookup(cacheDir, s.key) && !jobs.some((j) => j.out === s.src)) job(s.src, null)
     } else {
+      // Not cached, and someone is waiting (the Studio, cache.background): just the slice this chunk
+      // needs now; the whole decoded copy is made in the background for the chunks after.
+      if (cacheDir) {
+        const { parts, label } = sourceChain(s.event, s.duration, s.channels, 0)
+        build(cacheDir, s.key, s.event.file, parts.join(';'), label, { maxBytes: (cache.mb ?? 4096) * 2 ** 20 })
+      }
       s.src = path.join(path.dirname(tempFile), `src_${process.pid}_${chunkIndex}_${i}.f32`)
       s.at = 0
       temps.push(s.src)

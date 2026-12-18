@@ -20,13 +20,13 @@ interface Why {
 }
 
 const WHY: Record<string, string> = {
-  order: 'not reached in the running order',
-  busy: 'already on in another lane',
-  'tag-limit': 'a tag at its limit',
-  excluded: 'excluded by a tag playing',
-  chance: 'sat the round out by chance (pickWeight)',
-  intensity: 'the overall intensity was outside its pick range',
-  pair: 'kept apart by a pair rule (its roll failed)',
+  order: 'other layers were picked first (normal)',
+  busy: 'it was already playing',
+  'tag-limit': 'too many layers with its tag were playing',
+  excluded: 'a tag it can\'t play with was playing',
+  chance: 'skipped by chance (pick weight under 1)',
+  intensity: 'the intensity was outside its "picked at" range',
+  pair: 'kept apart by a pair rule',
 }
 const clock = (t: number) => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const dur = (s: number) => (s >= 90 ? `${Math.round(s / 60)} min` : `${Math.round(s)} s`)
@@ -73,15 +73,15 @@ export function WhyPanel({ name, onListen }: { name: string; onListen: () => voi
     <div>
       <Stack gap="sm">
         <Group gap={6}>
-          <Text size="xs" c="dimmed">{label}, next 24 h, seed {seed || 'project'}</Text>
+          <Text size="xs" c="dimmed">The next 24 h{label === 'Draft' ? ', with your edits' : ''}{seed ? `, take ${seed}` : ''}</Text>
           {q.isFetching && <Loader size={12} />}
         </Group>
 
         <Stack gap={4}>
-          <Group justify="space-between"><Text size="sm" fw={600}>On {pct(w.share)} of the time</Text>{w.expected != null && <Text size="xs" c="dimmed">by its weight alone (pickWeight) {pct(w.expected)}</Text>}</Group>
+          <Group justify="space-between"><Text size="sm" fw={600}>On {pct(w.share)} of the time</Text>{w.expected != null && <Text size="xs" c="dimmed" title="What its pick weight alone would give it">expected {pct(w.expected)}</Text>}</Group>
           <Progress value={w.share * 100} size="sm" />
           {w.kind === 'always' && <Text size="xs" c="dimmed">Always on: the director doesn't pick it.</Text>}
-          {w.kind === 'director' && w.expected != null && w.share < w.expected * 0.6 && <Text size="xs" c="yellow">Well under its weight: see the lost turns below.</Text>}
+          {w.kind === 'director' && w.expected != null && w.share < w.expected * 0.6 && <Text size="xs" c="yellow">Much less than expected: see why below.</Text>}
         </Stack>
 
         {w.next !== null && w.kind !== 'always' && (
@@ -98,14 +98,13 @@ export function WhyPanel({ name, onListen }: { name: string; onListen: () => voi
 
         {w.lostCounts && (
           <Stack gap={4}>
-            <Text size="sm" fw={600}>Turns it lost</Text>
+            <Text size="sm" fw={600}>Why it didn't play more</Text>
             {Object.entries(w.lostCounts).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([r, n]) => (
               <Group key={r} gap={6} wrap="nowrap">
                 <Badge size="xs" variant="light" color={r === 'order' ? 'gray' : 'yellow'} style={{ flexShrink: 0 }}>{n}</Badge>
                 <Text size="xs">{WHY[r] ?? r}</Text>
               </Group>
             ))}
-            <Text size="xs" c="dimmed">"Not reached" is normal: each piece goes to the first layer free in a shuffled order. The others are rules at work.</Text>
             {topHolders.length > 0 && (
               <Text size="xs">Held by: {topHolders.map(([k, n]) => `${k} (${n})`).join(' · ')}</Text>
             )}
@@ -154,7 +153,7 @@ export function WhyPanel({ name, onListen }: { name: string; onListen: () => voi
           <Stack gap={4}>
             <Group gap={6}><Text size="sm" fw={600}>On but silent</Text>{quiet.isFetching && <Loader size={12} />}</Group>
             {quiet.isError ? <Failed what="the silence check" error={quiet.error} retry={() => quiet.refetch()} />
-            : !silent ? <Text size="xs" c="dimmed">Checking its turns over the next 6 h for silences (this plans every sound, so it can take a while)…</Text>
+            : !silent ? <Text size="xs" c="dimmed">Looking for silences in the next 6 h (this can take a while)…</Text>
             : silent.length === 0 ? (
               <Text size="xs" c="dimmed">No silence of a minute or more {w.silentChecked ? `in the first ${w.silentChecked / 60} minutes` : 'in its turns over the next 6 h'}.</Text>
             ) : silent.slice(0, 30).map((s, i) => (

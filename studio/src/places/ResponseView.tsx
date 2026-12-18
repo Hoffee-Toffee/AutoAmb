@@ -13,7 +13,7 @@ import { useMemo, useRef, useState } from 'react'
 import { ActionIcon, Button, Checkbox, Group, NumberInput, Paper, Select, Stack, Table, Text, Tooltip } from '@mantine/core'
 import { compileLayer } from '@engine/project/compile.js'
 import { valueAt, volumeAt, weightAt } from '@engine/utils/intensity.js'
-import { kindOf, type LayerJson } from '../model/kinds'
+import { kindOf, setLabel, type LayerJson } from '../model/kinds'
 import { useTransport, intensityNow } from '../transport/transport'
 import { PositionPicker, positionLabel, type Position } from './PositionPicker'
 import { DistanceInput, distanceLabel, type Distance } from './DistanceInput'
@@ -166,8 +166,8 @@ export function ResponseView({ layer, name, onPoints, activeSet }: { layer: Laye
       >
         <rect width={W} height={H} fill="#141517" />
         <text x={8} y={20} fill="#a6a7ab" fontSize={12}>Volume</text>
-        <text x={8} y={34} fill="#909296" fontSize={10}>dB · lines: each set</text>
-        <text x={8} y={47} fill="#909296" fontSize={10}>keys: whole layer</text>
+        <text x={8} y={34} fill="#909296" fontSize={10}>dB, a line per set</text>
+        <text x={8} y={47} fill="#909296" fontSize={10}>dots: points to drag</text>
         {[0, -10, -20, -30].map((d) => (
           <g key={d}>
             <line x1={LEFT} x2={W - RIGHT} y1={yVol(10 ** (d / 20))} y2={yVol(10 ** (d / 20))} stroke="#25262b" />
@@ -190,7 +190,7 @@ export function ResponseView({ layer, name, onPoints, activeSet }: { layer: Laye
           const runs = onRuns[s]
           return (
             <g key={s}>
-              <text x={LEFT - 6} y={y + 11} fill={activeSet === s ? '#fab005' : '#909296'} fontSize={10} textAnchor="end">{s}</text>
+              <text x={LEFT - 6} y={y + 11} fill={activeSet === s ? '#fab005' : '#909296'} fontSize={10} textAnchor="end">{setLabel(layer, s)}</text>
               <rect
                 x={LEFT} y={y + 1} width={W - LEFT - RIGHT} height={ROW - 3} fill="transparent"
                 style={{ cursor: editable ? 'pointer' : 'default' }}
@@ -221,10 +221,10 @@ export function ResponseView({ layer, name, onPoints, activeSet }: { layer: Laye
         ))}
 
         <text x={8} y={spTop + 12} fill="#a6a7ab" fontSize={12}>Spacing</text>
-        <text x={8} y={spTop + 26} fill="#909296" fontSize={10}>seconds (log)</text>
-        <text x={8} y={spTop + 39} fill="#909296" fontSize={10}>white: whole layer</text>
-        <text x={8} y={spTop + 52} fill="#909296" fontSize={10}>colour: one set</text>
-        <text x={8} y={spTop + 65} fill="#909296" fontSize={10}>dashed: set off</text>
+        <text x={8} y={spTop + 26} fill="#909296" fontSize={10}>seconds between</text>
+        <text x={8} y={spTop + 39} fill="#909296" fontSize={10}>white: the layer</text>
+        <text x={8} y={spTop + 52} fill="#909296" fontSize={10}>colour: a set</text>
+        <text x={8} y={spTop + 65} fill="#909296" fontSize={10}>dashed: set is off</text>
         {axis.ticks.filter((t) => t >= spMin && t <= spMax).map((t) => (
           <g key={t}>
             <line x1={LEFT} x2={W - RIGHT} y1={ySp(t)} y2={ySp(t)} stroke="#25262b" />
@@ -299,7 +299,7 @@ export function ResponseView({ layer, name, onPoints, activeSet }: { layer: Laye
       <div style={{ display: 'grid', marginTop: 6 }}>
         <Text size="xs" c="dimmed" style={{ gridArea: '1 / 1', visibility: probe === null ? 'visible' : 'hidden' }}>
           {editable
-            ? `Click a key to type its values below · drag to shape · double-click a track to add a key (spacing: ${activeSet ? `for ${activeSet}, the selected set` : 'for the whole layer; select a set above to key just that set'}) · Alt+click removes · click a set row to switch it on or off from there up (▾ marks those keys; each holds until the next, and the first also holds back to 0; with none, every set is on).`
+            ? `Click a point to edit it below. Drag to reshape. Double-click a line to add a point${activeSet ? ` (spacing: for ${activeSet})` : ''}. Alt+click removes one. Click a set's bar to switch it on or off from that intensity up.`
             : 'Hover to read values.'}
         </Text>
         <Group gap="lg" wrap="wrap" style={{ gridArea: '1 / 1', alignContent: 'flex-start', visibility: probe === null ? 'hidden' : 'visible' }}>
@@ -346,7 +346,7 @@ export function ResponseView({ layer, name, onPoints, activeSet }: { layer: Laye
           </Table.Tbody>
         </Table>
       )}
-      {editable && points.length > 0 && <Text size="xs" c="dimmed" mt={4}>Click a row to edit that key.</Text>}
+      {editable && points.length > 0 && <Text size="xs" c="dimmed" mt={4}>Click a row to edit that point.</Text>}
     </Paper>
   )
 }
@@ -459,7 +459,7 @@ function KeyPanel({ point, points, sets, track, onNow, commit, onMoved, onClose 
             </Group>
           )
         })}
-        <Text size="xs" c="dimmed">A set's own values win over the layer's at this key. Empty means not keyed here: numbers and pitch ranges blend between the keys around it; position holds from the key before.</Text>
+        <Text size="xs" c="dimmed">A set's own values here win over the layer's. Empty fields blend between the points either side.</Text>
       </Stack>
     </Paper>
   )

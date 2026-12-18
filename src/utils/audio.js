@@ -1,5 +1,6 @@
 // Audio processing utility functions
 import { promises as fs } from 'fs'
+import { mergeOwn } from './fileOptions.js'
 import path from 'path'
 import {
   getAudioDuration as getAudioDurationCli,
@@ -11,7 +12,7 @@ import { gaussianClamp } from './math.js'
 import { random } from './rng.js'
 import { fileURLToPath } from 'url'
 import { resolveListed } from './library.js'
-import { fadesOf, quietOf, usesAutoCrossfade, usesQuiet } from './envelopes.js'
+import { fadesOf, quietOf, usesAutoCrossfade, usesQuiet, hitsOf, levelsOf, usesHits, usesLevels, HITS_VERSION } from './envelopes.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 export function normalizeSets(sets) {
   if (typeof sets === 'string') {
@@ -259,15 +260,25 @@ async function fileStamps(dir, sets) {
 }
 
 /**
- * Each set's per-file settings (compiled `fileSettings`), keyed by the name
- * the file was found under (a moved file keeps its settings): { set: { name: {...} } }.
+ * Each set's per-file settings, keyed by the name the file was found under (a moved file keeps its settings):
+ * { set: { name: {...} } }. A file's own settings (fileSettings.json, `fileLevel`: library path → trims, fades,
+ * level; made in the file editor) apply in every set; a set's settings for it (compiled `fileSettings`) win.
  */
-function fileOptions(layerData, found) {
+export function fileOptions(layerData, found, fileLevel = {}) {
   const out = {}
+  if (Object.keys(fileLevel).length) {
+    for (const [set, list] of Object.entries(layerData.sets ?? {})) {
+      for (const p of Array.isArray(list) ? list : []) {
+        const now = found.get(p)
+        const own = now && mergeOwn(fileLevel[now] ?? fileLevel[p], undefined)
+        if (own) (out[set] ??= {})[now] = own
+      }
+    }
+  }
   for (const [set, byPath] of Object.entries(layerData.fileSettings ?? {})) {
     for (const [p, v] of Object.entries(byPath)) {
       const now = found.get(p)
-      if (now) (out[set] ??= {})[now] = v
+      if (now) (out[set] ??= {})[now] = mergeOwn(out[set]?.[now], v)
     }
   }
   return out
@@ -289,6 +300,8 @@ async function loadListedFiles(layerName, layerData, config) {
   const auto = usesAutoCrossfade(layerData)
   const quiet = usesQuiet(layerData)
   const quietKey = JSON.stringify([layerData.quiet ?? {}, Boolean(layerData.holdFile)])
+  const hits = usesHits(layerData)
+  const levels = usesLevels(layerData)
   const { found, moved, missing } = await resolveListed(config.audioDir ?? '', cacheDir, listed, config.fileIds ?? {})
   const stamps = {}
   for (const p of listed) {
@@ -299,8 +312,8 @@ async function loadListedFiles(layerName, layerData, config) {
     try {
       const c = JSON.parse(await fs.readFile(cacheFile, 'utf8'))
       // crossfade "auto" needs each file's built-in fades (kept in this cache, so packs carry them).
-      if (c.version === CACHE_VERSION && c.fileList && JSON.stringify(c.sets) === JSON.stringify(layerData.sets) && JSON.stringify(c.stamps) === JSON.stringify(stamps) && (c.fades || !auto) && (!quiet || c.quietKey === quietKey)) {
-        return { ...c, playCounts: Object.fromEntries(sets.map((s) => [s, {}])), moved, missing, options: fileOptions(layerData, found) }
+      if (c.version === CACHE_VERSION && c.fileList && JSON.stringify(c.sets) === JSON.stringify(layerData.sets) && JSON.stringify(c.stamps) === JSON.stringify(stamps) && (c.fades || !auto) && (!quiet || c.quietKey === quietKey) && (c.hitsVersion === HITS_VERSION || !hits) && (c.levels || !levels)) {
+        return { ...c, playCounts: Object.fromEntries(sets.map((s) => [s, {}])), moved, missing, options: fileOptions(layerData, found, config.fileSettings) }
       }
     } catch {}
   }
@@ -334,6 +347,9 @@ async function loadListedFiles(layerName, layerData, config) {
   await store.save()
   const out = { version: CACHE_VERSION, fileList: true, sets: layerData.sets, validFiles, lastPlayedFiles, durations, loudness, stamps }
   if (auto) out.fades = await fadesOf(validFiles, config.audioDir, cacheDir)
+  // Stingers: where each file hits; music a cut stops: its level over time (kept here, so packs carry them).
+  if (hits) Object.assign(out, { hits: await hitsOf(validFiles, config.audioDir, cacheDir), hitsVersion: HITS_VERSION })
+  if (levels) out.levels = await levelsOf(validFiles, config.audioDir, cacheDir)
   // enter / leave "quiet": each file's quiet regions (kept in this cache, so packs carry them).
   if (quiet) {
     out.quiet = await quietOf(validFiles, config.audioDir, cacheDir, { ...layerData.quiet, loops: Boolean(layerData.holdFile) })
@@ -345,7 +361,7 @@ async function loadListedFiles(layerName, layerData, config) {
   } catch (error) {
     console.warn(`Failed to save cache for ${layerName}: ${error.message}`)
   }
-  return { ...out, playCounts, moved, missing, options: fileOptions(layerData, found) }
+  return { ...out, playCounts, moved, missing, options: fileOptions(layerData, found, config.fileSettings) }
 }
 
 export async function loadAudioFiles(layerName, layerData, config) {
@@ -357,6 +373,8 @@ export async function loadAudioFiles(layerName, layerData, config) {
   let out = files
   if (usesAutoCrossfade(layerData) && !files.fades) out = { ...out, fades: await fadesOf(files.validFiles ?? {}, dir, cacheDir) }
   if (usesQuiet(layerData) && !files.quiet) out = { ...out, quiet: await quietOf(files.validFiles ?? {}, dir, cacheDir, { ...layerData.quiet, loops: Boolean(layerData.holdFile) }) }
+  if (usesHits(layerData) && files.hitsVersion !== HITS_VERSION) out = { ...out, hits: await hitsOf(files.validFiles ?? {}, dir, cacheDir), hitsVersion: HITS_VERSION }
+  if (usesLevels(layerData) && !files.levels) out = { ...out, levels: await levelsOf(files.validFiles ?? {}, dir, cacheDir) }
   return out
 }
 

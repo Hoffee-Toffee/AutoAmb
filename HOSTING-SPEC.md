@@ -273,3 +273,111 @@ one-layer change shift the others' gain.
 3. Publish from the Studio: an explicit "Publish to host" button, or automatic on save?
 4. How long to keep old releases on a host (for rollback)? host-sync keeps 3 (`--keep`).
 5. One agent per host managing several streams, or one service per stream?
+
+## 10. Full control of the box from the Studio (plan, 2026-12-13)
+
+**The goal:** add, run and remove streams on the box from the Studio. That covers several projects at once, a new
+YouTube stream without pasting keys, and visibility and titles. The Trello cards ("Box: …", "Studio: …",
+"YouTube: …") follow these steps. Decided (user, 2026-12-13):
+
+- **Content and code are separate.** Git carries the engine only. A project's content (its config and its audio)
+  reaches the box as a **content release**, sent from the Studio, never by a push.
+- **YouTube calls run on the box, and keys stay there.** The Studio can show a stream's key on request, for the
+  user's own use (rarely needed).
+
+**What's missing today:**
+
+- **One project:** the stream service has no project argument, so it plays the box's default (Dead Space).
+  deploy.sh finds status and handover files by stream name alone (`out/stream/*/<stream>`), so two projects
+  with a `main` stream would clash.
+- **One library:** the box holds one library folder (`~/autoamb-library`). A host-sync of the NZ audio would
+  make a release with only NZ files, and the next deploy would move Dead Space onto it.
+- **A project's own `audio/` folder is in git** (it holds a `.gitignore`), so on the box it exists, empty, and
+  `resolveLibrary` picks it over the box's library setting.
+- **Keys are pasted by hand:** youtube-broadcast needs a key already in keys.json.
+- **The Studio's box card** shows the open project's streams only, with no YouTube state or box health.
+
+### Step 1: several projects on the box (engine, ships via main)
+
+- **Where a project is on the box:** `~/autoamb-content/<project>/current/` (step 2), or, until Dead Space
+  moves, `~/AutoAmb/projects/<folder>`.
+- **Service names carry the project:**
+  - `autoamb-stream@<project>.<stream>` (and `…:b`) runs that project's stream from its content release.
+  - A name with no dot keeps today's meaning: the box's default project. Dead Space's units don't change.
+  - One parser, `src/stream/slot.js` (`parseSlot("new-zealand.main:b")` → project, stream, slot), is used by
+    stream.js, youtube-broadcast.js and box.js.
+  - stream.js sets `AUTOAMB_PROJECT` from it before the config loads.
+- **deploy.sh:** a `dir_of <slot>` helper gives `out/stream/<folder>/<stream>` (or the default project's
+  folder). `status_file` and `handover_of` use it instead of the `*` glob. `--build-only` already passes the slot.
+- **Tests:** `parseSlot`; a deploy dry run on the box with a second project's dry-run stream (no key) before any
+  live use.
+
+### Step 2: content releases per project (config and audio, no git)
+
+Today's library release (host-sync, section 3) grows to hold the whole project:
+
+- **A release** is `~/autoamb-content/<project>/releases/<id>/` with `project/` (project.json, layers, tags,
+  stream.json and its `stream/` assets, files.json, cache) and `audio/` (the files the layers use). `current`
+  points at the live one.
+  - Files are stored by hash and hard-linked between releases, as now, so a config-only change sends a few KB.
+  - The release's project.json gets its library resolved to its own `audio/`, so the box needs no library
+    setting per project.
+- **Publish to box** (the Studio; `npm run host-sync` from the command line) sends one project's release. The
+  next deploy check hands its running streams over to it, with the 20 s crossfade (section 8). A new stream simply
+  starts on it.
+- **Libraries shared by projects** are sent once: the release links to blobs, not copies.
+- **deploy.sh:** the "audio" mode becomes "content". A stream moves when its project's `current` changes.
+  `projects/` in git stops counting as a change a stream uses.
+- **Dead Space moves too:** its first content release replaces `~/autoamb-library/audio` and the repo's
+  `projects/deadspace` on the box. This replaces the card "Box: switch to library releases".
+- **Later:** projects leave the code repo altogether (their own folder or repo on the PC). The Studio already
+  works on any folder.
+
+### Step 3: YouTube on the box (`scripts/youtube-broadcast.js` grows)
+
+- **`key`:** makes the stream's key if it has none (`liveStreams.insert`, titled `<folder>/<stream>`) and writes it
+  to keys.json (mode 600). It prints only "key made (…last 4)". `key --show` prints the key, for the Studio's
+  "Show key" (behind a click, never logged or kept by the Studio). `ensure` runs it first, so a new stream's first
+  start needs nothing pasted.
+- **`apply`:** title, description, privacy and category from stream.json to the current broadcast and its video
+  (`liveBroadcasts.update`, `videos.update`). Works while live.
+- **`state --json`:** lifecycle (live / waiting / ended), privacy, watch link, stream health (`liveStreams`
+  `status.healthStatus`) and viewers (`videos.list` `liveStreamingDetails`).
+- **`forget`:** ends the broadcast (keep the video unlisted, or `--delete`), deletes the YouTube stream
+  (`liveStreams.delete`) and removes the key.
+- **Quota:** about 50 units per key or update and 1 per list, against 10,000 a day. The Studio asks for state at
+  most once a minute per stream.
+
+### Step 4: the Studio
+
+- **box.js status:** every `autoamb-stream@*` unit and every `out/stream/*/*/status.json`, mapped to
+  (project, stream) with `parseSlot`. The status script also reports the box's default project, load, memory,
+  disk and `egress-watch status --json`.
+- **The box card:**
+  - every stream on the box, grouped by project, each with Start / Stop / Restart / Log and its YouTube state
+    (step 3);
+  - box health: CPU, memory, disk, this month's upload against 10 TB, and streams against the limit (`box.maxStreams`
+    in autoamb.local.json, 14 now).
+- **Add to box** (a short guided flow from a project's stream card):
+  1. Publish to box (step 2): the project's content release, config and audio.
+  2. The box's engine is new enough (it reports its commit; a missing feature says "deploy first").
+  3. Make the key (`youtube-broadcast key` over ssh).
+  4. Visibility, title and description (default unlisted), applied with `apply`.
+  5. Enable and start the service.
+
+  Gated by audits as today. It refuses when the box is at `maxStreams`.
+- **Remove from box:** stop and disable both slots, `youtube-broadcast forget`. Optionally it removes the run folder
+  and, when no other stream uses it, the library folder.
+- **YouTube fields in the Streams place become editable** (today read-only copy fields), with "Apply to YouTube"
+  while the stream is on the box.
+
+### Step 5: the two-stream test
+
+An example soundscape from the NZ files (`projects/nz-example`, library "New Zealand"; the user's
+`projects/new-zealand` can start from it) goes to the box through Add to box, unlisted, beside Dead Space. It
+measures two streams at once (CPU, memory, underruns) and the first-time flow end to end. The results go into the
+performance page.
+
+**Order and size:** steps 1 and 2 are small engine changes but touch the live stream's deploy, so each is tried on
+the box with a dry-run stream first. Step 3 is about a day. Step 4 is the largest: the card, the flow and the
+fields. Step 5 needs all of them. Steps 1–3 also work from the command line, so the test could start before step 4.

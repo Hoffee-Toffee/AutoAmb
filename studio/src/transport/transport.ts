@@ -3,6 +3,7 @@
 // Draft or a named variant), held-step A/B, loudness matching and the seed.
 // One Player plays it; edits to the draft while playing are heard from the
 // next chunk.
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import { useDraft, type Files } from '../state/draft'
 import { Player, type Pick, type Status } from './player'
@@ -27,6 +28,8 @@ interface TransportState {
   playing: { layer: string | null; keys: [number, number][] | null; from: number; sets: string[] | null } | null
   /** The layer on screen (the transport bar's), for editors that play it (stems). */
   onScreen: string | null
+  /** The sounds scheduled for the layer playing alone (seconds along its shape), from the transport bar. */
+  scheduled: { layer: string; events: { set: string; file: string; start: number; duration: number }[] } | null
   set: (patch: Partial<Omit<TransportState, 'set' | 'play' | 'seek' | 'playMixAt' | 'stop' | 'addVariant' | 'removeVariant' | 'newTake' | 'setSeed'>>) => void
   /** Play; a layer alone can start part-way along its shape (`start` seconds), and play only some of its sets. */
   play: (layer: string | null, start?: number, opts?: { sets?: string[] }) => Promise<void>
@@ -77,6 +80,8 @@ export async function versionFor(files: Files): Promise<string> {
   registered.set(k, data.version)
   return data.version
 }
+/** The version being heard (Saved, Draft or a variant), as the server knows it. */
+export const versionHeard = () => versionFor(filesOf(useTransport.getState().version))
 export const filesOf = (label: string): Files =>
   label === 'Saved' ? {} : label === 'Draft' ? draftFiles() : (useTransport.getState().variants.find((v) => v.name === label)?.files ?? {})
 
@@ -114,6 +119,7 @@ export const useTransport = create<TransportState>((set, get) => ({
   status: IDLE,
   playing: null,
   onScreen: null,
+  scheduled: null,
   set: (patch) => {
     set(patch)
     // Changes to which version plays (or its level) apply from the next chunk.
@@ -181,6 +187,21 @@ configurePreview({
 player.subscribe((status) => {
   useTransport.setState({ status, ...(status.playing ? {} : { playing: null }) })
 })
+
+/** The sets and files of `layer` sounding now (it playing alone), so what plays can light up. */
+export function useSounding(layer: string | null): { sets: Set<string>; files: Set<string> } {
+  const key = useTransport((s) => {
+    const pos = s.status.pos
+    if (!layer || s.playing?.layer !== layer || pos === null || s.scheduled?.layer !== layer) return ''
+    // a tenth of a second is enough, and keeps renders down
+    const now = s.scheduled.events.filter((e) => e.start <= pos && pos < e.start + e.duration)
+    return JSON.stringify([[...new Set(now.map((e) => e.set))].sort(), [...new Set(now.map((e) => e.file))].sort()])
+  })
+  return useMemo(() => {
+    const [sets, files] = key ? (JSON.parse(key) as [string[], string[]]) : [[], []]
+    return { sets: new Set(sets), files: new Set(files) }
+  }, [key])
+}
 
 /** The intensity the layer alone is playing at now (for the response view). */
 export function intensityNow(): number | null {

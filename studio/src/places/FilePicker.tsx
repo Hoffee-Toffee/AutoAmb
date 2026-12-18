@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { ActionIcon, Button, Checkbox, Group, Modal, ScrollArea, Select, Stack, Table, Text, TextInput } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api'
-import { audioUrl, folderOf, nameOf, useFileInfo, usersOf, type FileInfo } from '../model/library'
+import { folderOf, nameOf, useFileInfo, usersOf, type FileInfo } from '../model/library'
 import { useDraft } from '../state/draft'
 import { useSelection } from '../model/selection'
 import { PreviewButton } from '../transport/PreviewControls'
@@ -101,7 +101,7 @@ export function FilePicker({ opened, onClose, title, single, initial = '', onPic
                 return (
                   <Table.Tr key={r.path} style={{ cursor: already ? 'default' : 'pointer', opacity: already ? 0.5 : 1 }} onClick={(e) => !already && toggle(r.path, e)}>
                     <Table.Td w={24}><Checkbox size="xs" readOnly checked={already || picked.includes(r.path)} disabled={already} aria-label={`Pick ${r.path}`} /></Table.Td>
-                    <Table.Td w={24} onClick={(e) => e.stopPropagation()}><PreviewButton url={audioUrl(r.path)} k={`pick:${r.path}`} label={nameOf(r.path)} level={target ? { ...target, file: r.path, candidate: !exclude.includes(r.path) } : null} /></Table.Td>
+                    <Table.Td w={24} onClick={(e) => e.stopPropagation()}><PreviewButton file={target ? { path: r.path, layer: target.layer, set: target.set, candidate: !exclude.includes(r.path) } : { path: r.path }} k={`pick:${r.path}`} label={nameOf(r.path)} /></Table.Td>
                     <Table.Td ff="monospace" style={{ wordBreak: 'break-all' }}>{nameOf(r.path)}</Table.Td>
                     <Table.Td c="dimmed">{folderOf(r.path)}</Table.Td>
                     <Table.Td>{len(r.duration)}</Table.Td>

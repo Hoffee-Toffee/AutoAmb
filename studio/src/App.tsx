@@ -1,13 +1,15 @@
 // The Studio shell (STUDIO-SPEC.md section 2): two places, Layer and
 // Soundscape (Listen, Rules and Streams in one: SOUNDSCAPE-SPEC.md), the
 // Library and Changes drawers, the project menu and one transport bar.
+import { scopedKey } from './state/scope'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AppShell, Badge, Button, Group, Loader, NavLink, ScrollArea, SegmentedControl, Text, TextInput } from '@mantine/core'
+import { Anchor, AppShell, Badge, Breadcrumbs, Button, Group, Loader, NavLink, ScrollArea, SegmentedControl, Text, TextInput } from '@mantine/core'
 import { useProject } from './api'
 import { useDraft } from './state/draft'
 import { keepDraft, readKept } from './state/keepDraft'
 import { KIND_LABEL, kindOf, type Kind } from './model/kinds'
 import { LayerPlace } from './places/LayerPlace'
+import { LayerReadiness, useIssues } from './places/ChecksView'
 import { Light } from './places/StatusLight'
 import { NewLayerDialog } from './places/LayerActions'
 import { SoundscapeAside, SoundscapeMain, SoundscapeNav } from './places/SoundscapePlace'
@@ -21,11 +23,12 @@ import { ChecksRunner, useChecks } from './state/checks'
 import { api } from './api'
 import { useQueryClient } from '@tanstack/react-query'
 import { saveDraft, whyNotSave } from './state/save'
+import { crumbs, useNav } from './state/nav'
 
-type Place = 'layer' | 'soundscape'
+type Place = 'layer' | 'soundscape' | 'library'
 const KIND_ORDER: Kind[] = ['oneshots', 'sequence', 'playlist', 'bed', 'stems', 'pulse']
 // The open layer and place survive a reload (per Studio address, like the draft).
-const OPEN_KEY = `autoamb.open:${location.host}`
+const OPEN_KEY = scopedKey('open')
 function readOpen(): { layer?: unknown; place?: unknown } {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}')
@@ -40,8 +43,14 @@ export function App() {
   const load = useDraft((s) => s.load)
   const draft = useDraft((s) => s.draft)
   const dirty = useDraft((s) => s.dirty)()
-  const [place, setPlace] = useState<Place>(() => {
-    const p = new URLSearchParams(location.search).get('place') ?? readOpen().place
+  // Where we are (state/nav.ts): the address holds the place, layer, set and file.
+  const nav = useNav()
+  const place: Place = nav.place
+  const layer = nav.layer
+  const setPlace = (p: Place) => nav.go({ place: p })
+  const setLayer = (n: string | null) => nav.go({ place: 'layer', layer: n })
+  useState(() => {
+    const p = new URLSearchParams(location.search).get('place')
     // The old places open the Soundscape place where they were.
     if (p === 'listen') useSoundscape.getState().setView('timeline')
     if (p === 'rules') useSoundscape.getState().select({ kind: 'director' })
@@ -49,19 +58,24 @@ export function App() {
       useSoundscape.getState().select({ kind: 'stream', stream: 'main' })
       useSoundscape.getState().setView('picture')
     }
-    return p === 'soundscape' || p === 'listen' || p === 'rules' || p === 'streams' ? 'soundscape' : 'layer'
+    // No address: where it was before a reload.
+    if (!p) {
+      const was = readOpen().place
+      if (was === 'soundscape' || was === 'library') useNav.getState().go({ place: was }, { replace: true })
+    }
+    return null
   })
-  const [layer, setLayer] = useState<string | null>(null)
+  const asideOpen = useSoundscape((s) => s.selected !== null)
   const openListen = () => {
     useSoundscape.getState().setView('timeline')
     setPlace('soundscape')
   }
-  const openLayer = (n: string) => {
-    setLayer(n)
-    setPlace('layer')
+  const openLayer = (n: string, set?: string | null, file?: string | null) => {
+    nav.go({ place: 'layer', layer: n, ...(set ? { set } : {}), ...(file ? { file } : {}) })
   }
   const [find, setFind] = useState('')
-  const [drawer, setDrawer] = useState<'library' | 'changes' | 'marks' | null>(null)
+  const { issues } = useIssues()
+  const [drawer, setDrawer] = useState<'changes' | 'marks' | null>(null)
   // Keyboard: Ctrl+S saves, Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo and redo the
   // draft. In a text field, undo and redo stay the field's own.
   const qc = useQueryClient()
@@ -105,7 +119,7 @@ export function App() {
       setFlash({ text: `${redo ? 'Redo' : 'Undo'}: ${step.label}`, color: 'gray' })
       // Open the layer the step changed, if it's another one.
       const touched = [...new Set(step.patches.map((x) => String(x.path[0])).filter((x) => x.startsWith('layers/')))]
-      if (touched.length && !touched.includes(`layers/${layer}.json`)) setLayer(touched[0].slice(7, -5))
+      if (touched.length && !touched.includes(`layers/${layer}.json`)) useNav.getState().go({ layer: touched[0].slice(7, -5) })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -120,7 +134,7 @@ export function App() {
   useEffect(() => {
     const d = project.data
     if (!d) return
-    const files: Record<string, unknown> = { 'project.json': d.project, 'tags.json': d.tags }
+    const files: Record<string, unknown> = { 'project.json': d.project, 'tags.json': d.tags, 'fileSettings.json': d.fileSettings ?? null }
     for (const [name, json] of Object.entries(d.layers)) files[`layers/${name}.json`] = json
     if (!loaded.current) {
       load(files)
@@ -130,13 +144,12 @@ export function App() {
       keepDraft()
       loaded.current = true
     } else syncDisk(files)
-    setLayer((l) => {
-      if (l) return l
+    if (!useNav.getState().layer) {
       // The layer that was open before a reload, if it's still in the draft.
       const was = readOpen().layer
-      if (typeof was === 'string' && useDraft.getState().draft[`layers/${was}.json`]) return was
-      return Object.keys(d.layers).sort()[0] ?? null
-    })
+      const open = typeof was === 'string' && useDraft.getState().draft[`layers/${was}.json`] ? was : Object.keys(d.layers).sort()[0] ?? null
+      useNav.getState().go({ layer: open }, { replace: true })
+    }
   }, [project.data, load, syncDisk])
   useEffect(() => {
     if (!loaded.current || !layer) return
@@ -149,7 +162,7 @@ export function App() {
   // The open layer went away (deleted, an undone "new layer"): open another.
   useEffect(() => {
     if (!loaded.current || !layer || draft[`layers/${layer}.json`]) return
-    setLayer(Object.keys(draft).filter((p) => p.startsWith('layers/') && draft[p]).map((p) => p.slice(7, -5)).sort()[0] ?? null)
+    useNav.getState().go({ layer: Object.keys(draft).filter((p) => p.startsWith('layers/') && draft[p]).map((p) => p.slice(7, -5)).sort()[0] ?? null }, { replace: true })
   }, [draft, layer])
   // Notice edits made outside the Studio: poll a stamp, refetch when it changes.
   useEffect(() => {
@@ -190,8 +203,8 @@ export function App() {
   return (
     <AppShell
       header={{ height: 48 }}
-      navbar={{ width: place === 'layer' ? 200 : 210, breakpoint: 'sm' }}
-      aside={place === 'soundscape' ? { width: 380, breakpoint: 'md' } : undefined}
+      navbar={place === 'library' ? undefined : { width: 240, breakpoint: 'sm' }}
+      aside={place === 'soundscape' && asideOpen ? { width: 380, breakpoint: 'md' } : undefined}
       footer={{ height: 56 }}
       padding="md"
     >
@@ -203,13 +216,17 @@ export function App() {
             size="xs"
             value={place}
             onChange={(v) => setPlace(v as Place)}
-            data={[{ value: 'layer', label: 'Layer' }, { value: 'soundscape', label: 'Soundscape' }]}
+            data={[{ value: 'layer', label: 'Layer' }, { value: 'soundscape', label: 'Soundscape' }, { value: 'library', label: 'Library' }]}
           />
+          <Breadcrumbs separator="›" separatorMargin={4}>
+            {crumbs(nav).map((c, i, all) => i === all.length - 1
+              ? <Text key={i} size="xs" fw={500}>{c.label}</Text>
+              : <Anchor key={i} size="xs" c="dimmed" onClick={() => nav.go(c.to)}>{c.label}</Anchor>)}
+          </Breadcrumbs>
           <div style={{ flex: 1 }} />
           {flash && <Badge color={flash.color} variant="light" style={{ textTransform: 'none', maxWidth: 360 }}>{flash.text}</Badge>}
           {project.data?.problems.length ? <Badge color="red" variant="light">{project.data.problems.length} problems</Badge> : null}
           <Button size="xs" variant="default" onClick={() => setDrawer('marks')}>Marks & Packs</Button>
-          <Button size="xs" variant="default" onClick={() => setDrawer('library')}>Library</Button>
           <Button size="xs" variant={dirty.length ? 'light' : 'default'} onClick={() => setDrawer('changes')}>
             {dirty.length ? `Changes · ${dirty.length} file${dirty.length > 1 ? 's' : ''}` : 'Changes'}
             {errorCount > 0 && <Badge ml={6} size="xs" color="red">{errorCount}</Badge>}
@@ -232,6 +249,7 @@ export function App() {
                     key={n}
                     label={n}
                     leftSection={<Light json={draft[`layers/${n}.json`] as { status?: unknown } | undefined} dirty={dirty.includes(`layers/${n}.json`)} />}
+                    rightSection={<LayerReadiness issues={issues} layer={n} />}
                     active={n === layer}
                     onClick={() => setLayer(n)}
                     py={2}
@@ -245,23 +263,23 @@ export function App() {
       {place === 'soundscape' && (
         <AppShell.Navbar p="xs"><SoundscapeNav /></AppShell.Navbar>
       )}
-      {place === 'soundscape' && (
+      {place === 'soundscape' && asideOpen && (
         <AppShell.Aside p="xs"><SoundscapeAside onOpenLayer={openLayer} /></AppShell.Aside>
       )}
 
       <AppShell.Main>
         {place === 'layer' && layer && <LayerPlace name={layer} onSelect={setLayer} onListen={openListen} onSaved={() => project.refetch()} />}
         {place === 'soundscape' && <SoundscapeMain onOpenLayer={openLayer} />}
+        {place === 'library' && <LibraryDrawer asPlace opened onClose={() => {}} onOpenLayer={openLayer} />}
       </AppShell.Main>
 
       <AppShell.Footer px="md">
         <TransportBar layer={place === 'layer' ? layer : null} />
       </AppShell.Footer>
 
-      <NewLayerDialog opened={creating} onClose={() => setCreating(false)} onCreated={(n) => { setLayer(n); setPlace('layer') }} />
+      <NewLayerDialog opened={creating} onClose={() => setCreating(false)} onCreated={(n) => openLayer(n)} />
       <ChecksRunner open={place === 'layer' ? layer : null} />
       <MarksDrawer opened={drawer === 'marks'} onClose={() => setDrawer(null)} onOpenListen={openListen} />
-      <LibraryDrawer opened={drawer === 'library'} onClose={() => setDrawer(null)} onOpenLayer={(n) => { setLayer(n); setPlace('layer'); setDrawer(null) }} />
       <ChangesDrawer opened={drawer === 'changes'} onClose={() => setDrawer(null)} onSaved={() => project.refetch()} />
     </AppShell>
   )

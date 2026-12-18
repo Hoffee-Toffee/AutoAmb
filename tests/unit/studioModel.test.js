@@ -25,7 +25,7 @@ describe('kinds (spec section 3)', () => {
     // The project grows as layers are made in the Studio, so no totals: every
     // layer gets a kind, and the spec table's examples map as it says.
     for (const [n, l] of Object.entries(layers)) expect(['oneshots', 'sequence', 'playlist', 'bed', 'stems', 'pulse'], n).toContain(kindOf(l))
-    for (const n of ['mus_ch03', 'mus_chase', 'mus_creepy', 'mus_hunter', 'mus_mixed', 'mus_tension']) expect(kindOf(layers[n]), n).toBe('stems')
+    for (const n of ['mus_engineering_deck', 'mus_hunter', 'mus_mixed', 'mus_ds2_seq10']) expect(kindOf(layers[n]), n).toBe('stems')
     expect(kindOf(layers.heartbeat)).toBe('pulse')
     expect(kindOf(layers.breath)).toBe('sequence')
     expect(kindOf(layers.annc)).toBe('sequence')
@@ -179,7 +179,12 @@ describe('set actions', async () => {
   const { compileLayer } = await import('../../src/project/compile.js')
   const { weightAt } = await import('../../src/utils/intensity.js')
   const onAt = (l) => (at) => Object.keys(l.sets).filter((s) => weightAt(compileLayer(l), s, at) > 0)
-  const stinger = layers.stinger
+  // Its own fixture: the real stinger layer is edited in the Studio.
+  const stinger = {
+    tags: [], volume: 1, trigger: 'cut',
+    sets: { small: { files: ['sfx/s1.ogg', 'sfx/s2.ogg'] }, medium: { files: ['sfx/m1.ogg', 'sfx/m2.ogg', 'sfx/m3.ogg'] }, large: { files: ['sfx/l1.ogg', 'sfx/l2.ogg'] } },
+    intensity: [{ at: 0, volume: 1, on: ['small', 'medium'] }, { at: 1.85, volume: 1, on: ['large'] }],
+  }
 
   test('deleting the small stingers removes it from every point, and the layer still saves', () => {
     const l = S.deleteSet(stinger, 'small')

@@ -154,7 +154,7 @@ export function LayerMenu({ name, onSelect }: { name: string; onSelect: (name: s
 
       <Modal opened={deleting} onClose={() => setDeleting(false)} title={`Delete ${name}?`} size="sm">
         <Stack>
-          <Text size="sm">The layer's file is deleted when you save (a copy is kept under Changes → Earlier saves). Its audio files stay in the library. Undo brings it back before then.</Text>
+          <Text size="sm">The layer goes when you next save (you can restore it from Changes). Its audio files stay in the library.</Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setDeleting(false)}>Cancel</Button>
             <Button color="red" onClick={remove}>Delete</Button>

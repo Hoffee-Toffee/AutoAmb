@@ -1,7 +1,10 @@
 /**
  * AutoAmb Studio: a local web UI over a project folder.
  *
- *   npm run studio [-- --port 5177] [--project projects/deadspace]
+ *   node src/studio/server.js [--port 5177] [--project projects/deadspace]
+ *
+ * Usually started through its launcher (npm run studio, src/studio/main.js),
+ * which can start it again on another project when the Studio switches.
  *
  * Reads the project's JSON on every request (so edits in an editor show up
  * at once), and writes layer files back in the canonical format, after
@@ -17,18 +20,24 @@ import { decodeMono as decodeMonoAt } from '../utils/ffmpeg.js'
 import { envelopeOf } from '../utils/envelopes.js'
 import { quietRegions, builtInFades, quietLevel, autoCrossfade } from '../utils/quiet.js'
 import { renderSeam } from '../utils/seam.js'
+import { createReels, soloLayer } from './reels.js'
 import os from 'os'
 import { readProject, checkLayer, checkProject, defaultProjectDir, resolveLibrary, REPO } from '../project/load.js'
 import { compileProject, compileLayer } from '../project/compile.js'
 import { formatJson } from '../project/format.js'
+import { AUDIT_KINDS, KIND_IDS, layerAudits, auditGaps, recordAudit } from '../project/audits.js'
 import { createDirector } from '../director/stateless.js'
 import { createSoundscape, normalizeLayers, directorKeyOf } from '../engine/soundscape.js'
-import { loadAudioFiles, normalizeSets, measurementStore } from '../utils/audio.js'
+import { loadAudioFiles, normalizeSets, measurementStore, fileOptions } from '../utils/audio.js'
 import { libraryIndex, indexOfRoot, dropIndex, searchLibrary, libraryFolders, resolveListed, fingerprint, toLibPath, isHidden, HIDDEN_FOLDERS, AUDIO_EXT } from '../utils/library.js'
 import { runStream } from '../stream/streamer.js'
+import { boxHost, setBoxHost, boxStatus, boxStream, boxRemove, boxYoutube, boxYoutubeState, boxLog, deployLog, deployNow, localGit } from './box.js'
 import { renderChunk } from '../engine/renderChunk.js'
 import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
 import { readFile, unlink } from 'fs/promises'
+import { checkFixes, fixedPath, listenWindow as fixedWindow, loopWindow, seamWindow, parseWav, renderFixed } from '../utils/fixes.js'
+import { resolveFile, shapeOf } from '../utils/fileOptions.js'
+import { ffmpegPath } from '../utils/ffmpeg.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const WEB = path.join(HERE, '..', '..', 'studio', 'dist')
@@ -39,6 +48,13 @@ const arg = (name, fallback) => {
 const PORT = Number(arg('port', process.env.AUTOAMB_STUDIO_PORT ?? 5177))
 const DIR = path.resolve(REPO, arg('project', defaultProjectDir()))
 const RENDERS = path.join(REPO, 'out/studio')
+// Decoded copies of the sounds the transport plays (src/processor/decodeCache.js), shared with local stream runs
+// (scripts/stream.js), so a chunk reads where a sound is instead of decoding the file up to there again.
+// A file not decoded yet plays from just the slice needed while its copy is made in the background (background).
+/** Recent listen renders by address, so seeking in one doesn't render it again (see the request handler). */
+const recentBinary = new Map()
+const KEEP_BINARY = new Set(['/api/fixes/listen', '/api/seam', '/api/listen/file'])
+const DECODE_CACHE = { dir: path.join(REPO, 'out', 'decoded'), mb: 4096, background: true }
 const schemas = Object.fromEntries(
   ['project', 'tags', 'layer'].map((n) => [n, JSON.parse(readFileSync(path.join(HERE, '../project/schema', `${n}.schema.json`), 'utf8'))]),
 )
@@ -59,7 +75,7 @@ function under(root, rel) {
 let state = null
 function current() {
   const read = readProject(DIR)
-  const key = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds])).digest('hex')
+  const key = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds, read.fixes, read.fileSettings])).digest('hex')
   if (state?.key === key) return state
   const audioDir = resolveLibrary(DIR, read.project.library)
   let compiled = null
@@ -106,8 +122,9 @@ function directorOf(s, seed) {
 }
 
 // ── drafts: check, save, history (stage 3) ──
-// A draft is { "project.json" | "tags.json" | "layers/<name>.json": json | null } (null: delete the layer).
-const DRAFT_PATH = /^(project\.json|tags\.json|layers\/[a-z0-9_-]+\.json)$/i
+// A draft is { "project.json" | "tags.json" | "fileSettings.json" | "layers/<name>.json": json | null }
+// (null: delete the layer; no file settings).
+const DRAFT_PATH = /^(project\.json|tags\.json|fileSettings\.json|layers\/[a-z0-9_-]+\.json)$/i
 const HISTORY = path.join(DIR, 'history')
 function mergeRead(read, files) {
   const out = { ...read, layers: { ...read.layers } }
@@ -115,6 +132,7 @@ function mergeRead(read, files) {
     if (!DRAFT_PATH.test(p)) throw httpError(400, `not a project file: ${p}`)
     if (p === 'project.json') out.project = json
     else if (p === 'tags.json') out.tags = json ?? {}
+    else if (p === 'fileSettings.json') out.fileSettings = json ?? {}
     else if (json == null) delete out.layers[p.slice(7, -5)]
     else out.layers[p.slice(7, -5)] = json
   }
@@ -125,6 +143,8 @@ const onDisk = (p) => {
   return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null
 }
 const sameJson = (a, b) => (a == null && b == null) || (a != null && b != null && formatJson(a) === formatJson(b))
+/** fileSettings.json with nothing in it is the same as no file (the page may hold either). */
+const noneIfEmpty = (p, json) => (p === 'fileSettings.json' && json && typeof json === 'object' && !Object.keys(json).length ? null : json ?? null)
 /** Problems a draft has that the disk doesn't (so old problems never block a save). */
 function draftProblems(s, files) {
   const merged = mergeRead(s.read, files)
@@ -147,6 +167,19 @@ const RATE = 8000
 const FRAME = 400 // 50 ms at 8 kHz
 const waveforms = new Map() // "folder/file:mtime" → result
 const decodeMono = (file) => decodeMonoAt(file, RATE)
+// The last few files decoded for the editor's zoom (8 kHz mono), by path and time.
+const monos = new Map()
+async function monoFor(rel) {
+  const s = current()
+  const file = s.audioDir && rel && under(s.audioDir, rel)
+  if (!file || !existsSync(file)) throw httpError(404, `no file ${rel}`)
+  const key = `${rel}:${statSync(file).mtimeMs}`
+  if (!monos.has(key)) {
+    monos.set(key, await decodeMono(file))
+    if (monos.size > 4) monos.delete(monos.keys().next().value)
+  }
+  return monos.get(key)
+}
 /**
  * A file's waveform (min/max per bucket) and how its ends sound: `head` /
  * `tail` are the seconds at each end quieter than the file's body (more than
@@ -227,13 +260,13 @@ function rescanCopies() {
 // ── jobs: long tasks in their own process (pack builds, pushes, As-heard renders) ──
 const jobs = new Map() // id → { id, kind, label, started, done, error, log, result }
 let jobCounter = 0
-function runJob(kind, label, args, { result = null, onDone = () => {} } = {}) {
+function runJob(kind, label, args, { result = null, onDone = () => {}, keep = () => true } = {}) {
   const id = `${kind}-${++jobCounter}`
   const job = { id, kind, label, started: Date.now(), done: false, error: null, log: [], result }
   jobs.set(id, job)
   const p = spawn(process.execPath, args, { cwd: REPO, env: { ...process.env, AUTOAMB_PROJECT: DIR } })
   const take = (b) => {
-    for (const line of String(b).split(/\r?\n/)) if (line.trim()) job.log.push(line.slice(0, 300))
+    for (const line of String(b).split(/\r?\n/)) if (line.trim() && keep(line)) job.log.push(line.slice(0, 300))
     if (job.log.length > 200) job.log.splice(0, job.log.length - 200)
   }
   p.stdout.on('data', take)
@@ -546,7 +579,7 @@ function versionOf(key) {
 function makeVersion(files) {
   const s = current()
   const read = mergeRead(s.read, files)
-  const full = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds])).digest('hex')
+  const full = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds, read.fixes, read.fileSettings])).digest('hex')
   if (full === s.key) return { key: 'saved', s }
   const key = full.slice(0, 16)
   if (!versions.has(key)) {
@@ -573,7 +606,12 @@ function filesFor(compiled, name) {
     p.catch(() => loaded.delete(k))
     loaded.set(k, p)
   }
-  return loaded.get(k)
+  // a file's own settings can differ between versions: its options follow this one's
+  return loaded.get(k).then((f) => {
+    const gone = new Set(f.missing ?? [])
+    const found = new Map(Object.values(sets).flat().filter((x) => typeof x === 'string' && !gone.has(x)).map((x) => [x, f.moved?.[x] ?? x]))
+    return { ...f, options: fileOptions({ ...layer, sets }, found, compiled.config.fileSettings) }
+  })
 }
 /**
  * One layer alone along a drawn shape (keys [[seconds, intensity], ...],
@@ -597,11 +635,7 @@ function soloSetup(compiled, name, keys, seed) {
   }
   // No rhythm splicing: there is no earlier epoch to line up with (and
   // planning one would cost a whole hour of the layer before the first sound).
-  let layer = { ...base, isConstant: true, trigger: undefined, rhythm: undefined }
-  if (base.trigger) {
-    const intensity = Object.fromEntries(Object.entries(base.intensity ?? { 0: {} }).map(([k, v]) => [k, { ...v, frequency: 1 / 2 }]))
-    layer = { ...layer, bufferBetweenSounds: true, variance: 0, intensity }
-  }
+  const layer = soloLayer(base)
   const cfg = {
     ...compiled,
     director: {},
@@ -766,6 +800,42 @@ function checked(s, name, json) {
 const writeLayer = (name, json) => writeFileSync(path.join(DIR, 'layers', `${name}.json`), formatJson(json))
 
 // ── API ──
+/**
+ * One layer alone along keys [[seconds, intensity], ...] (straight lines
+ * between), rendered once per (project state, layer, seed, keys) to
+ * out/studio/<key>.flac: always on for the whole run (one epoch, no director
+ * fades); a trigger layer plays its sounds in turn (soloLayer).
+ */
+async function auditionRender(s, name, seconds, keys, seed) {
+  const key = createHash('sha1').update(JSON.stringify([s.key, 'audition', name, seed, seconds, keys])).digest('hex').slice(0, 16)
+  const file = path.join(RENDERS, `${key}.flac`)
+  if (!existsSync(file)) {
+    const level = (t) => {
+      const x = t - SHAPE_T
+      if (x <= keys[0][0]) return keys[0][1]
+      for (let i = 1; i < keys.length; i++) {
+        const [t0, v0] = keys[i - 1]
+        const [t1, v1] = keys[i]
+        if (x <= t1) return t1 > t0 ? v0 + ((v1 - v0) * (x - t0)) / (t1 - t0) : v1
+      }
+      return keys.at(-1)[1]
+    }
+    const cfg = {
+      ...s.compiled,
+      director: {},
+      layers: { [name]: soloLayer(layerIn(s.compiled, name), { rhythm: true }) },
+      config: { ...s.compiled.config, seed, startTime: SHAPE_T, constantEpoch: 3600, outDir: path.join(RENDERS, '_chunks') },
+    }
+    const files = { [name]: await filesOf(s, name) }
+    const director = { intensityAt: (_, t) => level(t), activationsInRange: () => [] }
+    mkdirSync(RENDERS, { recursive: true })
+    const tmp = `${file}.part.flac`
+    await quietly(() => runStream({ soundscape: createSoundscape(cfg, files, { director }), mainConfig: cfg, output: tmp, seconds, workers: 3 }))
+    renameSync(tmp, file)
+  }
+  return { key, file }
+}
+
 const api = {
   /** Changes whenever any project file does (the page polls it). */
   'GET /api/stamp': async () => ({ key: current().key }),
@@ -775,6 +845,7 @@ const api = {
       dir: path.relative(REPO, DIR),
       project: s.read.project,
       tags: s.read.tags,
+      fileSettings: s.read.fileSettings && Object.keys(s.read.fileSettings).length ? s.read.fileSettings : null,
       layers: s.read.layers,
       problems: s.read.problems,
       error: s.error,
@@ -967,6 +1038,204 @@ const api = {
     }
   },
   'GET /api/waveform': async (q) => waveformOf(String(q.path ?? ''), Math.min(2000, Math.max(50, Number(q.buckets ?? 600)))),
+  /** Part of a file's waveform, for the editor's zoom: [from, to] seconds in `buckets` min/max pairs (8 kHz mono). */
+  'GET /api/waveform/range': async (q, body, req) => {
+    const rel = String(q.path ?? '')
+    let x = await monoFor(rel)
+    let rate = RATE
+    const dur = x.length / RATE
+    const from = Math.max(0, Number(q.from ?? 0))
+    const to = Math.min(dur, Number(q.to ?? dur))
+    const buckets = Math.min(4000, Math.max(50, Number(q.buckets ?? 1000)))
+    if (!(to > from)) throw httpError(400, 'from / to: seconds, to after from')
+    // with fixes (unsaved ones too): the fixed sound's peaks, for up to 10 minutes at a time
+    let fixed = false
+    let start = 0
+    if (q.fixes && to - from <= 600) {
+      let list
+      try {
+        list = JSON.parse(String(q.fixes))
+      } catch {
+        throw httpError(400, 'fixes: a JSON list')
+      }
+      const problems = checkFixes(list)
+      if (problems.length) throw httpError(400, problems.join('; '))
+      if (list.length) {
+        const w = parseWav(await fixedWindow(under(current().audioDir, rel), from, to, list, undefined, req?.signal))
+        if (w) {
+          x = w.channels.length === 1 ? w.channels[0] : w.channels[0].map((v, i) => w.channels.reduce((s2, c) => s2 + c[i], 0) / w.channels.length)
+          rate = w.rate
+          start = from
+          fixed = true
+        }
+      }
+    }
+    const a = Math.floor((from - start) * rate)
+    const n = Math.max(1, Math.floor((to - start) * rate) - a)
+    const peaks = []
+    for (let b = 0; b < buckets; b++) {
+      const lo = a + Math.floor((b * n) / buckets)
+      const hi = Math.max(lo + 1, a + Math.floor(((b + 1) * n) / buckets))
+      let mn = 0
+      let mx = 0
+      for (let i = lo; i < hi && i < x.length; i++) {
+        if (x[i] < mn) mn = x[i]
+        if (x[i] > mx) mx = x[i]
+      }
+      peaks.push([Math.round(mn * 1000) / 1000, Math.round(mx * 1000) / 1000])
+    }
+    return { duration: dur, from, to, peaks, fixed }
+  },
+  /** Every file's fixes (fixes.json: library path → list). */
+  'GET /api/fixes': async () => ({ fixes: current().read.fixes ?? {}, play: current().read.fileSettings ?? {} }),
+  /**
+   * Save one file's fixes ({ path, fixes: [...] }; an empty list removes them) and build its fixed copy, which
+   * everything that plays the file then uses. The file itself never changes. `play` (optional): how the file plays
+   * wherever it is used (fileSettings.json): trimStart, trimEnd, fadeIn, fadeOut (s), volume (gain); {} or null removes.
+   */
+  'PUT /api/fixes': async (q, body) => {
+    const s = current()
+    const rel = String(body?.path ?? '')
+    const abs = s.audioDir && rel && under(s.audioDir, rel)
+    if (!abs || !existsSync(abs)) throw httpError(404, `no file ${rel}`)
+    const list = body?.fixes ?? []
+    const problems = checkFixes(list)
+    if (problems.length) throw httpError(400, problems.join('; '))
+    if (body && 'play' in body) {
+      const play = body.play ?? {}
+      const keys = ['trimStart', 'trimEnd', 'fadeIn', 'fadeOut', 'volume']
+      if (typeof play !== 'object' || Array.isArray(play)) throw httpError(400, 'play: an object')
+      for (const [k, v] of Object.entries(play)) {
+        if (!keys.includes(k)) throw httpError(400, `play: unknown setting ${k}`)
+        if (!(typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= (k === 'volume' ? 8 : 36000))) throw httpError(400, `play.${k}: a number, 0 or more`)
+      }
+      const pf = path.join(DIR, 'fileSettings.json')
+      const allPlay = existsSync(pf) ? JSON.parse(readFileSync(pf, 'utf8')) : {}
+      if (Object.keys(play).length) allPlay[rel] = Object.fromEntries(keys.filter((k) => k in play).map((k) => [k, play[k]]))
+      else delete allPlay[rel]
+      const sortedPlay = Object.fromEntries(Object.keys(allPlay).sort().map((k) => [k, allPlay[k]]))
+      if (Object.keys(sortedPlay).length) writeFileSync(pf, formatJson(sortedPlay))
+      else if (existsSync(pf)) unlinkSync(pf)
+    }
+    const file = path.join(DIR, 'fixes.json')
+    const all = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+    if (list.length) all[rel] = list
+    else delete all[rel]
+    let built = null
+    if (list.length) {
+      const out = fixedPath(path.join(DIR, 'cache'), abs, list)
+      if (!existsSync(out)) await renderFixed(abs, list, out)
+      built = path.relative(DIR, out).split(path.sep).join('/')
+    }
+    const sorted = Object.fromEntries(Object.keys(all).sort().map((k) => [k, all[k]]))
+    if (Object.keys(sorted).length) writeFileSync(file, formatJson(sorted))
+    else if (existsSync(file)) unlinkSync(file)
+    return { path: rel, fixes: list, built }
+  },
+  /**
+   * Listen to part of a file as WAV: [from, to] seconds, with fixes (JSON, unsaved ones too) or without. The fixes
+   * run on the whole file up to `to`, as they will in its fixed copy.
+   */
+  'GET /api/fixes/listen': async (q, body, req) => {
+    const s = current()
+    const rel = String(q.path ?? '')
+    const abs = s.audioDir && rel && under(s.audioDir, rel)
+    if (!abs || !existsSync(abs)) throw httpError(404, `no file ${rel}`)
+    const from = Math.max(0, Number(q.from ?? 0))
+    const to = Number(q.to ?? from + 10)
+    if (!(to > from) || to - from > 600) throw httpError(400, 'from / to: seconds, to after from, at most 10 min')
+    let list = []
+    if (q.fixes) {
+      try {
+        list = JSON.parse(String(q.fixes))
+      } catch {
+        throw httpError(400, 'fixes: a JSON list')
+      }
+      const problems = checkFixes(list)
+      if (problems.length) throw httpError(400, problems.join('; '))
+    }
+    // as it plays: start / end (the part it plays), its fades in the file's seconds, its volume
+    let shape
+    if (q.shape) {
+      try {
+        shape = JSON.parse(String(q.shape))
+      } catch {
+        throw httpError(400, 'shape: JSON')
+      }
+      const ok = (v) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 36000)
+      if (!shape || typeof shape !== 'object' || !['start', 'end', 'fadeIn', 'fadeOut'].every((k) => ok(shape[k])) || !(shape.volume === undefined || (ok(shape.volume) && shape.volume <= 8))) throw httpError(400, 'shape: start, end, fadeIn, fadeOut in seconds, volume a gain')
+    }
+    // loop=<overlap s>: the part it plays, repeated as it would loop (needs shape)
+    if (q.loop !== undefined) {
+      const overlap = Number(q.loop)
+      if (!shape || !(shape.end > (shape.start ?? 0)) || !(overlap >= 0)) throw httpError(400, 'loop: overlap seconds, with shape start / end')
+      if (shape.end - (shape.start ?? 0) > 600) throw httpError(400, 'loop: the part must be 10 minutes or less')
+      // at / len: a window of the repeats (seconds into them), so a part of any length loops
+      const at = Math.max(0, Number(q.at ?? 0) || 0)
+      const len = q.len != null ? Math.min(660, Math.max(5, Number(q.len) || 60)) : null
+      if (len == null && shape.end - (shape.start ?? 0) > 120) throw httpError(400, 'loop: the part must be 2 minutes or less (or give at / len)')
+      const { wav, period } = await loopWindow(abs, list, shape, overlap, { at, len, signal: req?.signal }).catch((e) => {
+        throw httpError(500, e.message)
+      })
+      return { binary: wav, type: 'audio/wav', headers: { 'X-Loop-Period': String(period), 'X-Loop-From': String(at) } }
+    }
+    const wav = await fixedWindow(abs, from, to, list, shape, req?.signal).catch((e) => {
+      throw httpError(500, e.message)
+    })
+    return { binary: wav, type: 'audio/wav' }
+  },
+  /**
+   * Listen to a file as it plays (R4: the one way a file is heard): its saved fixes, and the part, fades and own
+   * level it plays with in `layer` › `set` of `version` (the draft; default: saved), or wherever it plays when no
+   * layer is given. The layer's level is the player's (preview-levels), so here the own level applies only
+   * without a layer. from: start here (file seconds; a window is at most 10 min). loop: how it loops: seconds
+   * of overlap, "auto" (over its quiet ends) or "layer" (the set's / layer's crossfade); a part over 2 min gives
+   * the join only. Headers: X-Listen-From (file seconds at 0), X-Loop-Period or X-Seam-Join (seconds).
+   */
+  'GET /api/listen/file': async (q) => {
+    const s = current()
+    const rel = String(q.path ?? '')
+    const abs = s.audioDir && rel && under(s.audioDir, rel)
+    if (!abs || !existsSync(abs)) throw httpError(404, `no file ${rel}`)
+    const read = q.version ? versionOf(String(q.version)).read : s.read
+    const layerName = q.layer ? String(q.layer) : null
+    const layer = layerName ? read.layers?.[layerName] : null
+    if (layerName && !layer) throw httpError(404, `no layer '${layerName}'`)
+    const set = q.set ? String(q.set) : null
+    if (set && !layer?.sets?.[set]) throw httpError(404, `no set '${set}' in ${layerName}`)
+    const env = await envelopeFor(rel)
+    const ends = builtInFades(env)
+    const list = read.fixes?.[rel] ?? []
+    const shape = shapeOf(resolveFile(layer, set, rel, read.fileSettings?.[rel]), env.duration, ends)
+    if (layer) shape.volume = 1
+    const fail = (e) => {
+      throw httpError(500, e.message)
+    }
+    if (q.loop !== undefined && q.loop !== '') {
+      let overlap
+      if (q.loop === 'auto') {
+        overlap = ends.head + ends.tail
+        shape.fadeIn = Math.max(shape.fadeIn, ends.head)
+        shape.fadeOut = Math.max(shape.fadeOut, ends.tail)
+      } else if (q.loop === 'layer') {
+        const x = (set && layer?.sets?.[set]?.crossfade) ?? layer?.crossfade
+        overlap = x === 'auto' ? ends.head + ends.tail : Number(x ?? shape.fadeOut)
+      } else overlap = Number(q.loop)
+      if (!(overlap >= 0)) throw httpError(400, 'loop: seconds of overlap, "auto" or "layer"')
+      if (shape.end - shape.start <= 120) {
+        const { wav, period } = await loopWindow(abs, list, shape, overlap).catch(fail)
+        return { binary: wav, type: 'audio/wav', headers: { 'X-Listen-From': String(shape.start), 'X-Loop-Period': String(period) } }
+      }
+      const { wav, join } = await seamWindow(abs, list, shape, overlap).catch(fail)
+      return { binary: wav, type: 'audio/wav', headers: { 'X-Seam-Join': String(join) } }
+    }
+    const from = Math.max(shape.start, Math.min(shape.end - 0.01, Number(q.from ?? shape.start) || shape.start))
+    const to = Math.min(shape.end, from + 600)
+    const plain = !list.length && from === 0 && to >= env.duration - 0.01 && !shape.fadeIn && !shape.fadeOut && shape.volume === 1
+    if (plain) return { binary: await readFile(abs), type: TYPES[path.extname(abs).toLowerCase()] ?? 'application/octet-stream', headers: { 'X-Listen-From': '0' } }
+    const wav = await fixedWindow(abs, from, to, list, shape).catch(fail)
+    return { binary: wav, type: 'audio/wav', headers: { 'X-Listen-From': String(from) } }
+  },
   /**
    * A file's quiet regions (FILES-SPEC.md section 2), from its level envelope
    * (measured once, cached by fingerprint): threshold = dB under the file's
@@ -1070,6 +1339,7 @@ const api = {
     const name = String(body?.name ?? '')
     if (!/^[a-z0-9_-]+$/i.test(name)) throw httpError(400, 'pack names: letters, digits, _ and -')
     if (existsSync(path.join(PACKS, name))) throw httpError(400, `a pack named ${name} exists`)
+    auditGate('pack', body)
     return runJob('pack', `Build pack ${name}`, [path.join(REPO, 'scripts/pack.js'), '--name', name, '--project', DIR], {
       onDone: (job) => {
         const marks = readMarks()
@@ -1133,11 +1403,11 @@ const api = {
     const all = body?.files ?? {}
     for (const p of Object.keys(all)) if (!DRAFT_PATH.test(p)) throw httpError(400, `not a project file: ${p}`)
     // Files the save wouldn't change (e.g. deleting a layer that isn't there) are left out.
-    const files = Object.fromEntries(Object.entries(all).filter(([p, json]) => !sameJson(onDisk(p), json ?? null)))
+    const files = Object.fromEntries(Object.entries(all).map(([p, json]) => [p, noneIfEmpty(p, json)]).filter(([p, json]) => !sameJson(onDisk(p), json)))
     const paths = Object.keys(files)
     if (!paths.length) return { saved: true, id: null, unchanged: true, problems: [], conflicts: [] }
     if (files['project.json'] === null || files['tags.json'] === null) throw httpError(400, "project.json and tags.json can't be deleted")
-    const conflicts = paths.filter((p) => !sameJson(onDisk(p), body.base?.[p] ?? null))
+    const conflicts = paths.filter((p) => !sameJson(onDisk(p), noneIfEmpty(p, body.base?.[p])))
     if (conflicts.length) return { saved: false, problems: [], conflicts }
     const { problems, error } = draftProblems(s, files)
     if (problems.length || error) return { saved: false, problems, error, conflicts: [] }
@@ -1203,7 +1473,8 @@ const api = {
     const t0 = performance.now()
     const { cfg, sc, offset } = await scapeFor(v, what, seed)
     mkdirSync(cfg.config.outDir, { recursive: true })
-    const r = await quietly(() => renderChunk(sc, cfg, `studio_${process.pid}_${chunkCounter++}`, offset + from, offset + from + seconds))
+    const withCache = { ...cfg, config: { ...cfg.config, decodeCache: DECODE_CACHE } }
+    const r = await quietly(() => renderChunk(sc, withCache, `studio_${process.pid}_${chunkCounter++}`, offset + from, offset + from + seconds))
     const wav = await readFile(r.tempFile)
     unlink(r.tempFile).catch(() => {})
     return { binary: wav, type: 'audio/wav', headers: { 'X-Render-Ms': String(Math.round(performance.now() - t0)), 'X-Events': String(r.events), 'X-Seed': seed } }
@@ -1266,49 +1537,13 @@ const api = {
     const s = current()
     if (!s.compiled) throw httpError(400, s.error ?? 'project has problems')
     const name = String(body.layer ?? '')
-    const base = layerIn(s.compiled, name)
-    if (!base) throw httpError(400, `no layer '${name}'`)
+    if (!layerIn(s.compiled, name)) throw httpError(400, `no layer '${name}'`)
     const seconds = Math.min(300, Math.max(10, Number(body.seconds ?? 120)))
     const keys = (body.keys ?? [[0, 0], [seconds / 2, 2], [seconds, 0]])
       .map(([t, v]) => [Math.max(0, Math.min(seconds, Number(t))), Math.max(0, Math.min(2, Number(v)))])
       .sort((a, b) => a[0] - b[0])
     const seed = String(body.seed || Math.random().toString(36).slice(2, 8))
-    const key = createHash('sha1').update(JSON.stringify([s.key, 'audition', name, seed, seconds, keys])).digest('hex').slice(0, 16)
-    const file = path.join(RENDERS, `${key}.flac`)
-    if (!existsSync(file)) {
-      const T = 1_764_000_000 // on the chunk and epoch grids
-      const level = (t) => {
-        const x = t - T
-        if (x <= keys[0][0]) return keys[0][1]
-        for (let i = 1; i < keys.length; i++) {
-          const [t0, v0] = keys[i - 1]
-          const [t1, v1] = keys[i]
-          if (x <= t1) return t1 > t0 ? v0 + ((v1 - v0) * (x - t0)) / (t1 - t0) : v1
-        }
-        return keys.at(-1)[1]
-      }
-      // Always on for the whole run (one epoch, no director fades); a
-      // trigger layer just plays its sounds in turn.
-      let layer = { ...base, isConstant: true, trigger: undefined, rhythm: base.rhythm }
-      // A trigger layer (stingers) has no spacing of its own: play its sounds
-      // one after another with 2 s between, so the shape picks the sets.
-      if (base.trigger) {
-        const intensity = Object.fromEntries(Object.entries(base.intensity ?? { 0: {} }).map(([k, v]) => [k, { ...v, frequency: 1 / 2 }]))
-        layer = { ...layer, bufferBetweenSounds: true, variance: 0, intensity }
-      }
-      const cfg = {
-        ...s.compiled,
-        director: {},
-        layers: { [name]: layer },
-        config: { ...s.compiled.config, seed, startTime: T, constantEpoch: 3600, outDir: path.join(RENDERS, '_chunks') },
-      }
-      const files = { [name]: await filesOf(s, name) }
-      const director = { intensityAt: (_, t) => level(t), activationsInRange: () => [] }
-      mkdirSync(RENDERS, { recursive: true })
-      const tmp = `${file}.part.flac`
-      await quietly(() => runStream({ soundscape: createSoundscape(cfg, files, { director }), mainConfig: cfg, output: tmp, seconds, workers: 3 }))
-      renameSync(tmp, file)
-    }
+    const { key } = await auditionRender(s, name, seconds, keys, seed)
     return { url: `/renders/${key}.flac`, seconds, seed, keys }
   },
   'PUT /api/layer': async (q, body) => {
@@ -1321,6 +1556,164 @@ const api = {
     writeLayer(name, body)
     return { saved: true }
   },
+}
+
+// ── audits (AUDIT-SPEC.md): per layer, per kind, in <project>/audits.json ──
+const AUDITS = path.join(DIR, 'audits.json')
+const readAudits = () => (existsSync(AUDITS) ? JSON.parse(readFileSync(AUDITS, 'utf8')) : { layers: {}, waivers: [] })
+const writeAudits = (a) => writeFileSync(AUDITS, formatJson({ layers: a.layers ?? {}, waivers: a.waivers ?? [], ...(a.references && Object.keys(a.references).length ? { references: a.references } : {}) }))
+const auditCtx = (read) => ({ project: read.project, fileIds: read.fileIds ?? {}, fixes: read.fixes ?? {}, fileSettings: read.fileSettings ?? {} })
+const publishedNames = (read) => Object.keys(read.layers).filter((n) => read.layers[n]?.status === 'published')
+/**
+ * Before something that plays the published layers (a pack, going live): the
+ * audits not passed. With none, or with a reason given (body.waive.reason),
+ * it goes ahead and the reason is kept; otherwise a 409 lists them.
+ */
+function auditGate(action, body) {
+  const s = current()
+  const audits = readAudits()
+  const gaps = auditGaps(s.read.layers, auditCtx(s.read), audits, publishedNames(s.read))
+  if (!Object.keys(gaps).length) return
+  const reason = String(body?.waive?.reason ?? '').trim()
+  if (!reason) throw Object.assign(httpError(409, `${Object.keys(gaps).length} published layer(s) have audits not passed`), { data: { audits: { action, gaps } } })
+  audits.waivers = [...(audits.waivers ?? []), { at: new Date().toISOString(), action, reason, gaps: Object.fromEntries(Object.entries(gaps).map(([n, g]) => [n, g.map((x) => `${x.kind}: ${x.state}`)])) }]
+  writeAudits(audits)
+}
+/** Every layer's audits against the saved project (and the raw record, for the page's live view of a draft). */
+api['GET /api/audits'] = async () => {
+  const s = current()
+  const stored = readAudits()
+  const ctx = auditCtx(s.read)
+  const layers = {}
+  for (const [name, json] of Object.entries(s.read.layers)) layers[name] = layerAudits(name, json, ctx, stored).map(({ inputs, hash, ...rest }) => rest)
+  return { kinds: AUDIT_KINDS, layers, stored, fileIds: s.read.fileIds ?? {} }
+}
+/**
+ * Record a decision on one audit of a saved layer: { layer, kind, state?:
+ * 'passed' | 'waived' | 'todo', note?, reason?, flag?: { add: { note, set?, file? } } |
+ * { resolve: i, as: 'fixed' | 'wont-fix', reason? } }. Audits are of the saved
+ * layer: save before passing.
+ */
+api['POST /api/audits/record'] = async (q, body) => {
+  const s = current()
+  const name = String(body?.layer ?? '')
+  const layer = s.read.layers[name]
+  if (!layer) throw httpError(404, `no layer ${name}`)
+  const kind = String(body?.kind ?? '')
+  if (!KIND_IDS.includes(kind)) throw httpError(400, `kind: one of ${KIND_IDS.join(', ')}`)
+  let next
+  try {
+    next = recordAudit(readAudits(), name, kind, layer, auditCtx(s.read), { state: body.state, note: body.note, reason: body.reason, flag: body.flag })
+  } catch (err) {
+    throw httpError(400, err.message)
+  }
+  writeAudits(next)
+  const { inputs, hash, ...status } = layerAudits(name, layer, auditCtx(s.read), next).find((a) => a.kind === kind) ?? {}
+  return status
+}
+/**
+ * Audits not passed for a draft (unsaved files merged in): { files?, layers?:
+ * names (default: the published ones) }. For the Publish button's warning.
+ */
+api['POST /api/audits/gaps'] = async (q, body) => {
+  const read = mergeRead(current().read, body?.files)
+  const names = Array.isArray(body?.layers) ? body.layers.map(String) : publishedNames(read)
+  return { gaps: auditGaps(read.layers, auditCtx(read), readAudits(), names) }
+}
+/** Keep a reason for going ahead without passed audits: { action, layers: { name: [kinds] }, reason }. */
+api['POST /api/audits/waive'] = async (q, body) => {
+  const reason = String(body?.reason ?? '').trim()
+  if (!reason) throw httpError(400, 'a reason is needed')
+  const audits = readAudits()
+  audits.waivers = [...(audits.waivers ?? []), { at: new Date().toISOString(), action: String(body?.action ?? 'publish'), reason, gaps: body?.layers ?? {} }]
+  writeAudits(audits)
+  return { ok: true }
+}
+
+// ── audit reels and automatic checks (AUDIT-SPEC.md §1, src/studio/reels.js) ──
+const reels = createReels({
+  layerIn,
+  filesFor,
+  quietly,
+  cacheDir: path.join(DIR, 'cache'),
+  outDir: RENDERS,
+  mixScape: async (s, name) => {
+    const { cfg, sc } = await scapeFor(s, { mode: 'mix', solo: [name] }, seedOf(s))
+    return { cfg, sc }
+  },
+  // The whole mix as the streams play it (its director, for Coming and going).
+  fullScape: (s) => scapeFor(s, { mode: 'mix' }, seedOf(s)),
+  audition: (s, name, seconds, keys, seed) => auditionRender(s, name, seconds, keys, seed),
+})
+/** The saved project, or with ?version= a draft (POST /api/version), compiled. */
+const compiledNow = (version) => {
+  const s = version ? versionOf(String(version)) : current()
+  if (!s.compiled) throw httpError(400, s.error ?? 'project has problems')
+  return s
+}
+const layerNamed = (s, q) => {
+  const name = String(q.layer ?? '')
+  if (!layerIn(s.compiled, name)) throw httpError(404, `no layer '${name}'`)
+  return name
+}
+const auditRefs = () => readAudits().references ?? {}
+// Measuring every layer's envelopes for the matrix runs once in the background.
+let countsRun = null // { key, done, counts, error }
+/**
+ * Automatic warnings (never blocking): with ?layer=, that layer's warnings
+ * (each with the clip it relates to), its level estimate at energy 0/1/2 and
+ * its tag's median and reference; without, { counts: { layer: { kind: n } },
+ * measuring } for the published layers (the first call measures what's
+ * missing in the background; the counts fill in as it goes).
+ */
+api['GET /api/audits/checks'] = async (q) => {
+  if (q.layer) {
+    const s = compiledNow(q.version)
+    return reels.checks(s, layerNamed(s, q), auditRefs())
+  }
+  const s = compiledNow()
+  const refs = auditRefs()
+  const key = `${s.key}|${JSON.stringify(refs)}`
+  if (countsRun?.key !== key) {
+    const run = { key, done: false, counts: {}, error: null }
+    countsRun = run
+    void (async () => {
+      try {
+        await reels.allCounts(s, refs, publishedNames(s.read), run.counts)
+      } catch (err) {
+        run.error = err.message
+      } finally {
+        run.done = true
+      }
+    })()
+  }
+  return { counts: countsRun.counts, measuring: !countsRun.done, error: countsRun.error }
+}
+/** An audit's reel: { clips: [{ id, label, what, detail, set, file, seconds, warn }], listen, note }. */
+api['GET /api/audits/reel'] = async (q) => {
+  const s = compiledNow()
+  const kind = String(q.kind ?? '')
+  if (!KIND_IDS.includes(kind)) throw httpError(400, `kind: one of ${KIND_IDS.join(', ')}`)
+  return reels.reel(s, layerNamed(s, q), kind, auditRefs())
+}
+/** A clip's audio, rendered once and cached: { url, lufs? } (the url serves it). ?version=: of a draft. */
+api['GET /api/audits/clip'] = async (q) => {
+  const s = compiledNow(q.version)
+  const r = await reels.clip(s, layerNamed(s, q), String(q.kind ?? ''), String(q.id ?? ''), auditRefs())
+  return { url: `/renders/audits/${path.basename(r.file)}`, type: r.type, lufs: r.lufs ?? null }
+}
+/** The reference layer for a tag (Level reels and checks): { tag, layer } (null: back to the default). Not in any fingerprint. */
+api['POST /api/audits/reference'] = async (q, body) => {
+  const tag = String(body?.tag ?? '')
+  if (!tag) throw httpError(400, 'tag: needed')
+  const layer = body?.layer == null || body.layer === '' ? null : String(body.layer)
+  if (layer && !current().read.layers[layer]) throw httpError(404, `no layer ${layer}`)
+  const audits = readAudits()
+  audits.references = { ...(audits.references ?? {}) }
+  if (layer) audits.references[tag] = layer
+  else delete audits.references[tag]
+  writeAudits(audits)
+  return { references: audits.references }
 }
 
 // ── playback additions (audit 2026-12-04, items 3.2, 3.6, 3.7) ──
@@ -1380,10 +1773,12 @@ api['POST /api/preview-levels'] = async (q, body) => {
 
 // ── streams and projects (STREAM-SPEC.md sections 4-5; scaffolding) ──
 // Read-only views of stream.json and the projects folder, a 30 s preview (a
-// job running scripts/stream.js --preview), and New project. NOT BUILT:
-// starting and stopping streams (501), switching projects (restart the
-// Studio with --project), keys (never read here).
+// job running scripts/stream.js --preview), New project and switching
+// projects (through the launcher, src/studio/main.js). Keys are never read here.
 const { readStreamConfig, streamSettings, checkStreamConfig, streamOutDir } = await import('../stream/config.js')
+const brand = await import('../stream/brand.js')
+/** What every stream shares (brand.js): the logo's version text and the bar text's timing. */
+const SHARED = { subtext: brand.SUBTEXT, version: brand.VERSION, text: brand.BAR_TEXT }
 const { secretPaths } = await import('../stream/secrets.js')
 const { createProject, listProjects } = await import('../project/create.js')
 const { localSettings } = await import('../project/load.js')
@@ -1428,6 +1823,7 @@ api['GET /api/streams'] = async () => {
     source: read.source,
     problems: [...read.problems, ...checks],
     visuals: read.config.visuals ?? {},
+    shared: SHARED,
     render: read.config.render ?? {},
     streams,
     secretsDir: secretPaths().dir,
@@ -1501,7 +1897,8 @@ api['GET /api/streams/picture'] = async (q) => {
     bar: barGeometry(st.size),
     project: projectName,
     text: text ? { mode: text.mode, lines, hold: text.hold ?? 20, gap: text.gap ?? 0, transition: text.transition ?? 'fade', fade: text.fade ?? 0.6, speed: text.speed ?? 'medium', separator: text.separator ?? ' · ', period: text.mode === 'ticker' ? tickerPeriod(lines.join(text.separator ?? ' · '), { loop: visuals.loop, size: st.size, speed: text.speed, fps: st.fps }).period : null } : null,
-    // The title image the builder uses (with the logo's own version text, if set).
+    shared: SHARED,
+    // The title image the builder uses (with the version text, brand.js).
     brand: { title: `/stream-brand/title.png?subtext=${encodeURIComponent(visuals.bar?.logo?.subtext ?? '')}`, gear: '/stream-brand/gear.png' },
     font: { name: visuals.bar?.font ?? 'DejaVuSans-Bold.ttf', url: `/stream-font/${name}?k=${key}`, found: path.basename(assetsFor(visuals, DIR).font) },
     youtube: st.youtube ?? {},
@@ -1521,6 +1918,8 @@ api['POST /api/streams/build-loop'] = async (q, body) => {
 }
 const runsDir = (name) => path.join(streamOutDir(DIR, name), 'runs')
 /** The stream's processing runs (capacity runs and rehearsals), newest first, without their chunks. */
+/** A run that says it's running but hasn't written for 2 min died (closed, crashed): it's stopped. */
+const runState = (run, file) => (run.state === 'running' && Date.now() - statSync(file).mtimeMs > 120_000 ? 'stopped' : run.state)
 api['GET /api/streams/runs'] = async (q) => {
   const dir = runsDir(streamNamed(q))
   if (!existsSync(dir)) return { runs: [] }
@@ -1528,7 +1927,7 @@ api['GET /api/streams/runs'] = async (q) => {
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
     try {
       const { chunks, ...rest } = JSON.parse(readFileSync(path.join(dir, f), 'utf8'))
-      runs.push({ ...rest, chunkCount: chunks.length })
+      runs.push({ ...rest, state: runState(rest, path.join(dir, f)), chunkCount: chunks.length })
     } catch {
       /* a run being written */
     }
@@ -1540,7 +1939,8 @@ api['GET /api/streams/run'] = async (q) => {
   if (!/^[\w-]+$/.test(id)) throw httpError(400, 'bad run id')
   const file = path.join(runsDir(streamNamed(q)), `${id}.json`)
   if (!existsSync(file)) throw httpError(404, 'no such run')
-  return JSON.parse(readFileSync(file, 'utf8'))
+  const run = JSON.parse(readFileSync(file, 'utf8'))
+  return { ...run, state: runState(run, file) }
 }
 /** Start a capacity run or a real-time rehearsal (never live: the Studio doesn't pass --live). */
 api['POST /api/streams/run'] = async (q, body) => {
@@ -1585,6 +1985,26 @@ api['PUT /api/streams/visuals'] = async (q, body) => {
   const building = buildLoopsFor(next)
   return { saved: true, problems: checks, building }
 }
+/** A stream's YouTube fields (title, description, privacy, category), saved in stream.json. */
+api['PUT /api/streams/youtube'] = async (q, body) => {
+  const name = streamNamed(body)
+  const file = path.join(DIR, 'stream.json')
+  const read = readStreamConfig(DIR)
+  if (read.source !== 'stream.json') throw httpError(400, 'this project has no stream.json yet: run npm run migrate-stream')
+  if (!read.config.streams?.[name]) throw httpError(404, `no stream ${name}`)
+  const yt = {}
+  for (const k of ['title', 'description', 'privacy', 'category']) {
+    const v = body?.youtube?.[k]
+    if (typeof v === 'string' && v.trim() !== '') yt[k] = k === 'description' ? v : v.trim()
+  }
+  if (yt.privacy && !['public', 'unlisted', 'private'].includes(yt.privacy)) throw httpError(400, 'privacy: public, unlisted or private')
+  const next = { ...read.config, streams: { ...read.config.streams, [name]: { ...read.config.streams[name], youtube: yt } } }
+  const { checkStreamJson } = await import('../project/load.js')
+  const schema = checkStreamJson(next)
+  if (schema.length) throw httpError(400, `stream.json would not be valid: ${schema.slice(0, 3).join('; ')}`)
+  writeFileSync(file, formatJson(next))
+  return { saved: true, youtube: yt }
+}
 /** Loop builds going, by loop key (one build per key: streams with the same picture share it). */
 const loopBuilds = new Map() // key → job
 function loopKeyOf(config, name) {
@@ -1625,6 +2045,7 @@ api['POST /api/streams/start'] = async (q, body) => {
   if (liveStatus(name)) throw httpError(409, `${name} is already running`)
   const checks = checkStreamConfig(read.config, { dir: DIR, project: current().read.project.name })
   if (checks.some((p) => p.level === 'error')) throw httpError(400, `fix stream.json first: ${checks.find((p) => p.level === 'error').message}`)
+  auditGate('live', body)
   const { openSync } = await import('fs')
   mkdirSync(streamOutDir(DIR, name), { recursive: true })
   const log = openSync(liveLog(name), 'w')
@@ -1667,6 +2088,57 @@ api['POST /api/streams/stop'] = async (q, body) => {
   writeFileSync(path.join(streamOutDir(DIR, name), 'stop'), '')
   return { stopping: true }
 }
+// ── the box (the stream host, over ssh: src/studio/box.js) ──
+api['GET /api/box'] = async () => ({ host: boxHost(), local: localGit() })
+api['POST /api/box/host'] = async (q, body) => {
+  const host = String(body?.host ?? '').trim()
+  if (host && !/^[A-Za-z0-9._-]+@[A-Za-z0-9.:-]+$|^[A-Za-z0-9._-]+$/.test(host)) throw httpError(400, 'the box: user@host (or an ssh alias)')
+  setBoxHost(host || null)
+  return { host: boxHost() }
+}
+api['GET /api/box/status'] = async () => ({ ...(await boxStatus()), project: path.basename(DIR) })
+/** The project a box call is about: `project` if given, else the open one. */
+const boxProject = (q) => {
+  const p = String(q?.project ?? path.basename(DIR))
+  if (!/^[a-z0-9_-]+$/i.test(p)) throw httpError(400, 'bad project name')
+  return p
+}
+/**
+ * Publish the open project to the box (scripts/host-sync.js): its content release, config and the
+ * audio its layers use; only what changed goes. `dryRun` says what would go. HOSTING-SPEC §10.
+ */
+api['POST /api/box/sync'] = async (q, body) => {
+  const host = boxHost()
+  if (!host) throw httpError(400, 'no box set')
+  const busy = [...jobs.values()].find((j) => j.kind === 'box-sync' && !j.done)
+  if (busy) return busy
+  const dry = Boolean(body?.dryRun)
+  const args = [path.join(REPO, 'scripts/host-sync.js'), '--host', host, '--project', DIR]
+  if (dry) args.push('--dry-run')
+  if (body?.limit !== undefined) args.push('--limit', String(Math.max(0, Number(body.limit) || 0)))
+  // Its per-file list (indented) would push the summary out of the job's last 200 lines.
+  return runJob('box-sync', dry ? 'Check what the box needs' : 'Publish to the box', args, { keep: (l) => !l.startsWith('  ') })
+}
+/** A stream on the box: start (gated by audits, like going live here: the open project only), stop, restart. */
+api['POST /api/box/stream'] = async (q, body) => {
+  const name = streamNamed(body)
+  const project = boxProject(body)
+  const action = String(body?.action ?? '')
+  if (action === 'start') {
+    if (project !== path.basename(DIR)) throw httpError(400, `open ${project} to start its streams (its audits are checked first)`)
+    auditGate('live', body)
+  }
+  return boxStream(project, name, action)
+}
+/** Take a stream off the box: its service, its YouTube stream and key, its run files (and the project's content, if asked and unused). */
+api['POST /api/box/remove'] = async (q, body) =>
+  boxRemove(boxProject(body), streamNamed(body), { deleteVideo: Boolean(body?.deleteVideo), removeContent: Boolean(body?.removeContent) })
+/** A stream's YouTube state on the box (kept a minute; `fresh` asks again). */
+api['GET /api/box/youtube'] = async (q) => boxYoutubeState(boxProject(q), streamNamed(q), { fresh: q.fresh === '1' })
+/** YouTube on the box: make the key, show it (on request only), apply title / description / privacy / category. */
+api['POST /api/box/youtube'] = async (q, body) => boxYoutube(boxProject(body), streamNamed(body), String(body?.action ?? ''), body?.fields ?? {})
+api['GET /api/box/log'] = async (q) => (q.stream ? boxLog(boxProject(q), streamNamed(q), q.lines) : deployLog(q.lines))
+api['POST /api/box/deploy'] = async () => deployNow()
 /** The last lines of a stream's live log (keys already masked by stream.js). */
 api['GET /api/streams/log'] = async (q) => {
   const file = liveLog(streamNamed(q))
@@ -1687,20 +2159,40 @@ api['GET /api/projects'] = async () => ({
     return { name, title, current: path.resolve(PROJECTS, name) === path.resolve(DIR) }
   }),
   libraries: Object.keys(localSettings().libraries ?? {}),
-  switching: 'not built yet: restart the Studio with --project projects/<name>',
+  // Switching needs the launcher (npm run studio); a bare server.js can't.
+  canSwitch: Boolean(process.send),
 })
+/**
+ * Switch to another project: the server holds one project from boot, so it
+ * tells the launcher (src/studio/main.js, over IPC) which to open next and
+ * exits; the launcher starts it again on the same port. Refused while a job
+ * (pack build, push, render) is running, since it would be cut off; local
+ * test streams run detached and carry on.
+ */
+api['POST /api/projects/switch'] = async (q, body) => {
+  const name = String(body?.name ?? '')
+  if (!listProjects(PROJECTS).includes(name)) throw httpError(404, `no project named ${name} under projects/`)
+  if (path.resolve(PROJECTS, name) === path.resolve(DIR)) return { switching: false, current: name }
+  if (!process.send) throw httpError(409, `the Studio was started without its launcher: restart it with npm run studio -- --project projects/${name}`)
+  const busy = [...jobs.values()].filter((j) => !j.done)
+  if (busy.length && !body?.force) throw Object.assign(httpError(409, `wait for ${busy.map((j) => j.label).join(', ')} to finish first`), { data: { busy: busy.map((j) => j.label) } })
+  process.send({ switchTo: `projects/${name}` })
+  // Exit once this answer is on its way; the launcher starts the next server.
+  setTimeout(() => process.exit(0), 200)
+  return { switching: true, to: name }
+}
 /** New project from the template (src/project/create.js). It doesn't switch to it. */
 api['POST /api/projects/new'] = async (q, body) => {
   try {
     const { slug } = createProject(PROJECTS, { name: body?.name, library: body?.library, ownAudio: Boolean(body?.ownAudio) })
-    return { created: slug, dir: `projects/${slug}`, open: `npm run studio -- --project projects/${slug}` }
+    return { created: slug, dir: `projects/${slug}` }
   } catch (err) {
     throw httpError(400, err.message)
   }
 }
 
 // ── static files ──
-const TYPES ={ '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.TTF': 'font/ttf', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav', '.mp4': 'video/mp4' }
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.TTF': 'font/ttf', '.json': 'application/json', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.wav': 'audio/wav', '.mp4': 'video/mp4' }
 function sendFile(req, res, file) {
   if (!existsSync(file) || !statSync(file).isFile()) {
     res.writeHead(404).end('not found')
@@ -1747,9 +2239,35 @@ const server = http.createServer(async (req, res) => {
           throw httpError(400, `the body isn't JSON: ${err.message}`)
         }
       }
-      const out = await route(Object.fromEntries(url.searchParams), body)
+      // A render the player asked for moments ago (it asks again, by byte range, when you seek): served from here.
+      // (only renders whose address says everything about them: a file's listen or seam)
+      const binKey = req.method === 'GET' && KEEP_BINARY.has(url.pathname) ? `${url.pathname}${url.search}|${url.pathname === '/api/listen/file' ? current().key : ''}` : null
+      const kept = binKey ? recentBinary.get(binKey) : null
+      // the page gone or no longer wanting it (a newer zoom, another listen): renders for it stop
+      const gone = new AbortController()
+      res.on('close', () => { if (!res.writableFinished) gone.abort() })
+      const out = kept ?? (await route(Object.fromEntries(url.searchParams), body, { signal: gone.signal }))
       if (out?.binary) {
-        res.writeHead(200, { 'Content-Type': out.type, 'Content-Length': out.binary.length, 'Cache-Control': 'no-store', ...out.headers }).end(out.binary)
+        if (binKey && !kept) {
+          recentBinary.set(binKey, out)
+          while (recentBinary.size > 6) recentBinary.delete(recentBinary.keys().next().value)
+          setTimeout(() => recentBinary.get(binKey) === out && recentBinary.delete(binKey), 10 * 60 * 1000).unref?.()
+        }
+        // byte ranges, so audio can seek in a render (without them the browser starts from 0 on every seek)
+        const total = out.binary.length
+        const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''))
+        const head = { 'Content-Type': out.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', ...out.headers }
+        if (m && (m[1] || m[2])) {
+          let start = m[1] ? Number(m[1]) : Math.max(0, total - Number(m[2]))
+          let end = m[1] && m[2] ? Math.min(total - 1, Number(m[2])) : total - 1
+          if (start >= total || start > end) {
+            res.writeHead(416, { 'Content-Range': `bytes */${total}` }).end()
+            return
+          }
+          res.writeHead(206, { ...head, 'Content-Range': `bytes ${start}-${end}/${total}`, 'Content-Length': end - start + 1 }).end(out.binary.subarray(start, end + 1))
+          return
+        }
+        res.writeHead(200, { ...head, 'Content-Length': total }).end(out.binary)
         return
       }
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(out))
@@ -1812,9 +2330,16 @@ const server = http.createServer(async (req, res) => {
     // The Studio (studio/, built to studio/dist by npm run studio:build).
     if (!existsSync(path.join(WEB, 'index.html'))) return res.writeHead(503, { 'Content-Type': 'text/plain' }).end('The Studio is not built yet: run npm run studio:build')
     const file = under(WEB, p === '/' ? 'index.html' : p.slice(1))
+    if (file && path.basename(file) === 'index.html' && existsSync(file)) {
+      // The page says which project it is, so the browser keeps each project's drafts and places apart.
+      const tag = `<meta name="autoamb-project" content="${path.basename(DIR).replace(/[^\w.-]/g, '')}">`
+      const html = readFileSync(file, 'utf8').replace('<head>', `<head>\n    ${tag}`)
+      return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }).end(html)
+    }
     return file ? sendFile(req, res, file) : res.writeHead(404).end()
   } catch (err) {
-    res.writeHead(err.status ?? 500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: err.message }))
+    if (res.destroyed) return // the page stopped waiting (a cancelled render)
+    res.writeHead(err.status ?? 500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: err.message, ...(err.data ?? {}) }))
   }
 })
 // Warm the saved project's plan around now (the transport's default mix), so

@@ -80,7 +80,13 @@ export function readProject(dir) {
   for (const f of readdirSync(layerDir).filter((f) => f.endsWith('.json')).sort()) layers[f.slice(0, -5)] = readJson(path.join(layerDir, f))
   const idsFile = path.join(dir, 'files.json')
   const fileIds = existsSync(idsFile) ? readJson(idsFile) : {}
-  return { project, tags, layers, fileIds, problems: checkProject({ project, tags, layers }) }
+  // repairs to library files (src/utils/fixes.js): library path → list of fixes
+  const fixesFile = path.join(dir, 'fixes.json')
+  const fixes = existsSync(fixesFile) ? readJson(fixesFile) : {}
+  // a file's own trims, fades and level, wherever it plays (file editor): library path → settings
+  const fsFile = path.join(dir, 'fileSettings.json')
+  const fileSettings = existsSync(fsFile) ? readJson(fsFile) : {}
+  return { project, tags, layers, fileIds, fixes, fileSettings, problems: checkProject({ project, tags, layers }) }
 }
 
 /**

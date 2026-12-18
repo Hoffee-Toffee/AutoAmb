@@ -1,7 +1,8 @@
 import { normalizeSets, generatePosition } from '../utils/audio.js'
-import { buildVolumeEnvelope, usesSharedPosition, valueAt } from '../utils/intensity.js'
+import { buildVolumeEnvelope, usesSharedPosition, valueAt, weightAt } from '../utils/intensity.js'
 import { generateTimelineEvents } from '../scheduler/scheduler.js'
 import { createDirector, DIRECTOR_FIELDS, CUT_LEAD } from '../director/stateless.js'
+import { COARSE_FRAME } from '../utils/envelopes.js'
 import { makeRng, hashFloat } from '../utils/hash.js'
 import { withRng } from '../utils/rng.js'
 import { normalizeGains } from './normalize.js'
@@ -53,7 +54,8 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
   const { config } = mainConfig
   const seed = config.seed ?? 'autoamb'
   const layers = normalizeLayers(mainConfig.layers)
-  const director = options.director ?? createDirector(layers, mainConfig.director, seed)
+  // The director asks what plays at each cut (cutPlan, below: it needs the files).
+  const director = options.director ?? createDirector(layers, mainConfig.director, seed, { cutPlan: (c) => cutPlan(c) })
   const granularity = config.scheduleGranularity ?? 0.01
   const constantEpoch = config.constantEpoch ?? 300
   const slotCrossfade = mainConfig.director?.slotCrossfade ?? 1
@@ -140,11 +142,11 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
   const chains = shared?.chains ?? new Map()
   const planKey = shared ? planKeys(mainConfig, layers, filesData, seed, options) : null
   const memoKey = (layerName, key) => (planKey ? `${planKey[layerName]}|${key}` : key)
-  function chainFor(key, layerName, start, end, isEpoch, heldSet) {
+  function chainFor(key, layerName, start, end, isEpoch, heldSet, onlyFile) {
     const k = memoKey(layerName, key)
     let chain = chains.get(k)
     if (!chain) {
-      chain = createChain(layerName, start, end, key, isEpoch, heldSet)
+      chain = createChain(layerName, start, end, key, isEpoch, heldSet, onlyFile)
       chain.layer = layerName
       chains.set(k, chain)
       if (chains.size > memoLimit) chains.delete(chains.keys().next().value)
@@ -152,11 +154,13 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     return chain
   }
 
-  function createChain(layerName, start, end, key, isEpoch, heldSet) {
-    const files = ownFiles(layerName)
+  function createChain(layerName, start, end, key, isEpoch, heldSet, onlyFile) {
+    // A stinger planned for a cut (cutPlan): only that file.
+    const files = onlyFile ? onlyThat(ownFiles(layerName), heldSet, onlyFile) : ownFiles(layerName)
     const rng = makeRng(seed, 'chain', layerName, key)
     // holdSet: this activation plays one set (picked from the chain's seed).
     let layerData = files.weights ? { ...layers[layerName], fileWeights: files.weights } : layers[layerName]
+    if (onlyFile && files.validFiles?.[heldSet] && layerData.sets?.[heldSet]) layerData = { ...layerData, sets: { [heldSet]: layerData.sets[heldSet] } }
     // crossfade "auto": each file's built-in fades (its measured head and tail).
     if (files.fades && usesAutoCrossfade(layerData)) layerData = { ...layerData, fileFades: files.fades }
     if (layerData.holdSet && heldSet !== undefined && layerData.sets[heldSet]) {
@@ -285,23 +289,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     if (!files?.options || !Object.keys(files.options).length) return files
     let out = ownFilesMemo.get(layerName)
     if (out?.of === files) return out.files
-    const opt = (s, n) => files.options[s]?.[n] ?? {}
-    const durations = Object.fromEntries(Object.entries(files.durations).map(([s, ds]) => [s, ds.map((d, i) => {
-      const o = opt(s, files.validFiles[s]?.[i])
-      const left = d - (o.trimStart ?? 0) - (o.trimEnd ?? 0)
-      return o.trimStart || o.trimEnd ? Math.max(Math.min(d, 0.05), left) : d
-    })]))
-    const weights = {}
-    for (const [s, names] of Object.entries(files.validFiles)) {
-      const ws = names.map((n) => opt(s, n).weight ?? 1)
-      if (ws.some((w) => w !== 1)) weights[s] = ws
-    }
-    // A trimmed file's built-in fades shrink by its trims (crossfade "auto").
-    const fades = files.fades && Object.fromEntries(Object.entries(files.fades).map(([s, fs]) => [s, fs.map(([h, t], i) => {
-      const o = opt(s, files.validFiles[s]?.[i])
-      return [Math.max(0, h - (o.trimStart ?? 0)), Math.max(0, t - (o.trimEnd ?? 0))]
-    })]))
-    const own = { ...files, durations, weights: Object.keys(weights).length ? weights : undefined, ...(fades ? { fades } : {}) }
+    const own = withFileSettings(files)
     ownFilesMemo.set(layerName, { of: files, files: own })
     return own
   }
@@ -369,7 +357,12 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
 
   function cutTimes(t0, t1) {
     if (!director.cutsInRange) return []
-    return director.cutsInRange(t0 - 1, t1 + CUT_LEAD).flatMap((c) => [c.time - CUT_LEAD - 1e-3, c.time - CUT_LEAD, c.time - 1e-3, c.time, c.time + 0.3])
+    // A longer fade (under a stinger's rise) also gets a point every 0.25 s.
+    return director.cutsInRange(t0 - 1, t1 + (director.fadeLead ? 10 : CUT_LEAD)).flatMap((c) => {
+      const lead = director.fadeLead ? director.fadeLead(c) : CUT_LEAD
+      const steps = lead > CUT_LEAD ? Array.from({ length: Math.floor(lead / 0.1) }, (_, i) => c.time - lead + (i + 1) * 0.1).filter((x) => x < c.time - 1e-3) : []
+      return [c.time - lead - 1e-3, c.time - lead, ...steps, c.time - 1e-3, c.time, c.time + 0.3]
+    })
   }
 
   function finishEvent(event, layerData, layerName, until = Infinity, chain = null) {
@@ -428,15 +421,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     if (gain !== 1) event.volumeEnvelope = event.volumeEnvelope.map((p) => ({ ...p, volume: p.volume * gain }))
     event.startVolume = event.volumeEnvelope[0].volume
     event.endVolume = event.volumeEnvelope.at(-1).volume
-    // Per-file fades in seconds: `<set>_fadeIn` overrides `fadeIn`, and a
-    // crossfade (the set's, else the layer's) fades both ends by that length
-    // unless a fade is set.
-    // crossfade "auto": the file's own fades (in over its quiet head, out over
-    // its quiet tail), which the next sound overlaps (see the scheduler).
-    const xfade = layerData[`${event.set}_crossfade`] ?? layerData.crossfade
-    const [autoIn, autoOut] = xfade === 'auto' ? builtInFadesOf(layerName, event.set, event.filename) : [xfade, xfade]
-    const fadeIn = own.fadeIn ?? layerData[`${event.set}_fadeIn`] ?? layerData.fadeIn ?? autoIn
-    const fadeOut = own.fadeOut ?? layerData[`${event.set}_fadeOut`] ?? layerData.fadeOut ?? autoOut
+    const { fadeIn, fadeOut } = fileFades(layerData, event.set, own, () => builtInFadesOf(layerName, event.set, event.filename))
     if (fadeIn > 0) event.fadeIn = Math.min(fadeIn, event.duration)
     if (fadeOut > 0) event.fadeOut = Math.min(fadeOut, event.duration)
     if (leaveFade > 0) event.fadeOut = Math.min(leaveFade, event.duration)
@@ -585,12 +570,139 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     } else {
       for (const a of director.activationsInRange(from, t1)) {
         if (a.layer !== layerName) continue
-        const ch = chainFor(`${layerName}:a${a.id}`, layerName, a.activationTime, a.retirement, false, a.set)
+        const ch = chainFor(`${layerName}:a${a.id}`, layerName, a.activationTime, a.retirement, false, a.set, a.file)
         ch.activation = a
         out.push(ch)
       }
     }
     return out
+  }
+
+  // ── stingers: what plays at a cut, and how loud ─────────────────────────
+
+  /** A layer's files narrowed to one file of one set (a stinger planned for a cut). */
+  function onlyThat(files, set, file) {
+    const i = files.validFiles?.[set]?.indexOf(file) ?? -1
+    if (i < 0) return files
+    const pick = (o) => (o?.[set] ? { [set]: [o[set][i]] } : undefined)
+    return { ...files, validFiles: { [set]: [file] }, durations: pick(files.durations), ...(files.fades ? { fades: pick(files.fades) } : {}), ...(files.weights ? { weights: undefined } : {}), playCounts: { [set]: {} }, lastPlayedFiles: { [set]: null } }
+  }
+
+  const triggerLayers = Object.keys(layers).filter((n) => layers[n].trigger === 'cut' && filesData[n]?.hits)
+  const stopLayers = Object.keys(layers).filter((n) => layers[n].onCut === 'stop')
+  /** Stingers don't repeat within a stretch of this many seconds until all have played. */
+  const STINGER_ROUND = 6 * 3600
+  const plans = new Map()
+
+  /**
+   * What a cut plays: one file of the stinger layer's sets that are on at the
+   * cut's size (the high's level), taken in a seeded order that only repeats
+   * a file once all have played (per STINGER_ROUND), and how far before the
+   * cut it starts, so its loudest moment lands on the cut.
+   */
+  function cutPlan(c) {
+    if (!triggerLayers.length) return null
+    const key = `${c.slot}:${c.time}`
+    if (plans.has(key)) return plans.get(key)
+    let plan = null
+    const layer = triggerLayers[0]
+    const files = ownFiles(layer)
+    const all = []
+    for (const [set, names] of Object.entries(files.validFiles ?? {})) {
+      if (!(weightAt(layers[layer], set, c.level) > 0)) continue
+      names.forEach((file, i) => {
+        const [hit, , rise] = filesData[layer].hits?.[set]?.[i] ?? [0]
+        const trim = files.options?.[set]?.[file]?.trimStart ?? 0
+        const lead = Math.max(0, Math.round((hit - trim) * 1000) / 1000)
+        // The music fades while the swell is loud (its rise), not before.
+        all.push({ set, file, lead, ...(typeof rise === 'number' ? { fade: Math.min(lead, rise) } : {}) })
+      })
+    }
+    if (all.length) {
+      const round = Math.floor(c.time / STINGER_ROUND)
+      const order = all.map((x, i) => [hashFloat(seed, 'stinger', layer, round, x.set, x.file), i]).sort((a, b) => a[0] - b[0])
+      const before = (director.rawCutsInRange?.(round * STINGER_ROUND, c.time) ?? []).length
+      plan = { layer, ...all[order[before % order.length][1]] }
+    }
+    plans.set(key, plan)
+    if (plans.size > 4096) plans.delete(plans.keys().next().value)
+    return plan
+  }
+
+  /** The volume of a sound at t, from its envelope. */
+  function volumeOf(e, t) {
+    const pts = e.volumeEnvelope ?? []
+    if (!pts.length) return 1
+    if (t <= pts[0].time) return pts[0].volume
+    for (let i = 1; i < pts.length; i++) {
+      if (t <= pts[i].time) {
+        const a = pts[i - 1], b = pts[i]
+        return a.volume + ((b.volume - a.volume) * (t - a.time)) / Math.max(1e-9, b.time - a.time)
+      }
+    }
+    return pts.at(-1).volume
+  }
+
+  /** How loud the music a cut stops is over [t0, t1): dBFS, from the files' levels and the sounds' volumes; null if none. */
+  function musicLevel(t0, t1) {
+    let sum = 0
+    let count = 0
+    for (let t = t0; t < t1; t += COARSE_FRAME) {
+      let p = 0
+      for (const name of stopLayers) {
+        const lv = filesData[name]?.levels
+        if (!lv) continue
+        for (const chain of chainsFor(name, t, t + 1e-3, true)) {
+          chain.ensure(t + 1e-3)
+          for (const e of chain.eventsFor()) {
+            if (e.start > t || e.start + e.duration <= t) continue
+            const i = filesData[name].validFiles?.[e.set]?.indexOf(e.filename) ?? -1
+            const levels = lv[e.set]?.[i]
+            if (!levels?.length) continue
+            const at = (e.fileOffset ?? 0) + (t - e.start) * (e.speed ?? 1)
+            const d = levels[Math.min(levels.length - 1, Math.max(0, Math.floor(at / COARSE_FRAME)))]
+            const v = volumeOf(e, t)
+            if (v > 0) p += 10 ** (d / 10) * v * v
+          }
+        }
+      }
+      sum += p
+      count++
+    }
+    return count && sum > 0 ? 10 * Math.log10(sum / count) : null
+  }
+
+  /**
+   * A stinger set against the music it ends (layer `overMusic`, dB): its
+   * loudest moment that much louder than the music was just before it began
+   * to fade, so a tame passage gets a small sting and a loud one a big one
+   * (within -24 to +6 dB of the stinger's own level). Without overMusic: as is.
+   */
+  const matched = new Map()
+  function againstMusic(e, chain) {
+    const over = layers[e.layer].overMusic
+    if (typeof over !== 'number') return { ...e }
+    const a = chain.activation
+    const k = `${e.layer}:${a.id}:${e.start}`
+    let factor = matched.get(k)
+    if (factor === undefined) {
+      factor = 1
+      const i = filesData[e.layer].validFiles?.[e.set]?.indexOf(e.filename) ?? -1
+      const [, hitDb] = filesData[e.layer].hits?.[e.set]?.[i] ?? []
+      const from = a.cutTime - (director.fadeLead ? director.fadeLead({ time: a.cutTime, slot: a.cutSlot, level: a.cutLevel }) : CUT_LEAD)
+      const music = musicLevel(from - 2, from)
+      const v = volumeOf(e, a.cutTime)
+      if (music !== null && Number.isFinite(hitDb) && v > 0) {
+        const own = hitDb + 20 * Math.log10(v)
+        const db = Math.max(-24, Math.min(6, music + over - own))
+        factor = 10 ** (db / 20)
+      }
+      matched.set(k, factor)
+      if (matched.size > 4096) matched.delete(matched.keys().next().value)
+    }
+    if (factor === 1) return { ...e }
+    const volumeEnvelope = e.volumeEnvelope.map((p) => ({ ...p, volume: p.volume * factor }))
+    return { ...e, volumeEnvelope, startVolume: volumeEnvelope[0].volume, endVolume: volumeEnvelope.at(-1).volume, levelVsMusic: Math.round(20 * Math.log10(factor) * 10) / 10 }
   }
 
   /**
@@ -613,7 +725,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
           if (chain.epochIndex !== undefined && e.start === chain.start && xf > 0) {
             out.push({ ...e, fadeIn: Math.max(e.fadeIn ?? 0, Math.min(xf, e.duration)) })
           } else {
-            out.push({ ...e })
+            out.push(chain.activation?.cutTime !== undefined && layers[layerName].trigger ? againstMusic(e, chain) : { ...e })
           }
         }
       }
@@ -663,7 +775,9 @@ function planKeys(mainConfig, layers, filesData, seed, options) {
   const { outDir, startTime, ...config } = mainConfig.config
   const directorKey = options.director ? options.directorKey : directorKeyOf(mainConfig.director, layers)
   if (directorKey === undefined) throw new Error('planCache with a custom director needs options.directorKey')
-  const common = hash53(JSON.stringify([seed, config, mainConfig.director?.slotCrossfade, directorKey]))
+  // Stingers' hits move when the music stops (cutPlan), so every layer's plan depends on them.
+  const hits = Object.keys(layers).filter((n) => layers[n].trigger === 'cut' && filesData[n]?.hits).map((n) => [n, filesData[n].validFiles, filesData[n].hits])
+  const common = hash53(JSON.stringify([seed, config, mainConfig.director?.slotCrossfade, directorKey, ...(hits.length ? [hits] : [])]))
   const own = {}
   for (const [n, l] of Object.entries(layers)) {
     const f = filesData[n]
@@ -675,6 +789,48 @@ function planKeys(mainConfig, layers, filesData, seed, options) {
   const out = {}
   for (const n of Object.keys(layers)) out[n] = `${n}:${common}:${own[n]}${duckKey ? `:${duckKey}` : ''}`
   return out
+}
+
+/**
+ * A layer's files with its per-file settings applied (`files.options`, from
+ * the sets' `fileSettings`): lengths shortened by trims, pick weights per set
+ * (only when some file has one), and built-in fades shrunk by the trims
+ * (crossfade "auto"), lined up with `validFiles`.
+ */
+export function withFileSettings(files) {
+  const opt = (s, n) => files.options?.[s]?.[n] ?? {}
+  const durations = Object.fromEntries(Object.entries(files.durations ?? {}).map(([s, ds]) => [s, ds.map((d, i) => {
+    const o = opt(s, files.validFiles[s]?.[i])
+    const left = d - (o.trimStart ?? 0) - (o.trimEnd ?? 0)
+    return o.trimStart || o.trimEnd ? Math.max(Math.min(d, 0.05), left) : d
+  })]))
+  const weights = {}
+  for (const [s, names] of Object.entries(files.validFiles ?? {})) {
+    const ws = names.map((n) => opt(s, n).weight ?? 1)
+    if (ws.some((w) => w !== 1)) weights[s] = ws
+  }
+  const fades = files.fades && Object.fromEntries(Object.entries(files.fades).map(([s, fs]) => [s, fs.map(([h, t], i) => {
+    const o = opt(s, files.validFiles[s]?.[i])
+    return [Math.max(0, h - (o.trimStart ?? 0)), Math.max(0, t - (o.trimEnd ?? 0))]
+  })]))
+  return { ...files, durations, weights: Object.keys(weights).length ? weights : undefined, ...(fades ? { fades } : {}) }
+}
+
+/**
+ * A sound's fades in seconds (before capping at its length): the file's own
+ * (`own`, its fileSettings) over `<set>_fadeIn` / `fadeIn`, and a crossfade
+ * (the set's, else the layer's) fades both ends by that length unless a fade
+ * is set. crossfade "auto": the file's own fades (in over its quiet head, out
+ * over its quiet tail, `builtIn()` → [head, tail]), which the next sound
+ * overlaps (see the scheduler).
+ */
+export function fileFades(layerData, set, own = {}, builtIn = () => [0, 0]) {
+  const xfade = layerData[`${set}_crossfade`] ?? layerData.crossfade
+  const [autoIn, autoOut] = xfade === 'auto' ? builtIn() : [xfade, xfade]
+  return {
+    fadeIn: own.fadeIn ?? layerData[`${set}_fadeIn`] ?? layerData.fadeIn ?? autoIn,
+    fadeOut: own.fadeOut ?? layerData[`${set}_fadeOut`] ?? layerData.fadeOut ?? autoOut,
+  }
 }
 
 export function normalizeLayers(rawLayers) {

@@ -11,6 +11,12 @@ const plain = (extra = {}) => compileLayer({ folder: 'f', sets: { a: { files: ['
 const ones = { a: 1, b: 1 }
 
 describe('randomnessOf', () => {
+  test('stems that start anywhere: the seed moves where the piece starts (and loops)', () => {
+    const stems = compileLayer({ folder: 'f', preset: 'stems', startAt: 'anywhere', sets: { a: { files: ['a\\.ogg'] }, b: { files: ['b\\.ogg'] } } })
+    expect(randomnessOf(stems, ones)).toEqual(['where the piece starts (and so where it loops)'])
+    expect(randomnessOf(plain({ sets: { a: { files: ['a\\.ogg'], startAt: 'anywhere' }, b: { files: ['b\\.ogg'] } } }), ones)).toEqual(['where it starts in the file'])
+  })
+
   test('one file per set, constant spacing, centred: nothing random', () => {
     expect(randomnessOf(plain(), ones)).toEqual([])
     expect(randomnessOf(plain({ jitter: 0, position: 'centre' }), ones)).toEqual([])

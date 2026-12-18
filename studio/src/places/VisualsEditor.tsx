@@ -1,10 +1,12 @@
 // The visuals editor (STREAM-SPEC.md 5.1; the user asked 2026-12-09): the
 // project's stream picture in stream.json, shared by its streams. The bar's
-// font and text (mode, lines, timing), each background layer's motion (pan,
+// font and lines (the logo, its version and the lines' timing are the same for
+// every stream: src/stream/brand.js), each background layer's motion (pan,
 // zoom, drift, breathe, opacity), the loop's length, and the render settings
 // (workers, buffer, lead). Edits show at once in the Picture view (drawn,
 // approximate) and are saved to stream.json with the stream checks; a saved
 // change needs its loop built before a stream (or the Picture) shows it exactly.
+import { scopedKey } from '../state/scope'
 import { useEffect, useMemo, useState } from 'react'
 import { ActionIcon, Alert, Badge, Button, Checkbox, Group, NumberInput, Paper, SegmentedControl, Select, Stack, Text, Textarea, TextInput, Tooltip } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -13,8 +15,10 @@ import { useSoundscape } from '../state/soundscape'
 
 interface Motion { period: number; x?: number; y?: number; amount?: number; opacity?: [number, number] }
 export interface VisualLayer { file: string; pan?: Motion; zoom?: Motion; drift?: Motion; breathe?: Motion; opacity?: number }
-export interface BarText { mode: 'static' | 'ticker' | 'rotate'; lines: string[]; hold?: number; gap?: number; transition?: 'fade' | 'cut' | 'slide'; fade?: number; speed?: 'slow' | 'medium' | 'fast'; separator?: string }
+export interface BarText { mode?: 'static' | 'ticker' | 'rotate'; lines: string[]; hold?: number; gap?: number; transition?: 'fade' | 'cut' | 'slide'; fade?: number; speed?: 'slow' | 'medium' | 'fast'; separator?: string }
 export interface Visuals { loop?: number; layers?: VisualLayer[]; bar?: { font?: string; text?: BarText; logo?: { subtext?: string } } }
+/** What every stream shares (brand.js), from the server. */
+export interface Shared { subtext: string; version: string; text: { fade: number; hold: number; gap: number } }
 interface Render { bufferChunks?: number; workers?: number; lead?: number }
 interface Problem { level: 'error' | 'warning'; where: string; message: string }
 
@@ -27,9 +31,9 @@ const MOTIONS = {
 type MotionKey = keyof typeof MOTIONS
 
 const clean = (v: Visuals): Visuals => JSON.parse(JSON.stringify(v))
-const DRAFT_KEY = `autoamb.visualsDraft:${location.host}`
+const DRAFT_KEY = scopedKey('visualsDraft')
 
-export function VisualsEditor({ visuals, render, onSaved }: { visuals: Visuals; render: Render; onSaved: () => unknown }) {
+export function VisualsEditor({ visuals, render, shared, onSaved }: { visuals: Visuals; render: Render; shared: Shared; onSaved: () => unknown }) {
   const qc = useQueryClient()
   const setStore = useSoundscape((s) => s.set)
   const savedKey = JSON.stringify(visuals) + JSON.stringify(render)
@@ -86,10 +90,12 @@ export function VisualsEditor({ visuals, render, onSaved }: { visuals: Visuals; 
     ls.splice(i + d, 0, l)
     return { ...x, layers: ls }
   })
-  const setText = (patch: Partial<BarText> | null) => setV((x) => {
+  // Only the lines are the project's: the rest of the text and the logo are shared (brand.js), so they're dropped.
+  const setLines = (lines: string[]) => setV((x) => {
     const bar = { ...(x.bar ?? {}) }
-    if (patch === null) delete bar.text
-    else bar.text = { ...(bar.text ?? { mode: 'rotate', lines: [] }), ...patch } as BarText
+    delete bar.logo
+    if (lines.some((l) => l.trim())) bar.text = { lines }
+    else delete bar.text
     return { ...x, bar }
   })
   const fontData = useMemo(() => {
@@ -105,7 +111,8 @@ export function VisualsEditor({ visuals, render, onSaved }: { visuals: Visuals; 
     try {
       // Blank lines (from the text box) aren't lines.
       const out = clean(v)
-      if (out.bar?.text) out.bar.text.lines = out.bar.text.lines.filter((l) => l.trim())
+      if (out.bar?.text) out.bar.text = { lines: out.bar.text.lines.filter((l) => l.trim()) }
+      if (out.bar) delete out.bar.logo
       const res = await api<{ saved: boolean; problems: Problem[]; building?: { stream: string; job: string }[] }>('/api/streams/visuals', { method: 'PUT', body: { visuals: out, render: r } })
       setProblems(res.problems)
       if (res.saved) {
@@ -130,41 +137,12 @@ export function VisualsEditor({ visuals, render, onSaved }: { visuals: Visuals; 
       <Paper withBorder p="xs">
         <Text size="xs" fw={600} mb={4}>Bottom bar</Text>
         <Select size="xs" label="Font" searchable value={v.bar?.font ?? 'DejaVuSans-Bold.ttf'} data={fontData} nothingFoundMessage="No such font"
-          description="The logo keeps its own (Lucida Sans Demibold Italic). Looked for in the project's stream/ folder, assets/fonts/, then the system's fonts."
+          description="Looked for in the project's stream/ folder, assets/fonts/, then the system's fonts."
           onChange={(f) => setV((x) => ({ ...x, bar: { ...(x.bar ?? {}), font: f && f !== 'DejaVuSans-Bold.ttf' ? f : undefined } }))} />
-        <TextInput size="xs" mt={6} label="Logo version text" placeholder="(v0.1)" value={v.bar?.logo?.subtext ?? ''}
-          description="The small yellow text after 'AutoAmb', in the logo's own style. Empty: the original (v0.1). Changing it makes a new loop when saved."
-          onChange={(e) => {
-            const subtext = e.currentTarget.value
-            setV((x) => {
-              const bar = { ...(x.bar ?? {}) }
-              if (subtext.trim() && subtext !== '(v0.1)') bar.logo = { ...(bar.logo ?? {}), subtext }
-              else delete bar.logo
-              return { ...x, bar }
-            })
-          }} />
-        <Group gap="xs" mt={6} align="flex-end">
-          <SegmentedControl size="xs" value={text?.mode ?? 'none'} onChange={(m) => setText(m === 'none' ? null : { mode: m as BarText['mode'] })}
-            data={[{ value: 'none', label: 'No text' }, { value: 'static', label: 'Static' }, { value: 'rotate', label: 'Rotate' }, { value: 'ticker', label: 'Ticker' }]} />
-          {text?.mode === 'rotate' && <NumberInput size="xs" w={90} label="Each line (s)" min={1} value={text.hold ?? 20} onChange={(h) => setText({ hold: Number(h) || 20 })} />}
-          {text?.mode === 'rotate' && <NumberInput size="xs" w={80} label="Gap (s)" min={0} value={text.gap ?? 0} onChange={(h) => setText({ gap: Number(h) || undefined })} />}
-          {text?.mode === 'rotate' && (
-            <Select size="xs" w={90} label="Transition" value={text.transition ?? 'fade'} data={[{ value: 'fade', label: 'Fade' }, { value: 'slide', label: 'Slide' }, { value: 'cut', label: 'Cut' }]}
-              onChange={(x) => setText({ transition: x === 'fade' || !x ? undefined : (x as BarText['transition']) })} />
-          )}
-          {text?.mode === 'rotate' && text.transition !== 'cut' && (
-            <NumberInput size="xs" w={80} label="Takes (s)" min={0.1} step={0.1} decimalScale={2} value={text.fade ?? 0.6} onChange={(h) => setText({ fade: Number(h) && Number(h) !== 0.6 ? Number(h) : undefined })} />
-          )}
-          {text?.mode === 'ticker' && (
-            <Select size="xs" w={110} label="Speed" value={text.speed ?? 'medium'} data={['slow', 'medium', 'fast']} onChange={(s) => setText({ speed: (s ?? 'medium') as BarText['speed'] })} />
-          )}
-          {text?.mode === 'ticker' && <TextInput size="xs" w={80} label="Between" value={text.separator ?? ' · '} onChange={(e) => setText({ separator: e.currentTarget.value })} />}
-        </Group>
-        {text && (
-          <Textarea size="xs" mt={6} label="Lines (one per line; {project} is the project's name)" autosize minRows={2} maxRows={8}
-            value={text.lines.join('\n')} onChange={(e) => setText({ lines: e.currentTarget.value.split('\n') })} />
-        )}
-        {text?.mode === 'rotate' && <RotateFit text={text} loop={loop} onPick={(hold) => setText({ hold })} />}
+        <Textarea size="xs" mt={6} label="Text (one line each; {project} is the project's name)" autosize minRows={2} maxRows={8}
+          placeholder="No text" value={(text?.lines ?? []).join('\n')} onChange={(e) => setLines(e.currentTarget.value.split('\n'))} />
+        <LinesFit lines={text?.lines ?? []} loop={loop} shared={shared} onPick={(l) => setV((x) => ({ ...x, loop: l }))} />
+        <Text size="xs" c="dimmed" mt={4}>The logo (AutoAmb {shared.subtext}) and how lines come and go are the same for every stream.</Text>
       </Paper>
 
       <Paper withBorder p="xs">
@@ -235,28 +213,21 @@ export function VisualsEditor({ visuals, render, onSaved }: { visuals: Visuals; 
   )
 }
 
-/** Whether the rotating lines fit the loop: each takes transition + line + transition + gap; offers line lengths that do. */
-function RotateFit({ text, loop, onPick }: { text: BarText; loop: number; onPick: (hold: number) => void }) {
-  const n = text.lines.filter((l) => l.trim()).length || 1
-  const takes = text.transition === 'cut' ? 0 : (text.fade ?? 0.6)
-  const extra = 2 * takes + (text.gap ?? 0)
-  const hold = text.hold ?? 20
-  const slot = hold + extra
-  const cycle = +(n * slot).toFixed(3)
+/** One line stays; several take turns (shared timing): lines × their time must divide the loop. Offers loops that fit. */
+function LinesFit({ lines, loop, shared, onPick }: { lines: string[]; loop: number; shared: Shared; onPick: (loop: number) => void }) {
+  const n = lines.filter((l) => l.trim()).length
+  if (n < 2) return null
+  const each = shared.text.fade * 2 + shared.text.hold + shared.text.gap
+  const cycle = +(n * each).toFixed(3)
   // Whole frames at 30 fps, as the builder counts them.
   const fits = Math.abs(Math.round(cycle * 30) - cycle * 30) < 1e-6 && Math.round(loop * 30) % Math.round(cycle * 30) === 0
-  const options = Array.from({ length: loop }, (_, i) => i + 1)
-    .filter((c) => loop % c === 0 && c % n === 0)
-    .map((c) => +(c / n - extra).toFixed(3))
-    .filter((h) => h > 0)
-  const near = [options.filter((x) => x < hold).at(-1), options.find((x) => x > hold)].filter((x): x is number => x != null)
-  const parts = `${takes ? `${takes} + ` : ''}${hold}${takes ? ` + ${takes}` : ''}${text.gap ? ` + ${text.gap} gap` : ''}`
+  const options = [1, 2, 3, 4].map((k) => k * cycle).filter((x) => x % 15 === 0).slice(0, 2)
   return (
     <Group gap={6} mt={4}>
       <Text size="xs" c={fits ? 'dimmed' : 'red'}>
-        Each line takes {parts} = {+slot.toFixed(3)} s; {n} lines = {cycle} s, which {fits ? 'divides' : "doesn't divide"} the {loop} s loop.
+        {n} lines take turns, {each} s each: {cycle} s, which {fits ? 'fits' : "doesn't fit"} the {loop} s loop.
       </Text>
-      {!fits && near.map((h) => <Button key={h} size="compact-xs" variant="light" onClick={() => onPick(h)}>line {h} s</Button>)}
+      {!fits && options.map((l) => <Button key={l} size="compact-xs" variant="light" onClick={() => onPick(l)}>loop {l} s</Button>)}
     </Group>
   )
 }

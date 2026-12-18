@@ -1,5 +1,5 @@
 /**
- * Project JSON (the friendly, editable format; see STUDIO.md and
+ * Project JSON (the friendly, editable format; see STUDIO-SPEC.md and
  * schema/*.json) ⇄ the engine's config shape (what the engine has always
  * read: `<set>_frequency`, rates as 1 / seconds, intensity keys as an object).
  *
@@ -398,11 +398,13 @@ export function compileLayer(json) {
  * The engine config for a project. `tags` is tags.json; `layers` maps name →
  * layer JSON; `audioDir` / `cacheDir` are resolved by the loader.
  */
-export function compileProject({ project, tags = {}, layers, fileIds }, { audioDir = null, cacheDir = null } = {}) {
+export function compileProject({ project, tags = {}, layers, fileIds, fixes, fileSettings }, { audioDir = null, cacheDir = null } = {}) {
   const r = project.render
   const config = {
     audioDir,
     ...(fileIds && Object.keys(fileIds).length ? { fileIds } : {}),
+    ...(fixes && Object.keys(fixes).length ? { fixes } : {}),
+    ...(fileSettings && Object.keys(fileSettings).length ? { fileSettings } : {}),
     ...(cacheDir ? { cacheDir } : {}),
     ...(r.outputFile !== undefined ? { outputFile: r.outputFile } : {}),
     ...(r.duration !== undefined ? { duration: r.duration } : {}),

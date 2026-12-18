@@ -112,7 +112,7 @@ Proposal: **A** for trims, loop points and gain (the file's own facts), and **B*
   layer setting yet (it arrives with `enter` / `leave: "quiet"`).
 - **Loop help, option 1 (§5):** `crossfade: "auto"` (layer or set): each file's crossfade is its own head + tail,
   faded over them. Measured fades travel in the layer's audio cache, so packs carry them.
-- **Seam listen:** "▶ Seam" and "▶ Seam, auto crossfade" in the Library (`GET /api/seam`, 4 s around the join).
+- **Loop listen:** "▶ Loop" and "▶ Loop, auto crossfade" in the Library (`GET /api/listen/file?loop=`, from just before the join; `GET /api/seam` still gives the 4 s around it).
 - Options 2–4 of §5 (trims are built as per-file settings), §3 and §4: not built.
 
 ### Built (2026-12-08, later)

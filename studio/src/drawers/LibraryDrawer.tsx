@@ -1,4 +1,4 @@
-// The Library drawer (STUDIO-SPEC.md section 10; LIBRARY-SPEC.md 2.1, 2.5, 4):
+// The Library (STUDIO-SPEC.md section 10; LIBRARY-SPEC.md 2.1, 2.5, 4), a place of its own (asPlace) or a drawer:
 // the whole library as one folder tree, a text search under a folder or
 // everywhere (bin only when asked), listening through files by keyboard (the
 // playing row scrolls into view), a slim scrub bar showing how each file's
@@ -14,15 +14,17 @@ import {
   ActionIcon, Badge, Button, Checkbox, Drawer, Group, Kbd, Menu, Modal, RangeSlider, ScrollArea, Select, Stack, Table, Tabs, Text, TextInput, Tooltip, UnstyledButton,
 } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNav } from '../state/nav'
 import { api } from '../api'
 import { useDraft } from '../state/draft'
 import { kindOf, type LayerJson } from '../model/kinds'
-import { applyMoves, audioUrl, folderOf, nameOf, removeEverywhere, usersOf } from '../model/library'
-import { playPreview, seekPreview, stopPreview, togglePreview, usePreview } from '../transport/preview'
-import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
+import { applyMoves, folderOf, nameOf, removeEverywhere, usersOf } from '../model/library'
+import { playFile, seekPreview, stopPreview, togglePreview, usePreview } from '../transport/preview'
+import { PreviewButton } from '../transport/PreviewControls'
 import { useLibFolders } from '../places/FilePicker'
 import { NewLayerDialog } from '../places/LayerActions'
 import { useSelection } from '../model/selection'
+import { FileEditor } from './FileEditor'
 
 interface Wave { duration: number; peaks: [number, number][]; head: number; tail: number; silentHead: number; silentTail: number }
 /** Quiet regions (FILES-SPEC.md section 2): [start, end] s; with loops, end past the length runs on from 0. */
@@ -89,7 +91,7 @@ function useSearch(q: string, under: string, hidden: boolean, limit: number, ena
   })
 }
 
-export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolean; onClose: () => void; onOpenLayer?: (name: string) => void }) {
+export function LibraryDrawer({ opened, onClose, onOpenLayer, asPlace = false }: { opened: boolean; onClose: () => void; onOpenLayer?: (name: string, set?: string | null, file?: string | null) => void; asPlace?: boolean }) {
   const qc = useQueryClient()
   const draft = useDraft((s) => s.draft)
   const edit = useDraft((s) => s.edit)
@@ -104,7 +106,12 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
   const [limit, setLimit] = useState(PAGE)
   const [selected, setSelected] = useState<string | null>(null)
   const [through, setThrough] = useState(false) // listen-through: the next file plays when one ends
-  const [adding, setAdding] = useState<null | { mode: 'set' | 'layer'; files: string[] }>(null)
+  const [adding, setAdding] = useState<null | { mode: 'set' | 'layer'; files: string[]; trim?: { trimStart: number; trimEnd: number } }>(null)
+  // the file open in the editor: in the address when the Library is a place (the File view)
+  const [editingHere, setEditingHere] = useState<string | null>(null)
+  const navFile = useNav((s) => s.file)
+  const editing = asPlace ? navFile : editingHere
+  const setEditing = (p: string | null) => (asPlace ? useNav.getState().go({ file: p }) : setEditingHere(p))
   const [ask, setAsk] = useState<null | { title: string; label: string; initial: string; folders?: boolean; run: (v: string) => Promise<void> | void }>(null)
   const [askValue, setAskValue] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
@@ -182,9 +189,9 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
     queryFn: () => api<Quiet>(`/api/quiet?path=${encodeURIComponent(selected!)}&loops=${loops ? 1 : 0}`),
     staleTime: Infinity,
   })
-  // "Listen to the seam": the 4 s around the loop join (end → start), plain or with the auto crossfade.
+  // Hear it loop, from just before the join (end → start): plain, or with the auto crossfade.
   const playSeam = (p: string, auto: boolean) =>
-    void playPreview(`/api/seam?path=${encodeURIComponent(p)}${auto ? '&crossfade=auto' : ''}`, { key: `seam:${p}:${auto ? 'auto' : 'plain'}`, label: `${nameOf(p)} (seam${auto ? ', auto crossfade' : ''})`, level: null })
+    void playFile({ path: p, loop: auto ? 'auto' : 0 }, { key: `seam:${p}:${auto ? 'auto' : 'plain'}`, label: `${nameOf(p)} (loop${auto ? ', auto crossfade' : ''})` })
   const seamKey = preview.key?.startsWith('seam:') ? preview.key : null
 
   // Read by the audio's "ended" handler, which outlives the render that made it.
@@ -193,11 +200,10 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
   const play = (p: string, at = 0) => {
     // At the level of the first layer that uses it; raw when none does.
     const use = users.get(p)?.[0]
-    void playPreview(audioUrl(p), {
+    void playFile({ path: p, layer: use?.layer, set: use?.set }, {
       key: `lib:${p}`,
       label: nameOf(p),
       at,
-      level: use ? { layer: use.layer, set: use.set, file: p } : null,
       onEnded: () => {
         const { rows: list, through: on } = live.current
         const next = list[list.findIndex((r) => r.path === p) + 1]
@@ -233,6 +239,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
   useEffect(() => {
     if (!opened) return
     const onKey = (e: KeyboardEvent) => {
+      if (editing || adding) return // a dialog on top has the keys
       if ((e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return
       // Ctrl+A: select every file shown; Ctrl+D: select none.
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'a' || e.key === 'd')) {
@@ -352,8 +359,9 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
   )
 
   return (
-    <Drawer opened={opened} onClose={onClose} position="right" size="85%" title="Library"
-      styles={{ content: { display: 'flex', flexDirection: 'column' }, body: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: 8 } }}>
+    <LibFrame asPlace={asPlace} opened={opened} onClose={onClose}
+      editor={asPlace && editing ? <FileEditor inline path={editing} onClose={() => setEditing(null)}
+        onUsePart={(p, trimStart, trimEnd) => (setEditing(null), setAdding({ mode: 'set', files: [p], trim: { trimStart, trimEnd } }))} /> : null}>
       <Tabs defaultValue="files" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <Tabs.List mb="sm">
           <Tabs.Tab value="files">Files</Tabs.Tab>
@@ -429,15 +437,18 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
                   <RangeSlider size="xs" min={-60} max={0} step={1} value={loud} onChange={setLoud} label={null} />
                 </Stack>
                 <Checkbox size="xs" label="Listen through" checked={through} onChange={(e) => setThrough(e.currentTarget.checked)} />
-                <RawSwitch />
               </Group>
               {problem && <Text size="xs" c="red">{problem}</Text>}
-              <Text size="xs" c="dimmed">
-                {!searching
-                  ? 'Type words to search the whole library, or pick a folder. Drop audio files here to import them into the open folder.'
-                  : `${rows.length} shown of ${found.data?.total ?? '…'}${unused || hideCopies ? ' (used files and copies hidden)' : ''}${(found.data?.total ?? 0) > (found.data?.files.length ?? 0) ? ` · first ${found.data?.files.length} loaded` : ''}${measuring ? ' · measuring new files…' : ''}`}
-                {' · '}<Kbd>↑</Kbd> <Kbd>↓</Kbd> move · <Kbd>Space</Kbd> play / pause · <Kbd>Esc</Kbd> stop · <Kbd>←</Kbd> <Kbd>→</Kbd> 10 s · <Kbd>X</Kbd> select · <Kbd>Shift</Kbd>/<Kbd>Ctrl</Kbd>+click ranges · <Kbd>Ctrl</Kbd>+<Kbd>A</Kbd> / <Kbd>D</Kbd> all / none · <Kbd>Del</Kbd> reject
-              </Text>
+              <Group gap="xs" wrap="nowrap">
+                <Text size="xs" c="dimmed" style={{ flex: 1 }}>
+                  {!searching
+                    ? 'Search above, or pick a folder on the left. Drop audio files here to add them to the open folder.'
+                    : `${rows.length} of ${found.data?.total ?? '…'} files${unused || hideCopies ? ' (used files and copies hidden)' : ''}${(found.data?.total ?? 0) > (found.data?.files.length ?? 0) ? ` · first ${found.data?.files.length} loaded` : ''}${measuring ? ' · measuring new files…' : ''}`}
+                </Text>
+                <Tooltip multiline w={300} label={<span><Kbd>↑</Kbd> <Kbd>↓</Kbd> move · <Kbd>Space</Kbd> play / pause · <Kbd>Esc</Kbd> stop · <Kbd>←</Kbd> <Kbd>→</Kbd> skip 10 s · <Kbd>X</Kbd> select · <Kbd>Shift</Kbd> / <Kbd>Ctrl</Kbd>+click: ranges · <Kbd>Ctrl</Kbd>+<Kbd>A</Kbd> / <Kbd>D</Kbd>: all / none · <Kbd>Del</Kbd> reject</span>}>
+                  <Text size="xs" c="dimmed" td="underline" style={{ cursor: 'help', whiteSpace: 'nowrap' }}>Keyboard shortcuts</Text>
+                </Tooltip>
+              </Group>
 
               {current && (
                 <Stack gap={4}>
@@ -458,14 +469,15 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
                       </Tooltip>
                     )}
                     <div style={{ flex: 1 }} />
-                    <Tooltip label="Listen to the seam: the 4 s around the loop join (its end running into its start), as a plain loop">
-                      <Button size="compact-xs" variant={seamKey === `seam:${current.path}:plain` ? 'light' : 'subtle'} onClick={() => (seamKey === `seam:${current.path}:plain` ? stopPreview() : playSeam(current.path, false))}>{seamKey === `seam:${current.path}:plain` ? '■' : '▶'} Seam</Button>
+                    <Tooltip label="Hear it loop, from just before its end runs into its start">
+                      <Button size="compact-xs" variant={seamKey === `seam:${current.path}:plain` ? 'light' : 'subtle'} onClick={() => (seamKey === `seam:${current.path}:plain` ? stopPreview() : playSeam(current.path, false))}>{seamKey === `seam:${current.path}:plain` ? '■' : '▶'} Loop</Button>
                     </Tooltip>
                     {quiet.data && quiet.data.autoCrossfade > 0 && (
-                      <Tooltip label={`The seam with crossfade "auto": the start comes in ${quiet.data.autoCrossfade.toFixed(2)} s early (the file's own fade-out + fade-in), filling the dip`}>
-                        <Button size="compact-xs" variant={seamKey === `seam:${current.path}:auto` ? 'light' : 'subtle'} onClick={() => (seamKey === `seam:${current.path}:auto` ? stopPreview() : playSeam(current.path, true))}>{seamKey === `seam:${current.path}:auto` ? '■' : '▶'} Seam, auto crossfade</Button>
+                      <Tooltip label={`Looping with crossfade "auto": the start comes in ${quiet.data.autoCrossfade.toFixed(2)} s early (the file's own fade-out + fade-in), filling the dip`}>
+                        <Button size="compact-xs" variant={seamKey === `seam:${current.path}:auto` ? 'light' : 'subtle'} onClick={() => (seamKey === `seam:${current.path}:auto` ? stopPreview() : playSeam(current.path, true))}>{seamKey === `seam:${current.path}:auto` ? '■' : '▶'} Loop, auto crossfade</Button>
                       </Tooltip>
                     )}
+                    <Tooltip label="Fix clicks, clipping, noise or level, or use just a part of it"><Button size="compact-xs" variant="default" onClick={() => { stopPreview(); setEditing(current.path) }}>Edit…</Button></Tooltip>
                     <Button size="compact-xs" variant="subtle" color="red" onClick={() => reject([current.path])}>Reject</Button>
                     <Menu position="bottom-end" withinPortal>
                       <Menu.Target><Button size="compact-xs" variant="default">Actions…</Button></Menu.Target>
@@ -499,7 +511,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
                           <Table.Td style={{ whiteSpace: 'nowrap' }}>{mmss(r.duration)}</Table.Td>
                           <Table.Td>{r.loudness != null && r.loudness > -70 ? r.loudness.toFixed(0) : '–'}</Table.Td>
                           <Table.Td>
-                            {used.map((s) => <Badge key={s.layer + s.set} size="xs" variant="light" mr={4}>{s.layer}/{s.set}</Badge>)}
+                            {used.map((s) => <Badge key={s.layer + s.set} size="xs" variant="light" mr={4} style={{ cursor: 'pointer', textTransform: 'none' }} title={`Open it in ${s.layer} › ${s.set}`} onClick={(e) => { e.stopPropagation(); onOpenLayer?.(s.layer, s.set, r.path) }}>{s.layer}/{s.set}</Badge>)}
                             {r.copies > 0 && <Badge size="xs" color="gray" variant="outline" title={r.copyOf ? `A copy of ${r.copyOf}` : `${r.copies} other file${r.copies > 1 ? 's are' : ' is'} the same sound`}>{r.copyOf ? 'copy' : `+${r.copies} copies`}</Badge>}
                           </Table.Td>
                           <Table.Td onClick={(e) => e.stopPropagation()}>
@@ -550,7 +562,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
                     <Table.Td>
                       {g.files.slice(0, 12).map((f) => (
                         <Group key={f.file} gap={6}>
-                          <PreviewButton url={audioUrl(f.file)} k={`copy:${f.file}`} label={nameOf(f.file)} level={null} />
+                          <PreviewButton file={{ path: f.file }} k={`copy:${f.file}`} label={nameOf(f.file)} />
                           <Text size="xs" ff="monospace">{f.file}</Text>
                           <Text size="xs" c="dimmed">{mmss(f.duration)}</Text>
                           {f.usedBy.map((u) => <Badge key={u} size="xs" variant="light">{u}</Badge>)}
@@ -577,20 +589,26 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
         onClose={() => setAdding(null)}
         layers={layerList}
         onAddToSet={(layer, set, files) => {
-          edit(`add ${files.length} file${files.length > 1 ? 's' : ''} to ${layer}/${set}`, (d) => {
-            const s = (d[`layers/${layer}.json`] as { sets: Record<string, { files?: string[] }> }).sets[set]
+          const trim = adding?.trim
+          edit(`add ${files.length} file${files.length > 1 ? 's' : ''} to ${layer}/${set}${trim ? ' (a part)' : ''}`, (d) => {
+            const s = (d[`layers/${layer}.json`] as { sets: Record<string, { files?: string[]; fileSettings?: Record<string, Record<string, unknown>> }> }).sets[set]
             s.files = [...new Set([...(s.files ?? []), ...files])]
+            if (trim) for (const p of files) (s.fileSettings ??= {})[p] = { ...s.fileSettings[p], ...trim }
           })
           setPicked((l) => l.filter((p) => !files.includes(p)))
         }}
         onNewSet={(layer, set, files) => {
+          const trim = adding?.trim
           edit(`new set ${set} in ${layer} (${files.length} file${files.length > 1 ? 's' : ''})`, (d) => {
-            const l = d[`layers/${layer}.json`] as { sets: Record<string, { files?: string[] }> }
-            l.sets[set] = { files: [...files] }
+            const l = d[`layers/${layer}.json`] as { sets: Record<string, { files?: string[]; fileSettings?: Record<string, Record<string, unknown>> }> }
+            l.sets[set] = { files: [...files], ...(trim ? { fileSettings: Object.fromEntries(files.map((p) => [p, { ...trim }])) } : {}) }
           })
           setPicked((l) => l.filter((p) => !files.includes(p)))
         }}
       />
+
+      <FileEditor path={asPlace ? null : editing} onClose={() => setEditing(null)}
+        onUsePart={(p, trimStart, trimEnd) => (setEditing(null), setAdding({ mode: 'set', files: [p], trim: { trimStart, trimEnd } }))} />
 
       <Modal opened={Boolean(ask)} onClose={() => setAsk(null)} title={ask?.title} size="sm">
         <Stack>
@@ -608,7 +626,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
 
       <Modal opened={arrivals.length > 0} onClose={() => { arrivals.forEach(dismiss) }} title="Already in the library?" size="lg">
         <Stack>
-          <Text size="xs" c="dimmed">These files weren't imported yet: the library has the same bytes, or files that may be the same sound (same length and loudness). Listen and choose.</Text>
+          <Text size="xs" c="dimmed">These look like files the library already has (identical, or the same length and loudness). Listen, then choose.</Text>
           {arrivals.map((a) => (
             <Stack key={a.url} gap={4} p="xs" style={{ border: '1px solid var(--mantine-color-dark-4)', borderRadius: 4 }}>
               <Group gap="xs">
@@ -618,7 +636,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
               </Group>
               {[...a.exact.map((p) => ({ p, how: 'same bytes' })), ...a.similar.map((p) => ({ p, how: 'maybe the same sound' }))].map(({ p, how }) => (
                 <Group key={p} gap="xs" pl="md">
-                  <PreviewButton url={audioUrl(p)} k={`import-old:${p}`} label={nameOf(p)} level={null} what="Play the library's file" />
+                  <PreviewButton file={{ path: p }} k={`import-old:${p}`} label={nameOf(p)} what="Play the library's file" />
                   <Text size="xs" ff="monospace">{p}</Text>
                   <Badge size="xs" color={how === 'same bytes' ? 'red' : 'yellow'} variant="light">{how}</Badge>
                 </Group>
@@ -631,7 +649,7 @@ export function LibraryDrawer({ opened, onClose, onOpenLayer }: { opened: boolea
           ))}
         </Stack>
       </Modal>
-    </Drawer>
+    </LibFrame>
   )
 }
 
@@ -639,7 +657,7 @@ const NEW_SET = '__new__'
 
 /** Add files to a layer: to one of its sets, or (first in the list) as a new set. */
 function AddFiles({ adding, onClose, layers, onAddToSet, onNewSet }: {
-  adding: null | { mode: 'set' | 'layer'; files: string[] }
+  adding: null | { mode: 'set' | 'layer'; files: string[]; trim?: { trimStart: number; trimEnd: number } }
   onClose: () => void
   layers: { name: string; sets: string[] }[]
   onAddToSet: (layer: string, set: string, files: string[]) => void
@@ -655,7 +673,7 @@ function AddFiles({ adding, onClose, layers, onAddToSet, onNewSet }: {
   const setBad = !SET_NAME.test(name) ? 'Letters, digits and _' : sets.includes(name) ? 'That layer has a set with this name' : null
   const done = () => { setName(''); setSet(null); onClose() }
   return (
-    <Modal opened={adding !== null} onClose={onClose} title={`Add ${n} to a layer`} size="sm">
+    <Modal opened={adding !== null} onClose={onClose} title={adding?.trim ? `Add this part to a layer` : `Add ${n} to a layer`} size="sm">
       <Stack>
         <Select label="Layer" data={layers.map((l) => l.name)} value={layer} onChange={(v) => { setLayer(v); setSet(null) }} searchable comboboxProps={{ withinPortal: true }} data-autofocus />
         <Select label="Set" disabled={!layer} value={set} onChange={setSet} comboboxProps={{ withinPortal: true }}
@@ -663,10 +681,11 @@ function AddFiles({ adding, onClose, layers, onAddToSet, onNewSet }: {
         {isNew && (
           <>
             <TextInput label="New set's name" placeholder="e.g. roar" value={name} onChange={(e) => setName(e.currentTarget.value.trim())} error={name ? setBad : undefined} />
-            <Text size="xs" c="dimmed">If the layer switches sets on and off at its response points, turn the new set on there (Layer → response editor).</Text>
+            <Text size="xs" c="dimmed">If the layer switches sets on at its response points, switch the new set on there too.</Text>
           </>
         )}
-        {!isNew && <Text size="xs" c="dimmed">The files join the end of the set, from whatever folders they are in.</Text>}
+        {adding?.trim && <Text size="xs">Only this part plays: it skips {adding.trim.trimStart.toFixed(2)} s at the start and {adding.trim.trimEnd.toFixed(2)} s at the end. If the set has the file already, that copy plays just this part too.</Text>}
+        {!isNew && !adding?.trim && <Text size="xs" c="dimmed">The files join the end of the set, from whatever folders they are in.</Text>}
         <Group justify="flex-end">
           <Button disabled={!layer || !set || (isNew && Boolean(setBad))} onClick={() => {
             if (isNew) onNewSet(layer!, name, files)
@@ -676,5 +695,22 @@ function AddFiles({ adding, onClose, layers, onAddToSet, onNewSet }: {
         </Group>
       </Stack>
     </Modal>
+  )
+}
+
+/** The Library's frame: a drawer, or the page (asPlace), where an open file's editor takes the place of the list. */
+function LibFrame({ asPlace, opened, onClose, editor, children }: { asPlace: boolean; opened: boolean; onClose: () => void; editor: React.ReactNode; children: React.ReactNode }) {
+  if (asPlace)
+    return (
+      <>
+        {editor}
+        <div style={{ display: editor ? 'none' : 'flex', flexDirection: 'column', height: 'calc(100vh - var(--app-shell-header-height, 48px) - var(--app-shell-footer-height, 56px) - 32px)' }}>{children}</div>
+      </>
+    )
+  return (
+    <Drawer opened={opened} onClose={onClose} position="right" size="85%" title="Library"
+      styles={{ content: { display: 'flex', flexDirection: 'column' }, body: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: 8 } }}>
+      {children}
+    </Drawer>
   )
 }

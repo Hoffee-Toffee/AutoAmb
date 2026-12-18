@@ -18,8 +18,7 @@ import { filesOf, useLanes, useTransport, versionFor } from '../transport/transp
 import { kindOf, type LayerJson } from '../model/kinds'
 import { replanReasons } from '../model/replan'
 import { playPreview, stopPreview, usePreview } from '../transport/preview'
-import { PreviewButton, RawSwitch } from '../transport/PreviewControls'
-import { audioUrl } from '../model/library'
+import { PreviewButton } from '../transport/PreviewControls'
 
 interface Sound { start: number; duration: number; set: string; file: string; peak: number; env: [number, number][]; fadeIn: number; fadeOut: number; pan: number | null; pitch: number | null }
 interface Lane { events: Sound[]; constant?: boolean; intensity?: (number | null)[]; presence?: number[] }
@@ -73,7 +72,7 @@ function toPickerValue(t: number) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
-export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => void }) {
+export function ListenPlace({ onOpenLayer }: { onOpenLayer: (n: string, set?: string | null, file?: string | null) => void }) {
   const { from, length, mark, show } = useListen()
   const to = from + length
   const draft = useDraft((s) => s.draft)
@@ -172,8 +171,8 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
   const ticks: number[] = []
   for (let s = Math.ceil(from / tickStep) * tickStep; s <= to; s += tickStep) ticks.push(s)
 
-  const jump = async (what: 'cut' | 'high' | 'join' | 'layer') => {
-    const r = await api<{ time: number | null }>('/api/next', { method: 'POST', body: { version: await versionFor(JSON.parse(filesKey)), seed: t.seed, what, from: from + length / 3, layer: nextLayer } })
+  const jump = async (what: 'cut' | 'high' | 'join' | 'layer', layer = nextLayer) => {
+    const r = await api<{ time: number | null }>('/api/next', { method: 'POST', body: { version: await versionFor(JSON.parse(filesKey)), seed: t.seed, what, from: from + length / 3, layer } })
     if (r.time !== null) show(r.time - length / 3)
   }
   const playFrom = (s: number) => {
@@ -216,7 +215,7 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
         <Button size="xs" variant="default" onClick={() => show(from - length / 2)}>← earlier</Button>
         <Button size="xs" variant="default" onClick={() => show(from + length / 2)}>later →</Button>
         <Button size="xs" variant="default" onClick={() => show(Date.now() / 1000 - 10)}>Now</Button>
-        <TextInput size="xs" w={210} placeholder="2026-12-02 11:05:41" value={timeText} onChange={(e) => setTimeText(e.currentTarget.value)}
+        <TextInput size="xs" w={210} placeholder="Go to a time…" title="Type a date and time (YYYY-MM-DD hh:mm), then Enter" value={timeText} onChange={(e) => setTimeText(e.currentTarget.value)}
           error={timeText && parseLocal(timeText) === null ? true : undefined}
           onKeyDown={(e) => { if (e.key === 'Enter') { const s = parseLocal(timeText); if (s) show(s - length / 3) } }}
           rightSectionWidth={34}
@@ -240,12 +239,13 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
                 }} />
             </>
           } />
-        <Text size="xs" c="dimmed">Next:</Text>
+        <Text size="xs" c="dimmed">Jump to the next</Text>
         <Button size="xs" variant="light" onClick={() => jump('cut')}>cut</Button>
         <Button size="xs" variant="light" onClick={() => jump('high')}>high</Button>
         <Button size="xs" variant="light" onClick={() => jump('join')}>5-min join</Button>
-        <Select size="xs" w={150} placeholder="a layer's turn" searchable clearable data={Object.keys(draft).filter((p) => p.startsWith('layers/') && draft[p]).map((p) => p.slice(7, -5)).sort()} value={nextLayer} onChange={setNextLayer} />
-        <Button size="xs" variant="light" disabled={!nextLayer} onClick={() => jump('layer')}>turn</Button>
+        <Select size="xs" w={170} placeholder="time a layer plays…" searchable clearable data={Object.keys(draft).filter((p) => p.startsWith('layers/') && draft[p]).map((p) => p.slice(7, -5)).sort()} value={nextLayer}
+          onChange={(v) => { setNextLayer(v); if (v) void jump('layer', v) }} />
+        {nextLayer && <Button size="xs" variant="light" onClick={() => jump('layer')} title={`The next time ${nextLayer} comes in after this window`}>again</Button>}
       </Group>
 
       {mark && (
@@ -395,11 +395,11 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
 
       {w && (
         <Group gap="md">
-          <Button size="xs" onClick={() => (mixPlaying ? t.stop() : playFrom(from))}>{mixPlaying ? '■ Stop' : `▶ Play the window (${label})`}</Button>
+          <Button size="xs" onClick={() => (mixPlaying ? t.stop() : playFrom(from))}>{mixPlaying ? '■ Stop' : `▶ Play from here (${label === 'Draft' ? 'with edits' : label})`}</Button>
           {(lanes.solo.length > 0 || lanes.mute.length > 0) && <Button size="xs" variant="subtle" onClick={() => useLanes.setState({ solo: [], mute: [] })}>Clear solo / mute</Button>}
           <Checkbox size="xs" label="A row per set" checked={order.length > 0 && order.filter((n) => Object.keys(layerOf(n)?.sets ?? {}).length > 1).every((n) => split.includes(n)) && split.length > 0}
             onChange={(e) => setSplit(e.currentTarget.checked ? order.filter((n) => Object.keys(layerOf(n)?.sets ?? {}).length > 1) : [])} />
-          <Text size="xs" c="dimmed">⇕ on a lane: a row per set · Bars: sounds (by set, brighter = louder, the line is its level) · green: the director has the layer on · dot: pan (up = left) · dashed: epoch joins · red: cuts · pink: marks · on looping layers, a tick at each loop join (red: the files dip ≥ {DIP} s there)</Text>
+          <Text size="xs" c="dimmed">Bars are sounds (brighter = louder). Green line: the layer is in. Dot: pan (up = left). Dashed: 5-minute joins. Red: cuts. Pink: marks. Ticks: loop joins (red if the sound dips there).</Text>
         </Group>
       )}
 
@@ -412,18 +412,15 @@ export function ListenPlace({ onOpenLayer }: { onOpenLayer: (name: string) => vo
             </Stack>
             <Text size="xs">{clock(picked.sound.start)} for {picked.sound.duration.toFixed(2)} s<br />peak {dB(picked.sound.peak).toFixed(1)} dB · fades {picked.sound.fadeIn.toFixed(2)} / {picked.sound.fadeOut.toFixed(2)} s</Text>
             <Text size="xs">{picked.sound.pan !== null ? `pan ${picked.sound.pan.toFixed(2)} (${picked.sound.pan < -0.1 ? 'left' : picked.sound.pan > 0.1 ? 'right' : 'centre'})` : 'centre'}{picked.sound.pitch ? ` · pitch ×${picked.sound.pitch.toFixed(3)}` : ''}</Text>
-            <Text size="xs" c="dimmed" maw={280}>Why this file and set was picked: the director's reasons come in stage 5 (E3).</Text>
             <Group gap={6}>
               <Group gap={2} wrap="nowrap">
-                <PreviewButton size="sm" what="Play the file (at the level this layer plays it)"
-                  url={audioUrl(picked.sound.file)}
-                  k={`listen:${picked.layer}/${picked.sound.file}`} label={picked.sound.file}
-                  level={{ layer: picked.layer, set: picked.sound.set, file: picked.sound.file }} />
+                <PreviewButton size="sm" what="Play the file as this set plays it"
+                  file={{ path: picked.sound.file, layer: picked.layer, set: picked.sound.set }}
+                  k={`listen:${picked.layer}/${picked.sound.file}`} label={picked.sound.file} />
                 <Text size="xs">the file</Text>
-                <RawSwitch />
               </Group>
               <Button size="compact-xs" variant="light" onClick={() => playFrom(picked.sound.start - 2)}>▶ from here in the mix</Button>
-              <Button size="compact-xs" variant="subtle" onClick={() => onOpenLayer(picked.layer)}>Open {picked.layer}</Button>
+              <Button size="compact-xs" variant="subtle" onClick={() => onOpenLayer(picked.layer, picked.sound.set, picked.sound.file)}>Open {picked.layer}</Button>
             </Group>
           </Group>
         </Paper>

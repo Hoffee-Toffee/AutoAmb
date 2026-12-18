@@ -11,11 +11,13 @@ import { useChecks } from '../state/checks'
 import { diffJson, show } from '../model/diff'
 import type { Check } from '../model/checks'
 import { saveDraft, type SaveResult } from '../state/save'
+import type { Gaps } from '../state/audits'
+import { useAuditGate } from '../places/AuditViews'
 
 interface HistoryEntry { id: string; at: string; note: string; files: { path: string; existed: boolean; deleted: boolean }[] }
 
 const LEVEL_COLOR = { error: 'red', warning: 'yellow', note: 'gray' } as const
-const nameOf = (p: string) => (p.startsWith('layers/') ? p.slice(7, -5) : p)
+const nameOf = (p: string) => (p.startsWith('layers/') ? p.slice(7, -5) : p === 'fileSettings.json' ? 'files: trims, fades, levels' : p)
 
 function CheckLine({ c }: { c: Check }) {
   return (
@@ -40,9 +42,33 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
   const forFile = (p: string) => all.filter((c) => c.file === p)
   const errors = all.filter((c) => c.level === 'error' && (c.file === 'project' || dirty.includes(c.file)))
 
-  const save = async () => {
+  const gate = useAuditGate()
+  // Changed layers that are off: "Save & go live" turns them on in the same save.
+  const toPublish = dirty.filter((p) => p.startsWith('layers/') && d.draft[p] && (d.draft[p] as { status?: unknown }).status !== 'published')
+
+  /** Save; with `publish`, every changed layer is set published first (one audit warning for them all). */
+  const save = async (publish = false) => {
     setSaving(true)
     setResult(null)
+    if (publish && toPublish.length) {
+      const names = toPublish.map(nameOf)
+      try {
+        const files = Object.fromEntries(toPublish.map((p) => [p, { ...(d.draft[p] as object), status: 'published' }]))
+        const { gaps } = await api<{ gaps: Gaps }>('/api/audits/gaps', { method: 'POST', body: { files, layers: names } })
+        const open = Object.fromEntries(Object.entries(gaps).filter(([, g]) => g.length))
+        if (Object.keys(open).length) {
+          const reason = await gate.ask(open, 'publish')
+          if (!reason) return setSaving(false)
+          await api('/api/audits/waive', { method: 'POST', body: { action: 'publish', layers: Object.fromEntries(Object.entries(open).map(([n, g]) => [n, g.map((x) => x.kind)])), reason } })
+        }
+      } catch (err) {
+        setResult({ saved: false, error: `Couldn't check audits: ${(err as Error).message}` })
+        return setSaving(false)
+      }
+      d.edit(`${names.length} layer${names.length > 1 ? 's' : ''} live`, (draft) => {
+        for (const p of toPublish) (draft[p] as Record<string, unknown>).status = 'published'
+      })
+    }
     const r = await saveDraft(qc, note)
     setResult(r)
     if (r.saved) {
@@ -62,6 +88,7 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
 
   return (
     <Drawer opened={opened} onClose={onClose} position="right" size="xl" title="Changes">
+      {gate.element}
       <Tabs defaultValue="changes">
         <Tabs.List mb="sm">
           <Tabs.Tab value="changes">Unsaved {dirty.length ? `(${dirty.length})` : ''}</Tabs.Tab>
@@ -144,9 +171,15 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
             {dirty.length > 0 && (
               <Group align="flex-end" style={{ position: 'sticky', bottom: 0, zIndex: 2, background: 'var(--mantine-color-body)', paddingTop: 8, paddingBottom: 8, borderTop: '1px solid var(--mantine-color-dark-4)' }}>
                 <TextInput style={{ flex: 1 }} size="sm" label="Note" placeholder="What this change is for (optional)" value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-                <Button disabled={!dirty.length || errors.length > 0 || d.outside.some((p) => dirty.includes(p)) || checks.checking} loading={saving} onClick={save}>
+                <Button disabled={!dirty.length || errors.length > 0 || d.outside.some((p) => dirty.includes(p)) || checks.checking} loading={saving} onClick={() => void save()}>
                   Save {dirty.length} file{dirty.length > 1 ? 's' : ''}
                 </Button>
+                {toPublish.length > 0 && (
+                  <Button color="green" disabled={errors.length > 0 || d.outside.some((p) => dirty.includes(p)) || checks.checking} loading={saving} onClick={() => void save(true)}
+                    title={`Turns on ${toPublish.map(nameOf).join(', ')} as it saves`}>
+                    Save & make {toPublish.length} layer{toPublish.length > 1 ? 's' : ''} live
+                  </Button>
+                )}
               </Group>
             )}
             {errors.length > 0 && <Text size="xs" c="red">Fix the errors to save.</Text>}
@@ -165,7 +198,7 @@ export function ChangesDrawer({ opened, onClose, onSaved }: { opened: boolean; o
 
         <Tabs.Panel value="saves">
           <ScrollArea.Autosize offsetScrollbars mah="75vh">
-            <Text size="xs" c="dimmed" mb="sm">Each save keeps the files as they were before it. Restoring puts that version in the draft; save to keep it.</Text>
+            <Text size="xs" c="dimmed" mb="sm">Each save keeps the version before it. Restore one, then save to keep it.</Text>
             {history.data?.length === 0 && <Text size="sm" c="dimmed">No saves from the Studio yet.</Text>}
             <Stack gap="xs">
               {history.data?.map((h) => (

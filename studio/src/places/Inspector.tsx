@@ -46,7 +46,7 @@ function playNote(layer: LayerJson): string | null {
   }
   const grid = Array.from({ length: 41 }, (_, i) => i / 20)
   const overlap = grid.some((i) => names.filter((s) => (weightAt(c, s, i) as number) > 0).length > 1)
-  return overlap ? null : 'Only one set is on at any intensity here (they switch at the response points), so Together and In turn sound the same.'
+  return overlap ? null : 'Only one set is on at a time here, so Together and In turn sound the same.'
 }
 
 const resolve = (schema: Schema, p: Prop): Prop => (p.$ref ? { ...schema.definitions[p.$ref.split('/').pop()!], ...p } : p)
@@ -105,13 +105,13 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
         })()}
         {k === 'play' && playNote(layer) && <Text size="xs" c="blue.3">{playNote(layer)}</Text>}
         {share !== undefined && (
-          <Text size="xs" c="teal.3">Forecast: on {pct(share)} of the next 24 h{forecast.data?.expected[name] !== undefined ? ` (by weight alone ${pct(forecast.data.expected[name])})` : ''}{forecast.pending ? ' · updating…' : ''}</Text>
+          <Text size="xs" c="teal.3">Plays {pct(share)} of the next 24 h{forecast.data?.expected[name] !== undefined ? ` (expected ${pct(forecast.data.expected[name])})` : ''}{forecast.pending ? ' · updating…' : ''}</Text>
         )}
         {k === 'spacing' && (layerKeys > 0 || setKeys) && (
-          <Text size="xs" c="yellow">{layerKeys > 0 ? `The response editor's spacing keys (${layerKeys}) set the spacing, so this value is only used for sets and points they don't cover.` : 'Sets with their own spacing keys in the response editor use those instead of this.'}</Text>
+          <Text size="xs" c="dimmed">{layerKeys > 0 ? 'The response points above set the spacing; this only fills in between them.' : 'Some sets set their own spacing in the response points; this is used for the rest.'}</Text>
         )}
         {k === 'tags' && ((value as string[]) ?? []).filter((t) => !knownTags.includes(t)).map((t) => (
-          <Text key={t} size="xs" c="yellow">{t} is a new tag: no other layer has it and it has no limit (set one under Rules → Tags).</Text>
+          <Text key={t} size="xs" c="yellow">{t} is a new tag: no other layer has it yet. Set its limits under Soundscape → Tags.</Text>
         ))}
         {notes.map((c, i) => <Text key={i} size="xs" c={c.level === 'warning' ? 'yellow' : c.level === 'error' ? 'red' : 'blue.3'}>{c.message}</Text>)}
       </>

@@ -29,7 +29,7 @@
     },
     "seed": {
       "type": "string",
-      "description": "Everything played is a pure function of (seed, time). Default 'autoamb'."
+      "description": "Picks the take: the same seed always plays the same soundscape at the same time."
     },
     "render": {
       "type": "object",
@@ -44,7 +44,7 @@
         "masterVolume": {
           "type": "number",
           "minimum": 0,
-          "description": "Master gain: the whole mix (0.6 ≈ -16 LUFS for Dead Space).",
+          "description": "Volume of the whole mix.",
           "x-ui": "volume"
         },
         "chunkDuration": {
@@ -65,7 +65,7 @@
             { "type": "string", "enum": ["layer"] },
             { "type": "boolean", "enum": [false] }
           ],
-          "description": "How files are evened out unless a layer says otherwise (a layer's normalize). 'layer': each file to its layer's median loudness, music stems per piece. A number: every file to that loudness (LUFS). false: as recorded."
+          "description": "How loud and quiet recordings are evened out, unless a layer sets its own. 'layer': to the layer's typical loudness. A number: to that loudness (LUFS). false: as recorded."
         },
         "fileOrder": {
           "type": "string",
@@ -73,7 +73,7 @@
             "shuffle",
             "weighted"
           ],
-          "description": "How sets pick files unless a layer says otherwise: 'shuffle' (every file once before repeats) or 'weighted'."
+          "description": "How files are picked, unless a layer sets its own: 'shuffle' plays every file once before repeating; 'weighted' favours files played less."
         },
         "duration": {
           "type": "number",
@@ -89,7 +89,7 @@
           "type": "number",
           "minimum": 0,
           "x-unit": "s",
-          "description": "Always-on layers are planned in epochs of this many seconds (default 300)."
+          "description": "Always-on layers are planned in blocks of this many seconds, joined by a crossfade (default 300)."
         },
         "volumeAutomationStep": {
           "type": "number",
@@ -164,12 +164,12 @@
             "v2",
             "activation"
           ],
-          "description": "'v2': one global intensity every layer follows. 'activation' (V1): each activation ramps on its own."
+          "description": "'v2' (use this): one intensity for the whole soundscape that every layer follows. 'activation' is the old mode."
         },
         "global": {
           "type": "object",
           "additionalProperties": false,
-          "description": "V2 global intensity: a wandering base with highs on top.",
+          "description": "The soundscape's intensity over time: a slowly wandering calm level, with big moments (highs) on top.",
           "x-ui": "global-intensity",
           "properties": {
             "base": {
@@ -180,7 +180,7 @@
                   "type": "number",
                   "minimum": 0,
                   "x-unit": "s",
-                  "description": "A new base value every this many seconds."
+                  "description": "Seconds between changes of the calm level."
                 },
                 "range": {
                   "type": "array",
@@ -192,7 +192,7 @@
                   "maxItems": 2,
                   "x-ui": "range",
                   "x-unit": "intensity",
-                  "description": "Base level range."
+                  "description": "How low and high the calm level goes."
                 }
               }
             },
@@ -204,13 +204,13 @@
                   "type": "number",
                   "minimum": 0,
                   "x-unit": "s",
-                  "description": "One slot per this many seconds; each may hold a high."
+                  "description": "A big moment can happen once in every this many seconds."
                 },
                 "chance": {
                   "type": "number",
                   "minimum": 0,
                   "maximum": 1,
-                  "description": "Chance a slot has a high."
+                  "description": "Chance that it does."
                 },
                 "peak": {
                   "type": "array",
@@ -222,7 +222,7 @@
                   "maxItems": 2,
                   "x-ui": "range",
                   "x-unit": "intensity",
-                  "description": "Peak level range."
+                  "description": "How intense a big moment gets."
                 },
                 "hold": {
                   "type": "array",
@@ -234,37 +234,37 @@
                   "maxItems": 2,
                   "x-ui": "range",
                   "x-unit": "s",
-                  "description": "Seconds a high holds at its peak."
+                  "description": "Seconds a big moment stays at its peak."
                 },
                 "cut": {
                   "type": "object",
                   "additionalProperties": false,
-                  "description": "Cuts: a high can end by dropping at once instead of falling, e.g. a stinger halting the music. Decided once per high, so a cut never re-triggers on small wobbles. Layers choose how they react with onCut; layers with trigger 'cut' play one sound at each cut that stops something.",
+                  "description": "A big moment can end suddenly (a cut) instead of fading: the music stops and a stinger plays. Each layer chooses how it reacts (On a cut).",
                   "properties": {
                     "chance": {
                       "type": "number",
                       "minimum": 0,
                       "maximum": 1,
-                      "description": "Chance that a high peaking at minPeak or above ends in a cut (0: never)."
+                      "description": "Chance that a big moment ends in a cut (0: never)."
                     },
                     "minPeak": {
                       "type": "number",
                       "minimum": 0,
                       "maximum": 2,
                       "x-unit": "intensity",
-                      "description": "Only highs at least this intense can end in a cut."
+                      "description": "Only moments at least this intense can end in a cut."
                     },
                     "ease": {
                       "type": "number",
                       "minimum": 0,
                       "x-unit": "s",
-                      "description": "For layers with onCut 'ease': how long they take to fall after a cut, instead of dropping at once."
+                      "description": "Seconds that layers set to 'ease' take to calm down after a cut."
                     },
                     "audible": {
                       "type": "number",
                       "minimum": 0,
                       "maximum": 1,
-                      "description": "How clearly an onCut 'stop' layer must be playing for a cut to fire stingers: its presence × intensity (capped at 1) just before. Default 0.6: music still building in or fading doesn't count."
+                      "description": "How clearly music must be playing for a cut to fire a stinger (0 to 1). Music still fading in or out doesn't count."
                     }
                   }
                 },
@@ -332,7 +332,7 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 1,
-                  "description": "Chance a rise (or fall) is slow."
+                  "description": "Chance that a big moment rises (or falls) slowly."
                 }
               }
             }
@@ -341,7 +341,7 @@
         "transitions": {
           "type": "object",
           "additionalProperties": false,
-          "description": "V2: how long layers take to come in / go out.",
+          "description": "How long layers take to fade in and out, for each fade speed.",
           "properties": {
             "fast": {
               "type": "array",
@@ -376,7 +376,7 @@
         "maxLayers": {
           "type": "integer",
           "minimum": 0,
-          "description": "Lanes: dynamic layers at once (plus the always-on ones)."
+          "description": "How many layers the director plays at once, on top of the always-on ones."
         },
         "density": {
           "type": "array",
@@ -413,19 +413,19 @@
           "type": "number",
           "minimum": 0,
           "x-unit": "s",
-          "description": "Shortest activation piece."
+          "description": "Shortest time a layer plays each time it comes in."
         },
         "maxDuration": {
           "type": "number",
           "minimum": 0,
           "x-unit": "s",
-          "description": "Longest activation piece."
+          "description": "Longest time a layer plays each time it comes in."
         },
         "maxExtended": {
           "type": "number",
           "minimum": 0,
           "x-unit": "s",
-          "description": "Longest a layer runs when picked again back to back."
+          "description": "Longest a layer keeps playing when it's picked again straight away."
         },
         "slotDuration": {
           "type": "number",
@@ -443,19 +443,19 @@
           "maxItems": 2,
           "x-ui": "range",
           "x-unit": "s",
-          "description": "Handovers overlap or leave a gap of this many seconds."
+          "description": "Seconds of overlap (or gap) when one layer hands over to the next."
         },
         "transitionSpacing": {
           "type": "number",
           "minimum": 0,
           "x-unit": "s",
-          "description": "No two layer starts/ends within this many seconds."
+          "description": "Layers don't start or stop within this many seconds of each other."
         },
         "slotCrossfade": {
           "type": "number",
           "minimum": 0,
           "x-unit": "s",
-          "description": "Default epoch crossfade for always-on layers."
+          "description": "Default crossfade for always-on layers at each 5-minute join."
         },
         "peakIntensity": {
           "type": "number",

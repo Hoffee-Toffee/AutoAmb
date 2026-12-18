@@ -6,8 +6,10 @@
 import { useEffect, useState } from 'react'
 import { Alert, Badge, Button, Code, Drawer, Group, Loader, ScrollArea, SegmentedControl, Select, Stack, Table, Tabs, Text, TextInput } from '@mantine/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../api'
+import { api, errorData } from '../api'
 import { useDraft } from '../state/draft'
+import { useAuditGate } from '../places/AuditViews'
+import type { Gaps } from '../state/audits'
 import { useListen, type Mark } from '../state/listen'
 
 interface Pack { name: string; created: string; autoamb: { commit: string; dirty: boolean }; layers: number; files: number; bytes: number; seed: string }
@@ -60,6 +62,25 @@ export function MarksDrawer({ opened, onClose, onOpenListen }: { opened: boolean
   const [pull, setPull] = useJob(() => qc.invalidateQueries({ queryKey: ['marks'] }))
   const [build, setBuild] = useJob(() => { qc.invalidateQueries({ queryKey: ['packs'] }); qc.invalidateQueries({ queryKey: ['marks'] }) })
   const [push, setPush] = useJob(() => {})
+  const gate = useAuditGate()
+  const [buildError, setBuildError] = useState<string | null>(null)
+  /** Build; if audits aren't passed, warn, and build with the reason to go ahead. */
+  const buildPack = async (name: string) => {
+    setBuildError(null)
+    try {
+      setBuild(await api<Job>('/api/packs/build', { method: 'POST', body: { name } }))
+    } catch (err) {
+      const audits = errorData(err).data?.audits as { gaps: Gaps } | undefined
+      if (!audits) return setBuildError((err as Error).message)
+      const reason = await gate.ask(audits.gaps, 'pack')
+      if (!reason) return
+      try {
+        setBuild(await api<Job>('/api/packs/build', { method: 'POST', body: { name, waive: { reason } } }))
+      } catch (e2) {
+        setBuildError((e2 as Error).message)
+      }
+    }
+  }
 
   const update = async (id: string, patch: Partial<Pick<Mark, 'state' | 'comment'>>) => {
     await api('/api/marks/update', { method: 'POST', body: { id, ...patch } })
@@ -73,6 +94,8 @@ export function MarksDrawer({ opened, onClose, onOpenListen }: { opened: boolean
 
   return (
     <Drawer opened={opened} onClose={onClose} position="right" size="xl" title="Marks & Packs">
+      {gate.element}
+      {buildError && <Text size="xs" c="red" mb="xs">Pack not built: {buildError}</Text>}
       <Tabs defaultValue="marks">
         <Tabs.List mb="sm">
           <Tabs.Tab value="marks">Marks {counts.open ? `(${counts.open} open)` : ''}</Tabs.Tab>
@@ -119,7 +142,7 @@ export function MarksDrawer({ opened, onClose, onOpenListen }: { opened: boolean
             <Group align="flex-end" gap="xs">
               <TextInput size="xs" label="New pack" placeholder={nextName} value={packName} onChange={(e) => setPackName(e.currentTarget.value.trim())} error={packName && badName ? 'Letters, digits, _ and -; a new name' : undefined} />
               <Button size="xs" disabled={badName || Boolean(build && !build.done)} loading={Boolean(build && !build.done)}
-                onClick={async () => { setBuild(await api<Job>('/api/packs/build', { method: 'POST', body: { name: packName || nextName } })); setPackName('') }}>
+                onClick={async () => { await buildPack(packName || nextName); setPackName('') }}>
                 Build from the saved project
               </Button>
             </Group>
@@ -147,7 +170,7 @@ export function MarksDrawer({ opened, onClose, onOpenListen }: { opened: boolean
                 ))}
               </Table.Tbody>
             </Table>
-            <Text size="xs" c="dimmed">Pushing needs the phone connected (adb). It replaces that pack on the phone; pick it in MLAP → AutoAmb.</Text>
+            <Text size="xs" c="dimmed">Connect the phone by USB (adb) first. Pushing replaces that pack on the phone.</Text>
           </Stack>
         </Tabs.Panel>
       </Tabs>

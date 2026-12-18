@@ -90,7 +90,7 @@ export const manifestHash = (m) => sha(JSON.stringify(sortedEntries(m.files).map
 export const sameFiles = (a, b) => Boolean(a && b) && manifestHash(a) === manifestHash(b)
 
 /** The project files a content release carries besides audio/, cache/ and fonts/. */
-export const CONFIG_FILES = ['project.json', 'tags.json', 'files.json', 'stream.json']
+export const CONFIG_FILES = ['project.json', 'tags.json', 'files.json', 'fixes.json', 'fileSettings.json', 'stream.json']
 export const CONFIG_DIRS = ['layers', 'stream']
 
 /** A manifest path is safe: relative, forward slashes, no `..`, and one a release may hold. */
