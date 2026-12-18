@@ -42,16 +42,29 @@ describe('decodeCache', () => {
   it('sizes itself to the free memory when auto', () => {
     const GiB = 2 ** 30
     const MiB = 2 ** 20
-    // 11 GiB box, 9 GiB free: half the memory at most
-    expect(autoBytes(0, { mem: { total: 11 * GiB, available: 9 * GiB } })).toBe(5.5 * GiB)
+    const box = { total: 11 * GiB }
+    // 9 GiB free: 40% of the memory at most
+    expect(autoBytes(0, { mem: { ...box, available: 9 * GiB } })).toBeCloseTo(0.4 * 11 * GiB)
     // more streams, 4 GiB free: free less the 1.65 GiB reserve
-    expect(autoBytes(0, { mem: { total: 11 * GiB, available: 4 * GiB } })).toBeCloseTo(4 * GiB - 0.15 * 11 * GiB)
+    expect(autoBytes(0, { mem: { ...box, available: 4 * GiB } })).toBeCloseTo(4 * GiB - 0.15 * 11 * GiB)
     // a cache in memory counts its own bytes as free
-    expect(autoBytes(2 * GiB, { inMemory: true, mem: { total: 11 * GiB, available: 2 * GiB } })).toBeCloseTo(4 * GiB - 0.15 * 11 * GiB)
-    // never below 256 MiB
-    expect(autoBytes(0, { mem: { total: 11 * GiB, available: 0 } })).toBe(256 * MiB)
+    expect(autoBytes(2 * GiB, { inMemory: true, mem: { ...box, available: 2 * GiB } })).toBeCloseTo(4 * GiB - 0.15 * 11 * GiB)
+    // never below 64 MiB
+    expect(autoBytes(0, { mem: { ...box, available: 0 } })).toBe(64 * MiB)
     expect(limitOf({ mb: 64 })).toBe(64 * MiB)
     expect(typeof limitOf({ mb: 'auto' })).toBe('function')
+  })
+
+  it('leaves room on its own filesystem (18-12: a full /dev/shm failed every stream write)', () => {
+    const GiB = 2 ** 30
+    // /dev/shm 5.9 GiB, the cache holds 5.4 of it, memory looks free: it shrinks to leave 15% free
+    const disk = { size: 5.9 * GiB, free: 0.5 * GiB }
+    const limit = autoBytes(5.4 * GiB, { inMemory: true, mem: { total: 11.6 * GiB, available: 5.2 * GiB }, disk })
+    expect(limit).toBeLessThanOrEqual(5.4 * GiB + 0.5 * GiB - 0.15 * 5.9 * GiB)
+    expect(limit).toBeLessThanOrEqual(0.4 * 11.6 * GiB)
+    // a filesystem with room still lets it grow to the memory rule
+    expect(autoBytes(0, { mem: { total: 11.6 * GiB, available: 10 * GiB }, disk: { size: 5.9 * GiB, free: 5.9 * GiB } })).toBeCloseTo(0.4 * 11.6 * GiB)
+    expect(5.9 * GiB - limit).toBeGreaterThanOrEqual(0.15 * 5.9 * GiB - 1)
   })
 
   it('evicts to a limit that depends on what it holds', async () => {

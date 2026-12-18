@@ -1,6 +1,6 @@
 import { spawn } from 'child_process'
 import { createHash } from 'crypto'
-import { mkdirSync, promises as fs, readFileSync, statSync } from 'fs'
+import fsSync, { mkdirSync, promises as fs, readFileSync, statSync } from 'fs'
 import os from 'os'
 import path from 'path'
 import { ffmpegPath } from '../utils/ffmpeg.js'
@@ -30,22 +30,38 @@ export function memory() {
   return { total: os.totalmem(), available: os.freemem() }
 }
 
+/** Size and free bytes of the filesystem holding dir (null if unknown). */
+export function diskOf(dir) {
+  try {
+    const s = fsSync.statfsSync(dir)
+    return { size: s.blocks * s.bsize, free: s.bavail * s.bsize }
+  } catch {
+    return null
+  }
+}
+
 /**
  * The size the cache may grow to when render.decodeCacheMB is "auto": what
  * memory is free now, less a reserve for the streams (the larger of 1.5 GiB and
- * 15%), at most half the memory and at least 256 MiB. A cache in memory
- * (tmpfs) counts its own bytes as free, since dropping them frees them. So it
- * grows on an idle machine and shrinks as more streams start.
+ * 15%), at most 40% of the memory. It also leaves room on its own filesystem
+ * (the larger of 512 MiB and 15% of it): in memory (/dev/shm, itself half the
+ * memory) the streams' other files share it, and a full one fails their writes.
+ * A cache in memory counts its own bytes as free, since dropping them frees
+ * them. So it grows on an idle machine and shrinks as more streams start.
+ * Never below 64 MiB unless the filesystem has no room.
  */
-export function autoBytes(cached, { inMemory = false, mem = memory() } = {}) {
+export function autoBytes(cached, { inMemory = false, mem = memory(), disk = null } = {}) {
   const reserve = Math.max(1536 * MiB, 0.15 * mem.total)
-  const room = (inMemory ? cached : 0) + mem.available - reserve
-  return Math.max(256 * MiB, Math.min(mem.total / 2, room))
+  let limit = Math.min(0.4 * mem.total, (inMemory ? cached : 0) + mem.available - reserve)
+  if (disk) limit = Math.min(limit, cached + disk.free - Math.max(512 * MiB, 0.15 * disk.size))
+  return Math.max(disk ? Math.min(64 * MiB, cached + disk.free - 512 * MiB) : 64 * MiB, limit, 0)
 }
 
 /** The cache's size limit: bytes, or a function of the bytes held (auto). */
 export const limitOf = (cache) =>
-  cache?.mb === 'auto' ? (cached) => autoBytes(cached, { inMemory: !!cache.inMemory }) : (cache?.mb ?? 4096) * MiB
+  cache?.mb === 'auto'
+    ? (cached) => autoBytes(cached, { inMemory: !!cache.inMemory, disk: cache.dir ? diskOf(cache.dir) : null })
+    : (cache?.mb ?? 4096) * MiB
 
 const building = new Map()
 
@@ -84,6 +100,9 @@ export function lookup(dir, key) {
 export function build(dir, key, file, chain, label, { maxBytes = 4096 * 2 ** 20 } = {}) {
   if (building.has(key) || lookup(dir, key)) return building.get(key) ?? Promise.resolve()
   mkdirSync(dir, { recursive: true })
+  // A nearly full filesystem is left to the streams' own files: the sound is decoded as usual.
+  const disk = diskOf(dir)
+  if (disk && disk.free < 768 * MiB) return Promise.resolve()
   const tmp = `${entry(dir, key)}.${process.pid}.tmp`
   const p = new Promise((resolve) => {
     const args = ['-v', 'error', '-guess_layout_max', '0', '-i', file, '-filter_complex', chain, '-map', `[${label}]`,

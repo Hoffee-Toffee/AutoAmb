@@ -221,6 +221,9 @@ if (decodeCacheMB !== 0) {
   config.decodeCache = { dir, mb: decodeCacheMB, inMemory }
   // The copies an older version kept on disk are no longer read: free the disk.
   if (inMemory) rmSync(path.join(ROOT, 'out', 'decoded'), { recursive: true, force: true })
+  // Kept to size from the start: a restart doesn't wait for the first eviction (a full /dev/shm fails every write).
+  const { evict, limitOf } = await import('../src/processor/decodeCache.js')
+  await evict(dir, limitOf(config.decodeCache)).catch(() => {})
 }
 // Chunks are mixed in Node (src/processor/nodeMixer.js); render.mixer "ffmpeg" mixes in one FFmpeg graph instead.
 if (render.mixer) config.mixer = render.mixer
