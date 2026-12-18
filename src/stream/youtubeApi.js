@@ -14,6 +14,7 @@ export const CLIENT_FILE = path.join(AUTOAMB_DIR, 'youtube-client.json')
 export const TOKEN_FILE = path.join(AUTOAMB_DIR, 'youtube-token.json')
 export const SCOPE = 'https://www.googleapis.com/auth/youtube'
 const API = 'https://www.googleapis.com/youtube/v3'
+const UPLOAD = 'https://www.googleapis.com/upload/youtube/v3'
 
 export function readClient(file = CLIENT_FILE) {
   if (!existsSync(file)) throw new Error(`no OAuth client at ${file} (npm run youtube-auth -- --client <downloaded json>)`)
@@ -63,5 +64,20 @@ export function youtube({ clientFile = CLIENT_FILE, tokenFile = TOKEN_FILE } = {
     }
     return j
   }
-  return { call, token }
+
+  // upload('thumbnails/set', { videoId }, jpegBuffer, 'image/jpeg'): a media upload in one request.
+  async function upload(resource, params, data, type) {
+    const url = `${UPLOAD}/${resource}?${new URLSearchParams({ ...params, uploadType: 'media' })}`
+    const res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': type }, body: data })
+    const j = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      const reason = j.error?.errors?.[0]?.reason ?? j.error?.status
+      const err = new Error(`YouTube upload ${resource}: ${res.status} ${reason ?? ''}: ${j.error?.message ?? ''}`)
+      err.status = res.status
+      err.reason = reason
+      throw err
+    }
+    return j
+  }
+  return { call, token, upload }
 }

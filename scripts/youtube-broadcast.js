@@ -12,6 +12,9 @@
  *                                        title, description, privacy and category onto the current broadcast and its
  *                                        video, also while live (from stream.json; the options win)
  *   npm run youtube-broadcast -- state   --stream debug        JSON: key, stream health, broadcast, viewers
+ *   npm run youtube-broadcast -- thumbnail --stream main [--out file.jpg]   the stream's thumbnail (its picture
+ *                                        and heading, the bar 1.5× with no text) onto the current broadcast;
+ *                                        --out only writes it to a file
  *   npm run youtube-broadcast -- forget  --stream debug [--delete]   end the broadcast, delete the YouTube stream
  *                                        and remove the key (a stream taken off this host)
  *
@@ -34,7 +37,7 @@ import { existsSync, readFileSync, writeFileSync, chmodSync, renameSync } from '
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AUTOAMB_DIR, youtube } from '../src/stream/youtubeApi.js'
-import { readStreamConfig } from '../src/stream/config.js'
+import { readStreamConfig, visualsFor } from '../src/stream/config.js'
 import { parseSlot, projectDirFor, projectId } from '../src/stream/slot.js'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -65,7 +68,10 @@ const save = () => {
   writeFileSync(STATE, JSON.stringify(state, null, 2) + '\n')
   try { chmodSync(STATE, 0o600) } catch {}
 }
-const yt = youtube()
+// Signed in on first use, so a command that doesn't call YouTube (thumbnail --out) needs no sign-in.
+let client = null
+const api = () => (client ??= youtube())
+const yt = { call: (...a) => api().call(...a), upload: (...a) => api().upload(...a) }
 
 // ── keys: kept in keys.json (mode 600), never printed except by key --show ──
 const KEYS = path.join(AUTOAMB_DIR, 'keys.json')
@@ -283,9 +289,26 @@ async function forget() {
   console.log(`${id} has no key now.`)
 }
 
-const COMMANDS = { ensure, status, end, cleanup, key, apply, state: stateJson, forget }
+/** The stream's thumbnail onto its current broadcast (--out: only into a file). */
+async function thumbnail() {
+  const { thumbnailJpeg } = await import('../src/stream/thumbnail.js')
+  const { config } = readStreamConfig(projectDir)
+  const project = readJson(path.join(projectDir, 'project.json'), {}).name ?? ''
+  const jpg = await thumbnailJpeg({ visuals: visualsFor(config, config.streams?.[streamName] ?? {}), dir: projectDir, project })
+  if (arg('out')) {
+    writeFileSync(arg('out'), jpg)
+    console.log(`Thumbnail for ${id}: ${arg('out')} (${Math.round(jpg.length / 1024)} KB).`)
+    return
+  }
+  const b = await broadcast(mine.current)
+  if (!b) throw new Error('no current broadcast (ensure makes one)')
+  await yt.upload('thumbnails/set', { videoId: b.id }, jpg, 'image/jpeg')
+  console.log(`Thumbnail set on ${b.id} (${Math.round(jpg.length / 1024)} KB).`)
+}
+
+const COMMANDS = { ensure, status, end, cleanup, key, apply, state: stateJson, forget, thumbnail }
 if (!COMMANDS[cmd]) {
-  console.error('Usage: youtube-broadcast ensure|status|end|cleanup|key|apply|state|forget --stream <name> [--project <dir>]')
+  console.error('Usage: youtube-broadcast ensure|status|end|cleanup|key|apply|state|forget|thumbnail --stream <name> [--project <dir>]')
   process.exit(2)
 }
 try {
