@@ -3,6 +3,8 @@
  * A stream's YouTube broadcast: one that stays up through drops and restarts, and leaves no saved video.
  *
  *   npm run youtube-broadcast -- ensure  --stream debug [--project projects/deadspace]
+ *                                        also brings the broadcast's details and thumbnail up to date
+ *                                        when stream.json has changed them since (never its privacy)
  *   npm run youtube-broadcast -- status  --stream debug
  *   npm run youtube-broadcast -- end     --stream debug      end it; its saved video stays, unlisted if it was public
  *   npm run youtube-broadcast -- cleanup --stream debug      the same for any ended broadcast made here (--delete: delete instead)
@@ -33,6 +35,7 @@
  * (npm run youtube-auth). The stream's key is in ~/.autoamb/keys.json under "<project>/<stream>"; ensure makes one
  * the first time (key), so a new stream needs nothing pasted.
  */
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync, chmodSync, renameSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -144,6 +147,7 @@ async function ensure() {
       console.log(`Re-bound ${b.id} to "${s.snippet.title}".`)
     }
     console.log(`Broadcast ${b.id} is ${b.status.lifeCycleStatus}: https://youtu.be/${b.id}`)
+    await upToDate(b)
     return b
   }
   const yc = readStreamConfig(projectDir).config.streams?.[streamName]?.youtube ?? {}
@@ -158,6 +162,7 @@ async function ensure() {
   mine.made.push({ id: b.id, created: new Date().toISOString() })
   save()
   console.log(`Created ${yc.privacy ?? 'private'} broadcast ${b.id}, bound to "${s.snippet.title}": it goes live when the stream starts sending. https://youtu.be/${b.id}`)
+  await upToDate(b)
   return b
 }
 
@@ -243,6 +248,16 @@ async function apply() {
   if (want.privacy && !['public', 'unlisted', 'private'].includes(want.privacy)) throw new Error('--privacy: public, unlisted or private')
   const b = await broadcast(mine.current)
   if (!b || ENDED.has(b.status.lifeCycleStatus)) throw new Error(`${id} has no current broadcast (it's made when the stream starts)`)
+  await applyTo(b, want, yc)
+  mine.applied = { broadcast: b.id, details: detailsHash(yc), thumbnail: mine.applied?.broadcast === b.id ? mine.applied.thumbnail : null }
+  save()
+}
+
+/** What stream.json says the video shows (privacy aside: that is changed only on purpose, by apply). */
+const detailsHash = (yc) =>
+  createHash('sha1').update(JSON.stringify([yc.title, yc.description, yc.category, yc.tags, yc.language])).digest('hex').slice(0, 12)
+
+async function applyTo(b, want, yc) {
   const title = (want.title ?? b.snippet.title).slice(0, 100)
   const description = (want.description ?? b.snippet.description ?? '').slice(0, 5000)
   const privacyStatus = want.privacy ?? b.status.privacyStatus
@@ -265,6 +280,39 @@ async function apply() {
   }
   const extra = [cat && `category ${cat}`, tags && `${tags.length} tags`, lang && `language ${lang}`].filter(Boolean)
   console.log(`Applied to ${b.id}: ${privacyStatus}, "${title}"${extra.length ? `, ${extra.join(', ')}` : ''}, embeddable, not made for kids.`)
+}
+
+/**
+ * The broadcast's details and thumbnail, from stream.json, if they changed since they were last put
+ * on this broadcast (~/.autoamb/broadcasts.json keeps what was). Its privacy stays as it is. A
+ * failure is only reported: the stream starts anyway, and the next start tries again.
+ */
+async function upToDate(b) {
+  const yc = readStreamConfig(projectDir).config.streams?.[streamName]?.youtube ?? {}
+  const was = mine.applied?.broadcast === b.id ? mine.applied : { broadcast: b.id }
+  const now = { ...was }
+  const details = detailsHash(yc)
+  if (was.details !== details) {
+    try {
+      await applyTo(b, { title: yc.title, description: yc.description, category: yc.category }, yc)
+      now.details = details
+    } catch (e) {
+      console.warn(`Details not applied (next start tries again): ${e.message}`)
+    }
+  }
+  try {
+    const jpg = await thumbnailOf()
+    const h = createHash('sha1').update(jpg).digest('hex').slice(0, 12)
+    if (was.thumbnail !== h) {
+      await yt.upload('thumbnails/set', { videoId: b.id }, jpg, 'image/jpeg')
+      console.log(`Thumbnail set on ${b.id}.`)
+      now.thumbnail = h
+    }
+  } catch (e) {
+    console.warn(`Thumbnail not set (next start tries again): ${e.message}`)
+  }
+  mine.applied = now
+  save()
 }
 
 /** One JSON line: key (exists, last 4), the YouTube stream's status and health, the broadcast, viewers. */
@@ -300,11 +348,15 @@ async function forget() {
 }
 
 /** The stream's thumbnail onto its current broadcast (--out: only into a file). */
-async function thumbnail() {
+async function thumbnailOf() {
   const { thumbnailJpeg } = await import('../src/stream/thumbnail.js')
   const { config } = readStreamConfig(projectDir)
   const project = readJson(path.join(projectDir, 'project.json'), {}).name ?? ''
-  const jpg = await thumbnailJpeg({ visuals: visualsFor(config, config.streams?.[streamName] ?? {}), dir: projectDir, project })
+  return thumbnailJpeg({ visuals: visualsFor(config, config.streams?.[streamName] ?? {}), dir: projectDir, project })
+}
+
+async function thumbnail() {
+  const jpg = await thumbnailOf()
   if (arg('out')) {
     writeFileSync(arg('out'), jpg)
     console.log(`Thumbnail for ${id}: ${arg('out')} (${Math.round(jpg.length / 1024)} KB).`)
@@ -313,6 +365,8 @@ async function thumbnail() {
   const b = await broadcast(mine.current)
   if (!b) throw new Error('no current broadcast (ensure makes one)')
   await yt.upload('thumbnails/set', { videoId: b.id }, jpg, 'image/jpeg')
+  mine.applied = { ...(mine.applied?.broadcast === b.id ? mine.applied : { broadcast: b.id }), thumbnail: createHash('sha1').update(jpg).digest('hex').slice(0, 12) }
+  save()
   console.log(`Thumbnail set on ${b.id} (${Math.round(jpg.length / 1024)} KB).`)
 }
 
