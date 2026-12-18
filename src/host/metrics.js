@@ -136,9 +136,13 @@ export function summarise(samples, from, to) {
   const mem = xs.filter((x) => x.mem?.total).map((x) => x.mem.total - x.mem.available)
   let egressWeek = 0
   let egressMonth = null
+  let egressFrom = null
+  let egressTo = null
   for (let i = 0; i < xs.length; i++) {
     const e = xs[i].egress
     if (typeof e !== 'number') continue
+    egressFrom ??= xs[i].t
+    egressTo = xs[i].t
     if (egressMonth !== null) egressWeek += e >= egressMonth ? e - egressMonth : e // a new month starts again from 0
     egressMonth = e
   }
@@ -153,6 +157,7 @@ export function summarise(samples, from, to) {
       mem: mem.length ? { average: sum(mem) / mem.length, peak: Math.max(...mem), total: xs.findLast((x) => x.mem?.total)?.mem.total } : null,
       egressWeek: egressMonth === null ? null : egressWeek,
       egressMonth,
+      egressSpan: egressFrom === null ? 0 : egressTo - egressFrom,
     },
     subs: subs.length ? { now: subs.at(-1).subs, gained: subs.at(-1).subs - subs[0].subs } : null,
   }
@@ -215,7 +220,8 @@ export function renderReport(sum_, { names = {}, egressCap = 10e12, monthEnd = n
   if (box.cpu) lines.push(`  CPU ${pct(box.cpu.average)} on average, ${pct(box.cpu.p95)} at the busiest 5% of minutes, peak ${pct(box.cpu.peak)}`)
   if (box.mem) lines.push(`  Memory ${gb(box.mem.average)} on average, peak ${gb(box.mem.peak)} of ${gb(box.mem.total)}`)
   if (box.egressMonth !== null) {
-    const perDay = box.egressWeek / ((to - from) / 86400)
+    // Per day over the time it was measured (a new box has less than the week).
+    const perDay = box.egressWeek / (Math.max(box.egressSpan || 0, 3600) / 86400)
     const left = monthEnd ? Math.max(0, (monthEnd - to) / 86400) : 0
     const forecast = box.egressMonth + perDay * left
     lines.push(`  Data out: ${gb(box.egressWeek)} this week; ${gb(box.egressMonth)} so far this month, ~${gb(forecast)} by its end (${pct(forecast / egressCap, 1)} of the ${egressCap / 1e12} TB free)`)

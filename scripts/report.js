@@ -17,6 +17,7 @@ import { existsSync, readFileSync, writeFileSync } from 'fs'
 import os from 'os'
 import path from 'path'
 import { filesFor, parseLines, renderReport, summarise } from '../src/host/metrics.js'
+import { projectDirFor } from '../src/stream/slot.js'
 
 const STATE_DIR = path.join(os.homedir(), '.autoamb')
 const METRICS_DIR = path.join(STATE_DIR, 'metrics')
@@ -45,7 +46,8 @@ const names = {}
 const ids = [...new Set(samples.flatMap((x) => Object.keys(x.s ?? {})))]
 for (const id of ids) {
   const [project, stream] = id.split('/')
-  const p = readJson(path.join(process.cwd(), 'projects', project, 'project.json'))
+  const dir = projectDirFor(project, process.cwd()) // its content release, or the checkout's project
+  const p = dir ? readJson(path.join(dir, 'project.json')) : null
   if (p?.name) names[id] = `${p.name} · ${stream}`
 }
 
