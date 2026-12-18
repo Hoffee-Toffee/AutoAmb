@@ -218,7 +218,10 @@ export function renderReport(sum_, { names = {}, egressCap = 10e12, monthEnd = n
   }
   lines.push('Box')
   if (box.cpu) lines.push(`  CPU ${pct(box.cpu.average)} on average, ${pct(box.cpu.p95)} at the busiest 5% of minutes, peak ${pct(box.cpu.peak)}`)
-  if (box.mem) lines.push(`  Memory ${gb(box.mem.average)} on average, peak ${gb(box.mem.peak)} of ${gb(box.mem.total)}`)
+  if (box.mem) lines.push(`  Memory ${gb(box.mem.average)} on average (${pct(box.mem.average / box.mem.total)}), peak ${gb(box.mem.peak)} of ${gb(box.mem.total)}`)
+  // Oracle may reclaim an Always Free box idle for 7 days: CPU (95th percentile), network and memory all under 20%.
+  // The network is always far under (a few Mbit/s of the shape's Gbit/s), so CPU and memory decide.
+  if (box.cpu && box.mem && box.cpu.p95 < 0.2 && box.mem.average / box.mem.total < 0.2) lines.push('  Warning: Oracle could count the box as idle (CPU and memory under 20%) and reclaim it.')
   if (box.egressMonth !== null) {
     // Per day over the time it was measured (a new box has less than the week).
     const perDay = box.egressWeek / (Math.max(box.egressSpan || 0, 3600) / 86400)
