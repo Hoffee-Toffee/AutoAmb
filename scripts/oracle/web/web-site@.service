@@ -1,0 +1,32 @@
+# A website on the stream host, e.g. web-site@portfolio (scripts/oracle/web/README.md).
+# Runs as the "web" user from /srv/web/<site>, with its settings in /srv/web/<site>.env (KEY=value,
+# mode 600, owned by web). It can't see /home (the streams' keys live there) and can't take memory or
+# CPU from the streams: capped at 600 MB, and it yields CPU to them.
+[Unit]
+Description=Website %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=web
+Group=web
+WorkingDirectory=/srv/web/%i
+EnvironmentFile=/srv/web/%i.env
+Environment=NODE_ENV=production
+EnvironmentFile=-/srv/web/%i.port
+ExecStart=/usr/bin/node dist/server.js
+Restart=always
+RestartSec=5
+MemoryHigh=450M
+MemoryMax=600M
+CPUWeight=20
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/srv/web/%i
+
+[Install]
+WantedBy=multi-user.target

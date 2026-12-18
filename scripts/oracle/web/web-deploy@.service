@@ -1,0 +1,9 @@
+# Pulls the site's repo and, when it changed, builds it (as web, at the lowest priority) and restarts it.
+[Unit]
+Description=Deploy website %i
+
+[Service]
+Type=oneshot
+ExecStart=/srv/web/deploy-site.sh %i
+Nice=19
+IOSchedulingClass=idle

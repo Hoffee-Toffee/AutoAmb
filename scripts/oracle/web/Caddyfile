@@ -1,0 +1,3 @@
+# Caddy: HTTPS for the websites on this box (certificates from Let's Encrypt, renewed by itself).
+# One file per site in /etc/caddy/sites (setup.sh writes them).
+import /etc/caddy/sites/*.caddy
