@@ -436,7 +436,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === self) {
     })
     if (res.release && !res.upToDate && !res.uploaded && !process.argv.includes('--dry-run')) {
       console.log(content
-        ? `Its running streams move to it at the next deploy check (every 10 min); a stream started now plays it (autoamb-stream@${project}.<stream>).`
+        ? `A stream started from now on plays it (autoamb-stream@${project}.<stream>).`
         : `Streams move to it at the next deploy check (every 10 min), if the host's autoamb.local.json points at ${root}/current/audio (LINUX.md step 3).`)
     }
   } catch (err) {
