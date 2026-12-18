@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url'
 import { getAudioDuration, getAudioChannels } from '../utils/audio.js'
 import { distanceFilters } from './distance.js'
 import { processAudioChunk as processAudioChunkCli } from '../utils/ffmpeg.js'
-import { BYTES_PER_SAMPLE, MIN_SECONDS, build, cacheKey, entry, lookup } from './decodeCache.js'
+import { BYTES_PER_SAMPLE, MIN_SECONDS, build, cacheKey, entry, limitOf, lookup } from './decodeCache.js'
 import { SPEED_RATE } from '../scheduler/scheduler.js'
 import { evictSometimes, gainFunction, mix, readFrames, renderSources, writeWav } from './nodeMixer.js'
 
@@ -333,7 +333,7 @@ async function mixInNode(events, chunkStartTime, chunkDuration, config, tempFile
       // needs now; the whole decoded copy is made in the background for the chunks after.
       if (cacheDir) {
         const { parts, label } = sourceChain(s.event, s.duration, s.channels, 0)
-        build(cacheDir, s.key, s.event.file, parts.join(';'), label, { maxBytes: (cache.mb ?? 4096) * 2 ** 20 })
+        build(cacheDir, s.key, s.event.file, parts.join(';'), label, { maxBytes: limitOf(cache) })
       }
       s.src = path.join(path.dirname(tempFile), `src_${process.pid}_${chunkIndex}_${i}.f32`)
       s.at = 0
@@ -364,7 +364,7 @@ async function mixInNode(events, chunkStartTime, chunkDuration, config, tempFile
     await Promise.all(temps.map((f) => fs.rm(f, { force: true })))
   }
   await writeWav(tempFile, mix(sounds, frames, config.config.volume ?? 1))
-  if (cacheDir && jobs.length) await evictSometimes(cacheDir, (cache.mb ?? 4096) * 2 ** 20)
+  if (cacheDir && jobs.length) await evictSometimes(cacheDir, limitOf(cache))
   // The timeline log (src/cli.js), as generateFilterComplex gives it.
   return sounds.map(({ event, duration, delay }) => ({
     chunk: chunkIndex, startTime: event.start, volume: `${event.startVolume} to ${event.endVolume}`, filename: event.filename,
@@ -445,7 +445,7 @@ export async function processChunk(
         for (const e of nextChunkEvents) {
           const k = await keyOf(e)
           if (k.duration < (cache.minSeconds ?? MIN_SECONDS)) continue
-          build(cache.dir, k.key, e.file, k.chain, k.label, { maxBytes: (cache.mb ?? 4096) * 2 ** 20 })
+          build(cache.dir, k.key, e.file, k.chain, k.label, { maxBytes: limitOf(cache) })
         }
       }
       for (const event of audible) {

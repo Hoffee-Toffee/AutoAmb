@@ -83,9 +83,8 @@
           "description": "Where a chunk is mixed: node (default; FFmpeg only prepares each sound, once) or ffmpeg (one graph per chunk)."
         },
         "decodeCacheMB": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Disk for decoded copies of long sounds, so a resumed sound is not decoded from its start in every chunk (MB, default 4096; 0 turns it off)."
+          "oneOf": [{ "type": "integer", "minimum": 0 }, { "const": "auto" }],
+          "description": "Room for decoded copies of long sounds, so a resumed sound is not decoded from its start in every chunk: MB on disk, 0 to turn it off, or auto (the default: sized to the free memory, and kept in memory on Linux)."
         },
         "lead": {
           "type": "number",

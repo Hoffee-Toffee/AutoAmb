@@ -1,6 +1,7 @@
 import { spawn } from 'child_process'
 import { createHash } from 'crypto'
-import { mkdirSync, promises as fs, statSync } from 'fs'
+import { mkdirSync, promises as fs, readFileSync, statSync } from 'fs'
+import os from 'os'
 import path from 'path'
 import { ffmpegPath } from '../utils/ffmpeg.js'
 
@@ -15,6 +16,36 @@ import { ffmpegPath } from '../utils/ffmpeg.js'
 
 export const BYTES_PER_SAMPLE = 8 // stereo float32
 export const MIN_SECONDS = 30 // shorter sounds are cheap to decode again
+const MiB = 2 ** 20
+
+/** Total and available memory in bytes (Linux: MemAvailable, which counts what the kernel can free). */
+export function memory() {
+  try {
+    const m = readFileSync('/proc/meminfo', 'utf8')
+    const kb = (k) => Number(m.match(new RegExp(`^${k}:\\s+(\\d+)`, 'm'))?.[1]) * 1024
+    const total = kb('MemTotal')
+    const available = kb('MemAvailable')
+    if (total > 0 && available >= 0) return { total, available }
+  } catch {}
+  return { total: os.totalmem(), available: os.freemem() }
+}
+
+/**
+ * The size the cache may grow to when render.decodeCacheMB is "auto": what
+ * memory is free now, less a reserve for the streams (the larger of 1.5 GiB and
+ * 15%), at most half the memory and at least 256 MiB. A cache in memory
+ * (tmpfs) counts its own bytes as free, since dropping them frees them. So it
+ * grows on an idle machine and shrinks as more streams start.
+ */
+export function autoBytes(cached, { inMemory = false, mem = memory() } = {}) {
+  const reserve = Math.max(1536 * MiB, 0.15 * mem.total)
+  const room = (inMemory ? cached : 0) + mem.available - reserve
+  return Math.max(256 * MiB, Math.min(mem.total / 2, room))
+}
+
+/** The cache's size limit: bytes, or a function of the bytes held (auto). */
+export const limitOf = (cache) =>
+  cache?.mb === 'auto' ? (cached) => autoBytes(cached, { inMemory: !!cache.inMemory }) : (cache?.mb ?? 4096) * MiB
 
 const building = new Map()
 
@@ -74,7 +105,7 @@ export function build(dir, key, file, chain, label, { maxBytes = 4096 * 2 ** 20 
   return p
 }
 
-/** Drops the least recently used entries until the cache fits in maxBytes. */
+/** Drops the least recently used entries until the cache fits in maxBytes (bytes, or a function of the bytes held). */
 export async function evict(dir, maxBytes) {
   let names
   try {
@@ -90,6 +121,7 @@ export async function evict(dir, maxBytes) {
     } catch {}
   }
   let total = entries.reduce((a, e) => a + e.size, 0)
+  if (typeof maxBytes === 'function') maxBytes = maxBytes(total)
   for (const e of entries.sort((a, b) => a.used - b.used)) {
     if (total <= maxBytes) break
     // A render reading it keeps its copy (Linux); on Windows a busy file stays until next time.

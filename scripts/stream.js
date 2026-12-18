@@ -211,9 +211,17 @@ try {
 }
 config.audioDir = library
 // Sounds resumed in a later chunk are read from decoded copies (src/processor/decodeCache.js), shared
-// by every stream here and kept under render.decodeCacheMB (default 4096; 0 turns it off).
-const decodeCacheMB = render.decodeCacheMB ?? 4096
-if (decodeCacheMB > 0) config.decodeCache = { dir: path.join(ROOT, 'out', 'decoded'), mb: decodeCacheMB }
+// by every stream here and kept under render.decodeCacheMB (MB; 0 turns it off). The default, "auto",
+// sizes it to the free memory and, on Linux, keeps it in memory (/dev/shm): it grows on a quiet box and
+// shrinks as more streams start.
+const decodeCacheMB = render.decodeCacheMB ?? 'auto'
+if (decodeCacheMB !== 0) {
+  const inMemory = decodeCacheMB === 'auto' && process.platform === 'linux' && existsSync('/dev/shm')
+  const dir = inMemory ? '/dev/shm/autoamb-decoded' : path.join(ROOT, 'out', 'decoded')
+  config.decodeCache = { dir, mb: decodeCacheMB, inMemory }
+  // The copies an older version kept on disk are no longer read: free the disk.
+  if (inMemory) rmSync(path.join(ROOT, 'out', 'decoded'), { recursive: true, force: true })
+}
 // Chunks are mixed in Node (src/processor/nodeMixer.js); render.mixer "ffmpeg" mixes in one FFmpeg graph instead.
 if (render.mixer) config.mixer = render.mixer
 const cfg = { ...mainConfig, config }
