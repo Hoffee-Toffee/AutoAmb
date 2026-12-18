@@ -233,7 +233,10 @@ function categoryId(c) {
   return id ? String(id) : null
 }
 
-/** Title, description, privacy and category onto the current broadcast and its video (also while live). */
+/**
+ * Title, description, privacy, category, tags and language onto the current broadcast and its video
+ * (also while live); the video is always embeddable and not made for kids.
+ */
 async function apply() {
   const yc = readStreamConfig(projectDir).config.streams?.[streamName]?.youtube ?? {}
   const want = { title: arg('title', yc.title), description: arg('description', yc.description), privacy: arg('privacy', yc.privacy), category: arg('category', yc.category) }
@@ -242,19 +245,26 @@ async function apply() {
   if (!b || ENDED.has(b.status.lifeCycleStatus)) throw new Error(`${id} has no current broadcast (it's made when the stream starts)`)
   const title = (want.title ?? b.snippet.title).slice(0, 100)
   const description = (want.description ?? b.snippet.description ?? '').slice(0, 5000)
+  const privacyStatus = want.privacy ?? b.status.privacyStatus
   // update replaces the parts sent: send back what's there, with the changes.
   await yt.call('PUT', 'liveBroadcasts', { part: 'id,snippet,status' }, {
     id: b.id,
     snippet: { title, description, scheduledStartTime: b.snippet.scheduledStartTime },
-    status: { privacyStatus: want.privacy ?? b.status.privacyStatus, selfDeclaredMadeForKids: false },
+    status: { privacyStatus, selfDeclaredMadeForKids: false },
   })
   const cat = categoryId(want.category)
   if (want.category && !cat) console.log(`Category "${want.category}" isn't one this knows: left as it is.`)
-  if (cat) {
-    const v = (await yt.call('GET', 'videos', { part: 'snippet', id: b.id })).items?.[0]
-    if (v) await yt.call('PUT', 'videos', { part: 'snippet' }, { id: b.id, snippet: { ...v.snippet, title, description, categoryId: cat } })
+  const tags = Array.isArray(yc.tags) ? yc.tags.map(String) : null
+  const lang = typeof yc.language === 'string' ? yc.language : null
+  const v = (await yt.call('GET', 'videos', { part: 'snippet,status', id: b.id })).items?.[0]
+  if (v) {
+    const snippet = { ...v.snippet, title, description, ...(cat ? { categoryId: cat } : {}), ...(tags ? { tags } : {}), ...(lang ? { defaultLanguage: lang, defaultAudioLanguage: lang } : {}) }
+    delete snippet.thumbnails
+    delete snippet.localized
+    await yt.call('PUT', 'videos', { part: 'snippet,status' }, { id: b.id, snippet, status: { privacyStatus, embeddable: true, selfDeclaredMadeForKids: false } })
   }
-  console.log(`Applied to ${b.id}: ${want.privacy ?? b.status.privacyStatus}, "${title}"${cat ? `, category ${cat}` : ''}.`)
+  const extra = [cat && `category ${cat}`, tags && `${tags.length} tags`, lang && `language ${lang}`].filter(Boolean)
+  console.log(`Applied to ${b.id}: ${privacyStatus}, "${title}"${extra.length ? `, ${extra.join(', ')}` : ''}, embeddable, not made for kids.`)
 }
 
 /** One JSON line: key (exists, last 4), the YouTube stream's status and health, the broadcast, viewers. */

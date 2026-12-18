@@ -214,7 +214,9 @@
         "title": { "type": "string" },
         "description": { "type": "string" },
         "privacy": { "enum": ["public", "unlisted", "private"] },
-        "category": { "type": "string" }
+        "category": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" }, "description": "Search tags (YouTube allows about 500 characters in all)." },
+        "language": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]+)?$", "description": "The title's and the audio's language, e.g. en." }
       }
     },
     "stream": {
