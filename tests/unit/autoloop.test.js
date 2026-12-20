@@ -71,4 +71,26 @@ describe('auto-loop', () => {
     const { x } = pattern(3)
     expect(findLoop([x], RATE)).toBeNull()
   })
+
+  test('a bed: noise that turns dark and quiet at the end loops before it, without a step in level', () => {
+    // 60 s of noise: bright for 40 s, then dark (low-passed) and 6 dB down. Untrimmed, the dark end joins the
+    // bright start: a change in texture and a step in level.
+    let seed = 5
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31) * 2 - 1
+    const n = 60 * RATE
+    const x = new Float32Array(n)
+    let lp = 0
+    for (let i = 0; i < n; i++) {
+      const w = rnd()
+      lp += 0.03 * (w - lp)
+      x[i] = i < 40 * RATE ? 0.2 * w : 0.1 * lp * 8
+    }
+    const bed = { overlap: 3, smooth: 1.5, tolerance: 0.03, maxJump: 1.5 }
+    const loop = findLoop([x], RATE, { ...bed, current: { start: 0, end: 60 } })
+    expect(loop.current.score).toBeLessThan(0.5) // the untrimmed join is poor
+    expect(loop.end).toBeLessThan(41.5) // the found loop ends before the dark tail (bar the window's reach)
+    expect(Math.abs(loop.jump)).toBeLessThan(1.5)
+    expect(loop.score).toBeGreaterThan(loop.current.score)
+    expect(loop.period).toBeGreaterThan(20) // long, not a short piece
+  })
 })

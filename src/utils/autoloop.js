@@ -18,6 +18,10 @@
  *    (±120 ms: over two frame steps, over 250 ms, so a low note's cycles don't fool it), so the seam doesn't
  *    click or comb.
  *
+ * Beds (smooth > 0): noise never matches frame by frame, so each frame is first averaged with its neighbours
+ * (± smooth s): the texture is compared, not the grain. A loop whose two sides differ in level by more than
+ * maxJump dB is passed over (the join would step), and a longer loop wins over a slightly better short one.
+ *
  * score: −1–1 (shown 0–1), how alike the two sides of the join are (centred spectra, over the window); corr: the waveform's
  * correlation at the join after refining (−1–1). Weak loops (score < ~0.85) are worth a listen.
  * PyMusicLooper finds loops the same broad way (and warns that a pick can pop: listen to the join).
@@ -135,6 +139,45 @@ export function features(x, rate) {
   return { f: out, frames, level, seconds: HOP / rate }
 }
 
+/** Each frame averaged with its neighbours (± k frames), centred again and renormalised: the texture, not the grain. */
+function smoothed(f, frames, k) {
+  if (k < 1) return f
+  const out = new Float32Array(f.length)
+  const acc = new Float64Array((frames + 1) * BANDS)
+  for (let t = 0; t < frames; t++) for (let b = 0; b < BANDS; b++) acc[(t + 1) * BANDS + b] = acc[t * BANDS + b] + f[t * BANDS + b]
+  const mean = new Float64Array(BANDS)
+  for (let t = 0; t < frames; t++) {
+    const lo = Math.max(0, t - k)
+    const hi = Math.min(frames, t + k + 1)
+    for (let b = 0; b < BANDS; b++) {
+      const v = (acc[hi * BANDS + b] - acc[lo * BANDS + b]) / (hi - lo)
+      out[t * BANDS + b] = v
+      mean[b] += v / frames
+    }
+  }
+  for (let t = 0; t < frames; t++) {
+    let norm = 0
+    for (let b = 0; b < BANDS; b++) {
+      const v = (out[t * BANDS + b] -= mean[b])
+      norm += v * v
+    }
+    norm = Math.sqrt(norm)
+    for (let b = 0; b < BANDS; b++) out[t * BANDS + b] = norm > 1e-9 ? out[t * BANDS + b] / norm : 0
+  }
+  return out
+}
+
+/** Mean level in dB of frames [lo, hi). */
+function levelDb(level, lo, hi) {
+  let e = 0
+  let n = 0
+  for (let i = Math.max(0, lo); i < Math.min(level.length, hi); i++) {
+    e += level[i] * level[i]
+    n++
+  }
+  return n ? 10 * Math.log10(e / n + 1e-12) : -120
+}
+
 const dot = (f, a, b) => {
   let s = 0
   for (let k = 0; k < BANDS; k++) s += f[a * BANDS + k] * f[b * BANDS + k]
@@ -173,13 +216,19 @@ function alignJoin(x, a, b, rate, maxShift = 0.12, span = 0.25) {
  * @param {number} [o.overlap]   the layer's crossfade between repeats (s)
  * @param {number} [o.minLoop]   shortest loop (s); default the larger of 35% of the file and 4 s
  * @param {number} [o.window]    seconds compared either side of the join (default 3)
- * @returns {{ start: number, end: number, period: number, score: number, corr: number, duration: number } | null}
+ * @param {number} [o.smooth]    beds: seconds each frame is averaged over either side (0: off)
+ * @param {number} [o.tolerance] how much lower a longer loop may score and still win (default 0.003)
+ * @param {number} [o.maxJump]   largest level step at the join (dB) a loop may have (default none)
+ * @param {{start: number, end: number}} [o.current] trims in use (s in the file): scored the same way, as `current`
+ * @returns {{ start: number, end: number, period: number, score: number, corr: number, jump: number, duration: number, current?: { score: number, corr: number, jump: number } } | null}
  *   start / end: seconds in the file (trimStart = start, trimEnd = duration − end); null if the file is too short
  */
-export function findLoop(channels, rate, { overlap = 0.05, minLoop = null, window = 3 } = {}) {
+export function findLoop(channels, rate, { overlap = 0.05, minLoop = null, window = 3, smooth = 0, tolerance = 0.003, maxJump = Infinity, current = null } = {}) {
   const duration = channels[0].length / rate
   const { x, rate: r } = monoDown(channels, rate)
-  const { f, frames, level, seconds } = features(x, r)
+  const feat = features(x, r)
+  const { frames, level, seconds } = feat
+  const f = smoothed(feat.f, frames, Math.round(smooth / seconds))
   const minP = Math.max(1, Math.round((minLoop ?? Math.max(0.35 * duration, 4)) / seconds))
   const W = Math.max(4, Math.round(window / seconds))
   const ov = Math.round(overlap / seconds)
@@ -218,14 +267,39 @@ export function findLoop(channels, rate, { overlap = 0.05, minLoop = null, windo
     }
   }
   if (best.score === -Infinity) return null
+  // The step in level at a join: what plays just before it (before t + P) against just after (after t).
+  let mono_ = null
+  const mono = () => (mono_ ??= channels.length === 1 ? channels[0] : channels[0].map((_, i) => channels.reduce((s, c) => s + c[i], 0) / channels.length))
+  const jumpOf = (t, P) => levelDb(level, t, t + W) - levelDb(level, t + P - W, t + P)
   // The best; a longer loop only if it is as good (a whole number of repeats of the best scores the same).
-  const pick = cands.filter((c) => c.score >= best.score - 0.003).sort((a, b) => b.P - a.P)[0]
+  // Loops that would step in level are passed over (unless every one does).
+  const smooth_ = cands.filter((c) => Math.abs(jumpOf(c.t, c.P)) <= maxJump)
+  const pool = smooth_.length ? smooth_ : cands
+  const top = Math.max(...pool.map((c) => c.score))
+  const pick = pool.filter((c) => c.score >= top - tolerance).sort((a, b) => b.P - a.P)[0]
+  // The trims in use, scored the same way: their join is (start) against (end − overlap).
+  let now = null
+  if (current) {
+    const t = Math.round(current.start / seconds)
+    const P = Math.round((current.end - overlap - current.start) / seconds)
+    if (P > 0 && t >= 0 && t + P < frames) {
+      let s = 0
+      let c = 0
+      for (let i = Math.max(0, t - W); i < Math.min(frames - P, t + W); i++) {
+        if (!(sounding(i) && sounding(i + P))) continue
+        s += dot(f, i, i + P)
+        c++
+      }
+      const a = Math.round(current.start * rate)
+      const b = Math.round((current.end - overlap) * rate)
+      now = { score: c ? Math.max(0, Math.min(1, s / c)) : 0, corr: alignJoin(mono(), a, b, rate, 0, 0.25).corr, jump: jumpOf(t, P) }
+    }
+  }
   // To samples, then line the join up on the waveform (full rate, mono).
-  const mono = channels.length === 1 ? channels[0] : channels[0].map((_, i) => channels.reduce((s, c) => s + c[i], 0) / channels.length)
   const k = rate / r
   const a = Math.round(pick.t * HOP * k)
   const b0 = Math.round((pick.t + pick.P) * HOP * k)
-  const { d, corr } = alignJoin(mono, a, b0, rate)
+  const { d, corr } = alignJoin(mono(), a, b0, rate)
   const b = b0 + d
   const O = Math.round(overlap * rate)
   let start = a
@@ -236,5 +310,7 @@ export function findLoop(channels, rate, { overlap = 0.05, minLoop = null, windo
     end = n
   }
   if (start < 0) return null
-  return { start: start / rate, end: end / rate, period: (b - a) / rate, score: Math.max(0, Math.min(1, pick.score)), corr, duration }
+  const out = { start: start / rate, end: end / rate, period: (b - a) / rate, score: Math.max(0, Math.min(1, pick.score)), corr, jump: jumpOf(pick.t, pick.P), duration }
+  if (now) out.current = now
+  return out
 }

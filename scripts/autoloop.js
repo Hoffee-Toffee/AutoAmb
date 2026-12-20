@@ -35,6 +35,7 @@ const project = JSON.parse(readFileSync(path.join(dir, 'project.json'), 'utf8'))
 const library = resolveLibrary(dir, project.library)
 const minLoop = opt('min-loop') ? Number(opt('min-loop')) : null
 const r3 = (x) => Math.round(x * 1000) / 1000
+const r1 = (x) => Math.round(x * 10) / 10
 const r4 = (x) => Math.round(x * 10000) / 10000
 
 /** Mono of a decoded file. */
@@ -50,8 +51,11 @@ for (const name of layers) {
   const compiled = compileLayer(json)
   const overlap = typeof compiled.crossfade === 'number' ? compiled.crossfade : 0.05
   const stems = compiled.cycleMode === 'stems'
+  // Beds: the texture compared (not the grain), long loops preferred, no step in level at the join.
+  const bed = json.preset === 'bed'
+  const how = bed ? { smooth: 1.5, tolerance: 0.03, maxJump: 1.5, minLoop: minLoop ?? null } : { minLoop }
   const sets = Object.entries(json.sets ?? {}).map(([set, s]) => ({ set, file: s.files?.[0], s })).filter((x) => x.file)
-  console.log(`\n${name} (${stems ? 'stems: one loop for all' : 'a loop per file'}, crossfade ${overlap} s${typeof compiled.crossfade === 'number' ? '' : ': auto, taken as 0.05'})`)
+  console.log(`\n${name} (${stems ? 'stems: one loop for all' : bed ? 'bed: a loop per file, by texture' : 'a loop per file'}, crossfade ${overlap} s${typeof compiled.crossfade === 'number' ? '' : ': auto, taken as 0.05'})`)
   const decoded = []
   for (const x of sets) decoded.push({ ...x, ...(await decode(path.join(library, x.file))) })
   const found = new Map() // set → loop
@@ -68,10 +72,15 @@ for (const name of layers) {
       const m = monoOf(d)
       for (let i = 0; i < n; i++) mix[i] += m[i]
     }
-    const loop = findLoop([mix], rate, { overlap, minLoop })
+    const fs0 = decoded[0].s.fileSettings?.[decoded[0].file] ?? {}
+    const loop = findLoop([mix], rate, { overlap, ...how, current: { start: fs0.trimStart ?? 0, end: n / rate - (fs0.trimEnd ?? 0) } })
     for (const d of decoded) found.set(d.set, loop)
   } else {
-    for (const d of decoded) found.set(d.set, findLoop(d.channels, d.rate, { overlap, minLoop }))
+    for (const d of decoded) {
+      const now = d.s.fileSettings?.[d.file] ?? {}
+      const end = d.channels[0].length / d.rate - (now.trimEnd ?? 0)
+      found.set(d.set, findLoop(d.channels, d.rate, { overlap, ...how, current: { start: now.trimStart ?? 0, end } }))
+    }
   }
   for (const d of decoded) {
     const loop = found.get(d.set)
@@ -85,10 +94,12 @@ for (const name of layers) {
     const trimStart = r4(loop.start)
     const trimEnd = r4(Math.max(0, dur - loop.end))
     const weak = loop.score < 0.85 ? '  ← weak: listen' : ''
+    const cur = loop.current
+    const curText = cur ? ` score ${r3(cur.score)}, join ${r3(cur.corr)}, step ${r1(cur.jump)} dB` : ''
     console.log(
       `  ${d.set}: ${path.basename(d.file)} (${r3(dur)} s)\n` +
-        `    now   trimStart ${now.trimStart ?? 0}, trimEnd ${now.trimEnd ?? 0} (plays ${r3(nowLen)} s)\n` +
-        `    found trimStart ${trimStart}, trimEnd ${trimEnd} (loop ${r3(loop.period)} s + ${overlap} s crossfade) score ${r3(loop.score)}, join ${r3(loop.corr)}${weak}`,
+        `    now   trimStart ${now.trimStart ?? 0}, trimEnd ${now.trimEnd ?? 0} (plays ${r3(nowLen)} s)${stems ? '' : curText}\n` +
+        `    found trimStart ${trimStart}, trimEnd ${trimEnd} (loop ${r3(loop.period)} s + ${overlap} s crossfade) score ${r3(loop.score)}, join ${r3(loop.corr)}, step ${r1(loop.jump)} dB${weak}`,
     )
     if (flag('write')) {
       const s = json.sets[d.set]
