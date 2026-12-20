@@ -25,7 +25,10 @@ describe('kinds (spec section 3)', () => {
     // The project grows as layers are made in the Studio, so no totals: every
     // layer gets a kind, and the spec table's examples map as it says.
     for (const [n, l] of Object.entries(layers)) expect(['oneshots', 'sequence', 'playlist', 'bed', 'stems', 'pulse'], n).toContain(kindOf(l))
-    for (const n of ['mus_engineering_deck', 'mus_hunter', 'mus_mixed', 'mus_ds2_seq10']) expect(kindOf(layers[n]), n).toBe('stems')
+    // Content changes outside git (layers come and go): the examples that exist, at least two.
+    const stems = ['mus_engineering_deck', 'mus_hunter', 'mus_mixed', 'mus_ds2_seq10'].filter((n) => layers[n])
+    expect(stems.length).toBeGreaterThanOrEqual(2)
+    for (const n of stems) expect(kindOf(layers[n]), n).toBe('stems')
     expect(kindOf(layers.heartbeat)).toBe('pulse')
     expect(kindOf(layers.breath)).toBe('sequence')
     expect(kindOf(layers.annc)).toBe('sequence')
