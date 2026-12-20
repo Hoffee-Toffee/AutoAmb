@@ -775,6 +775,51 @@
         ]
       }
     },
+    "arc": {
+      "type": "string",
+      "enum": [
+        "steady",
+        "early",
+        "late",
+        "steps"
+      ],
+      "description": "The layer's own intensity over each stay, in place of the soundscape's: it climbs from 0 to 2 and never falls back. 'steady': evenly. 'early': most of the rise early, then levels off. 'late': holds back, then builds. 'steps': four plateaus, each rise quick.",
+      "x-label": "Arc",
+      "x-help": "Builds the layer up over each stay, from calm to its peak, and never drops back.",
+      "x-level": "more",
+      "x-section": "Behaviours",
+      "x-module": true,
+      "x-when": {
+        "when": [
+          "director"
+        ]
+      },
+      "x-options": {
+        "steady": "Builds evenly.",
+        "early": "Builds fast, then levels off.",
+        "late": "Holds back, then builds.",
+        "steps": "Builds in four steps."
+      }
+    },
+    "arcRandom": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.3,
+      "description": "How much the arc varies from stay to stay (0-1): moves when the rises happen, never which way they go. 0: the same every time.",
+      "x-label": "Arc variety",
+      "x-help": "0: the same every time. Higher: each stay builds at its own pace.",
+      "x-level": "more",
+      "x-section": "Behaviours",
+      "x-when": {
+        "when": [
+          "director"
+        ],
+        "has": [
+          "arc"
+        ]
+      }
+    },
     "pickWeight": {
       "type": "number",
       "minimum": 0,
@@ -819,6 +864,30 @@
       "x-unit": "s",
       "x-level": "more",
       "x-section": "When it plays"
+    },
+    "lifetime": {
+      "type": "string",
+      "enum": [
+        "short",
+        "normal",
+        "long"
+      ],
+      "default": "normal",
+      "description": "How long the layer stays each time it comes in, as a preset of 'stay' from the director's piece lengths: short (a third to two thirds of the shortest piece), normal (the director's pieces), long (the longest piece up to the longest extension). A 'stay' set by hand wins.",
+      "x-label": "Stays",
+      "x-help": "How long it stays each time it comes in.",
+      "x-level": "core",
+      "x-section": "When it plays",
+      "x-when": {
+        "when": [
+          "director"
+        ]
+      },
+      "x-options": {
+        "short": "A short visit.",
+        "normal": "As long as most layers.",
+        "long": "Stays a long while."
+      }
     },
     "intensityRange": {
       "type": "array",

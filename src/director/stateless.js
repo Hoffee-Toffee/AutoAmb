@@ -40,13 +40,20 @@ import { createGlobalIntensity } from './globalIntensity.js'
  *   each activation fades in and out over times drawn from
  *   `transitions` { fast: [min, max], slow: [min, max] }, per the layer's
  *   `transition`: 'fast', 'slow' or 'any' (either, chosen per activation).
+ *   A layer with an `arc` follows that instead of the global level: over
+ *   each stay it climbs from 0 to 2 (reached as it starts to fade out) and
+ *   never falls back (see arcValue).
+ *
+ * lifetime ('short' | 'normal' | 'long'): how long a layer stays, as a
+ * preset of `stay` from the director's own lengths (see lifetimeStay); a
+ * layer's own `stay` wins.
  */
 /**
  * The only layer fields the director reads (with the layer names and its own
  * settings). The Studio's plan cache relies on this list: a field the
  * director starts reading must be added here (tests/unit/planCache.test.js).
  */
-export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'pickRange', 'stay', 'holdSet', 'setTags', 'tags', 'onCut', 'restIntensity', 'follow', 'buildIn', 'transition', 'wholeFiles']
+export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'pickRange', 'stay', 'holdSet', 'setTags', 'tags', 'onCut', 'restIntensity', 'follow', 'buildIn', 'transition', 'wholeFiles', 'lifetime', 'arc', 'arcRandom']
 
 /**
  * onCut 'stop' (music): the layer fades out over the CUT_LEAD seconds before
@@ -73,6 +80,57 @@ export const UNDER_FADE = 1
  * A layer's intensity at a global level g (V2, before buildIn and the 0–2
  * clamp): rest + follow × (g − rest), from its `intensityRange`.
  */
+/**
+ * A lifetime preset as a stay range [min, max] seconds, from the director's
+ * piece lengths: short is a third to two thirds of the shortest piece,
+ * long from the longest piece up to the longest a layer may be extended.
+ * 'normal' (or none) is the director's own pieces: no stay.
+ */
+export function lifetimeStay(lifetime, { minDuration, maxDuration, maxExtended }) {
+  if (lifetime === 'short') return [minDuration / 3, (2 * minDuration) / 3]
+  if (lifetime === 'long') return [maxDuration, Math.max(maxDuration, maxExtended)]
+  return undefined
+}
+
+export const ARC_SHAPES = ['steady', 'early', 'late', 'steps']
+const ARC_STEPS = 4
+const ARC_KNOTS = 8
+
+/**
+ * A layer's arc at x (0-1 through its stay): 0 → 2, never falling back.
+ * shape: 'steady' (even), 'early' (most of the rise early, then levels off),
+ * 'late' (holds back, then builds), 'steps' (four plateaus, each rise quick).
+ * random (0-1) moves when the rises happen: x first goes through a seeded
+ * curve that only ever goes forward (rand(k): the seeded numbers for this
+ * stay), so every stay arcs differently but always ends at 2.
+ */
+export function arcValue(x, shape = 'steady', random = 0, rand = () => 0.5) {
+  x = Math.max(0, Math.min(1, x))
+  if (random > 0) {
+    // A forward-only warp: ARC_KNOTS segments of random length, normalised.
+    const w = Array.from({ length: ARC_KNOTS }, (_, k) => 0.2 + rand(k))
+    const total = w.reduce((a, b) => a + b, 0)
+    const pos = x * ARC_KNOTS
+    const k = Math.min(ARC_KNOTS - 1, Math.floor(pos))
+    let warped = 0
+    for (let i = 0; i < k; i++) warped += w[i]
+    warped = (warped + (pos - k) * w[k]) / total
+    x = (1 - random) * x + random * warped
+  }
+  const ease = (f) => (1 - Math.cos(Math.PI * f)) / 2
+  let y
+  if (shape === 'early') y = 1 - (1 - x) ** 2
+  else if (shape === 'late') y = x ** 2
+  else if (shape === 'steps') {
+    const pos = x * ARC_STEPS
+    const k = Math.min(ARC_STEPS - 1, Math.floor(pos))
+    const f = pos - k
+    const rise = 0.2 // each step's rise, as a part of its plateau
+    y = (k + (f < 1 - rise ? 0 : ease((f - (1 - rise)) / rise))) / ARC_STEPS
+  } else y = x
+  return 2 * y
+}
+
 export const followIntensity = (l, g) => {
   const rest = l?.restIntensity ?? 0.5
   return rest + (l?.follow ?? 1) * (g - rest)
@@ -211,11 +269,15 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb', ho
   // stay (a layer's [min, max] seconds, E15): each stay draws its length
   // from its id. A shorter stay carries on into the lane's next piece (as a
   // repeat pick would) while the layer is free; a longer one ends early.
-  const stayed = dynamic.some((n) => Array.isArray(layers[n].stay))
+  // A layer's stay range: its own, else its lifetime preset's.
+  const stays = Object.fromEntries(
+    dynamic.map((n) => [n, Array.isArray(layers[n].stay) ? layers[n].stay : lifetimeStay(layers[n].lifetime, { minDuration, maxDuration, maxExtended })]),
+  )
+  const stayed = dynamic.some((n) => stays[n])
   // Held sets picked by the director (set tags) are kept through a stay, across slots too.
   const heldTagged = dynamic.some((n) => layers[n].holdSet && layers[n].setTags)
   const stayLength = (name, blockId) => {
-    const [lo, hi] = layers[name].stay
+    const [lo, hi] = stays[name]
     return lo + hashFloat(seed, 'stay', name, blockId) * (hi - lo)
   }
 
@@ -578,7 +640,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb', ho
         return s === undefined ? { layer: name } : { layer: name, set: s }
       }
       // A stay shorter than its drawn length carries on here, if it still can.
-      if (touching && Array.isArray(layers[prev.layer]?.stay) && start - prev.blockStart < stayLength(prev.layer, prev.blockId) - 1e-6) {
+      if (touching && stays[prev.layer] && start - prev.blockStart < stayLength(prev.layer, prev.blockId) - 1e-6) {
         const item = itemOf(prev.layer)
         if (!busy.has(item.layer) && item.set !== null && fits(item) && pairBlock(item, prev.blockId, below) === null) ({ layer, set } = item)
       }
@@ -1012,7 +1074,7 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb', ho
     const after = touchingNext(lane, block.last)
     if (after) end = handover({ lane, t: end, from: last, to: rawAt(lane, after) }).end
     // A stay longer than its drawn length ends early.
-    if (Array.isArray(layers[first.layer]?.stay)) end = Math.min(end, start + stayLength(first.layer, first.blockId ?? first.id))
+    if (stays[first.layer]) end = Math.min(end, start + stayLength(first.layer, first.blockId ?? first.id))
     const duration = end - start
     const a = {
       id: first.id,
@@ -1147,6 +1209,13 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb', ho
     // onCut 'instant' follows a cut's drop exactly; others see a quick fall.
     const g = onCut(layer) === 'instant' ? global.at(t) : global.softAt(t)
     let i = followIntensity(l, g)
+    // An arc: the layer's own climb over its stay, in place of the global level. It peaks as the
+    // layer starts to leave (its fade-out), so the peak is heard at full volume.
+    if (a && ARC_SHAPES.includes(l.arc)) {
+      const span = a.retirement - fadesOf(a).fadeOut - a.activationTime
+      const x = span > 0 ? (t - a.activationTime) / span : 1
+      i = arcValue(x, l.arc, l.arcRandom ?? 0.3, (k) => hashFloat(seed, 'arc', layer, a.id, k))
+    }
     if (a && l.buildIn > 0) i = Math.min(i, (2 * (t - a.activationTime)) / l.buildIn)
     return Math.max(0, Math.min(2, i))
   }

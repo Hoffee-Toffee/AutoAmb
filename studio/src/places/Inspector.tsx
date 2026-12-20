@@ -252,7 +252,7 @@ export function Inspector({ name, layer, schema }: { name: string; layer: LayerJ
           <Menu.Target><Button size="xs" variant="default">+ Add behaviour</Button></Menu.Target>
           <Menu.Dropdown>
             {plan.modulesOff.map((k) => [k, pr(k)] as const).map(([k, p]) => (
-              <Menu.Item key={k} onClick={() => set(k, k === 'hold' ? 'file' : k === 'wholeFiles' ? true : k === 'buildIn' ? 60 : k === 'intensityRange' ? [0, 2] : k === 'duck' ? { tags: ['music'], by: 6 } : { count: [3, 6], gap: [0.1, 0.25] })}>
+              <Menu.Item key={k} onClick={() => set(k, k === 'hold' ? 'file' : k === 'wholeFiles' ? true : k === 'buildIn' ? 60 : k === 'arc' ? 'steady' : k === 'intensityRange' ? [0, 2] : k === 'duck' ? { tags: ['music'], by: 6 } : { count: [3, 6], gap: [0.1, 0.25] })}>
                 <Text size="sm">{p['x-label']}</Text>
                 <Text size="xs" c="dimmed">{p['x-help']}</Text>
               </Menu.Item>

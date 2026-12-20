@@ -15,6 +15,8 @@ export function applies(p: Prop, layer: LayerJson) {
   if (!w) return true
   if (w.kind && !w.kind.includes(kindOf(layer))) return false
   if (w.when && !w.when.includes(whenOf(layer))) return false
+  // Only beside another setting (e.g. arc variety with an arc).
+  if (w.has && !w.has.every((k: string) => layer[k] !== undefined)) return false
   return true
 }
 

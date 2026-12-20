@@ -78,6 +78,9 @@ export const FIELDS = {
     wholeFiles: ['joins', 'comings'],
     startAt: ['ends', 'joins', 'comings'],
     buildIn: ['comings'],
+    arc: ['comings', 'energy'], // the layer's own climb over each stay
+    arcRandom: ['comings', 'energy'],
+    lifetime: [], // director: how long it stays
     intensityRange: ['level', 'energy'],
     sets: [], // placed per field below
     intensity: [], // placed per field below
