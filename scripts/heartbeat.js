@@ -16,6 +16,9 @@
  * A stream is one with an enabled unit autoamb-stream@<slot> (a handover's two slots are one stream). Healthy:
  *   - a running process wrote its status.json (out/stream/<project>/<stream>/) in the last 60 s, saying live;
  *   - its underruns didn't go up since the last run (the same process);
+ *   - it didn't restart since the last run (systemd's NRestarts went up: a crash or a dropped connection
+ *     it couldn't reconnect, ~1 min off air), and didn't reconnect to YouTube in-process (a few seconds
+ *     off air: rough, like an underrun);
  *   - YouTube (checked every 5 min, one call for all streams): the stream is active and its health isn't bad
  *     or noData. If the YouTube call itself fails (network, quota), that alone doesn't stop the ping.
  * Off air (no process, stale status, YouTube not active or noData) stops the ping at once. Rough but on air
@@ -111,7 +114,11 @@ function checkProcess(s, last, now) {
   if (st.state !== 'live') out.push(`state ${st.state}`)
   const prev = last[s.id]
   if (prev && prev.pid === st.pid && st.underruns > prev.underruns) out.push(`underruns ${prev.underruns} → ${st.underruns}`)
-  last[s.id] = { pid: st.pid, underruns: st.underruns ?? 0 }
+  if (prev && prev.pid === st.pid && (st.reconnects ?? 0) > (prev.reconnects ?? 0)) out.push(`reconnected to YouTube (${st.reconnects - (prev.reconnects ?? 0)}x)`)
+  // NRestarts counts systemd's restarts of a unit (a handover starts the other slot, which isn't one).
+  const restarts = s.units.reduce((a, u) => a + (Number(show(u, 'NRestarts')) || 0), 0)
+  if (prev?.restarts != null && restarts > prev.restarts) out.push(`restarted (${restarts - prev.restarts}x since the last check)`)
+  last[s.id] = { pid: st.pid, underruns: st.underruns ?? 0, reconnects: st.reconnects ?? 0, restarts }
   return out
 }
 
@@ -196,7 +203,7 @@ if (!list.length) problems['(host)'] = ['no stream enabled']
 
 // Rough but on air (underruns, YouTube health "bad") counts only after ROUGH_GRACE_S of it without a break.
 const ROUGH_GRACE_S = Number(process.env.ROUGH_GRACE_S ?? 600)
-const isRough = (p) => /^underruns /.test(p) || /^YouTube: active, bad$/.test(p)
+const isRough = (p) => /^underruns /.test(p) || /^reconnected to YouTube/.test(p) || /^YouTube: active, bad$/.test(p)
 const roughSince = {}
 const rough = []
 for (const [id, p] of Object.entries(problems)) {

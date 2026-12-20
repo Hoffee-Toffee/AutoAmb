@@ -15,6 +15,10 @@
  *   little ahead of the encoder, so the encoder never queues much and never
  *   starves. A slice whose chunk isn't rendered by its due time is an
  *   underrun (the stream would stall): counted and reported.
+ * - A live stream whose connection drops (the encoder exits after it has been
+ *   on air a while) reconnects in the same process: a new encoder within
+ *   seconds, the audio that fell due meanwhile skipped, so it carries on in
+ *   step with the clock. A stream that never got on air still fails at once.
  */
 import { spawn } from 'child_process'
 import { promises as fs } from 'fs'
@@ -131,6 +135,10 @@ export function encoderArgs({ output, videoLoop = null, realtime = false, audioB
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)))
+/** An encoder up this long (s) had a working connection: if it drops, reconnect rather than fail. */
+const ONAIR_S = Number(process.env.AUTOAMB_ONAIR_S ?? 10)
+/** A new encoder still running this long (ms) after it starts has connected. */
+const RECONNECT_CHECK_MS = 2000
 
 /**
  * Run the stream.
@@ -175,6 +183,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)))
  *                                  is called as soon as the encoder has closed
  * @param {Function} [o.render]     renders one chunk, as renderChunk (the default); a handover's
  *                                  crossfade passes one that mixes in the old config (crossfade.js)
+ * @param {number} [o.reconnectFor]  a live stream (RTMP) whose encoder drops after being on air
+ *                                  at least onAirSeconds (default 10): seconds to keep trying a new connection
+ *                                  before failing (default 90; 0: fail at once, as before)
+ * @param {(r: object) => void} [o.onReconnect]  on a drop ({ lost: true, error }), then after each
+ *                                  attempt: { attempt, error, ok, offAir } (messages may hold the
+ *                                  ingest URL: mask before logging)
  * @param {{ acquire: () => Promise<() => void> }} [o.slots]
  *                                  render slots shared by the host's streams (renderSlots.js): each
  *                                  chunk waits for one, so streams in step don't pile up on the cores
@@ -203,6 +217,9 @@ export async function runStream({
   onHandedOver = () => {},
   render = renderChunk,
   slots = null,
+  reconnectFor = 90,
+  onAirSeconds = ONAIR_S,
+  onReconnect = () => {},
   signal,
 }) {
   const { config } = mainConfig
@@ -314,33 +331,37 @@ export async function runStream({
   if (encodeAt != null) await sleep((encodeAt - SPAWN_EARLY) * 1000 - Date.now())
   await beforeEncode()
 
-  const enc = spawn(ffmpegPath, args, { windowsHide: true, stdio: ['pipe', isPipe(output) ? 'pipe' : 'ignore', 'pipe'] })
-  if (isPipe(output)) onOutput(enc.stdout)
-  onLive(start)
-  let encErr = ''
-  enc.stderr.on('data', (d) => {
-    encErr += d
-    if (encErr.length > 20000) encErr = encErr.slice(-10000)
-  })
-  const encExit = new Promise((resolve) => enc.on('exit', (code) => resolve(code)))
-  enc.stdin.on('error', () => {}) // reported through the exit code
-  const died = () => new Error(`encoder exited early (code ${enc.exitCode}): ${encErr.trim().split(/\r?\n/).slice(-4).join(' | ')}`)
-  const write = (buf) =>
-    new Promise((resolve, reject) => {
-      if (enc.exitCode !== null) return reject(died())
-      if (enc.stdin.write(buf)) return resolve()
-      // Wait for the encoder to take more, unless it dies first (a refused stream key, a dropped connection).
-      const onDrain = () => {
-        enc.off('exit', onExit)
-        resolve()
-      }
-      const onExit = () => {
-        enc.stdin.off('drain', onDrain)
-        reject(died())
-      }
-      enc.stdin.once('drain', onDrain)
-      enc.once('exit', onExit)
+  const startEncoder = (encArgs) => {
+    const enc = spawn(ffmpegPath, encArgs, { windowsHide: true, stdio: ['pipe', isPipe(output) ? 'pipe' : 'ignore', 'pipe'] })
+    const e = { enc, err: '', started: performance.now() }
+    enc.stderr.on('data', (d) => {
+      e.err += d
+      if (e.err.length > 20000) e.err = e.err.slice(-10000)
     })
+    e.exit = new Promise((resolve) => enc.on('exit', (code) => resolve(code)))
+    enc.stdin.on('error', () => {}) // reported through the exit code
+    e.died = () => new Error(`encoder exited early (code ${enc.exitCode}): ${e.err.trim().split(/\r?\n/).slice(-4).join(' | ')}`)
+    e.write = (buf) =>
+      new Promise((resolve, reject) => {
+        if (enc.exitCode !== null) return reject(e.died())
+        if (enc.stdin.write(buf)) return resolve()
+        // Wait for the encoder to take more, unless it dies first (a refused stream key, a dropped connection).
+        const onDrain = () => {
+          enc.off('exit', onExit)
+          resolve()
+        }
+        const onExit = () => {
+          enc.stdin.off('drain', onDrain)
+          reject(e.died())
+        }
+        enc.stdin.once('drain', onDrain)
+        enc.once('exit', onExit)
+      })
+    return e
+  }
+  let e = startEncoder(args)
+  if (isPipe(output)) onOutput(e.enc.stdout)
+  onLive(start)
 
   // ── writer ──
   // A scheduled start: audio for T flows from T exactly (the encoder is already up).
@@ -353,6 +374,41 @@ export async function runStream({
   let stalledSeconds = 0
   let stopped = false
   let handedOver = null // the stream time this run handed over at
+  // Reconnects: a live stream (real time, RTMP) whose encoder drops after it has been on air.
+  const canReconnect = realtime && isRtmp(output) && reconnectFor > 0
+  let reconnects = 0
+  let offAirSeconds = 0
+  let skipUntil = 0 // stream seconds (as `written`) before which audio is dropped: it fell due while off air
+  const reconnect = async (err) => {
+    if (!canReconnect || signal?.aborted || (performance.now() - e.started) / 1000 < onAirSeconds) throw err
+    const lost = performance.now()
+    onReconnect({ attempt: 0, error: err.message, ok: false, offAir: 0, lost: true })
+    e.enc.stdin.destroy()
+    await e.exit
+    for (let attempt = 1; ; attempt++) {
+      if (signal?.aborted) throw err
+      await sleep(Math.min(1000 * 2 ** (attempt - 1), 8000)) // 1, 2, 4, 8, 8… s
+      if (tunnel) {
+        tunnel.close()
+        tunnel = await rtmpsTunnel(output)
+      }
+      const next = startEncoder(encoderArgs({ output: tunnel ? tunnel.url : output, videoLoop, realtime, audioBitrate, limiter: config.limiter, seconds, tcUrl: tunnel?.tcUrl }))
+      // Up: still running a moment later (a refused or failed connection exits at once).
+      const up = await Promise.race([next.exit.then(() => false), sleep(RECONNECT_CHECK_MS).then(() => true)])
+      const gone = (performance.now() - lost) / 1000
+      if (up) {
+        e = next
+        reconnects++
+        offAirSeconds += gone
+        // Back in step with the clock: what fell due while off air is skipped.
+        skipUntil = (performance.now() - liveAt) / 1000
+        onReconnect({ attempt, error: err.message, ok: true, offAir: gone })
+        return
+      }
+      onReconnect({ attempt, error: next.died().message, ok: false, offAir: gone })
+      if (gone >= reconnectFor) throw new Error(`${err.message} (no reconnect in ${gone.toFixed(0)} s, ${attempt} attempt(s): ${next.died().message})`)
+    }
+  }
   const stats = () => ({
     chunk: writeIndex,
     streamTime: start + written,
@@ -360,6 +416,8 @@ export async function runStream({
     renderSpeed: renderSeconds ? renderedAudio / renderSeconds : 0,
     underruns,
     stalledSeconds,
+    reconnects,
+    offAirSeconds,
     startupSeconds,
     realtime,
     // When audio began to flow (epoch s), and how far after a scheduled start (encodeAt) that was.
@@ -394,7 +452,8 @@ export async function runStream({
       const [from, to] = windowOf(writeIndex)
       const dueAt = liveAtEpoch + (due - liveAt) / 1000
       onChunk({ index: writeIndex, from, to, took, renderStart, renderEnd, dueAt: realtime ? dueAt : null, margin: realtime ? dueAt - renderEnd : null })
-      if (realtime && late > leadSeconds * 1000) {
+      // Skipped audio (fell due while reconnecting) isn't late, it's gone: no underrun.
+      if (realtime && late > leadSeconds * 1000 && written >= skipUntil) {
         underruns++
         stalledSeconds += (late - leadSeconds * 1000) / 1000
       }
@@ -404,9 +463,20 @@ export async function runStream({
       await fs.unlink(file).catch(() => {})
       for (let off = 0; off < pcm.length; off += sliceFrames * BYTES_PER_FRAME) {
         const slice = pcm.subarray(off, off + sliceFrames * BYTES_PER_FRAME)
+        const secs = slice.length / BYTES_PER_FRAME / SAMPLE_RATE
+        if (written + secs <= skipUntil) {
+          written += secs // fell due while off air
+          continue
+        }
         if (realtime) await sleep(liveAt + (written - leadSeconds) * 1000 - performance.now())
-        await write(slice)
-        written += slice.length / BYTES_PER_FRAME / SAMPLE_RATE
+        try {
+          await e.write(slice)
+        } catch (err) {
+          await reconnect(err) // throws if it can't
+          written += secs // this slice was lost with the connection
+          continue
+        }
+        written += secs
       }
       if (failure) throw failure
       console.log = quiet
@@ -415,8 +485,8 @@ export async function runStream({
     }
   } catch (err) {
     console.log = quiet
-    enc.stdin.destroy()
-    await encExit
+    e.enc.stdin.destroy()
+    await e.exit
     throw err
   } finally {
     console.log = quiet
@@ -424,6 +494,7 @@ export async function runStream({
     // Clean up anything rendered ahead but never written.
     for (const p of ready.values()) p.then((r) => fs.unlink(r.file).catch(() => {}), () => {})
   }
+  const { enc, exit: encExit } = e
   enc.stdin.end()
   let interrupted = false
   if (handedOver != null && realtime) {
@@ -442,6 +513,6 @@ export async function runStream({
   }
   const code = await encExit
   if (handedOver != null) onHandedOver()
-  if (code !== 0 && !interrupted) throw new Error(`encoder exited with code ${code}: ${encErr.trim()}`)
+  if (code !== 0 && !interrupted) throw new Error(`encoder exited with code ${code}: ${e.err.trim()}`)
   return { ...stats(), stopped, handedOver, wallSeconds: (performance.now() - began) / 1000 }
 }

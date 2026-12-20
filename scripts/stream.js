@@ -498,11 +498,20 @@ try {
       runLog.chunks.push({ i: c.index, from: c.from, to: c.to, took: +c.took.toFixed(3), r0: +c.renderStart.toFixed(3), r1: +c.renderEnd.toFixed(3), due: c.dueAt == null ? null : +c.dueAt.toFixed(3) })
       writeRunLogSoon()
     },
+    onReconnect: (r) => {
+      if (r.lost) say(`Connection lost (${maskSecrets(r.error).slice(0, 200)}); reconnecting`)
+      else if (r.ok) say(`Reconnected after ${r.offAir.toFixed(1)} s (attempt ${r.attempt})`)
+      else say(`Reconnect attempt ${r.attempt} failed (${r.offAir.toFixed(0)} s off air): ${maskSecrets(r.error).slice(0, 200)}`)
+      runLog.reconnects ??= []
+      if (r.ok) runLog.reconnects.push({ at: Date.now() / 1000, offAir: +r.offAir.toFixed(1), attempts: r.attempt, error: maskSecrets(r.error).slice(0, 300) })
+      writeRunLogSoon()
+    },
     onStatus: (st) => {
-      last = { chunk: st.chunk, streamTime: st.streamTime, buffered: st.buffered, renderSpeed: st.renderSpeed, underruns: st.underruns, start, lead: aligned ? lead : null, loop: path.basename(loop.file), lateStart: st.lateStart, behind: st.behind }
+      last = { chunk: st.chunk, streamTime: st.streamTime, buffered: st.buffered, renderSpeed: st.renderSpeed, underruns: st.underruns, reconnects: st.reconnects, offAirSeconds: st.offAirSeconds, start, lead: aligned ? lead : null, loop: path.basename(loop.file), lateStart: st.lateStart, behind: st.behind }
       say(
         `${clock(st.streamTime)} | chunk ${st.chunk} | ${st.buffered} chunk(s) ready ahead | ` +
           `render ${st.renderSpeed.toFixed(1)}x real time | underruns ${st.underruns}` +
+          (st.reconnects ? ` | reconnects ${st.reconnects} (${st.offAirSeconds.toFixed(0)} s off air)` : '') +
           (st.behind > 5 ? ` | ${st.behind.toFixed(0)} s behind the clock: sending can't keep up (upload too slow for the bitrate?)` : ''),
       )
     },
@@ -518,6 +527,8 @@ try {
     renderSpeed: result.renderSpeed,
     underruns: result.underruns,
     stalledSeconds: result.stalledSeconds,
+    reconnects: result.reconnects,
+    offAirSeconds: result.offAirSeconds,
     lateStart: result.lateStart,
     stopped: result.stopped,
     summary: summarize(took, { chunk, workers }),

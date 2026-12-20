@@ -6,7 +6,7 @@
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import { rmSync, readFileSync, writeFileSync } from 'fs'
 import path from 'path'
-import { spawnSync } from 'child_process'
+import { spawn, spawnSync } from 'child_process'
 import { createSoundscape } from '../../src/engine/soundscape.js'
 import { renderChunk } from '../../src/engine/renderChunk.js'
 import { concatenateChunks } from '../../src/processor/chunkJoiner.js'
@@ -168,6 +168,47 @@ describe.skipIf(!hasFfmpeg)('render — live encoder', () => {
       seconds: 30, realtime: false, bufferChunks: 2,
     })).rejects.toThrow(/encoder exited/)
     expect((performance.now() - began) / 1000).toBeLessThan(45)
+  })
+
+  test('a live stream whose connection drops reconnects in-process and stays on the clock', { timeout: 90_000 }, async () => {
+    // FFmpeg as a one-shot RTMP server: the first is killed mid-stream (a dropped connection),
+    // a second takes its place on the same port.
+    const port = 19350 + Math.floor(Math.random() * 500)
+    const url = `rtmp://127.0.0.1:${port}/live/test`
+    const server = (name) => {
+      const p = spawn(ffmpegPath, ['-v', 'error', '-y', '-listen', '1', '-i', url, '-c', 'copy', '-f', 'flv', path.join(dir, name)], { windowsHide: true })
+      p.stderr.on('data', () => {})
+      return p
+    }
+    const first = server('drop1.flv')
+    await new Promise((r) => setTimeout(r, 800))
+    const mc = config()
+    const events = []
+    let second = null
+    const began = performance.now()
+    const run = runStream({
+      soundscape: createSoundscape(mc, filesData), mainConfig: mc, output: url,
+      seconds: 20, realtime: true, bufferChunks: 2, onAirSeconds: 3,
+      onReconnect: (r) => events.push(r),
+      onStatus: (st) => {
+        if (st.writtenSeconds >= 6 && !second) {
+          first.kill('SIGKILL')
+          second = server('drop2.flv')
+        }
+      },
+    })
+    const r = await run
+    second?.kill('SIGINT')
+    const wall = (performance.now() - began) / 1000 - r.startupSeconds
+    expect(r.reconnects).toBe(1)
+    expect(events[0].lost).toBe(true)
+    expect(events.at(-1).ok).toBe(true)
+    expect(r.offAirSeconds).toBeLessThan(8)
+    // Still on the clock: 20 s of stream time took about 20 s, the gap skipped rather than added.
+    expect(wall).toBeLessThan(23)
+    expect(r.writtenSeconds).toBeCloseTo(20, 1)
+    await new Promise((res) => setTimeout(res, 1000))
+    expect(await getAudioDuration(path.join(dir, 'drop2.flv'))).toBeGreaterThan(5)
   })
 
   test('real time: keeps pace with the wall clock without underruns', { timeout: 60_000 }, async () => {
