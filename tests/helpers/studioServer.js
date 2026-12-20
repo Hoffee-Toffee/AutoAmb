@@ -9,7 +9,7 @@
  * The audio library is still found by name (local settings) and only read.
  */
 import { spawn } from 'child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import net from 'net'
 import os from 'os'
 import path from 'path'
@@ -30,6 +30,24 @@ export function copyProject(src, { cache = true } = {}) {
   if (existsSync(path.join(src, 'stream'))) cpSync(path.join(src, 'stream'), path.join(dir, 'stream'), { recursive: true })
   if (cache && existsSync(path.join(src, 'cache'))) cpSync(path.join(src, 'cache'), path.join(dir, 'cache'), { recursive: true })
   return dir
+}
+
+/**
+ * The published layers of a project that have no measurement cache (cache/<layer>_audio_cache.json). The
+ * cache is content, not in git (a fresh checkout or worktree has none, and new layers have none
+ * until the Studio measures them): the reels and the mix then measure their files first, which
+ * takes many minutes. Tests that need measurements skip with this as the reason.
+ */
+export function uncachedLayers(src) {
+  // Published layers only: the mix and the reels measure those (unpublished ones on demand).
+  const layers = readdirSync(path.join(src, 'layers')).filter((f) => f.endsWith('.json') && JSON.parse(readFileSync(path.join(src, 'layers', f), 'utf8')).status === 'published').map((f) => f.slice(0, -5))
+  return layers.filter((l) => !existsSync(path.join(src, 'cache', `${l}_audio_cache.json`)))
+}
+export const cacheReason = (src) => {
+  const missing = uncachedLayers(src)
+  // A few new layers measure in seconds; a fresh checkout (none cached) takes many minutes.
+  if (missing.length <= 5) return null
+  return `${missing.length} layer(s) of ${path.basename(src)} have no measurement cache (e.g. ${missing.slice(0, 3).join(', ')}): open the project in the Studio once to measure them, then run these tests`
 }
 
 const portFree = (port) =>

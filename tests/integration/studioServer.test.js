@@ -19,7 +19,7 @@ import { existsSync, readdirSync, readFileSync } from 'fs'
 import path from 'path'
 import { REPO } from '../../src/project/load.js'
 import { formatJson } from '../../src/project/format.js'
-import { copyProject, startStudio, removeCopy } from '../helpers/studioServer.js'
+import { copyProject, startStudio, removeCopy, cacheReason } from '../helpers/studioServer.js'
 
 const SRC = path.join(REPO, 'projects/deadspace')
 const readJson = (f) => JSON.parse(readFileSync(f, 'utf8'))
@@ -141,7 +141,8 @@ describe('studio server: events and the Listen window', () => {
     }
   }, 60_000)
 
-  test('a 60 s window of the mix: lanes of sounds touching the window, a global point per time', async () => {
+  // Needs every layer measured (the whole mix): skipped without the cache, saying why.
+  test.skipIf(cacheReason(SRC))('a 60 s window of the mix: lanes of sounds touching the window, a global point per time', async () => {
     const from = NOW
     const to = NOW + 60
     const r = await studio.post('/api/window', { version: 'saved', from, to })
