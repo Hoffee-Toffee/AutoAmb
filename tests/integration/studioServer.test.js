@@ -351,3 +351,23 @@ function layers() {
   const d = path.join(dir, 'layers')
   return Object.fromEntries(readdirSync(d).filter((f) => f.endsWith('.json')).map((f) => [f.slice(0, -5), readJson(path.join(d, f))]))
 }
+
+describe('studio server: a tab for another project', () => {
+  // A tab left open across a project switch (the server restarts on the same address) must not
+  // save into the project the Studio is on now (17-12: DS's bench layer landed in NZ).
+  const send = (route, body, project) =>
+    fetch(`${studio.base}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AutoAmb-Project': project }, body: JSON.stringify(body) })
+  test('a change from a page for another project is refused and nothing is written', async () => {
+    const res = await send('/api/save', { files: { 'layers/stray.json': { ...drip, notes: 'from another project' } }, base: { 'layers/stray.json': null } }, 'some-other-project')
+    expect(res.status).toBe(409)
+    const data = await res.json()
+    expect(data.wrongProject).toBe(true)
+    expect(data.error).toMatch(/Reload the page/)
+    expect(existsSync(path.join(dir, 'layers/stray.json'))).toBe(false)
+  })
+  test('the page for this project (or a request that names none) goes through', async () => {
+    const own = path.basename(dir).replace(/[^\w.-]/g, '')
+    expect((await send('/api/check', { files: { 'layers/drip.json': drip } }, own)).status).toBe(200)
+    expect((await studio.post('/api/check', { files: { 'layers/drip.json': drip } })).status).toBe(200)
+  })
+})

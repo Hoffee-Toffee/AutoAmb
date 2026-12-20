@@ -47,6 +47,8 @@ const arg = (name, fallback) => {
 }
 const PORT = Number(arg('port', process.env.AUTOAMB_STUDIO_PORT ?? 5177))
 const DIR = path.resolve(REPO, arg('project', defaultProjectDir()))
+/** The project's name as the page carries it (meta autoamb-project, header X-AutoAmb-Project). */
+const PROJECT_TAG = path.basename(DIR).replace(/[^\w.-]/g, '')
 const RENDERS = path.join(REPO, 'out/studio')
 // Decoded copies of the sounds the transport plays (src/processor/decodeCache.js), shared with local stream runs
 // (scripts/stream.js), so a chunk reads where a sound is instead of decoding the file up to there again.
@@ -2221,6 +2223,12 @@ const server = http.createServer(async (req, res) => {
     if (route) {
       let body = null
       if (req.method === 'POST' || req.method === 'PUT') {
+        // A page for another project (a tab left open across a project switch: the server
+        // restarts on the same address) must not change this one.
+        const pageProject = req.headers['x-autoamb-project']
+        if (pageProject && pageProject !== PROJECT_TAG) {
+          throw Object.assign(httpError(409, `This tab is for the project "${pageProject}", but the Studio is now on "${PROJECT_TAG}". Reload the page.`), { data: { wrongProject: true, page: pageProject, current: PROJECT_TAG } })
+        }
         // Only the Studio's own page may change things: a page from elsewhere
         // (its Origin) can't create projects or start renders here.
         const origin = req.headers.origin
@@ -2332,7 +2340,7 @@ const server = http.createServer(async (req, res) => {
     const file = under(WEB, p === '/' ? 'index.html' : p.slice(1))
     if (file && path.basename(file) === 'index.html' && existsSync(file)) {
       // The page says which project it is, so the browser keeps each project's drafts and places apart.
-      const tag = `<meta name="autoamb-project" content="${path.basename(DIR).replace(/[^\w.-]/g, '')}">`
+      const tag = `<meta name="autoamb-project" content="${PROJECT_TAG}">`
       const html = readFileSync(file, 'utf8').replace('<head>', `<head>\n    ${tag}`)
       return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }).end(html)
     }
