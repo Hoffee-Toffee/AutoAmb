@@ -33,6 +33,8 @@ write_files:
       mkdir -p ~/autoamb-library
       EOS
 
+      # Linger: without it, logind empties ubuntu's /dev/shm (the streams' decode cache) whenever their last login ends.
+      loginctl enable-linger ubuntu
       date > /home/ubuntu/SETUP-DONE && chown ubuntu: /home/ubuntu/SETUP-DONE
       notify "AutoAmb: VM set up" "Node $(node -v), FFmpeg 8.1, repo cloned. Next: the audio bundle (LINUX.md step 3)."
 

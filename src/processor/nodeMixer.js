@@ -1,5 +1,5 @@
 import { spawn } from 'child_process'
-import { promises as fs } from 'fs'
+import { existsSync, promises as fs } from 'fs'
 import path from 'path'
 import { ffmpegPath } from '../utils/ffmpeg.js'
 import { BYTES_PER_SAMPLE, evict } from './decodeCache.js'
@@ -160,8 +160,22 @@ const inFlight = new Map()
 // Each FFmpeg run's own temp names: renders in parallel (in this process or another) never share one.
 let runs = 0
 
-async function renderBatch(jobs) {
+async function renderBatch(jobs, again = true) {
   if (!jobs.length) return
+  try {
+    await renderOnce(jobs)
+  } catch (err) {
+    // The folder went while the render ran: on Linux, logind removes everything a user has in /dev/shm
+    // (the decode cache) when that user's last login ends, unless linger is on (21-12: both streams
+    // failed). It is made again and the render tried once more.
+    const dirs = [...new Set(jobs.map((j) => path.dirname(j.out)))]
+    if (!again || dirs.every((d) => existsSync(d))) throw err
+    await Promise.all(dirs.map((d) => fs.mkdir(d, { recursive: true })))
+    await renderBatch(jobs, false)
+  }
+}
+
+async function renderOnce(jobs) {
   const run = `${process.pid}_${++runs}`
   const args = ['-v', 'error']
   for (const j of jobs) args.push('-guess_layout_max', '0', '-i', j.file)

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs'
 import os from 'os'
 import path from 'path'
 import { gainFunction, mix, renderSources, wavFile } from '../../src/processor/nodeMixer.js'
@@ -50,6 +50,35 @@ describe('nodeMixer', () => {
       expect(readdirSync(dir).sort()).toEqual(['in.wav', 'x.f32', 'y.f32', 'z.f32'])
     } finally {
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('renders again when its folder goes while it runs (/dev/shm emptied by logind)', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'sources-'))
+    const src = mkdtempSync(path.join(os.tmpdir(), 'sources-in-'))
+    try {
+      const wav = path.join(src, 'in.wav')
+      writeFileSync(wav, wavFile(new Float32Array(44100 * 2 * 20).fill(0.25)))
+      const cache = path.join(dir, 'cache')
+      mkdirSync(cache)
+      const out = path.join(cache, 'x.f32')
+      const job = { file: wav, out, trim: null, chainAt: (k) => ({ parts: [`[${k}:a]anull[c${k}]`], label: `c${k}` }) }
+      // The folder is taken away once the render has started (its graph script is written).
+      let removed = false
+      const gone = setInterval(() => {
+        if (existsSync(cache) && readdirSync(cache).some((f) => f.endsWith('.graph.txt'))) {
+          rmSync(cache, { recursive: true, force: true })
+          removed = true
+          clearInterval(gone)
+        }
+      }, 1)
+      await renderSources([job])
+      clearInterval(gone)
+      expect(removed).toBe(true)
+      expect(statSync(out).size).toBe(44100 * 20 * 8)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+      rmSync(src, { recursive: true, force: true })
     }
   })
 

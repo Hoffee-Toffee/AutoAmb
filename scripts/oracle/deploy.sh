@@ -75,6 +75,14 @@ if [ -f "$jconf" ] && ! cmp -s "$jconf" "$jdest"; then
   else notify_once "journald-$(git rev-parse --short HEAD)" "Couldn't install $jdest (no sudo); install it by hand."; fi
 fi
 
+# Linger keeps the user's systemd manager up between logins. Without it, logind empties everything the user has
+# in /dev/shm (the decode cache) as their last login ends, under the streams' renders (21-12: both failed).
+me=$(id -un)
+if [ "$(loginctl show-user "$me" -p Linger --value 2>/dev/null)" = no ]; then
+  if sudo -n loginctl enable-linger "$me" 2>/dev/null; then say "linger turned on for $me"
+  else notify_once linger "Linger is off for $me: a logout empties the decode cache under the streams. Run: sudo loginctl enable-linger $me"; fi
+fi
+
 slot_of() { local s=${1#autoamb-stream@}; echo "${s%.service}"; } # autoamb-stream@debug:b.service -> debug:b
 stream_of() { local s; s=$(slot_of "$1"); echo "${s%:b}"; }       # -> debug (or new-zealand.main)
 # The run folder of a stream (as stream_of gives it): out/stream/<project>/<stream>.
