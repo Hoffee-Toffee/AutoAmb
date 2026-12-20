@@ -225,6 +225,10 @@ as sizing for our own load ("one stream fits in N % of the VM"), not as a publis
   library (it did at 19:51 on 2026-12-11). `scripts/oracle/needrestart-autoamb.conf` leaves them out; they pick up
   new libraries at the next deploy. Install it with
   `sudo cp ~/AutoAmb/scripts/oracle/needrestart-autoamb.conf /etc/needrestart/conf.d/autoamb.conf`.
+- **Which updates:** Ubuntu installs only security updates by itself. `scripts/oracle/unattended-upgrades-autoamb.conf`
+  adds the regular 24.04 fixes, so they don't pile up. A new release (24.04 to 26.04) stays a planned, manual step.
+  Install it with
+  `sudo install -m 644 ~/AutoAmb/scripts/oracle/unattended-upgrades-autoamb.conf /etc/apt/apt.conf.d/51autoamb-unattended-upgrades`.
 
 ## Housekeeping
 

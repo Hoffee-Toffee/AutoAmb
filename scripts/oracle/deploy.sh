@@ -186,7 +186,7 @@ git reset -q --hard "$new"
 
 # Anything not listed here may affect a running stream, so an unknown file means a restart.
 needs_restart() {
-  grep -vE '\.md$|^(tests|studio|audits|bench-reports|site)/|^\.github/|^src/host/metrics\.js$|^\.gitignore$|^screenshot\.png$|^scripts/(_|legacy/|youtube-|egress-|host-|make-|site-|heartbeat\.js$|report\.js$)|^scripts/oracle/web/|^scripts/oracle/(deploy\.sh|launch-a1\.sh|cloud-init\.yaml|quota-[^/]*\.json|journald-[^/]*\.conf|needrestart-[^/]*\.conf|apt-upgrade-time\.conf|box\.sh|autoamb-(deploy|egress|launch|heartbeat|reboot|report)\.(service|timer))$' <<<"$changed" | grep -q .
+  grep -vE '\.md$|^(tests|studio|audits|bench-reports|site)/|^\.github/|^src/host/metrics\.js$|^\.gitignore$|^screenshot\.png$|^scripts/(_|legacy/|youtube-|egress-|host-|make-|site-|heartbeat\.js$|report\.js$)|^scripts/oracle/web/|^scripts/oracle/(deploy\.sh|launch-a1\.sh|cloud-init\.yaml|quota-[^/]*\.json|journald-[^/]*\.conf|needrestart-[^/]*\.conf|unattended-upgrades-[^/]*\.conf|apt-upgrade-time\.conf|box\.sh|autoamb-(deploy|egress|launch|heartbeat|reboot|report)\.(service|timer))$' <<<"$changed" | grep -q .
 }
 deps_changed() { grep -qE '^package(-lock)?\.json$' <<<"$changed"; }
 
