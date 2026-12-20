@@ -381,6 +381,12 @@ export function checkStreamConfig(config, { dir = null, project = '' } = {}) {
     warn('visuals.bar.font', `no font ${v.bar.font} in ${fontDirs(dir).map((d) => path.relative(REPO, d) || d).join(', ')}: the bundled DejaVu Sans Bold is used`)
   }
   for (const where of sharedSettingsSet(v.bar)) warn(where, 'the same for every stream now (src/stream/brand.js): this is ignored, remove it')
+  // YouTube turns a description line that starts with - or * into a bullet point (the mark is lost).
+  for (const [name, st] of Object.entries(config.streams ?? {})) {
+    const lines = String(st?.youtube?.description ?? '').split('\n')
+    const bullets = lines.map((l, i) => [l, i + 1]).filter(([l]) => /^\s*[-*]/.test(l))
+    if (bullets.length) warn(`streams.${name}.youtube.description`, `YouTube shows a line starting with - or * as a bullet point: line${bullets.length > 1 ? 's' : ''} ${bullets.map(([, n]) => n).join(', ')} ("${bullets[0][0].trim().slice(0, 40)}") → start it with another character, e.g. – (en dash) or •`)
+  }
   const text = brandBar(v.bar).text
   if (text) {
     const where = 'visuals.bar.text'
