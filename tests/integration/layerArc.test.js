@@ -149,6 +149,49 @@ describe('stages: tiers that follow the arc', () => {
   })
 })
 
+describe('stages in a stems layer: the arc swaps tracks, round by round', () => {
+  const files = (sets) => ({
+    validFiles: Object.fromEntries(Object.entries(sets).map(([k, f]) => [k, f.map(([n]) => n)])),
+    playCounts: Object.fromEntries(Object.keys(sets).map((k) => [k, {}])),
+    lastPlayedFiles: Object.fromEntries(Object.keys(sets).map((k) => [k, null])),
+    durations: Object.fromEntries(Object.entries(sets).map(([k, f]) => [k, f.map(([, d]) => d)])),
+  })
+  // A fight: stage 1 is two stems, stage 2 swaps the second for a chase track; the drums play throughout.
+  const json = {
+    preset: 'stems', arc: 'steady', arcRandom: 0, lifetime: 'long',
+    sets: { drums: { files: ['d.ogg'] }, pad: { files: ['p.ogg'] }, chase: { files: ['c.ogg'] } },
+    intensity: [{ at: 0, sets: { drums: { volume: 1 }, pad: { volume: 0.8 }, chase: { volume: 0.8 } } }],
+    stages: [{ at: 0, sets: { pad: { volume: 1 }, chase: { volume: 0 } } }, { at: 1, sets: { pad: { volume: 0 }, chase: { volume: 1 } } }],
+  }
+  const m = { ...compileLayer(json), category: '', fileList: false, sets: { drums: 'x', pad: 'x', chase: 'x' } }
+  const other = { category: '', sets: { main: 'x' }, intensity: { 0: { volume: 1, frequency: 0.05 } } }
+  const mc = { config: { audioDir: 'lib', chunkDuration: 15, scheduleGranularity: 0.01, frequencyUnit: 1, seed: 'stems-stages' }, director: base, layers: { m, b: other, c: other } }
+  const ss = createSoundscape(mc, {
+    m: files({ drums: [['d.ogg', 40]], pad: [['p.ogg', 40]], chase: [['c.ogg', 30]] }),
+    b: files({ main: [['fx.ogg', 2]] }),
+    c: files({ main: [['fx.ogg', 2]] }),
+  })
+  const a = ss.director.activationsInRange(T, T + 12 * H).find((x) => x.layer === 'm' && x.duration > 300)
+  const events = ss.eventsInWindow(a.activationTime, a.retirement).filter((e) => e.layer === 'm')
+  const rounds = [...new Set(events.map((e) => e.start))].sort((x, y) => x - y).map((t) => events.filter((e) => e.start === t).map((e) => e.set).sort())
+
+  test('early rounds play stage 1 (pad), later ones stage 2 (chase); drums every round; never back', () => {
+    expect(rounds.length).toBeGreaterThan(4)
+    for (const r of rounds) expect(r).toContain('drums')
+    expect(rounds[0]).toEqual(['drums', 'pad'])
+    expect(rounds.at(-1)).toEqual(['chase', 'drums'])
+    const firstChase = rounds.findIndex((r) => r.includes('chase'))
+    for (let i = firstChase; i < rounds.length; i++) expect(rounds[i]).not.toContain('pad')
+  })
+
+  test('the stems of a round start together, from the start of their files (aligned)', () => {
+    for (const t of new Set(events.map((e) => e.start))) {
+      const r = events.filter((e) => e.start === t)
+      expect(new Set(r.map((e) => e.fileOffset ?? 0)).size).toBe(1)
+    }
+  })
+})
+
 describe('lifetime', () => {
   test('presets from the director lengths; normal is the director own', () => {
     expect(lifetimeStay('short', base)).toEqual([60, 120])

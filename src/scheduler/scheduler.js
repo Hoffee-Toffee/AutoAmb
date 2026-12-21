@@ -1,5 +1,5 @@
 import { generatePosition, selectFile } from '../utils/audio.js'
-import { getInterpolatedLayerData, setSetting, weightAt } from '../utils/intensity.js'
+import { getInterpolatedLayerData, inStage, setSetting, weightAt } from '../utils/intensity.js'
 import { random } from '../utils/rng.js'
 import { autoCrossfade, crossfadeSeconds } from '../utils/quiet.js'
 import path from 'path'
@@ -215,6 +215,7 @@ function generateTimelineEventsInner(
   lastEventEndTimes,
   config,
   intensityAt,
+  arcAt,
 ) {
   const events = []
   let setToggled = false
@@ -244,6 +245,7 @@ function generateTimelineEventsInner(
       sharedPosition,
       lastEventEndTimes[layerName],
       config,
+      arcAt,
     )
   }
 
@@ -649,12 +651,13 @@ function scheduleStems(
   sharedPosition,
   state,
   config,
+  arcAt,
 ) {
   const events = []
-  const setNames = Object.keys(layerData.sets).filter(
+  const allSets = Object.keys(layerData.sets).filter(
     (s) => validFiles[s]?.length > 0 && durations[s]?.length > 0,
   )
-  if (setNames.length === 0) {
+  if (allSets.length === 0) {
     warnOnce(`${layerName}/stems`, `No valid stem files for layer ${layerName}`)
     return { events, setToggled: false }
   }
@@ -678,6 +681,16 @@ function scheduleStems(
 
   const startTime = state.stemsNextStart
   if (startTime >= subBlockEnd || startTime >= config.duration) {
+    return { events, setToggled: false }
+  }
+  // Stages: this round plays the stage the layer's arc has reached as it starts (and the sets in no
+  // stage); the next stage begins from its start when a round ends.
+  const arc = layerData.arcLevels && arcAt ? arcAt(layerName, startTime) : null
+  const setNames = arc == null ? allSets : allSets.filter((s) => inStage(layerData, s, arc))
+  if (setNames.length === 0) {
+    state.stemsLastEnd = startTime + config.scheduleGranularity
+    state.stemsLastDuration = 0
+    delete state.stemsNextStart
     return { events, setToggled: false }
   }
 

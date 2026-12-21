@@ -315,3 +315,19 @@ export function stageGain(layerData, setName, arc) {
   }
   return pts.at(-1)[1]
 }
+
+/**
+ * Stems layers: whether a set plays in a round that starts at this arc value. The round takes the stage
+ * point the arc has reached (the last at or below it); a set that point gives a volume above 0 plays, one
+ * it gives 0 sits the round out, and a set no point names plays in every stage. Without stages or an arc,
+ * every set plays.
+ */
+export function inStage(layerData, setName, arc) {
+  const table = layerData?.arcLevels
+  if (!table || arc == null) return true
+  const key = `${setName}_volume`
+  const ats = Object.keys(table).map(Number).sort((a, b) => a - b)
+  if (!ats.some((at) => table[at][key] !== undefined)) return true
+  const at = ats.findLast((a) => a <= arc + 1e-9) ?? ats[0]
+  return (table[at][key] ?? 0) > 0
+}

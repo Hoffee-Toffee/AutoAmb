@@ -70,6 +70,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
   }
   const automationStep = config.volumeAutomationStep ?? 1
   const intensityAt = (layer, t) => director.intensityAt(layer, t)
+  const arcAt = (layer, t) => director.arcAt?.(layer, t) ?? null
   /** The gains over an event multiplied (presence, ducking, stages); undefined if none. */
   const gainOf_ = (...fs) => {
     const on = fs.filter(Boolean)
@@ -261,6 +262,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
             chain.lastEnd,
             cfg,
             intensityAt,
+            arcAt,
           )
           for (const e of events) {
             // wholeFiles: a file that would run past the activation's end is not started.
@@ -415,7 +417,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
       event.duration,
       (t) => intensityAt(layerName, at(t)),
       automationStep,
-      gainOf_(presence, ducks.length ? (t) => duckGain(ducks, t) : null, layerData.arcLevels ? (t) => stageGain(layerData, event.set, director.arcAt?.(layerName, at(t))) : null),
+      gainOf_(presence, ducks.length ? (t) => duckGain(ducks, t) : null, layerData.arcLevels && layerData.cycleMode !== 'stems' ? (t) => stageGain(layerData, event.set, director.arcAt?.(layerName, at(t))) : null),
       [...cutTimes(event.start, event.start + event.duration), ...ducks.flatMap(([s, e, a, r]) => [s - a, s, e, e + r])],
     )
     // normalize: even out files recorded at different levels (see normalize.js).
