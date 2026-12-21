@@ -4,7 +4,7 @@
 // settings for the file still win where it has them. The wave is drawn as it plays: with the fixes and the shape.
 // "Use this part" (from the Library) adds the selection to a layer as a trimmed file.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActionIcon, Badge, Button, Group, Modal, Paper, NumberInput, SegmentedControl, Stack, Switch, Table, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Modal, Paper, NumberInput, SegmentedControl, Select, Stack, Switch, Table, Text, Tooltip } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api'
@@ -16,20 +16,26 @@ import { resolveFile, SOURCE_LABEL } from '@engine/utils/fileOptions.js'
 import type { SetsLayer } from '../model/sets'
 
 export interface Fix { type: 'repair' | 'declick' | 'declip' | 'denoise' | 'gain'; start?: number; end?: number; db?: number; amount?: number; context?: number; strength?: number }
-/** How the file plays wherever it is used (fileSettings.json): seconds cut from each end, fades, level (a gain). */
-export interface Play { trimStart?: number; trimEnd?: number; fadeIn?: number; fadeOut?: number; volume?: number }
+/**
+ * How the file plays wherever it is used (fileSettings.json): seconds cut from each end, fades, level (a gain),
+ * and its split points (seconds in the file: where a layer may move to its next part).
+ */
+export interface Play { trimStart?: number; trimEnd?: number; fadeIn?: number; fadeOut?: number; volume?: number; points?: number[] }
+/** Suggested split points (/api/points/suggest): bar lines, section changes, quiet stretches. */
+interface Hints { bpm: number; confidence: number; bars: number[]; sections: number[]; quiet: [number, number][] }
 interface Range { duration: number; from: number; to: number; peaks: [number, number][]; fixed?: boolean }
 /** The part it plays [a, b], its fades and its level (a gain). */
 interface Shape { a: number; b: number; fin: number; fout: number; gain: number }
 type Mode = 'as' | 'original'
-type Grab = 'a' | 'b' | 'fin' | 'fout' | 'gain' | 'join'
+type Grab = 'a' | 'b' | 'fin' | 'fout' | 'gain' | 'join' | 'point'
 /** Opened from a set: the layer, the set, the file as listed there, and how to change the set's own settings for it. */
 export interface EditContext {
   layer: string
   layerJson: SetsLayer
   set: string
   listed: string
-  onSetOwn: (patch: Partial<Record<keyof Play, number | undefined>>, what: string) => void
+  /** A set's own settings for the file (numbers only: split points are always the file's own). */
+  onSetOwn: (patch: Partial<Record<Exclude<keyof Play, 'points'>, number | undefined>>, what: string) => void
 }
 type Resolved = Record<keyof Play | 'weight', { v: number | 'auto'; from: string }>
 
@@ -63,6 +69,7 @@ function clean(p: Play): Play {
   if (p.fadeIn != null) out.fadeIn = r3(p.fadeIn)
   if (p.fadeOut != null) out.fadeOut = r3(p.fadeOut)
   if (p.volume != null && Math.abs(dB(p.volume)) > 0.05) out.volume = Number(p.volume.toPrecision(4))
+  if (p.points?.length) out.points = [...new Set(p.points.map(r3))].sort((a, b) => a - b)
   return out
 }
 
@@ -70,7 +77,7 @@ function clean(p: Play): Play {
  * A canvas waveform of [from, to]: the sound as it plays (`data`, through `shape`), the file as it is faint behind
  * (`base`), fixes and the selection. With `onShape`: the trim edges, fade squares and level dot can be dragged.
  */
-function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, join, onShape, onShapeEnd, onSelect, onZoom, onPan, onSeek }: {
+function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, join, points, hints, onPoint, onPointEnd, onPointRemove, onShape, onShapeEnd, onSelect, onZoom, onPan, onSeek }: {
   data?: Range
   base?: Range
   scale: number
@@ -83,6 +90,12 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
   shape?: Shape | null
   /** Looping: where the next repeat starts (drawn violet to the end, its top handle dragged). */
   join?: number | null
+  /** Split points (orange, dragged by their foot; a double click removes one) and the suggestions under them. */
+  points?: number[]
+  hints?: Hints | null
+  onPoint?: (i: number, t: number) => void
+  onPointEnd?: () => void
+  onPointRemove?: (i: number) => void
   onShape?: (grab: Grab, t: number, level: number) => void
   /** A drag of a handle ended. */
   onShapeEnd?: () => void
@@ -119,6 +132,8 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
   }, [])
   const drag = useRef<number | null>(null)
   const grab = useRef<Grab | null>(null)
+  // the split point under the pointer, or being dragged
+  const pointAt = useRef(-1)
   const [hover, setHover] = useState<Grab | null>(null)
   const [w, setW] = useState(1000)
   useEffect(() => {
@@ -135,7 +150,13 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
     const r = ref.current!.getBoundingClientRect()
     return { px: e.clientX - r.left, py: e.clientY - r.top, t: from + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (to - from), level: Math.max(0, Math.min(2, 2 * (1 - (e.clientY - r.top - 2) / (height - 4)))) }
   }
+  const nearPoint = (px: number, py: number) => (points && onPoint && py >= height - 18 ? points.findIndex((p) => Math.abs(px - x(p)) <= 6) : -1)
   const hit = (px: number, py: number): Grab | null => {
+    const p = nearPoint(px, py)
+    if (p >= 0) {
+      pointAt.current = p
+      return 'point'
+    }
     if (!shape || !onShape) return null
     const y = ly(shape.gain)
     const mid = shape.fin + shape.fout < shape.b - shape.a ? (shape.a + shape.fin + shape.b - shape.fout) / 2 : (shape.a + shape.b) / 2
@@ -275,6 +296,57 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
       g.fillStyle = '#b197fc'
       g.fillText(`next repeat · ${(shape.b - join).toFixed(2)} s overlap`, Math.max(4, Math.min(w - 170, x(join) - 170)), 28)
     }
+    if (hints) {
+      // suggestions: quiet stretches (grey), bar lines (ticks along the top, when they're far enough apart), section changes (teal)
+      g.fillStyle = '#868e96'
+      g.globalAlpha = 0.12
+      for (const [a, b] of hints.quiet) if (b > from && a < to) g.fillRect(x(a), 0, Math.max(1, x(b) - x(a)), height)
+      g.globalAlpha = 1
+      const inView = hints.bars.filter((b) => b >= from && b <= to)
+      if (inView.length < 2 || (x(inView[1]) - x(inView[0])) >= 6) {
+        g.strokeStyle = '#909296'
+        g.beginPath()
+        for (const b of inView) {
+          g.moveTo(x(b), 0)
+          g.lineTo(x(b), 7)
+        }
+        g.stroke()
+      }
+      g.strokeStyle = '#38d9a9'
+      g.globalAlpha = 0.8
+      g.setLineDash([5, 4])
+      g.beginPath()
+      for (const s of hints.sections) {
+        if (s < from || s > to) continue
+        g.moveTo(x(s), 0)
+        g.lineTo(x(s), height)
+      }
+      g.stroke()
+      g.setLineDash([])
+      g.globalAlpha = 1
+    }
+    if (points?.length) {
+      points.forEach((p, i) => {
+        if (p < from || p > to) return
+        const on = hover === 'point' && pointAt.current === i
+        g.strokeStyle = '#ff922b'
+        g.lineWidth = on ? 3 : 2
+        g.beginPath()
+        g.moveTo(x(p), 0)
+        g.lineTo(x(p), height)
+        g.stroke()
+        if (onPoint) {
+          g.fillStyle = '#ff922b'
+          g.beginPath()
+          g.moveTo(x(p), height - 16)
+          g.lineTo(x(p) - 7, height)
+          g.lineTo(x(p) + 7, height)
+          g.closePath()
+          g.fill()
+        }
+      })
+      g.lineWidth = 1
+    }
     if (pos != null && pos >= from && pos <= to) {
       g.strokeStyle = '#fff'
       g.lineWidth = 2
@@ -284,7 +356,7 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
       g.stroke()
       g.lineWidth = 1
     }
-  }, [data, base, scale, from, to, fixes, sel, pos, w, height, shape, join, hover, onShape])
+  }, [data, base, scale, from, to, fixes, sel, pos, w, height, shape, join, points, hints, hover, onShape, onPoint])
   const cursor = hover === 'gain' ? 'ns-resize' : hover ? 'ew-resize' : onSelect ? 'crosshair' : 'pointer'
   return (
     <canvas
@@ -302,8 +374,14 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
         drag.current = t
         onSelect(null)
       }}
+      onDoubleClick={(e) => {
+        const { px, py } = local(e)
+        const p = nearPoint(px, py)
+        if (p >= 0) onPointRemove?.(p)
+      }}
       onPointerMove={(e) => {
         const { px, py, t, level } = local(e)
+        if (grab.current === 'point') return onPoint?.(pointAt.current, Math.max(0, Math.min(to, t)))
         if (grab.current) return onShape?.(grab.current, t, level)
         // no selecting here (the overview): dragging moves the view along
         if (!onSelect && e.buttons & 1) return onSeek?.(t)
@@ -316,6 +394,11 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
         onSelect([Math.min(drag.current, t), Math.max(drag.current, t)])
       }}
       onPointerUp={(e) => {
+        if (grab.current === 'point') {
+          grab.current = null
+          onPointEnd?.()
+          return
+        }
         if (grab.current) {
           grab.current = null
           onShapeEnd?.()
@@ -379,9 +462,20 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   const [saving, setSaving] = useState(false)
   // with a set: change the file everywhere, or only in that set; a drag in the set is kept here until it ends
   const [scope, setScope] = useState<'file' | 'set'>('file')
-  const [pendingSet, setPendingSet] = useState<Play | null>(null)
+  const [pendingSet, setPendingSet] = useState<Omit<Play, 'points'> | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const preview = usePreview()
+  // split points: a drag is kept here until it ends (one undo step); suggestions once asked for
+  const [pendingPoints, setPendingPoints] = useState<number[] | null>(null)
+  const [showHints, setShowHints] = useState(false)
+  const [snap, setSnap] = useState(true)
+  const hints = useQuery({ queryKey: ['point-hints', path], enabled: Boolean(path && showHints), queryFn: () => api<Hints>(`/api/points/suggest?path=${encodeURIComponent(path!)}`), staleTime: Infinity })
+  const allFileSettings = useDraft((s) => (s.draft['fileSettings.json'] ?? null) as Record<string, Play> | null)
+  // trying a join: from one of this file's points into another file (or this one)
+  const [joinPoint, setJoinPoint] = useState<number | null>(null)
+  const [joinFile, setJoinFile] = useState<string | null>(null)
+  const [joinFrom, setJoinFrom] = useState<'start' | 'point' | 'same'>('start')
+  const [joinFade, setJoinFade] = useState<number | string>(0.05)
 
   // the waveform: the file as it is, and with the fixes (unsaved ones too) when there are any
   const fixKey = fixes.length ? JSON.stringify(fixes) : ''
@@ -437,6 +531,9 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     setScope('file')
     setPendingSet(null)
     setPendingFile(null)
+    setPendingPoints(null)
+    setJoinPoint(null)
+    setJoinFile(null)
   }, [path])
   useEffect(() => setFixes(savedList), [savedList])
 
@@ -610,8 +707,41 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   }
   const put = (p: Partial<Play>, what: string) => {
     setMessage(null)
-    if (inSet && context) return context.onSetOwn(p, `${what} in ${context.set}`)
+    if (inSet && context) return context.onSetOwn(p as Omit<Play, 'points'>, `${what} in ${context.set}`)
     putFile(p, what)
+  }
+  // split points: the file's own, wherever it plays
+  const points = pendingPoints ?? play.points ?? []
+  const snapTo = (t: number) => {
+    const bars = snap ? hints.data?.bars : undefined
+    if (!bars?.length) return r3(t)
+    const near = bars.reduce((m, b) => (Math.abs(b - t) < Math.abs(m - t) ? b : m), bars[0])
+    return Math.abs(near - t) <= 0.5 ? near : r3(t)
+  }
+  const setPoints = (ps: number[], what: string) => putFile({ points: ps.length ? ps : undefined }, what)
+  const addPoint = (t: number) => setPoints([...points, snapTo(t)], 'split point')
+  const onPoint = (i: number, t: number) => setPendingPoints(points.map((p, k) => (k === i ? snapTo(t) : p)))
+  const onPointEnd = () => {
+    if (pendingPoints) setPoints(pendingPoints, 'split point')
+    setPendingPoints(null)
+  }
+  const removePoint = (i: number) => setPoints(points.filter((_, k) => k !== i), 'split point')
+  // the other files of the layer it was opened from (and itself), to try a join into
+  const joinChoices = useMemo(() => {
+    const all = Object.values(context?.layerJson.sets ?? {}).flatMap((s) => (s as { files?: string[] }).files ?? [])
+    return [...new Set([...(path ? [path] : []), ...all])]
+  }, [context, path])
+  const tryJoin = () => {
+    if (!path || joinPoint == null || !joinFile) return
+    const at = points[joinPoint]
+    if (at == null) return
+    const other = allFileSettings?.[joinFile] ?? {}
+    const from = joinFrom === 'same' ? at : joinFrom === 'point' ? other.points?.[0] ?? other.trimStart ?? 0 : other.trimStart ?? 0
+    const fade = typeof joinFade === 'number' ? joinFade : 0.05
+    const k = `join:${path}|${at}|${joinFile}|${from}|${fade}`
+    if (usePreview.getState().key === k) return stopPreview()
+    const q = `a=${encodeURIComponent(path)}&at=${at}&b=${encodeURIComponent(joinFile)}&from=${r3(from)}&crossfade=${fade}&before=6&after=8`
+    void playPreview(`/api/points/join?${q}`, { key: k, label: `${nameOf(path)} → ${nameOf(joinFile)}`, level: null })
   }
   const save = async () => {
     if (!path) return
@@ -669,6 +799,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
           onSeek={(t) => { const span = to - from; if (view) setView([r3(Math.max(0, Math.min(dur - span, t - span / 2))), r3(Math.min(dur, Math.max(span, t + span / 2)))]) }} />
         <Wave data={shown} base={shownBase} scale={scale} from={from} to={to || 1} fixes={fixes} sel={sel} pos={pos} height={220} shape={showShape}
           join={loop && showShape ? r3(showShape.b - Math.min(joinOverlap, (showShape.b - showShape.a) / 2)) : null}
+          points={points} hints={showHints ? hints.data ?? null : null} onPoint={onPoint} onPointEnd={onPointEnd} onPointRemove={removePoint}
           onShape={listenAs === 'as' ? onShape : undefined} onShapeEnd={onShapeEnd}
           onSelect={setSel} onZoom={zoom} onPan={pan} onSeek={(t) => listen(r3(t), r3(Math.min(dur, t + 600)), listenAs)} />
         {view && dur > 0 && <ViewBar dur={dur} from={from} to={to} onMove={(a) => setView([r3(a), r3(a + (to - from))])} />}
@@ -727,6 +858,54 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
               )}
             </Group>
           ) : null}
+        </Paper>
+
+        {/* split points: where a layer may move to its next part */}
+        <Paper withBorder p="xs" radius="sm">
+          <Group justify="space-between" mb={6} wrap="nowrap">
+            <Tooltip multiline w={320} label="Where a layer can move on to its next part (a stems layer set to switch at split points). Drag a point by its foot; double-click it to remove it.">
+              <Text size="sm" fw={600}>Split points</Text>
+            </Tooltip>
+            <Group gap="xs" wrap="nowrap">
+              <Tooltip multiline w={300} label="Show bar lines (ticks), section changes (green dashes) and quiet stretches (grey). Found by listening for the beat: a guide, not always right.">
+                <Switch size="xs" label={hints.isFetching ? 'Finding…' : 'Suggestions'} checked={showHints} onChange={(e) => setShowHints(e.currentTarget.checked)} />
+              </Tooltip>
+              <Tooltip label="New and moved points land on the nearest bar line (within half a second)">
+                <Switch size="xs" label="Snap to bars" checked={snap} disabled={!showHints} onChange={(e) => setSnap(e.currentTarget.checked)} />
+              </Tooltip>
+              <Button size="compact-xs" variant="light" disabled={pos == null && !sel} onClick={() => addPoint(sel ? sel[0] : pos!)}>{sel ? 'Add at selection' : 'Add at playhead'}</Button>
+              <Button size="compact-xs" variant="default" disabled={!hints.data?.sections.length || !showHints} onClick={() => setPoints([...points, ...(hints.data?.sections ?? [])], 'split points')}>Add section changes</Button>
+              <Button size="compact-xs" variant="subtle" color="red" disabled={!points.length} onClick={() => setPoints([], 'split points')}>Clear</Button>
+            </Group>
+          </Group>
+          {showHints && hints.data && (
+            <Text size="xs" c="dimmed" mb={4}>
+              {hints.data.bpm ? `About ${Math.round(hints.data.bpm)} beats a minute, ${hints.data.confidence >= 3 ? 'a clear beat' : hints.data.confidence >= 2 ? 'a fairly clear beat' : 'a guess (no clear beat)'}.` : 'No beat found.'}
+            </Text>
+          )}
+          {points.length === 0 ? (
+            <Text size="xs" c="dimmed">None yet. Play to a spot and add one, or turn on suggestions.</Text>
+          ) : (
+            <Group gap={6} wrap="wrap">
+              {points.map((p, i) => (
+                <Group key={i} gap={2} wrap="nowrap" style={{ border: '1px solid var(--mantine-color-dark-4)', borderRadius: 4, padding: '0 4px' }}>
+                  <Text size="xs" ff="monospace" c={joinPoint === i ? 'orange' : undefined} style={{ cursor: 'pointer' }} onClick={() => setJoinPoint(i)}>{fmt(p)}</Text>
+                  <Tooltip label="Play around it (4 s either side)"><ActionIcon size="xs" variant="subtle" aria-label="Play around it" onClick={() => listen(r3(Math.max(0, p - 4)), r3(Math.min(dur, p + 4)), 'original')}>▶</ActionIcon></Tooltip>
+                  <Tooltip label="Remove"><ActionIcon size="xs" variant="subtle" color="red" aria-label="Remove this point" onClick={() => removePoint(i)}>✕</ActionIcon></Tooltip>
+                </Group>
+              ))}
+            </Group>
+          )}
+          {points.length > 0 && (
+            <Group gap="xs" mt="xs" wrap="wrap" align="flex-end">
+              <Text size="xs" fw={600} w="100%">Try a join</Text>
+              <Select size="xs" w={110} label="From" data={points.map((p, i) => ({ value: String(i), label: fmt(p) }))} value={joinPoint == null ? null : String(joinPoint)} onChange={(v) => setJoinPoint(v == null ? null : Number(v))} placeholder="a point" />
+              <Select size="xs" w={300} label="Into" searchable data={joinChoices.map((f) => ({ value: f, label: f === path ? `${nameOf(f)} (this file)` : nameOf(f) }))} value={joinFile} onChange={setJoinFile} placeholder={context ? 'a file in this layer' : 'open the file from a layer to pick others'} />
+              <Select size="xs" w={170} label="It starts" data={[{ value: 'start', label: 'From its start' }, { value: 'point', label: 'From its first point' }, { value: 'same', label: 'At the same place' }]} value={joinFrom} onChange={(v) => v && setJoinFrom(v as 'start' | 'point' | 'same')} />
+              <NumberInput size="xs" w={100} label="Crossfade" value={joinFade} onChange={setJoinFade} min={0.01} max={8} step={0.25} decimalScale={2} suffix=" s" />
+              <Button size="xs" disabled={joinPoint == null || !joinFile} onClick={tryJoin}>▶ Try it</Button>
+            </Group>
+          )}
         </Paper>
 
         {/* fixes: the selected part, or the whole file */}
