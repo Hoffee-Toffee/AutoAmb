@@ -1,5 +1,5 @@
 import { normalizeSets, generatePosition } from '../utils/audio.js'
-import { buildVolumeEnvelope, stageGain, usesSharedPosition, valueAt, weightAt } from '../utils/intensity.js'
+import { buildVolumeEnvelope, usesSharedPosition, valueAt, weightAt } from '../utils/intensity.js'
 import { generateTimelineEvents } from '../scheduler/scheduler.js'
 import { createDirector, DIRECTOR_FIELDS, CUT_LEAD } from '../director/stateless.js'
 import { COARSE_FRAME } from '../utils/envelopes.js'
@@ -70,7 +70,6 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
   }
   const automationStep = config.volumeAutomationStep ?? 1
   const intensityAt = (layer, t) => director.intensityAt(layer, t)
-  const arcAt = (layer, t) => director.arcAt?.(layer, t) ?? null
   /** The gains over an event multiplied (presence, ducking, stages); undefined if none. */
   const gainOf_ = (...fs) => {
     const on = fs.filter(Boolean)
@@ -169,6 +168,8 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
     if (onlyFile && files.validFiles?.[heldSet] && layerData.sets?.[heldSet]) layerData = { ...layerData, sets: { [heldSet]: layerData.sets[heldSet] } }
     // crossfade "auto": each file's built-in fades (its measured head and tail).
     if (files.fades && usesAutoCrossfade(layerData)) layerData = { ...layerData, fileFades: files.fades }
+    // Split points (a file's own, fileSettings.json): where a stems layer may switch stages.
+    if (files.points) layerData = { ...layerData, filePoints: files.points }
     if (layerData.holdSet && heldSet !== undefined && layerData.sets[heldSet]) {
       // The director picked it (set tags): play exactly that set.
       if (Object.keys(layerData.sets).length > 1) rng()
@@ -262,7 +263,6 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
             chain.lastEnd,
             cfg,
             intensityAt,
-            arcAt,
           )
           for (const e of events) {
             // wholeFiles: a file that would run past the activation's end is not started.
@@ -417,7 +417,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
       event.duration,
       (t) => intensityAt(layerName, at(t)),
       automationStep,
-      gainOf_(presence, ducks.length ? (t) => duckGain(ducks, t) : null, layerData.arcLevels && layerData.cycleMode !== 'stems' ? (t) => stageGain(layerData, event.set, director.arcAt?.(layerName, at(t))) : null),
+      gainOf_(presence, ducks.length ? (t) => duckGain(ducks, t) : null),
       [...cutTimes(event.start, event.start + event.duration), ...ducks.flatMap(([s, e, a, r]) => [s - a, s, e, e + r])],
     )
     // normalize: even out files recorded at different levels (see normalize.js).
@@ -820,7 +820,17 @@ export function withFileSettings(files) {
     const o = opt(s, files.validFiles[s]?.[i])
     return [Math.max(0, h - (o.trimStart ?? 0)), Math.max(0, t - (o.trimEnd ?? 0))]
   })]))
-  return { ...files, durations, weights: Object.keys(weights).length ? weights : undefined, ...(fades ? { fades } : {}) }
+  // Split points in the part that plays (seconds from its start), sorted.
+  let any = false
+  const points = Object.fromEntries(Object.entries(files.validFiles ?? {}).map(([s, names]) => [s, names.map((n, i) => {
+    const o = opt(s, n)
+    if (!Array.isArray(o.points) || !o.points.length) return []
+    const len = durations[s]?.[i] ?? Infinity
+    const ps = o.points.map((p) => p - (o.trimStart ?? 0)).filter((p) => p > 0 && p < len).sort((a, b) => a - b)
+    if (ps.length) any = true
+    return ps
+  })]))
+  return { ...files, durations, weights: Object.keys(weights).length ? weights : undefined, ...(fades ? { fades } : {}), ...(any ? { points } : {}) }
 }
 
 /**

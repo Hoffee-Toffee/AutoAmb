@@ -78,11 +78,10 @@ export const FIELDS = {
     wholeFiles: ['joins', 'comings'],
     startAt: ['ends', 'joins', 'comings'],
     buildIn: ['comings'],
-    arc: ['comings', 'energy'], // the layer's own climb over each stay
-    arcRandom: ['comings', 'energy'],
     lifetime: [], // director: how long it stays
-    tiersFollow: ['comings', 'energy'],
-    stages: ['comings', 'energy'],
+    stages: ['comings', 'energy'], // which sets play at each intensity
+    switchAt: ['joins', 'energy'], // when a stems layer moves between stages
+    switchTo: ['joins', 'energy'],
     intensityRange: ['level', 'energy'],
     sets: [], // placed per field below
     intensity: [], // placed per field below

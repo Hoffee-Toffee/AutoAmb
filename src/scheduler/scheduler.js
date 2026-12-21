@@ -1,5 +1,5 @@
 import { generatePosition, selectFile } from '../utils/audio.js'
-import { getInterpolatedLayerData, inStage, setSetting, weightAt } from '../utils/intensity.js'
+import { getInterpolatedLayerData, inStage, setSetting, stageIndex, weightAt } from '../utils/intensity.js'
 import { random } from '../utils/rng.js'
 import { autoCrossfade, crossfadeSeconds } from '../utils/quiet.js'
 import path from 'path'
@@ -215,7 +215,6 @@ function generateTimelineEventsInner(
   lastEventEndTimes,
   config,
   intensityAt,
-  arcAt,
 ) {
   const events = []
   let setToggled = false
@@ -245,7 +244,7 @@ function generateTimelineEventsInner(
       sharedPosition,
       lastEventEndTimes[layerName],
       config,
-      arcAt,
+      intensityAt,
     )
   }
 
@@ -651,7 +650,7 @@ function scheduleStems(
   sharedPosition,
   state,
   config,
-  arcAt,
+  intensityAt,
 ) {
   const events = []
   const allSets = Object.keys(layerData.sets).filter(
@@ -683,10 +682,16 @@ function scheduleStems(
   if (startTime >= subBlockEnd || startTime >= config.duration) {
     return { events, setToggled: false }
   }
-  // Stages: this round plays the stage the layer's arc has reached as it starts (and the sets in no
-  // stage); the next stage begins from its start when a round ends.
-  const arc = layerData.arcLevels && arcAt ? arcAt(layerName, startTime) : null
-  const setNames = arc == null ? allSets : allSets.filter((s) => inStage(layerData, s, arc))
+  // Stages: this round plays the stage the layer's intensity has reached as it starts (and the sets in no
+  // stage). A round in a new stage starts where switchTo says (after a loop cut short at a split point, see below).
+  const levelAt = (t) => (layerData.stageLevels && intensityAt ? intensityAt(layerName, t) : null)
+  const level = levelAt(startTime)
+  const stage = stageIndex(layerData, level)
+  const switched = stage >= 0 && state.stemsStage !== undefined && state.stemsStage !== stage
+  const switchedAt = state.stemsSwitchPos
+  delete state.stemsSwitchPos
+  state.stemsStage = stage
+  const setNames = level == null ? allSets : allSets.filter((s) => inStage(layerData, s, level))
   if (setNames.length === 0) {
     state.stemsLastEnd = startTime + config.scheduleGranularity
     state.stemsLastDuration = 0
@@ -731,7 +736,21 @@ function scheduleStems(
     .map((s) => [s, single ? 0 : validFiles[s].findIndex((f) => pieceKey(f) === piece)])
     .filter(([, i]) => i >= 0)
   const pieceLength = Math.max(...stemsOf.map(([s, i]) => durations[s][i]))
-  const skip = joinPart({ name: piece, duration: pieceLength }, layerData, undefined, startTime, config, state, 'stemsJoined').fileOffset ?? 0
+  // A new stage starts from its start, its first split point, or (same) as far in as the last stage had got.
+  // Split points: the first of the round's files that has them, a set of this stage before one in every stage.
+  const pointsOf = ([s, i]) => layerData.filePoints?.[s]?.[i] ?? []
+  const withPoints = stemsOf.filter((x) => pointsOf(x).length)
+  const staged = withPoints.find(([s]) => Object.values(layerData.stageLevels ?? {}).some((lv) => lv[`${s}_volume`] !== undefined))
+  const leadPoints = staged || withPoints[0] ? pointsOf(staged ?? withPoints[0]) : []
+  const entry = () => {
+    const to = layerData.switchTo ?? 'start'
+    if (to === 'point') return leadPoints[0] ?? 0
+    if (to === 'same' && switchedAt !== undefined) return Math.max(0, switchedAt - crossfadeFor(layerData, state.stemsLastDuration, undefined, state.stemsLastAuto))
+    return 0
+  }
+  const skip = switched
+    ? Math.min(entry(), Math.max(0, pieceLength - 1))
+    : joinPart({ name: piece, duration: pieceLength }, layerData, undefined, startTime, config, state, 'stemsJoined').fileOffset ?? 0
 
   let longest = 0
   for (const [setName, i] of stemsOf) {
@@ -763,6 +782,19 @@ function scheduleStems(
       ),
     )
     if (speed !== 1) events.at(-1).speed = speed
+  }
+
+  // switchAt 'point': the loop ends at the first of the lead file's split points where the stage has
+  // changed; the next round starts the new stage there (its start, first point, or the same place).
+  if (layerData.switchAt === 'point' && stage >= 0) {
+    for (const p of leadPoints) {
+      if (p <= skip + 0.5 || p - skip >= longest) continue
+      if (stageIndex(layerData, levelAt(startTime + (p - skip))) === stage) continue
+      longest = p - skip
+      for (const e of events) e.duration = Math.min(e.duration, longest)
+      state.stemsSwitchPos = p
+      break
+    }
   }
 
   const chunkIndex = Math.floor(startTime / config.chunkDuration)

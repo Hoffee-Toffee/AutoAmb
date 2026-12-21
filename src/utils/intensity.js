@@ -289,45 +289,29 @@ export function buildVolumeEnvelope(
   return points
 }
 
-const stagePoints = new WeakMap()
 /**
- * A set's share of the layer's volume at an arc value (stages, `arcLevels`): its stage volumes,
- * fading linearly from point to point; 1 when the layer has no stages, the set is in none, or
- * there is no arc. Multiplied into the set's volume from its intensity.
+ * Stages (`stageLevels`, from a layer's `stages`): which stage point a layer's intensity has reached, the
+ * last at or below it (the first while below them all); -1 without stages.
  */
-export function stageGain(layerData, setName, arc) {
-  const table = layerData?.arcLevels
-  if (!table || arc == null || !setName) return 1
-  let bySet = stagePoints.get(table)
-  if (!bySet) stagePoints.set(table, (bySet = new Map()))
-  let pts = bySet.get(setName)
-  if (!pts) {
-    const key = `${setName}_volume`
-    pts = Object.keys(table).map(Number).filter((at) => table[at][key] !== undefined).sort((a, b) => a - b).map((at) => [at, table[at][key]])
-    bySet.set(setName, pts)
-  }
-  if (!pts.length) return 1
-  if (arc <= pts[0][0]) return pts[0][1]
-  for (let i = 1; i < pts.length; i++) {
-    const [a, va] = pts[i - 1]
-    const [b, vb] = pts[i]
-    if (arc <= b) return va + ((arc - a) / (b - a)) * (vb - va)
-  }
-  return pts.at(-1)[1]
+export function stageIndex(layerData, value) {
+  const table = layerData?.stageLevels
+  if (!table || value == null) return -1
+  const ats = Object.keys(table).map(Number).sort((a, b) => a - b)
+  let k = 0
+  for (let i = 0; i < ats.length; i++) if (ats[i] <= value + 1e-9) k = i
+  return k
 }
 
 /**
- * Stems layers: whether a set plays in a round that starts at this arc value. The round takes the stage
- * point the arc has reached (the last at or below it); a set that point gives a volume above 0 plays, one
- * it gives 0 sits the round out, and a set no point names plays in every stage. Without stages or an arc,
- * every set plays.
+ * Stems layers with stages: whether a set plays in a round at this intensity. The round plays the stage
+ * point the intensity has reached; a set that point gives a volume above 0 plays, one it gives 0 sits the
+ * round out, and a set no point names plays in every stage. Without stages, every set plays.
  */
-export function inStage(layerData, setName, arc) {
-  const table = layerData?.arcLevels
-  if (!table || arc == null) return true
+export function inStage(layerData, setName, value) {
+  const table = layerData?.stageLevels
+  if (!table || value == null) return true
   const key = `${setName}_volume`
   const ats = Object.keys(table).map(Number).sort((a, b) => a - b)
   if (!ats.some((at) => table[at][key] !== undefined)) return true
-  const at = ats.findLast((a) => a <= arc + 1e-9) ?? ats[0]
-  return (table[at][key] ?? 0) > 0
+  return (table[ats[stageIndex(layerData, value)]][key] ?? 0) > 0
 }

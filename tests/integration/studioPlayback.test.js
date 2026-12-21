@@ -69,13 +69,12 @@ describe('studio server: a solo shape for some sets only', () => {
 })
 
 describe('studio server: a stems layer with stages, alone', () => {
-  // Played alone there are no director stays, so the arc climbs over one typical stay (short: 60-120 s,
-  // so 90 s here): the first stage's set plays first, then only the second's, never both in one round.
+  // Played alone, its stages follow the drawn shape: intensity 0 for the first minute, then 1.5. The first
+  // stage's set plays first, then only the second's, never both in one round.
   test('plays one stage at a time, in order', async () => {
     const layer = {
       status: 'published',
       preset: 'stems',
-      lifetime: 'short',
       sets: { a: { files: ['drp/water_drips_00.ogg'] }, b: { files: ['drp/water_drips_01.ogg'] } },
       stages: [
         { at: 0, sets: { a: { volume: 1 }, b: { volume: 0 } } },
@@ -83,7 +82,7 @@ describe('studio server: a stems layer with stages, alone', () => {
       ],
     }
     writeFileSync(path.join(dir, 'layers', 'stage_check.json'), JSON.stringify(layer, null, 2))
-    const r = await studio.post('/api/events', { version: 'saved', what: { mode: 'solo', layer: 'stage_check', keys: [[0, 1]] }, from: 0, to: 120 })
+    const r = await studio.post('/api/events', { version: 'saved', what: { mode: 'solo', layer: 'stage_check', keys: [[0, 0], [60, 0], [60.5, 1.5]] }, from: 0, to: 120 })
     expect(r.status).toBe(200)
     const rounds = new Map()
     for (const e of r.data) rounds.set(e.start.toFixed(2), [...(rounds.get(e.start.toFixed(2)) ?? []), e.set])

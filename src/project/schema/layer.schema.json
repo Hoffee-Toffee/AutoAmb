@@ -775,51 +775,6 @@
         ]
       }
     },
-    "arc": {
-      "type": "string",
-      "enum": [
-        "steady",
-        "early",
-        "late",
-        "steps"
-      ],
-      "description": "The layer's own intensity over each stay, in place of the soundscape's: it climbs from 0 to 2 and never falls back. 'steady': evenly. 'early': most of the rise early, then levels off. 'late': holds back, then builds. 'steps': four plateaus, each rise quick.",
-      "x-label": "Arc",
-      "x-help": "Builds the layer up over each stay, from calm to its peak, and never drops back.",
-      "x-level": "more",
-      "x-section": "Behaviours",
-      "x-module": true,
-      "x-when": {
-        "when": [
-          "director"
-        ]
-      },
-      "x-options": {
-        "steady": "Builds evenly.",
-        "early": "Builds fast, then levels off.",
-        "late": "Holds back, then builds.",
-        "steps": "Builds in four steps."
-      }
-    },
-    "arcRandom": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 1,
-      "default": 0.3,
-      "description": "How much the arc varies from stay to stay (0-1): moves when the rises happen, never which way they go. 0: the same every time.",
-      "x-label": "Arc variety",
-      "x-help": "0: the same every time. Higher: each stay builds at its own pace.",
-      "x-level": "more",
-      "x-section": "Behaviours",
-      "x-when": {
-        "when": [
-          "director"
-        ],
-        "has": [
-          "arc"
-        ]
-      }
-    },
     "pickWeight": {
       "type": "number",
       "minimum": 0,
@@ -1128,32 +1083,10 @@
         ]
       }
     },
-    "tiersFollow": {
-      "type": "string",
-      "enum": [
-        "intensity",
-        "arc"
-      ],
-      "default": "intensity",
-      "description": "Bed preset: what moves through the tiers. 'intensity': the soundscape's intensity (as before). 'arc': the layer's own arc over each stay, so the tiers are stages (part 1, 2, 3) that only move forward; intensity still shapes the rest.",
-      "x-label": "Tiers follow",
-      "x-help": "Intensity, or the layer’s arc: stages that only move forward over each stay.",
-      "x-level": "core",
-      "x-section": "Behaviours",
-      "x-when": {
-        "kind": [
-          "bed"
-        ]
-      },
-      "x-options": {
-        "intensity": "The soundscape’s intensity.",
-        "arc": "The layer’s arc: stage by stage, never back."
-      }
-    },
     "stages": {
       "type": "array",
       "minItems": 1,
-      "description": "Set volumes by the layer's arc (0-2, its own climb over each stay), laid over its intensity: e.g. a fight in parts whose stems still follow intensity. Each point's set volumes fade linearly into the next point's. A set no point names plays as the intensity has it.",
+      "description": "Stems layers: which sets play at each intensity (0-2), as stages. Each loop plays the stage the layer's intensity has reached (the last point at or below it): a set with a volume above 0 plays, one with 0 sits that loop out, and a set no point names plays in every stage. The stage switches at the end of a loop, or at a split point (switchAt).",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -1181,9 +1114,61 @@
         }
       },
       "x-label": "Stages",
-      "x-help": "Set volumes along the layer’s arc, on top of its intensity.",
+      "x-help": "Which sets play at each intensity: the layer moves from one part to the next.",
       "x-level": "expert",
-      "x-section": "Response"
+      "x-section": "Behaviours"
+    },
+    "switchAt": {
+      "type": "string",
+      "enum": [
+        "loop",
+        "point"
+      ],
+      "default": "loop",
+      "description": "Stems layers with stages: when the layer moves to another stage. 'loop': at the end of a loop. 'point': at the next split point of the playing file (its file settings) once the intensity calls for another stage, cut or crossfaded by the layer's crossfade.",
+      "x-label": "Switches",
+      "x-help": "When it moves to the next part.",
+      "x-level": "more",
+      "x-section": "Behaviours",
+      "x-when": {
+        "kind": [
+          "stems"
+        ],
+        "has": [
+          "stages"
+        ]
+      },
+      "x-options": {
+        "loop": "At the end of a loop.",
+        "point": "At the next split point."
+      }
+    },
+    "switchTo": {
+      "type": "string",
+      "enum": [
+        "start",
+        "point",
+        "same"
+      ],
+      "default": "start",
+      "description": "Stems layers with stages: where the next stage starts. 'start': from its start. 'point': from its file's first split point. 'same': as far in as the last stage had got (stems of one piece).",
+      "x-label": "Next part starts",
+      "x-help": "Where the next part starts playing.",
+      "x-level": "more",
+      "x-section": "Behaviours",
+      "x-when": {
+        "kind": [
+          "stems"
+        ],
+        "has": [
+          "stages"
+        ]
+      },
+      "x-options": {
+        "start": "From its start.",
+        "point": "From its first split point.",
+        "same": "At the same place."
+      }
     },
     "stemLevels": {
       "type": "array",

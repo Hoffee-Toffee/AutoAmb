@@ -26,7 +26,7 @@ import { readProject, checkLayer, checkProject, defaultProjectDir, resolveLibrar
 import { compileProject, compileLayer } from '../project/compile.js'
 import { formatJson } from '../project/format.js'
 import { AUDIT_KINDS, KIND_IDS, layerAudits, auditGaps, recordAudit } from '../project/audits.js'
-import { ARC_SHAPES, arcValue, createDirector, lifetimeStay } from '../director/stateless.js'
+import { createDirector } from '../director/stateless.js'
 import { createSoundscape, normalizeLayers, directorKeyOf } from '../engine/soundscape.js'
 import { loadAudioFiles, normalizeSets, measurementStore, fileOptions } from '../utils/audio.js'
 import { libraryIndex, indexOfRoot, dropIndex, searchLibrary, libraryFolders, resolveListed, fingerprint, toLibPath, isHidden, HIDDEN_FOLDERS, AUDIO_EXT } from '../utils/library.js'
@@ -622,21 +622,6 @@ function filesFor(compiled, name) {
  * so the shape picks the sets.
  */
 const SHAPE_T = 1_764_000_000 // on the chunk and epoch grids
-/**
- * A layer's arc when it plays alone (no director stays): it climbs over one typical stay of the layer
- * (the middle of its stay range), as its shape says but without the per-stay variety, then holds at the
- * top. Null for a layer without an arc, so its sets play as before.
- */
-function soloArc(compiled, base) {
-  const shape = ARC_SHAPES.includes(base?.arc) ? base.arc : base?.arcLevels ? 'steady' : null
-  if (!shape) return () => null
-  const d = compiled.director ?? {}
-  const min = d.minDuration ?? 180
-  const max = d.maxDuration ?? 360
-  const [lo, hi] = lifetimeStay(base.lifetime, { minDuration: min, maxDuration: max, maxExtended: d.maxExtended ?? max }) ?? base.stay ?? [min, max]
-  const span = (lo + hi) / 2
-  return (_, t) => arcValue((t - SHAPE_T) / span, shape)
-}
 function soloSetup(compiled, name, keys, seed) {
   const base = layerIn(compiled, name)
   if (!base) throw httpError(400, `no layer '${name}'`)
@@ -659,7 +644,7 @@ function soloSetup(compiled, name, keys, seed) {
     layers: { [name]: layer },
     config: { ...compiled.config, seed, startTime: SHAPE_T, constantEpoch: 3600, outDir: path.join(RENDERS, '_chunks') },
   }
-  const director = { intensityAt: (_, t) => level(t), arcAt: soloArc(compiled, base), activationsInRange: () => [] }
+  const director = { intensityAt: (_, t) => level(t), activationsInRange: () => [] }
   return { cfg, director }
 }
 const cleanKeys = (keys, len = 3600) =>
@@ -844,7 +829,7 @@ async function auditionRender(s, name, seconds, keys, seed) {
       config: { ...s.compiled.config, seed, startTime: SHAPE_T, constantEpoch: 3600, outDir: path.join(RENDERS, '_chunks') },
     }
     const files = { [name]: await filesOf(s, name) }
-    const director = { intensityAt: (_, t) => level(t), arcAt: soloArc(s.compiled, layerIn(s.compiled, name)), activationsInRange: () => [] }
+    const director = { intensityAt: (_, t) => level(t), activationsInRange: () => [] }
     mkdirSync(RENDERS, { recursive: true })
     const tmp = `${file}.part.flac`
     await quietly(() => runStream({ soundscape: createSoundscape(cfg, files, { director }), mainConfig: cfg, output: tmp, seconds, workers: 3 }))

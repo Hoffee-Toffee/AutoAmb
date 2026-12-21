@@ -96,8 +96,8 @@ const LAYER_FIELDS = [
   ['pickRange', 'pickRange', (r) => [...r], (r) => [...r]],
   ['stay', 'stay', (r) => [...r], (r) => [...r]],
   ['lifetime', 'lifetime', same, same],
-  ['arc', 'arc', same, same],
-  ['arcRandom', 'arcRandom', same, same],
+  ['switchAt', 'switchAt', same, same],
+  ['switchTo', 'switchTo', same, same],
   ['playlist', 'playlist', same, same],
   ['enter', 'enter', same, same],
   ['leave', 'leave', same, same],
@@ -182,16 +182,13 @@ export const PRESETS = {
     params: ['tiers'],
     base: (json) => {
       const names = Object.keys(json.sets ?? {})
-      // Tiers that follow the layer's arc (its stages) go in the arc's table; intensity keeps the rest.
-      const byArc = json.tiersFollow === 'arc'
-      const table = {}
+      const intensity = {}
       for (const { at, set, volume } of json.tiers) {
-        table[at] = Object.fromEntries(names.map((n) => [`${n}_volume`, n === set ? volume : 0]))
+        intensity[at] = Object.fromEntries(names.map((n) => [`${n}_volume`, n === set ? volume : 0]))
       }
       return {
         volume: 1,
-        intensity: byArc ? { 0: {} } : table,
-        ...(byArc ? { arcLevels: table } : {}),
+        intensity,
         frequency: 0,
         variance: 0,
         directionality: 'none',
@@ -265,7 +262,7 @@ export function expandPreset(json) {
   if (!json.preset) return structuredClone(json)
   const { preset, ...own } = structuredClone(json)
   if (preset === 'bed') {
-    const { tiers, tiersFollow, ...rest } = own
+    const { tiers, ...rest } = own
     const names = Object.keys(rest.sets ?? {})
     const points = tiers.map(({ at, set, volume }) => ({
       at,
@@ -275,10 +272,7 @@ export function expandPreset(json) {
       volume: 1, spacing: 0, jitter: 0, position: 'centre', spacingFrom: 'end', play: 'together',
       crossfade: 3, hold: 'file', transition: 'slow', ...rest,
     }
-    if (tiersFollow === 'arc') {
-      out.stages = mergePoints(points, rest.stages)
-      out.intensity = rest.intensity ?? [{ at: 0 }]
-    } else out.intensity = mergePoints(points, rest.intensity)
+    out.intensity = mergePoints(points, rest.intensity)
     return out
   }
   if (preset === 'stems') {
@@ -399,15 +393,15 @@ export function compileLayer(json) {
     }
     layer.intensity = merged
   }
-  // Stages: set volumes by the layer's arc (its own climb over each stay), laid over its intensity.
+  // Stages (stems layers): which sets play at each intensity, switched loop by loop (see scheduleStems).
   if (json.stages) {
-    const merged = { ...(layer.arcLevels ?? {}) }
+    const merged = { ...(layer.stageLevels ?? {}) }
     for (const p of json.stages) {
       const level = { ...(merged[p.at] ?? {}) }
       for (const [name, values] of Object.entries(p.sets ?? {})) if (values.volume !== undefined) level[`${name}_volume`] = values.volume
       merged[p.at] = level
     }
-    layer.arcLevels = merged
+    layer.stageLevels = merged
   }
   preset?.finish?.(json, layer)
   return layer
@@ -493,7 +487,7 @@ const setsOf = (sets) => {
 /** Engine layer → friendly JSON (no preset). Throws on anything it can't express. */
 export function decompileLayer(layer) {
   const json = {}
-  const known = new Set(['sets', 'intensity', 'arcLevels', 'holdFile', 'holdSet', 'follow', 'restIntensity', 'fileList', 'fileSettings', 'disabledSets', 'setTags'])
+  const known = new Set(['sets', 'intensity', 'stageLevels', 'holdFile', 'holdSet', 'follow', 'restIntensity', 'fileList', 'fileSettings', 'disabledSets', 'setTags'])
   for (const [f, e, , back] of LAYER_FIELDS) {
     known.add(e)
     if (layer[e] !== undefined) json[f] = back(layer[e])
@@ -551,12 +545,12 @@ export function decompileLayer(layer) {
         return p
       })
   }
-  if (layer.arcLevels) {
-    json.stages = Object.keys(layer.arcLevels)
+  if (layer.stageLevels) {
+    json.stages = Object.keys(layer.stageLevels)
       .map(Number)
       .sort((a, b) => a - b)
       .map((at) => {
-        const level = layer.arcLevels[at]
+        const level = layer.stageLevels[at]
         const sets = {}
         for (const n of Object.keys(json.sets)) if (level[`${n}_volume`] !== undefined) sets[n] = { volume: level[`${n}_volume`] }
         const left = Object.keys(level).filter((k) => !k.endsWith('_volume') || !(k.slice(0, -7) in json.sets))

@@ -40,10 +40,6 @@ import { createGlobalIntensity } from './globalIntensity.js'
  *   each activation fades in and out over times drawn from
  *   `transitions` { fast: [min, max], slow: [min, max] }, per the layer's
  *   `transition`: 'fast', 'slow' or 'any' (either, chosen per activation).
- *   A layer's `arc` is a second value beside its intensity (arcAt): over
- *   each stay it climbs from 0 to 2 (reached as it starts to fade out) and
- *   never falls back (see arcValue). Its intensity still follows the global
- *   level; what the arc moves is the layer's stages (tiers that follow it).
  *
  * lifetime ('short' | 'normal' | 'long'): how long a layer stays, as a
  * preset of `stay` from the director's own lengths (see lifetimeStay); a
@@ -54,7 +50,7 @@ import { createGlobalIntensity } from './globalIntensity.js'
  * settings). The Studio's plan cache relies on this list: a field the
  * director starts reading must be added here (tests/unit/planCache.test.js).
  */
-export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'pickRange', 'stay', 'holdSet', 'setTags', 'tags', 'onCut', 'restIntensity', 'follow', 'buildIn', 'transition', 'wholeFiles', 'lifetime', 'arc', 'arcRandom', 'arcLevels']
+export const DIRECTOR_FIELDS = ['isConstant', 'trigger', 'pickWeight', 'pickRange', 'stay', 'holdSet', 'setTags', 'tags', 'onCut', 'restIntensity', 'follow', 'buildIn', 'transition', 'wholeFiles', 'lifetime']
 
 /**
  * onCut 'stop' (music): the layer fades out over the CUT_LEAD seconds before
@@ -91,45 +87,6 @@ export function lifetimeStay(lifetime, { minDuration, maxDuration, maxExtended }
   if (lifetime === 'short') return [minDuration / 3, (2 * minDuration) / 3]
   if (lifetime === 'long') return [maxDuration, Math.max(maxDuration, maxExtended)]
   return undefined
-}
-
-export const ARC_SHAPES = ['steady', 'early', 'late', 'steps']
-const ARC_STEPS = 4
-const ARC_KNOTS = 8
-
-/**
- * A layer's arc at x (0-1 through its stay): 0 → 2, never falling back.
- * shape: 'steady' (even), 'early' (most of the rise early, then levels off),
- * 'late' (holds back, then builds), 'steps' (four plateaus, each rise quick).
- * random (0-1) moves when the rises happen: x first goes through a seeded
- * curve that only ever goes forward (rand(k): the seeded numbers for this
- * stay), so every stay arcs differently but always ends at 2.
- */
-export function arcValue(x, shape = 'steady', random = 0, rand = () => 0.5) {
-  x = Math.max(0, Math.min(1, x))
-  if (random > 0) {
-    // A forward-only warp: ARC_KNOTS segments of random length, normalised.
-    const w = Array.from({ length: ARC_KNOTS }, (_, k) => 0.2 + rand(k))
-    const total = w.reduce((a, b) => a + b, 0)
-    const pos = x * ARC_KNOTS
-    const k = Math.min(ARC_KNOTS - 1, Math.floor(pos))
-    let warped = 0
-    for (let i = 0; i < k; i++) warped += w[i]
-    warped = (warped + (pos - k) * w[k]) / total
-    x = (1 - random) * x + random * warped
-  }
-  const ease = (f) => (1 - Math.cos(Math.PI * f)) / 2
-  let y
-  if (shape === 'early') y = 1 - (1 - x) ** 2
-  else if (shape === 'late') y = x ** 2
-  else if (shape === 'steps') {
-    const pos = x * ARC_STEPS
-    const k = Math.min(ARC_STEPS - 1, Math.floor(pos))
-    const f = pos - k
-    const rise = 0.2 // each step's rise, as a part of its plateau
-    y = (k + (f < 1 - rise ? 0 : ease((f - (1 - rise)) / rise))) / ARC_STEPS
-  } else y = x
-  return 2 * y
 }
 
 export const followIntensity = (l, g) => {
@@ -1227,22 +1184,6 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb', ho
     return a ? activationIntensityAt(a, t) : 0
   }
 
-  /**
-   * A layer's arc at t (0-2), or null if it has none: its own climb over each stay, separate from its
-   * intensity. It peaks as the layer starts to leave (its fade-out), so the peak is heard at full volume.
-   * A layer whose tiers follow the arc and has no shape climbs steadily.
-   */
-  function arcAt(layer, t) {
-    const l = layers[layer]
-    const shape = ARC_SHAPES.includes(l?.arc) ? l.arc : l?.arcLevels ? 'steady' : null
-    if (!shape || l.isConstant) return null
-    const a = activationAt(layer, t)
-    if (!a) return 0
-    const span = a.retirement - fadesOf(a).fadeOut - a.activationTime
-    const x = span > 0 ? (t - a.activationTime) / span : 1
-    return arcValue(x, shape, l.arcRandom ?? 0.3, (k) => hashFloat(seed, 'arc', layer, a.id, k))
-  }
-
   /** An activation's fade-in and fade-out lengths (V2), seeded per activation. */
   function fadesOf(a) {
     // A companion that shares its partner's whole span moves with it (one envelope).
@@ -1303,7 +1244,6 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb', ho
     activationAt,
     isActive,
     intensityAt,
-    arcAt,
     presenceAt,
     globalAt: (t) => (v2 ? global.at(t) : null),
     highsInRange: global.highsInRange,
