@@ -166,9 +166,15 @@ function Reel({ name, layer, fileSettings, mode, edit }: { name: string; layer: 
 
   const [cur, setCur] = useState(0)
   const [autoNext, setAutoNext] = useState(true)
+  // how a clip is heard: as the layer plays it (its crossfade), a plain cut, or a second of silence at the cut
+  const [hear, setHear] = useState<'plays' | 'cut' | 'gap'>('plays')
+  const GAP = 1
+  const xfOf = (c: Clip) => (hear === 'gap' ? 0.02 : hear === 'cut' ? 0.05 : c.crossfade)
+  // seconds into the clip where `a` reaches the cut (the clip starts BEFORE s and half the crossfade ahead of it)
+  const cutIn = (c: Clip) => c.at - Math.max(0, c.at - BEFORE - xfOf(c) / 2)
   const clip = clips[Math.min(cur, clips.length - 1)] as Clip | undefined
   const preview = usePreview()
-  const keyOf = (c: Clip) => `reel:${name}:${c.id}:${c.at}:${c.from}`
+  const keyOf = (c: Clip) => `reel:${name}:${c.id}:${c.at}:${c.from}:${hear}`
   const loaded = clip && preview.key === keyOf(clip)
 
   const kept = (c: Clip) => {
@@ -179,7 +185,9 @@ function Reel({ name, layer, fileSettings, mode, edit }: { name: string; layer: 
   }
   const play = (c: Clip | undefined) => {
     if (!c) return
-    const q = `a=${encodeURIComponent(c.a)}&at=${c.at}&b=${encodeURIComponent(c.b)}&from=${c.from}&crossfade=${c.crossfade}&before=${BEFORE}&after=${AFTER}`
+    // a gap on a join: the same stage goes on after it, from the split point, so the gap shows just where it falls
+    const [b, from] = hear === 'gap' && c.join ? [c.a, c.at] : [c.b, c.from]
+    const q = `a=${encodeURIComponent(c.a)}&at=${c.at}&b=${encodeURIComponent(b)}&from=${from}&crossfade=${xfOf(c)}&before=${BEFORE}&after=${AFTER}${hear === 'gap' ? `&gap=${GAP}` : ''}`
     void playPreview(`/api/points/join?${q}`, { key: keyOf(c), label: c.join ? `${nameOf(c.a)} → ${nameOf(c.b)} at ${fmt(c.at)}` : `${nameOf(c.a)} looping`, level: null })
   }
   const go = (i: number, andPlay = true) => {
@@ -258,13 +266,24 @@ function Reel({ name, layer, fileSettings, mode, edit }: { name: string; layer: 
     return () => window.removeEventListener('keydown', onKey, true)
   })
   useEffect(() => () => stopPreview(), [])
+  // a new way of hearing it: the clip that was playing plays again that way
+  const wasPlaying = useRef(false)
+  wasPlaying.current = Boolean(loaded && preview.playing)
+  useEffect(() => {
+    if (wasPlaying.current || usePreview.getState().key?.startsWith(`reel:${name}:`)) play(clip)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hear])
 
   if (failed) return <Text c="red" size="sm">Couldn't get suggestions: {failed.message}</Text>
   if (mode === 'joins' && !pairs.length) return <Text c="dimmed" size="sm">This layer has no stages that move from one file to another.</Text>
   if (!clips.length) return <Group gap="xs"><Loader size="xs" /><Text size="sm" c="dimmed">{mode === 'joins' ? 'Finding the bars and section changes…' : 'Finding where each file loops… (a long file takes a little while, once)'}</Text></Group>
 
   const pos = loaded ? preview.pos ?? 0 : 0
-  const dur = loaded ? preview.duration ?? BEFORE + AFTER : BEFORE + AFTER
+  const cut = clip ? cutIn(clip) : BEFORE
+  const gapLen = hear === 'gap' ? GAP : 0
+  const fade = clip && hear === 'plays' ? clip.crossfade : 0
+  const dur = (loaded && preview.duration) || cut + gapLen + AFTER
+  const pct = (t: number) => `${Math.max(0, Math.min(100, (t / dur) * 100))}%`
   const byGroup = clips.reduce<Record<string, { c: Clip; i: number }[]>>((m, c, i) => ((m[c.group] ??= []).push({ c, i }), m), {})
   return (
     <Stack gap="sm">
@@ -288,11 +307,26 @@ function Reel({ name, layer, fileSettings, mode, edit }: { name: string; layer: 
             {kept(clip) && <Badge color="green" variant="light">Kept</Badge>}
             {skipped.has(clip.id) && !kept(clip) && <Badge color="gray" variant="light">Skipped</Badge>}
           </Group>
-          {/* where it is, and the cut */}
-          <div style={{ position: 'relative', height: 8, borderRadius: 4, background: 'var(--mantine-color-dark-6)' }}>
-            <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.min(100, (pos / dur) * 100)}%`, borderRadius: 4, background: 'var(--mantine-color-blue-7)' }} />
-            <div style={{ position: 'absolute', left: `${(BEFORE / dur) * 100}%`, top: -3, bottom: -3, width: 3, background: '#ff922b' }} />
+          <Group gap="xs" wrap="nowrap">
+            <Text size="xs" c="dimmed">Hear it</Text>
+            <SegmentedControl size="xs" value={hear} onChange={(v) => setHear(v as 'plays' | 'cut' | 'gap')} data={[
+              { value: 'plays', label: `As it plays${clip.crossfade > 0.06 ? ` (${clip.crossfade} s fade)` : ''}` },
+              { value: 'cut', label: 'Hard cut' },
+              { value: 'gap', label: `${GAP} s gap at the cut` },
+            ]} />
+          </Group>
+          {/* where it is: before the cut, the cut (orange), the fade or the gap, where the next part starts (green) */}
+          <div style={{ position: 'relative', height: 10, borderRadius: 4, background: 'var(--mantine-color-dark-6)' }}>
+            {fade > 0 && <div style={{ position: 'absolute', left: pct(cut - fade / 2), width: pct(fade), top: 0, bottom: 0, background: 'rgba(255,146,43,0.35)' }} />}
+            {gapLen > 0 && <div style={{ position: 'absolute', left: pct(cut), width: pct(gapLen), top: 0, bottom: 0, background: 'var(--mantine-color-dark-9)' }} />}
+            <div style={{ position: 'absolute', left: 0, top: 3, bottom: 3, width: pct(pos), borderRadius: 2, background: 'var(--mantine-color-blue-6)' }} />
+            <div style={{ position: 'absolute', left: pct(cut), top: -4, bottom: -4, width: 3, marginLeft: -1, background: '#ff922b' }} />
+            {gapLen > 0 && <div style={{ position: 'absolute', left: pct(cut + gapLen), top: -4, bottom: -4, width: 3, marginLeft: -1, background: '#51cf66' }} />}
           </div>
+          <Group justify="space-between">
+            <Text size="xs" c="dimmed">{fmt(pos)} of {fmt(dur)}</Text>
+            <Text size="xs" c="dimmed">{hear === 'gap' ? `ends at ${fmt(cut)}, goes on at ${fmt(cut + gapLen)}${clip.join ? ' (the same stage, from the split)' : ''}` : `cut at ${fmt(cut)}${fade > 0 ? `, fading ${fade} s around it` : ''}`}</Text>
+          </Group>
           <Group gap="xs" wrap="wrap">
             <Button size="xs" color="green" onClick={() => keep(clip)}>{clip.join && kept(clip) ? 'Unkeep' : 'Keep'} <Kbd ml={6} size="xs">K</Kbd></Button>
             <Button size="xs" variant="default" onClick={() => skip(clip)}>Skip <Kbd ml={6} size="xs">X</Kbd></Button>
@@ -309,7 +343,7 @@ function Reel({ name, layer, fileSettings, mode, edit }: { name: string; layer: 
             <Button size="xs" variant="default" disabled={cur >= clips.length - 1} onClick={() => go(cur + 1)}>Next →</Button>
             <Tooltip label="After Keep or Skip, play the next clip"><Switch size="xs" label="Go on" checked={autoNext} onChange={(e) => setAutoNext(e.currentTarget.checked)} /></Tooltip>
           </Group>
-          <Text size="xs" c="dimmed">Space plays and pauses, Enter plays again, ← → move between clips{clip.join ? ', Shift + [ ] moves a beat' : ''}. The orange mark is the cut.</Text>
+          <Text size="xs" c="dimmed">Space plays and pauses, Enter plays again, ← → move between clips{clip.join ? ', Shift + [ ] moves a beat' : ''}. Orange: the cut. Green: where it goes on (with a gap).</Text>
         </Stack>
       )}
 
