@@ -27,6 +27,7 @@ import { compileProject, compileLayer } from '../project/compile.js'
 import { formatJson } from '../project/format.js'
 import { AUDIT_KINDS, KIND_IDS, layerAudits, auditGaps, recordAudit } from '../project/audits.js'
 import { createDirector } from '../director/stateless.js'
+import { beatsOf } from '../utils/beats.js'
 import { createSoundscape, normalizeLayers, directorKeyOf } from '../engine/soundscape.js'
 import { loadAudioFiles, normalizeSets, measurementStore, fileOptions } from '../utils/audio.js'
 import { libraryIndex, indexOfRoot, dropIndex, searchLibrary, libraryFolders, resolveListed, fingerprint, toLibPath, isHidden, HIDDEN_FOLDERS, AUDIO_EXT } from '../utils/library.js'
@@ -35,7 +36,7 @@ import { boxHost, setBoxHost, boxStatus, boxStream, boxRemove, boxYoutube, boxYo
 import { renderChunk } from '../engine/renderChunk.js'
 import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
 import { readFile, unlink } from 'fs/promises'
-import { checkFixes, fixedPath, listenWindow as fixedWindow, loopWindow, seamWindow, parseWav, renderFixed } from '../utils/fixes.js'
+import { checkFixes, fixedPath, listenWindow as fixedWindow, loopWindow, seamWindow, parseWav, renderFixed, wavOf } from '../utils/fixes.js'
 import { resolveFile, shapeOf } from '../utils/fileOptions.js'
 import { ffmpegPath } from '../utils/ffmpeg.js'
 
@@ -1265,6 +1266,84 @@ const api = {
       tail,
       autoCrossfade: autoCrossfade([head, tail], env.duration),
     }
+  },
+  /**
+   * Suggested split points for a file (?path=): its bars and section changes (src/utils/beats.js, cached by
+   * the file's fingerprint) and its quiet stretches (as `enter` / `leave: "quiet"` find them). Seconds in the
+   * file. bpm and confidence say how sure the beat is (above 3 clear, under 2 a guess).
+   */
+  'GET /api/points/suggest': async (q) => {
+    const rel = String(q.path ?? '')
+    const env = await envelopeFor(rel)
+    const s = current()
+    const b = await beatsOf(under(s.audioDir, rel), path.join(DIR, 'cache'))
+    return {
+      duration: b.duration,
+      bpm: b.bpm,
+      confidence: b.confidence,
+      bars: b.bars,
+      sections: b.sections,
+      quiet: quietRegions(env, { thresholdDb: 12, minLength: 1 }).map(([a, e]) => [a, e]),
+    }
+  },
+  /**
+   * Try a join (split points): `before` seconds of file `a` up to `at`, then file `b` from `from` for `after`
+   * seconds, as WAV (with their fixes, before any layer's level). crossfade: seconds both play, centred on
+   * the join (equal power; 0.05 is a cut). Header X-Join: seconds into the WAV where it joins.
+   */
+  'GET /api/points/join': async (q) => {
+    const s = current()
+    const side = async (rel) => {
+      const abs = s.audioDir && rel && under(s.audioDir, rel)
+      if (!abs || !existsSync(abs)) throw httpError(404, `no file ${rel}`)
+      return { abs, env: await envelopeFor(rel), list: s.read.fixes?.[rel] ?? [] }
+    }
+    const A = await side(String(q.a ?? ''))
+    const B = await side(String(q.b ?? ''))
+    const at = Number(q.at)
+    const from = Number(q.from ?? 0)
+    const xf = Math.min(8, Math.max(0.01, Number(q.crossfade ?? 0.05)))
+    const before = Math.min(30, Math.max(1, Number(q.before ?? 6)))
+    const after = Math.min(30, Math.max(1, Number(q.after ?? 8)))
+    if (!(at >= 0 && at <= A.env.duration) || !(from >= 0 && from < B.env.duration)) throw httpError(400, 'at / from: seconds in each file')
+    const whole = (env) => ({ start: 0, end: env.duration, fadeIn: 0, fadeOut: 0, volume: 1 })
+    const a0 = Math.max(0, at - before - xf / 2)
+    const tail = parseWav(await fixedWindow(A.abs, a0, Math.min(A.env.duration, at + xf / 2), A.list, whole(A.env)))
+    const b0 = Math.max(0, from - xf / 2)
+    const head = parseWav(await fixedWindow(B.abs, b0, Math.min(B.env.duration, from + after), B.list, whole(B.env)))
+    if (!tail || !head) throw httpError(500, 'could not render the join')
+    const RATE = 48000
+    // Both at one rate and in stereo (the files may differ).
+    const fit = ({ channels, rate }) => [0, 1].map((c) => {
+      const x = channels[c] ?? channels[0]
+      const n = Math.round((x.length * RATE) / rate)
+      const y = new Float32Array(n)
+      for (let i = 0; i < n; i++) {
+        const p = (i * rate) / RATE
+        const k = Math.floor(p)
+        y[i] = (x[k] ?? 0) + ((x[k + 1] ?? x[k] ?? 0) - (x[k] ?? 0)) * (p - k)
+      }
+      return y
+    })
+    const ta = fit(tail)
+    const hb = fit(head)
+    // The join in the WAV: where file a reaches `at`; b is at `from` there.
+    const join = at - a0
+    const bStart = Math.round((join - (from - b0)) * RATE)
+    const n = Math.max(ta[0].length, bStart + hb[0].length)
+    const x0 = (join - xf / 2) * RATE
+    const len = xf * RATE
+    const out = [0, 1].map((c) => {
+      const y = new Float32Array(n)
+      for (let i = 0; i < n; i++) {
+        const f = Math.max(0, Math.min(1, (i - x0) / len))
+        const va = ta[c][i] ?? 0
+        const vb = i >= bStart ? hb[c][i - bStart] ?? 0 : 0
+        y[i] = va * Math.cos((f * Math.PI) / 2) + vb * Math.sin((f * Math.PI) / 2)
+      }
+      return y
+    })
+    return { binary: wavOf(out, RATE), type: 'audio/wav', headers: { 'X-Join': String(Math.round(join * 1000) / 1000) } }
   },
   /**
    * "Listen to the seam": the 4 s around a file's loop join (end → start), as

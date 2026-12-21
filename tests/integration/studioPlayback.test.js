@@ -95,3 +95,25 @@ describe('studio server: a stems layer with stages, alone', () => {
     expect(seq.indexOf('b')).toBe(seq.lastIndexOf('a') + 1)
   }, 60_000)
 })
+
+describe('studio server: split points', () => {
+  const file = 'mus/117. Leviathan Stage 01.mp3'
+  test('suggestions: bars in order on the beat grid, section changes on bar lines, quiet stretches', async () => {
+    const r = await studio.get('/api/points/suggest?path=' + encodeURIComponent(file))
+    expect(r.status).toBe(200)
+    const { bars, sections, quiet, bpm, duration } = r.data
+    expect(duration).toBeGreaterThan(50)
+    expect(bpm).toBeGreaterThan(50)
+    expect(bars.length).toBeGreaterThan(10)
+    for (let i = 1; i < bars.length; i++) expect(bars[i]).toBeGreaterThan(bars[i - 1])
+    for (const s of sections) expect(bars).toContain(s)
+    expect(Array.isArray(quiet)).toBe(true)
+  }, 120_000)
+
+  test('a join: a WAV with the join where file a reaches its point', async () => {
+    const q = `a=${encodeURIComponent(file)}&at=20&b=${encodeURIComponent('mus/118. Leviathan Stage 02.mp3')}&from=0&crossfade=0.5&before=4&after=3`
+    const r = await studio.get('/api/points/join?' + q)
+    expect(r.status).toBe(200)
+    expect(r.headers.get('X-Join')).toBe('4.25')
+  }, 120_000)
+})
