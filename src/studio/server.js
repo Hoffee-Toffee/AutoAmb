@@ -28,6 +28,7 @@ import { formatJson } from '../project/format.js'
 import { AUDIT_KINDS, KIND_IDS, layerAudits, auditGaps, recordAudit } from '../project/audits.js'
 import { createDirector } from '../director/stateless.js'
 import { beatsOf } from '../utils/beats.js'
+import { findLoop } from '../utils/autoloop.js'
 import { createSoundscape, normalizeLayers, directorKeyOf } from '../engine/soundscape.js'
 import { loadAudioFiles, normalizeSets, measurementStore, fileOptions } from '../utils/audio.js'
 import { libraryIndex, indexOfRoot, dropIndex, searchLibrary, libraryFolders, resolveListed, fingerprint, toLibPath, isHidden, HIDDEN_FOLDERS, AUDIO_EXT } from '../utils/library.js'
@@ -36,7 +37,7 @@ import { boxHost, setBoxHost, boxStatus, boxStream, boxRemove, boxYoutube, boxYo
 import { renderChunk } from '../engine/renderChunk.js'
 import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
 import { readFile, unlink } from 'fs/promises'
-import { checkFixes, fixedPath, listenWindow as fixedWindow, loopWindow, seamWindow, parseWav, renderFixed, wavOf } from '../utils/fixes.js'
+import { checkFixes, decode, fixedPath, listenWindow as fixedWindow, loopWindow, seamWindow, parseWav, renderFixed, wavOf } from '../utils/fixes.js'
 import { resolveFile, shapeOf } from '../utils/fileOptions.js'
 import { ffmpegPath } from '../utils/ffmpeg.js'
 
@@ -76,6 +77,52 @@ function under(root, rel) {
 
 // ── project state (rebuilt whenever the files change) ──
 let state = null
+const LOOPS_VERSION = 1
+const loopMemo = new Map()
+async function loopSuggestions(paths, overlap, bed) {
+  const s = current()
+  const rels = paths.split('|').filter(Boolean)
+  if (!rels.length) throw httpError(400, 'paths: a file, or stems joined by |')
+  const abs = rels.map((rel) => {
+    const a = s.audioDir && under(s.audioDir, rel)
+    if (!a || !existsSync(a)) throw httpError(404, `no file ${rel}`)
+    return a
+  })
+  const ov = Math.min(8, Math.max(0.01, Number.isFinite(overlap) ? overlap : 0.05))
+  const ids = await Promise.all(abs.map((a) => fingerprint(a, statSync(a).size)))
+  const key = createHash('sha1').update(JSON.stringify([LOOPS_VERSION, ids, ov, bed])).digest('hex').slice(0, 20)
+  if (loopMemo.has(key)) return loopMemo.get(key)
+  const store = path.join(DIR, 'cache', 'loops', `${key}.json`)
+  if (existsSync(store)) {
+    const kept = JSON.parse(readFileSync(store, 'utf8'))
+    loopMemo.set(key, kept)
+    return kept
+  }
+  const decoded = []
+  for (const a of abs) decoded.push(await decode(a))
+  const rate = decoded[0].rate
+  let channels = decoded[0].channels
+  if (decoded.length > 1) {
+    if (decoded.some((d) => d.rate !== rate)) throw httpError(400, 'stems at different sample rates')
+    const n = Math.min(...decoded.map((d) => d.channels[0].length))
+    const mix = new Float32Array(n)
+    for (const d of decoded) for (const c of d.channels) for (let i = 0; i < n; i++) mix[i] += c[i] / d.channels.length
+    channels = [mix]
+  }
+  const how = bed ? { smooth: 1.5, tolerance: 0.03, maxJump: 1.5 } : {}
+  const loop = findLoop(channels, rate, { overlap: ov, ...how, count: 6 })
+  const r3 = (x) => Math.round(x * 1000) / 1000
+  const out = {
+    duration: r3(channels[0].length / rate),
+    overlap: ov,
+    loops: loop ? [loop, ...(loop.others ?? [])].map((l) => ({ start: r3(l.start), end: r3(l.end), period: r3(l.period), score: r3(l.score), corr: r3(l.corr), jump: Math.round(l.jump * 10) / 10 })) : [],
+  }
+  mkdirSync(path.dirname(store), { recursive: true })
+  writeFileSync(store, JSON.stringify(out))
+  loopMemo.set(key, out)
+  return out
+}
+
 function current() {
   const read = readProject(DIR)
   const key = createHash('sha1').update(JSON.stringify([read.project, read.tags, read.layers, read.fileIds, read.fixes, read.fileSettings])).digest('hex')
@@ -1272,6 +1319,13 @@ const api = {
    * the file's fingerprint) and its quiet stretches (as `enter` / `leave: "quiet"` find them). Seconds in the
    * file. bpm and confidence say how sure the beat is (above 3 clear, under 2 a guess).
    */
+  /**
+   * Where a file loops best (src/utils/autoloop.js): the best few loops, each as the part that plays (start / end,
+   * seconds in the file) with how alike its join is (score 0–1) and its step in level (dB). paths: a file, or a
+   * layer's stems joined by "|" (one loop for all, found on their mix); overlap: the layer's crossfade; bed=1:
+   * compared by texture, as a bed loops. Cached by the files' fingerprints in the project's cache/loops.
+   */
+  'GET /api/loops/suggest': async (q) => loopSuggestions(String(q.paths ?? ''), Number(q.overlap ?? 0.05), q.bed === '1'),
   'GET /api/points/suggest': async (q) => {
     const rel = String(q.path ?? '')
     const env = await envelopeFor(rel)

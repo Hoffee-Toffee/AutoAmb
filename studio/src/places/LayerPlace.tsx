@@ -14,6 +14,7 @@ import { ResponseView } from './ResponseView'
 import { Inspector } from './Inspector'
 import { SetInspector, membersOfDef } from './SetInspector'
 import { FileEditor } from '../drawers/FileEditor'
+import { SuggestReel } from '../drawers/SuggestReel'
 import { useFileInfo } from '../model/library'
 import { useNav } from '../state/nav'
 import { AddPairDialog, BedTiersEditor, StemLevelsEditor } from './KindEditors'
@@ -61,6 +62,7 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
   const fileNow = fileListed ? fileInfo.data?.[fileListed]?.movedTo ?? fileListed : null
   const [tab, setTab] = useState<string | null>('inspector')
   const [pairOpen, setPairOpen] = useState(false)
+  const [reelOpen, setReelOpen] = useState(false)
   // Dragging a set chip onto another moves it to that place (in-turn layers start with the first set).
   const [dragging, setDragging] = useState<string | null>(null)
   const [dropAt, setDropAt] = useState<number | null>(null)
@@ -117,6 +119,10 @@ export function LayerPlace({ name, onSelect, onListen, onSaved }: { name: string
           <Light json={layer as { status?: unknown }} dirty={isDirty} size={11} />
           <AuditDots name={name} onOpen={() => setTab('audits')} />
           <div style={{ flex: 1 }} />
+          <Tooltip label="Hear suggested joins between stages, and loops, one after another; keep the good ones">
+            <Button size="xs" variant="light" onClick={() => setReelOpen(true)}>Try joins and loops</Button>
+          </Tooltip>
+          <SuggestReel name={name} opened={reelOpen} onClose={() => setReelOpen(false)} />
           <Tooltip label={lastStep ? `Undo: ${lastStep.label}` : 'Nothing to undo'}>
             <Button size="xs" variant="default" disabled={!lastStep} onClick={() => go(lastStep, undo)}>Undo</Button>
           </Tooltip>

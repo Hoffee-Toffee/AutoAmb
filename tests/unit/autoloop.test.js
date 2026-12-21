@@ -67,6 +67,21 @@ describe('auto-loop', () => {
     expect(loop.end - loop.start).toBeCloseTo(loop.period + 0.1, 3)
   })
 
+  test('count: the best loop first, then others that differ', () => {
+    const { x } = pattern(26, { seed: 7 })
+    const one = findLoop([x], RATE, { overlap: 0.05 })
+    const many = findLoop([x], RATE, { overlap: 0.05, count: 4 })
+    expect(many.start).toBeCloseTo(one.start, 6)
+    expect(many.end).toBeCloseTo(one.end, 6)
+    expect(many.others.length).toBeGreaterThan(0)
+    expect(many.others.length).toBeLessThanOrEqual(3)
+    const all = [many, ...many.others]
+    for (let i = 0; i < all.length; i++)
+      for (let j = 0; j < i; j++) expect(Math.abs(all[i].period - all[j].period) >= 1.4 || Math.abs(all[i].start - all[j].start) >= 1.4).toBe(true)
+    for (const l of many.others) expect(l.end - l.start).toBeCloseTo(l.period + 0.05, 3)
+    expect(one.others).toBeUndefined()
+  })
+
   test('too short a file for the window: no loop', () => {
     const { x } = pattern(3)
     expect(findLoop([x], RATE)).toBeNull()

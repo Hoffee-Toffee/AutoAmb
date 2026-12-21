@@ -220,10 +220,11 @@ function alignJoin(x, a, b, rate, maxShift = 0.12, span = 0.25) {
  * @param {number} [o.tolerance] how much lower a longer loop may score and still win (default 0.003)
  * @param {number} [o.maxJump]   largest level step at the join (dB) a loop may have (default none)
  * @param {{start: number, end: number}} [o.current] trims in use (s in the file): scored the same way, as `current`
+ * @param {number} [o.count]    how many loops to give: past the first, the next best that differ (by 1.5 s or more), as `others`
  * @returns {{ start: number, end: number, period: number, score: number, corr: number, jump: number, duration: number, current?: { score: number, corr: number, jump: number } } | null}
  *   start / end: seconds in the file (trimStart = start, trimEnd = duration − end); null if the file is too short
  */
-export function findLoop(channels, rate, { overlap = 0.05, minLoop = null, window = 3, smooth = 0, tolerance = 0.003, maxJump = Infinity, current = null } = {}) {
+export function findLoop(channels, rate, { overlap = 0.05, minLoop = null, window = 3, smooth = 0, tolerance = 0.003, maxJump = Infinity, current = null, count = 1 } = {}) {
   const duration = channels[0].length / rate
   const { x, rate: r } = monoDown(channels, rate)
   const feat = features(x, r)
@@ -297,20 +298,35 @@ export function findLoop(channels, rate, { overlap = 0.05, minLoop = null, windo
   }
   // To samples, then line the join up on the waveform (full rate, mono).
   const k = rate / r
-  const a = Math.round(pick.t * HOP * k)
-  const b0 = Math.round((pick.t + pick.P) * HOP * k)
-  const { d, corr } = alignJoin(mono(), a, b0, rate)
-  const b = b0 + d
   const O = Math.round(overlap * rate)
-  let start = a
-  let end = b + O
   const n = channels[0].length
-  if (end > n) {
-    start -= end - n
-    end = n
+  const refine = (c) => {
+    const a = Math.round(c.t * HOP * k)
+    const b0 = Math.round((c.t + c.P) * HOP * k)
+    const { d, corr } = alignJoin(mono(), a, b0, rate)
+    const b = b0 + d
+    let start = a
+    let end = b + O
+    if (end > n) {
+      start -= end - n
+      end = n
+    }
+    if (start < 0) return null
+    return { start: start / rate, end: end / rate, period: (b - a) / rate, score: Math.max(0, Math.min(1, c.score)), corr, jump: jumpOf(c.t, c.P), duration }
   }
-  if (start < 0) return null
-  const out = { start: start / rate, end: end / rate, period: (b - a) / rate, score: Math.max(0, Math.min(1, pick.score)), corr, jump: jumpOf(pick.t, pick.P), duration }
+  const out = refine(pick)
+  if (!out) return null
   if (now) out.current = now
+  if (count > 1) {
+    // the next best that are other loops (a period or a start 1.5 s or more away from each one kept)
+    const apart = Math.round(1.5 / seconds)
+    const chosen = [pick]
+    for (const c of [...pool].sort((x, y) => y.score - x.score)) {
+      if (chosen.length >= count) break
+      if (chosen.some((o) => Math.abs(o.P - c.P) < apart && Math.abs(o.t - c.t) < apart)) continue
+      chosen.push(c)
+    }
+    out.others = chosen.slice(1).map(refine).filter(Boolean)
+  }
   return out
 }
