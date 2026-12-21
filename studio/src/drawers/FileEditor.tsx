@@ -11,7 +11,7 @@ import { api } from '../api'
 import { nameOf } from '../model/library'
 import { useDraft } from '../state/draft'
 import { create } from 'zustand'
-import { playPreview, seekPreview, stopPreview, usePreview } from '../transport/preview'
+import { playPreview, seekPreview, stopPreview, togglePreview, usePreview } from '../transport/preview'
 import { resolveFile, SOURCE_LABEL } from '@engine/utils/fileOptions.js'
 import type { SetsLayer } from '../model/sets'
 
@@ -86,7 +86,7 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, rest, height, shap
   fixes: Fix[]
   sel: [number, number] | null
   pos: number | null
-  /** Where playing last got to (stays when it stops): drawn dashed while nothing plays. */
+  /** The start marker: where play starts and stop goes back to (green). */
   rest?: number | null
   height: number
   shape?: Shape | null
@@ -385,15 +385,21 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, rest, height, shap
       g.lineTo(x(pos), height)
       g.stroke()
       g.lineWidth = 1
-    } else if (pos == null && rest != null && rest >= from && rest <= to) {
-      g.strokeStyle = 'rgba(255,255,255,0.75)'
+    }
+    if (rest != null && rest >= from && rest <= to) {
+      g.strokeStyle = '#51cf66'
       g.lineWidth = 2
-      g.setLineDash([4, 4])
       g.beginPath()
       g.moveTo(x(rest), 0)
       g.lineTo(x(rest), height)
       g.stroke()
-      g.setLineDash([])
+      g.fillStyle = '#51cf66'
+      g.beginPath()
+      g.moveTo(x(rest), height - 12)
+      g.lineTo(x(rest) + 10, height - 6)
+      g.lineTo(x(rest), height)
+      g.closePath()
+      g.fill()
       g.lineWidth = 1
     }
   }, [data, base, scale, from, to, fixes, sel, pos, rest, w, height, shape, join, points, picked, hints, hover, onShape, onPoint])
@@ -519,7 +525,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   const [pendingPoints, setPendingPoints] = useState<number[] | null>(null)
   const [showHints, setShowHints] = useState(false)
   const [snap, setSnap] = useState(true)
-  // where playing last got to: stays when it stops, so a point can go there
+  // the start marker: a click puts it, play starts there, stop goes back to it
   const [cursor, setCursor] = useState<number | null>(null)
   const hearTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hints = useQuery({ queryKey: ['point-hints', path], enabled: Boolean(path && showHints), queryFn: () => api<Hints>(`/api/points/suggest?path=${encodeURIComponent(path!)}`), staleTime: Infinity })
@@ -661,10 +667,9 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     return Number(parts[1]) + p
   }
   const pos = fileAt(playing, preview.pos)
-  useEffect(() => {
-    if (pos != null) setCursor(r3(pos))
-  }, [pos])
   useEffect(() => setCursor(null), [path])
+  // loaded but not sounding
+  const paused = Boolean(playing) && !preview.playing
   // in a set it plays at the set's level, which already holds the file's level as saved / in the draft: only the
   // unsaved difference goes in the shape
   const levelOwn = context ? setOwnDraft.volume ?? draftPlay?.volume ?? 1 : 1
@@ -672,7 +677,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   const listenLevel = context ? { layer: context.layer, set: context.set, file: path! } : null
   const shapeParam = () => (shape ? `&shape=${encodeURIComponent(JSON.stringify({ start: r3(shape.a), end: r3(shape.b), fadeIn: r3(shape.fin), fadeOut: r3(shape.fout), volume: Number(shapeGain.toPrecision(4)) }))}` : '')
   const fixesParam = () => (fixes.length ? `&fixes=${encodeURIComponent(JSON.stringify(fixes))}` : '')
-  const listen = (a: number, b: number, mode: Mode) => {
+  const listen = (a: number, b: number, mode: Mode, restart = false) => {
     if (!path) return
     if (mode === 'as' && loop && shape) return listenLoop(a)
     if (mode === 'as' && shape) {
@@ -682,7 +687,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
       if (b - a < 0.05) [a, b] = [r3(shape.a), r3(Math.min(shape.b, shape.a + 30))]
     }
     const k = `${key}|${a}|${mode}`
-    if (playing === k) return stopPreview()
+    if (playing === k && !restart) return stopPreview()
     const q = `path=${encodeURIComponent(path)}&from=${a}&to=${b}${mode === 'as' ? fixesParam() + shapeParam() : ''}`
     void playPreview(`/api/fixes/listen?${q}`, { key: k, label: `${nameOf(path)} (${mode === 'as' ? (context ? `as it plays in ${context.set}` : 'as it plays') : 'original'})`, level: mode === 'as' ? listenLevel : null })
   }
@@ -730,9 +735,15 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantPlay, path, Boolean(shape), ends.data])
   const listenSel = () => {
+    if (!sel && cursor != null) return listen(r3(cursor), r3(Math.min(dur, cursor + 600)), listenAs, true)
     if (listenAs === 'as' && loop) return listenLoop()
     const [a, b] = sel ?? (listenAs === 'as' && shape && !view ? [shape.a, Math.min(shape.b, shape.a + 30)] : [from, Math.min(to, from + 30)])
     listen(r3(Math.max(0, a - (sel ? 0.5 : 0))), r3(Math.min(dur, b + (sel ? 0.5 : 0))), listenAs)
+  }
+  // ▶ / ⏸: pause holds where it is, play again goes on from there; ■ stops (back to the start marker)
+  const playPause = () => {
+    if (playing) return togglePreview()
+    listenSel()
   }
   const zoom = (at: number, f: number) => {
     if (!dur) return
@@ -858,8 +869,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
       const picked = joinPoint != null && points[joinPoint] != null
       if (e.key === ' ') {
         e.preventDefault()
-        if (playing) stopPreview()
-        else listenSel()
+        playPause()
       } else if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && here != null) {
         e.preventDefault()
         addPoint(here)
@@ -902,7 +912,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
         </Group>
       }>
       <Stack gap="xs">
-        <Text size="xs" c="dimmed">Drag on the wave to select, click to play from there. Scroll or pinch to zoom, swipe or Shift + scroll to move. White edges trim, yellow squares fade, the yellow dot sets the level{loop ? ', the violet square the overlap' : ''}. The file itself never changes.</Text>
+        <Text size="xs" c="dimmed">Click the wave to put the green start marker, drag to select. Space plays from the marker and pauses; ■ goes back to it. Scroll or pinch to zoom, swipe or Shift + scroll to move. White edges trim, yellow squares fade, the yellow dot sets the level{loop ? ', the violet square the overlap' : ''}. The file itself never changes.</Text>
 
         <Wave data={overviewShown} base={whole.data} scale={scale} from={0} to={dur || 1} fixes={fixes} sel={view} pos={pos} height={36} shape={showShape}
           onSeek={(t) => { const span = to - from; if (view) setView([r3(Math.max(0, Math.min(dur - span, t - span / 2))), r3(Math.min(dur, Math.max(span, t + span / 2)))]) }} />
@@ -910,13 +920,16 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
           join={loop && showShape ? r3(showShape.b - Math.min(joinOverlap, (showShape.b - showShape.a) / 2)) : null}
           points={points} picked={joinPoint} hints={showHints ? hints.data ?? null : null} onPoint={onPoint} onPointEnd={onPointEnd} onPointRemove={removePoint} onPointPick={setJoinPoint} onPointAdd={addPoint}
           onShape={listenAs === 'as' ? onShape : undefined} onShapeEnd={onShapeEnd}
-          onSelect={setSel} onZoom={zoom} onPan={pan} onSeek={(t) => listen(r3(t), r3(Math.min(dur, t + 600)), listenAs)} />
+          onSelect={setSel} onZoom={zoom} onPan={pan} onSeek={(t) => { setCursor(r3(t)); if (playing && preview.playing) listen(r3(t), r3(Math.min(dur, t + 600)), listenAs, true); else if (playing) stopPreview() }} />
         {view && dur > 0 && <ViewBar dur={dur} from={from} to={to} onMove={(a) => setView([r3(a), r3(a + (to - from))])} />}
 
         {/* playing, and what is shown */}
         <Group gap="sm" wrap="nowrap">
-          <Tooltip label="Play the selection, or the part from the start (Space)">
-            <ActionIcon size="lg" variant="filled" color={playing ? 'red' : undefined} aria-label={playing ? 'Stop' : 'Play'} onClick={() => (playing ? stopPreview() : listenSel())}>{playing ? '■' : '▶'}</ActionIcon>
+          <Tooltip label={playing && !paused ? 'Pause (Space)' : paused ? 'Go on (Space)' : 'Play from the green marker, or the selection (Space)'}>
+            <ActionIcon size="lg" variant="filled" aria-label={playing && !paused ? 'Pause' : 'Play'} onClick={playPause}>{playing && !paused ? '⏸' : '▶'}</ActionIcon>
+          </Tooltip>
+          <Tooltip label="Stop, back to the green marker">
+            <ActionIcon size="lg" variant="default" aria-label="Stop" disabled={!playing} onClick={() => stopPreview()}>■</ActionIcon>
           </Tooltip>
           <SegmentedControl size="xs" value={listenAs} onChange={(v) => setListenAs(v as Mode)} data={[{ value: 'as', label: 'As it plays' }, { value: 'original', label: 'Original' }]} />
           <Tooltip label="Play the part over and over, as a looping layer does: each repeat starts before the last one ends (the overlap)">
@@ -982,14 +995,14 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
               <Tooltip label="New and moved points land on the nearest bar line (within half a second)">
                 <Switch size="xs" label="Snap to bars" checked={snap} disabled={!showHints} onChange={(e) => setSnap(e.currentTarget.checked)} />
               </Tooltip>
-              <Tooltip label="Add a point where it is playing, or where it stopped (M)">
+              <Tooltip label="Add a point where it is playing or paused, else at the green marker (M)">
                 <Button size="compact-xs" variant="light" disabled={here == null} onClick={() => here != null && addPoint(here)}>Mark here (M)</Button>
               </Tooltip>
               <Button size="compact-xs" variant="default" disabled={!hints.data?.sections.length || !showHints} onClick={() => setPoints([...points, ...(hints.data?.sections ?? [])], 'split points')}>Add section changes</Button>
               <Button size="compact-xs" variant="subtle" color="red" disabled={!points.length} onClick={() => setPoints([], 'split points')}>Clear</Button>
             </Group>
           </Group>
-          <Text size="xs" c="dimmed" mb={4}>Play it and press M at the spot. Click a point to pick it, then ← → move it (Shift: a beat, Alt: a hair) and you hear up to it. Drag a line to move it; double-click the wave to add one, a line to remove it.</Text>
+          <Text size="xs" c="dimmed" mb={4}>Play it and press M at the spot (it keeps playing). Click a point to pick it, then ← → move it (Shift: a beat, Alt: a hair) and you hear up to it. Drag a line to move it; double-click the wave to add one, a line to remove it.</Text>
           {showHints && hints.data && (
             <Text size="xs" c="dimmed" mb={4}>
               {hints.data.bpm ? `About ${Math.round(hints.data.bpm)} beats a minute, ${hints.data.confidence >= 3 ? 'a clear beat' : hints.data.confidence >= 2 ? 'a fairly clear beat' : 'a guess (no clear beat)'}.` : 'No beat found.'}
