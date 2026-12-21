@@ -77,7 +77,7 @@ function clean(p: Play): Play {
  * A canvas waveform of [from, to]: the sound as it plays (`data`, through `shape`), the file as it is faint behind
  * (`base`), fixes and the selection. With `onShape`: the trim edges, fade squares and level dot can be dragged.
  */
-function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, join, points, hints, onPoint, onPointEnd, onPointRemove, onShape, onShapeEnd, onSelect, onZoom, onPan, onSeek }: {
+function Wave({ data, base, scale, from, to, fixes, sel, pos, rest, height, shape, join, points, picked, hints, onPoint, onPointEnd, onPointRemove, onPointPick, onPointAdd, onShape, onShapeEnd, onSelect, onZoom, onPan, onSeek }: {
   data?: Range
   base?: Range
   scale: number
@@ -86,12 +86,18 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
   fixes: Fix[]
   sel: [number, number] | null
   pos: number | null
+  /** Where playing last got to (stays when it stops): drawn dashed while nothing plays. */
+  rest?: number | null
   height: number
   shape?: Shape | null
   /** Looping: where the next repeat starts (drawn violet to the end, its top handle dragged). */
   join?: number | null
-  /** Split points (orange, dragged by their foot; a double click removes one) and the suggestions under them. */
+  /** Split points (orange, dragged anywhere along the line; a double click removes one, a double click elsewhere adds one) and the suggestions under them. */
   points?: number[]
+  /** The picked point (yellow). */
+  picked?: number | null
+  onPointPick?: (i: number) => void
+  onPointAdd?: (t: number) => void
   hints?: Hints | null
   onPoint?: (i: number, t: number) => void
   onPointEnd?: () => void
@@ -134,6 +140,8 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
   const grab = useRef<Grab | null>(null)
   // the split point under the pointer, or being dragged
   const pointAt = useRef(-1)
+  // where a point drag started (px): a click without moving only picks it
+  const pointFrom = useRef<number | null>(null)
   const [hover, setHover] = useState<Grab | null>(null)
   const [w, setW] = useState(1000)
   useEffect(() => {
@@ -150,7 +158,14 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
     const r = ref.current!.getBoundingClientRect()
     return { px: e.clientX - r.left, py: e.clientY - r.top, t: from + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (to - from), level: Math.max(0, Math.min(2, 2 * (1 - (e.clientY - r.top - 2) / (height - 4)))) }
   }
-  const nearPoint = (px: number, py: number) => (points && onPoint && py >= height - 18 ? points.findIndex((p) => Math.abs(px - x(p)) <= 6) : -1)
+  const nearPoint = (px: number, _py: number) => {
+    if (!points || !onPoint) return -1
+    let best = -1
+    points.forEach((p, i) => {
+      if (Math.abs(px - x(p)) <= 8 && (best < 0 || Math.abs(px - x(p)) < Math.abs(px - x(points[best])))) best = i
+    })
+    return best
+  }
   const hit = (px: number, py: number): Grab | null => {
     const p = nearPoint(px, py)
     if (p >= 0) {
@@ -326,24 +341,39 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
       g.globalAlpha = 1
     }
     if (points?.length) {
+      g.font = 'bold 11px sans-serif'
       points.forEach((p, i) => {
         if (p < from || p > to) return
         const on = hover === 'point' && pointAt.current === i
-        g.strokeStyle = '#ff922b'
-        g.lineWidth = on ? 3 : 2
+        const c = picked === i ? '#ffd43b' : '#ff922b'
+        const px = x(p)
+        // a dark edge so the line shows over a loud wave
+        g.strokeStyle = 'rgba(0,0,0,0.7)'
+        g.lineWidth = on || picked === i ? 6 : 5
         g.beginPath()
-        g.moveTo(x(p), 0)
-        g.lineTo(x(p), height)
+        g.moveTo(px, 0)
+        g.lineTo(px, height)
         g.stroke()
-        if (onPoint) {
-          g.fillStyle = '#ff922b'
-          g.beginPath()
-          g.moveTo(x(p), height - 16)
-          g.lineTo(x(p) - 7, height)
-          g.lineTo(x(p) + 7, height)
-          g.closePath()
-          g.fill()
-        }
+        g.strokeStyle = c
+        g.lineWidth = on || picked === i ? 4 : 3
+        g.beginPath()
+        g.moveTo(px, 0)
+        g.lineTo(px, height)
+        g.stroke()
+        // a numbered tag at the top, a foot at the bottom
+        const label = String(i + 1)
+        const tw = Math.max(16, g.measureText(label).width + 8)
+        g.fillStyle = c
+        g.fillRect(px - tw / 2, 0, tw, 16)
+        g.fillStyle = '#1a1b1e'
+        g.fillText(label, px - g.measureText(label).width / 2, 12)
+        g.fillStyle = c
+        g.beginPath()
+        g.moveTo(px, height - 14)
+        g.lineTo(px - 8, height)
+        g.lineTo(px + 8, height)
+        g.closePath()
+        g.fill()
       })
       g.lineWidth = 1
     }
@@ -355,8 +385,18 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
       g.lineTo(x(pos), height)
       g.stroke()
       g.lineWidth = 1
+    } else if (pos == null && rest != null && rest >= from && rest <= to) {
+      g.strokeStyle = 'rgba(255,255,255,0.75)'
+      g.lineWidth = 2
+      g.setLineDash([4, 4])
+      g.beginPath()
+      g.moveTo(x(rest), 0)
+      g.lineTo(x(rest), height)
+      g.stroke()
+      g.setLineDash([])
+      g.lineWidth = 1
     }
-  }, [data, base, scale, from, to, fixes, sel, pos, w, height, shape, join, points, hints, hover, onShape, onPoint])
+  }, [data, base, scale, from, to, fixes, sel, pos, rest, w, height, shape, join, points, picked, hints, hover, onShape, onPoint])
   const cursor = hover === 'gain' ? 'ns-resize' : hover ? 'ew-resize' : onSelect ? 'crosshair' : 'pointer'
   return (
     <canvas
@@ -368,6 +408,10 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
         e.currentTarget.setPointerCapture(e.pointerId)
         if (k) {
           grab.current = k
+          if (k === 'point') {
+            pointFrom.current = px
+            onPointPick?.(pointAt.current)
+          }
           return
         }
         if (!onSelect) return onSeek?.(t)
@@ -375,13 +419,18 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
         onSelect(null)
       }}
       onDoubleClick={(e) => {
-        const { px, py } = local(e)
+        const { px, py, t } = local(e)
         const p = nearPoint(px, py)
         if (p >= 0) onPointRemove?.(p)
+        else if (onPointAdd && !hit(px, py)) onPointAdd(t)
       }}
       onPointerMove={(e) => {
         const { px, py, t, level } = local(e)
-        if (grab.current === 'point') return onPoint?.(pointAt.current, Math.max(0, Math.min(to, t)))
+        if (grab.current === 'point') {
+          if (pointFrom.current != null && Math.abs(px - pointFrom.current) < 3) return
+          pointFrom.current = null
+          return onPoint?.(pointAt.current, Math.max(0, Math.min(to, t)))
+        }
         if (grab.current) return onShape?.(grab.current, t, level)
         // no selecting here (the overview): dragging moves the view along
         if (!onSelect && e.buttons & 1) return onSeek?.(t)
@@ -396,6 +445,7 @@ function Wave({ data, base, scale, from, to, fixes, sel, pos, height, shape, joi
       onPointerUp={(e) => {
         if (grab.current === 'point') {
           grab.current = null
+          pointFrom.current = null
           onPointEnd?.()
           return
         }
@@ -469,6 +519,9 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
   const [pendingPoints, setPendingPoints] = useState<number[] | null>(null)
   const [showHints, setShowHints] = useState(false)
   const [snap, setSnap] = useState(true)
+  // where playing last got to: stays when it stops, so a point can go there
+  const [cursor, setCursor] = useState<number | null>(null)
+  const hearTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hints = useQuery({ queryKey: ['point-hints', path], enabled: Boolean(path && showHints), queryFn: () => api<Hints>(`/api/points/suggest?path=${encodeURIComponent(path!)}`), staleTime: Infinity })
   const allFileSettings = useDraft((s) => (s.draft['fileSettings.json'] ?? null) as Record<string, Play> | null)
   // trying a join: from one of this file's points into another file (or this one)
@@ -608,6 +661,10 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     return Number(parts[1]) + p
   }
   const pos = fileAt(playing, preview.pos)
+  useEffect(() => {
+    if (pos != null) setCursor(r3(pos))
+  }, [pos])
+  useEffect(() => setCursor(null), [path])
   // in a set it plays at the set's level, which already holds the file's level as saved / in the draft: only the
   // unsaved difference goes in the shape
   const levelOwn = context ? setOwnDraft.volume ?? draftPlay?.volume ?? 1 : 1
@@ -718,14 +775,48 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     const near = bars.reduce((m, b) => (Math.abs(b - t) < Math.abs(m - t) ? b : m), bars[0])
     return Math.abs(near - t) <= 0.5 ? near : r3(t)
   }
-  const setPoints = (ps: number[], what: string) => putFile({ points: ps.length ? ps : undefined }, what)
-  const addPoint = (t: number) => setPoints([...points, snapTo(t)], 'split point')
+  // saved sorted; `keep`: the point to stay picked once sorted
+  const setPoints = (ps: number[], what: string, keep?: number) => {
+    const sorted = [...new Set(ps.map(r3))].sort((a, b) => a - b)
+    putFile({ points: sorted.length ? sorted : undefined }, what)
+    setJoinPoint(keep != null && sorted.includes(r3(keep)) ? sorted.indexOf(r3(keep)) : null)
+  }
+  const addPoint = (t: number) => {
+    const p = snapTo(t)
+    setPoints([...points, p], 'split point', p)
+  }
   const onPoint = (i: number, t: number) => setPendingPoints(points.map((p, k) => (k === i ? snapTo(t) : p)))
   const onPointEnd = () => {
-    if (pendingPoints) setPoints(pendingPoints, 'split point')
+    if (pendingPoints && joinPoint != null) {
+      const p = pendingPoints[joinPoint]
+      setPoints(pendingPoints, 'split point', p)
+      hearUpTo(p)
+    }
     setPendingPoints(null)
   }
   const removePoint = (i: number) => setPoints(points.filter((_, k) => k !== i), 'split point')
+  // hearing a point: the 3 s up to it (where it cuts off), or the 3 s from it
+  const hearUpTo = (p: number) => listen(r3(Math.max(0, p - 3)), r3(p), 'original')
+  const hearFrom = (p: number) => listen(r3(p), r3(Math.min(dur, p + 3)), 'original')
+  const pick = (i: number) => {
+    setJoinPoint(i)
+    const p = points[i]
+    if (view && p != null && (p < from || p > to)) {
+      const span = to - from
+      const a = Math.max(0, Math.min(dur - span, p - span / 2))
+      setView([r3(a), r3(a + span)])
+    }
+  }
+  // ← →: move the picked point a little, then hear up to it (once the keys stop)
+  const beat = hints.data?.bpm ? 60 / hints.data.bpm : 0.5
+  const nudge = (dt: number) => {
+    if (joinPoint == null || points[joinPoint] == null) return
+    const p = r3(Math.max(0, Math.min(dur, points[joinPoint] + dt)))
+    setPoints(points.map((q, k) => (k === joinPoint ? p : q)), 'split point', p)
+    if (hearTimer.current) clearTimeout(hearTimer.current)
+    hearTimer.current = setTimeout(() => hearUpTo(p), 350)
+  }
+  const here = pos ?? cursor
   // the other files of the layer it was opened from (and itself), to try a join into
   const joinChoices = useMemo(() => {
     const all = Object.values(context?.layerJson.sets ?? {}).flatMap((s) => (s as { files?: string[] }).files ?? [])
@@ -764,13 +855,31 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
     if (!path) return
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return
+      const picked = joinPoint != null && points[joinPoint] != null
       if (e.key === ' ') {
         e.preventDefault()
         if (playing) stopPreview()
         else listenSel()
+      } else if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && here != null) {
+        e.preventDefault()
+        addPoint(here)
+      } else if (picked && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault()
+        e.stopPropagation()
+        const step = e.shiftKey ? beat : e.altKey ? 0.01 : 0.05
+        nudge(e.key === 'ArrowLeft' ? -step : step)
+      } else if (picked && e.key === 'Enter') {
+        e.preventDefault()
+        hearUpTo(points[joinPoint!])
+      } else if (picked && (e.key === 'Delete' || e.key === 'Backspace')) {
+        e.preventDefault()
+        removePoint(joinPoint!)
       } else if (e.key === 'Escape' && sel) {
         e.stopPropagation()
         setSel(null)
+      } else if (e.key === 'Escape' && picked) {
+        e.stopPropagation()
+        setJoinPoint(null)
       }
     }
     window.addEventListener('keydown', onKey, true)
@@ -797,9 +906,9 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
 
         <Wave data={overviewShown} base={whole.data} scale={scale} from={0} to={dur || 1} fixes={fixes} sel={view} pos={pos} height={36} shape={showShape}
           onSeek={(t) => { const span = to - from; if (view) setView([r3(Math.max(0, Math.min(dur - span, t - span / 2))), r3(Math.min(dur, Math.max(span, t + span / 2)))]) }} />
-        <Wave data={shown} base={shownBase} scale={scale} from={from} to={to || 1} fixes={fixes} sel={sel} pos={pos} height={220} shape={showShape}
+        <Wave data={shown} base={shownBase} scale={scale} from={from} to={to || 1} fixes={fixes} sel={sel} pos={pos} rest={cursor} height={220} shape={showShape}
           join={loop && showShape ? r3(showShape.b - Math.min(joinOverlap, (showShape.b - showShape.a) / 2)) : null}
-          points={points} hints={showHints ? hints.data ?? null : null} onPoint={onPoint} onPointEnd={onPointEnd} onPointRemove={removePoint}
+          points={points} picked={joinPoint} hints={showHints ? hints.data ?? null : null} onPoint={onPoint} onPointEnd={onPointEnd} onPointRemove={removePoint} onPointPick={setJoinPoint} onPointAdd={addPoint}
           onShape={listenAs === 'as' ? onShape : undefined} onShapeEnd={onShapeEnd}
           onSelect={setSel} onZoom={zoom} onPan={pan} onSeek={(t) => listen(r3(t), r3(Math.min(dur, t + 600)), listenAs)} />
         {view && dur > 0 && <ViewBar dur={dur} from={from} to={to} onMove={(a) => setView([r3(a), r3(a + (to - from))])} />}
@@ -863,7 +972,7 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
         {/* split points: where a layer may move to its next part */}
         <Paper withBorder p="xs" radius="sm">
           <Group justify="space-between" mb={6} wrap="nowrap">
-            <Tooltip multiline w={320} label="Where a layer can move on to its next part (a stems layer set to switch at split points). Drag a point by its foot; double-click it to remove it.">
+            <Tooltip multiline w={320} label="Where a layer can move on to its next part (a stems layer set to switch at split points).">
               <Text size="sm" fw={600}>Split points</Text>
             </Tooltip>
             <Group gap="xs" wrap="nowrap">
@@ -873,24 +982,28 @@ export function FileEditor({ path, onClose, onUsePart, partLabel = 'Use this par
               <Tooltip label="New and moved points land on the nearest bar line (within half a second)">
                 <Switch size="xs" label="Snap to bars" checked={snap} disabled={!showHints} onChange={(e) => setSnap(e.currentTarget.checked)} />
               </Tooltip>
-              <Button size="compact-xs" variant="light" disabled={pos == null && !sel} onClick={() => addPoint(sel ? sel[0] : pos!)}>{sel ? 'Add at selection' : 'Add at playhead'}</Button>
+              <Tooltip label="Add a point where it is playing, or where it stopped (M)">
+                <Button size="compact-xs" variant="light" disabled={here == null} onClick={() => here != null && addPoint(here)}>Mark here (M)</Button>
+              </Tooltip>
               <Button size="compact-xs" variant="default" disabled={!hints.data?.sections.length || !showHints} onClick={() => setPoints([...points, ...(hints.data?.sections ?? [])], 'split points')}>Add section changes</Button>
               <Button size="compact-xs" variant="subtle" color="red" disabled={!points.length} onClick={() => setPoints([], 'split points')}>Clear</Button>
             </Group>
           </Group>
+          <Text size="xs" c="dimmed" mb={4}>Play it and press M at the spot. Click a point to pick it, then ← → move it (Shift: a beat, Alt: a hair) and you hear up to it. Drag a line to move it; double-click the wave to add one, a line to remove it.</Text>
           {showHints && hints.data && (
             <Text size="xs" c="dimmed" mb={4}>
               {hints.data.bpm ? `About ${Math.round(hints.data.bpm)} beats a minute, ${hints.data.confidence >= 3 ? 'a clear beat' : hints.data.confidence >= 2 ? 'a fairly clear beat' : 'a guess (no clear beat)'}.` : 'No beat found.'}
             </Text>
           )}
           {points.length === 0 ? (
-            <Text size="xs" c="dimmed">None yet. Play to a spot and add one, or turn on suggestions.</Text>
+            <Text size="xs" c="dimmed">None yet.</Text>
           ) : (
             <Group gap={6} wrap="wrap">
               {points.map((p, i) => (
-                <Group key={i} gap={2} wrap="nowrap" style={{ border: '1px solid var(--mantine-color-dark-4)', borderRadius: 4, padding: '0 4px' }}>
-                  <Text size="xs" ff="monospace" c={joinPoint === i ? 'orange' : undefined} style={{ cursor: 'pointer' }} onClick={() => setJoinPoint(i)}>{fmt(p)}</Text>
-                  <Tooltip label="Play around it (4 s either side)"><ActionIcon size="xs" variant="subtle" aria-label="Play around it" onClick={() => listen(r3(Math.max(0, p - 4)), r3(Math.min(dur, p + 4)), 'original')}>▶</ActionIcon></Tooltip>
+                <Group key={i} gap={2} wrap="nowrap" style={{ border: `1px solid ${joinPoint === i ? 'var(--mantine-color-yellow-5)' : 'var(--mantine-color-dark-4)'}`, borderRadius: 4, padding: '0 4px' }}>
+                  <Text size="xs" ff="monospace" c={joinPoint === i ? 'yellow' : undefined} style={{ cursor: 'pointer' }} onClick={() => pick(i)}>{i + 1} · {fmt(p)}</Text>
+                  <Tooltip label="Play up to it (Enter)"><ActionIcon size="xs" variant="subtle" aria-label="Play up to it" onClick={() => { pick(i); hearUpTo(p) }}>⇥</ActionIcon></Tooltip>
+                  <Tooltip label="Play from it"><ActionIcon size="xs" variant="subtle" aria-label="Play from it" onClick={() => { pick(i); hearFrom(p) }}>▶</ActionIcon></Tooltip>
                   <Tooltip label="Remove"><ActionIcon size="xs" variant="subtle" color="red" aria-label="Remove this point" onClick={() => removePoint(i)}>✕</ActionIcon></Tooltip>
                 </Group>
               ))}
