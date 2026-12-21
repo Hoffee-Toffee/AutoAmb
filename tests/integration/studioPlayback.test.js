@@ -5,6 +5,7 @@
  * Runs on a copy of projects/deadspace (see helpers/studioServer.js).
  */
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
+import { writeFileSync } from 'fs'
 import path from 'path'
 import { REPO } from '../../src/project/load.js'
 import { copyProject, startStudio, removeCopy } from '../helpers/studioServer.js'
@@ -64,5 +65,34 @@ describe('studio server: a solo shape for some sets only', () => {
     const r = await studio.post('/api/chunk', { version: 'saved', what, from: 0, seconds: 1 })
     expect(r.status).toBe(200)
     expect(r.headers.get('X-Events')).toBe('0')
+  }, 60_000)
+})
+
+describe('studio server: a stems layer with stages, alone', () => {
+  // Played alone there are no director stays, so the arc climbs over one typical stay (short: 60-120 s,
+  // so 90 s here): the first stage's set plays first, then only the second's, never both in one round.
+  test('plays one stage at a time, in order', async () => {
+    const layer = {
+      status: 'published',
+      preset: 'stems',
+      lifetime: 'short',
+      sets: { a: { files: ['drp/water_drips_00.ogg'] }, b: { files: ['drp/water_drips_01.ogg'] } },
+      stages: [
+        { at: 0, sets: { a: { volume: 1 }, b: { volume: 0 } } },
+        { at: 1, sets: { a: { volume: 0 }, b: { volume: 1 } } },
+      ],
+    }
+    writeFileSync(path.join(dir, 'layers', 'stage_check.json'), JSON.stringify(layer, null, 2))
+    const r = await studio.post('/api/events', { version: 'saved', what: { mode: 'solo', layer: 'stage_check', keys: [[0, 1]] }, from: 0, to: 120 })
+    expect(r.status).toBe(200)
+    const rounds = new Map()
+    for (const e of r.data) rounds.set(e.start.toFixed(2), [...(rounds.get(e.start.toFixed(2)) ?? []), e.set])
+    const order = [...rounds.values()]
+    expect(order.length).toBeGreaterThan(2)
+    for (const sets of order) expect(new Set(sets).size).toBe(1)
+    const seq = order.map((s) => s[0])
+    expect(seq[0]).toBe('a')
+    expect(seq.at(-1)).toBe('b')
+    expect(seq.indexOf('b')).toBe(seq.lastIndexOf('a') + 1)
   }, 60_000)
 })
