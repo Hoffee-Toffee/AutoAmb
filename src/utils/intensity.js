@@ -288,3 +288,30 @@ export function buildVolumeEnvelope(
   }
   return points
 }
+
+const stagePoints = new WeakMap()
+/**
+ * A set's share of the layer's volume at an arc value (stages, `arcLevels`): its stage volumes,
+ * fading linearly from point to point; 1 when the layer has no stages, the set is in none, or
+ * there is no arc. Multiplied into the set's volume from its intensity.
+ */
+export function stageGain(layerData, setName, arc) {
+  const table = layerData?.arcLevels
+  if (!table || arc == null || !setName) return 1
+  let bySet = stagePoints.get(table)
+  if (!bySet) stagePoints.set(table, (bySet = new Map()))
+  let pts = bySet.get(setName)
+  if (!pts) {
+    const key = `${setName}_volume`
+    pts = Object.keys(table).map(Number).filter((at) => table[at][key] !== undefined).sort((a, b) => a - b).map((at) => [at, table[at][key]])
+    bySet.set(setName, pts)
+  }
+  if (!pts.length) return 1
+  if (arc <= pts[0][0]) return pts[0][1]
+  for (let i = 1; i < pts.length; i++) {
+    const [a, va] = pts[i - 1]
+    const [b, vb] = pts[i]
+    if (arc <= b) return va + ((arc - a) / (b - a)) * (vb - va)
+  }
+  return pts.at(-1)[1]
+}

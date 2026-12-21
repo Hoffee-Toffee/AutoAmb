@@ -35,7 +35,8 @@
     "youtube-auth": "node scripts/youtube-auth.js",
     "youtube-broadcast": "node scripts/youtube-broadcast.js",
     "egress": "node scripts/egress-watch.js status",
-    "autoloop": "node scripts/autoloop.js"
+    "autoloop": "node scripts/autoloop.js",
+    "music-groups": "node scripts/music-groups.js"
   },
   "author": "",
   "license": "ISC",

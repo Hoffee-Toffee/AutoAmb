@@ -1,5 +1,5 @@
 import { normalizeSets, generatePosition } from '../utils/audio.js'
-import { buildVolumeEnvelope, usesSharedPosition, valueAt, weightAt } from '../utils/intensity.js'
+import { buildVolumeEnvelope, stageGain, usesSharedPosition, valueAt, weightAt } from '../utils/intensity.js'
 import { generateTimelineEvents } from '../scheduler/scheduler.js'
 import { createDirector, DIRECTOR_FIELDS, CUT_LEAD } from '../director/stateless.js'
 import { COARSE_FRAME } from '../utils/envelopes.js'
@@ -70,6 +70,11 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
   }
   const automationStep = config.volumeAutomationStep ?? 1
   const intensityAt = (layer, t) => director.intensityAt(layer, t)
+  /** The gains over an event multiplied (presence, ducking, stages); undefined if none. */
+  const gainOf_ = (...fs) => {
+    const on = fs.filter(Boolean)
+    return on.length ? (t) => on.reduce((g, f) => g * f(t), 1) : undefined
+  }
   // Director V2: a volume factor while a layer comes in or goes out.
   const presenceAt = director.presenceAt ? (layer, t, noFadeOut) => director.presenceAt(layer, t, noFadeOut) : null
 
@@ -410,7 +415,7 @@ export function createSoundscape(mainConfig, filesData, options = {}) {
       event.duration,
       (t) => intensityAt(layerName, at(t)),
       automationStep,
-      ducks.length ? (t) => (presence ? presence(t) : 1) * duckGain(ducks, t) : presence,
+      gainOf_(presence, ducks.length ? (t) => duckGain(ducks, t) : null, layerData.arcLevels ? (t) => stageGain(layerData, event.set, director.arcAt?.(layerName, at(t))) : null),
       [...cutTimes(event.start, event.start + event.duration), ...ducks.flatMap(([s, e, a, r]) => [s - a, s, e, e + r])],
     )
     // normalize: even out files recorded at different levels (see normalize.js).
