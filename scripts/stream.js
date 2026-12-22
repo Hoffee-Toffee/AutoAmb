@@ -32,6 +32,9 @@
  *   one carries on). The library path is resolved once (a host's `current` release link), so a
  *   run keeps reading the release it started with; status.json says which (`library`).
  *   --stream <name>:<slot>  a systemd slot (autoamb-stream@debug:b): the slot is ignored here
+ *   --handover-now    a takeover at the next grid time, not at a quiet moment
+ *   --handover-ingest same|alternate   a takeover on YouTube's other ingest (alternate) or after the old
+ *                     connection closes (same); default stream.json render.handoverIngest, else same
  *
  *   --now             real time the old way: from the chunk boundary before now (behind the clock)
  *   --discard         a timed dry run to FFmpeg's null output instead of dry-run.mkv
@@ -266,7 +269,8 @@ if (previous && missing.length) {
 // "alternate", a takeover comes in on the one the running stream isn't on, so it connects at T without waiting for
 // the old connection to close, and YouTube moves over as the old one stops. The next handover goes back.
 let ingest = 'primary'
-if (liveKey && previous && render.handoverIngest === 'alternate') {
+// --handover-ingest same|alternate wins over stream.json (to try it on one stream, e.g. a test stream).
+if (liveKey && previous && arg('handover-ingest', render.handoverIngest ?? 'same') === 'alternate') {
   ingest = otherIngest(previous.ingest)
   output = `${ingest === 'backup' ? YOUTUBE_BACKUP_INGEST : YOUTUBE_INGEST}${liveKey}`
   say(`Taking over on YouTube's ${ingest} ingest (the running stream is on its ${previous.ingest})`)
