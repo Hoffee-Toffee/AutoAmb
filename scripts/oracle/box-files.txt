@@ -1,0 +1,23 @@
+# The stream box's own files: what deploy.sh installs (sudo -n), and where, when one is new or has changed.
+# A new timer or setting is then a push, not a hand step.
+#
+#   <file in scripts/oracle/>              <where it goes>                                              [then]
+#
+# then: "enable" turns a unit on (enable --now) the first time it's installed; "restart:<unit>" restarts that
+# unit after each change. Files under /etc/systemd/ reload systemd. A running stream isn't restarted by any of this.
+# Not here: autoamb-launch.service (the home machine's VM launcher) and the web/ files (setup.sh installs a site).
+autoamb-stream@.service                  /etc/systemd/system/autoamb-stream@.service
+autoamb-deploy.service                   /etc/systemd/system/autoamb-deploy.service
+autoamb-deploy.timer                     /etc/systemd/system/autoamb-deploy.timer                    enable
+autoamb-heartbeat.service                /etc/systemd/system/autoamb-heartbeat.service
+autoamb-heartbeat.timer                  /etc/systemd/system/autoamb-heartbeat.timer                 enable
+autoamb-egress.service                   /etc/systemd/system/autoamb-egress.service
+autoamb-egress.timer                     /etc/systemd/system/autoamb-egress.timer                    enable
+autoamb-report.service                   /etc/systemd/system/autoamb-report.service
+autoamb-report.timer                     /etc/systemd/system/autoamb-report.timer                    enable
+autoamb-reboot.service                   /etc/systemd/system/autoamb-reboot.service
+autoamb-reboot.timer                     /etc/systemd/system/autoamb-reboot.timer                    enable
+journald-autoamb.conf                    /etc/systemd/journald.conf.d/autoamb.conf                   restart:systemd-journald
+apt-upgrade-time.conf                    /etc/systemd/system/apt-daily-upgrade.timer.d/autoamb.conf
+needrestart-autoamb.conf                 /etc/needrestart/conf.d/autoamb.conf
+unattended-upgrades-autoamb.conf         /etc/apt/apt.conf.d/51autoamb-unattended-upgrades

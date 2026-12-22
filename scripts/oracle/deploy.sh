@@ -12,8 +12,9 @@
 #   2. Moves the checkout to it (a hard reset, so a force-push works too). Tracked files edited on the
 #      host stop it: it says so once and touches nothing.
 #   3. Runs `npm ci` when package.json or package-lock.json changed.
-#   4. Copies the systemd units in scripts/oracle/ that are already installed in /etc/systemd/system,
-#      then daemon-reload. This uses sudo -n; without it, it says so and carries on.
+#   4. Installs the box's own files (scripts/oracle/box-files.txt: units, timers, settings) that are new or
+#      changed, then daemon-reload; a new timer is turned on. This uses sudo -n; without it, it says so and
+#      carries on. It also runs at the start of every run, so a file the last deploy couldn't install is retried.
 #   5. Moves the running streams onto the new version, but only if something a stream uses changed
 #      (docs, tests, the Studio and the site don't count), or its release did. Each stream first builds its loop at
 #      low priority while the old one keeps playing. Then, one stream at a time:
@@ -28,6 +29,9 @@
 #      - A plain restart (off air for the lead and the wait for the grid, ~1 min) when the running
 #        process is a version from before handovers.
 #      Each must then stay up for 2 minutes.
+#      A stream of the default project still run from the checkout (a bare slot: "debug", "main:b") once that
+#      project has a content release is handed over to its release's slot (<project>.<stream>: the same run folder
+#      and key), which then starts at boot in place of both old slots.
 #   6. If any step fails, it goes back to the old commit, restarts what it had touched, marks the new
 #      commit bad (~/.autoamb/deploy-bad, so it isn't retried every 10 minutes) and sends a push. The next
 #      push to main tries again. A release that fails is marked bad the same way (deploy-bad-release).
@@ -64,16 +68,43 @@ notify_once() {
 }
 
 # Once a day, the logs: run logs zipped after a day and deleted after a week (scripts/host-tidy.js); journald's
-# own (a file per day, a week kept) from scripts/oracle/journald-autoamb.conf, installed when it changes.
+# own (a file per day, a week kept) from scripts/oracle/journald-autoamb.conf (one of the box's files, below).
 if [ "$(cat "$STATE/tidied" 2>/dev/null)" != "$(date +%F)" ]; then
   date +%F >"$STATE/tidied"
   node scripts/host-tidy.js || say "tidy failed"
 fi
-jconf=scripts/oracle/journald-autoamb.conf jdest=/etc/systemd/journald.conf.d/autoamb.conf
-if [ -f "$jconf" ] && ! cmp -s "$jconf" "$jdest"; then
-  if sudo -n install -D -m 644 "$jconf" "$jdest" && sudo -n systemctl restart systemd-journald; then say "journald settings updated: $jdest"
-  else notify_once "journald-$(git rev-parse --short HEAD)" "Couldn't install $jdest (no sudo); install it by hand."; fi
-fi
+
+# The box's own files (scripts/oracle/box-files.txt): each installed where it goes when it's new or has changed, so a
+# new timer or setting needs no hand step. A new unit marked "enable" is turned on; "restart:<unit>" restarts one.
+install_box_files() {
+  local list=scripts/oracle/box-files.txt src dest then fresh reload=0 u
+  local started=()
+  [ -f "$list" ] || return 0
+  while read -r src dest then; do
+    [[ -z ${src:-} || $src == \#* ]] && continue
+    src=scripts/oracle/$src
+    [ -f "$src" ] && [ -n "${dest:-}" ] || continue
+    cmp -s "$src" "$dest" && continue
+    fresh=0
+    [ -e "$dest" ] || fresh=1
+    if ! sudo -n install -D -m 644 "$src" "$dest"; then
+      notify_once "file-$(git rev-parse --short HEAD)-$dest" "Couldn't install $dest (no sudo); install it by hand."
+      continue
+    fi
+    say "installed $dest"
+    [[ $dest == /etc/systemd/* ]] && reload=1
+    case ${then:-} in
+      enable) [ $fresh = 1 ] && started+=("$(basename "$dest")") ;;
+      restart:*) sudo -n systemctl restart "${then#restart:}" || say "couldn't restart ${then#restart:}" ;;
+    esac
+  done <"$list"
+  [ $reload = 1 ] && sudo -n systemctl daemon-reload
+  for u in "${started[@]}"; do
+    if sudo -n systemctl enable --now "$u"; then notify "New on the box: $u, turned on."; else say "couldn't turn on $u"; fi
+  done
+  return 0
+}
+install_box_files
 
 # Linger keeps the user's systemd manager up between logins. Without it, logind empties everything the user has
 # in /dev/shm (the decode cache) as their last login ends, under the streams' renders (21-12: both failed).
@@ -131,6 +162,16 @@ newer_library() {
     } catch {}
     if (!n || n === had) process.exit(1); console.log(n)' "$REPO/$f"
 }
+# A stream of the default project run from the checkout (bare slot) once that project has a content release: the
+# unit of its release's slot, which it moves onto. Nothing (1) for any other stream.
+onto_release() {
+  local s; s=$(stream_of "$1")
+  [[ $s == *.* ]] && return 1
+  [ -n "${DEFAULT_PROJECT:-}" ] && [ -e "${AUTOAMB_CONTENT:-$HOME/autoamb-content}/$DEFAULT_PROJECT/current" ] || return 1
+  echo "autoamb-stream@$DEFAULT_PROJECT.$s.service"
+}
+moves=()
+is_move() { [[ " ${moves[*]} " == *" $1 "* ]]; }
 # A release's name: releases/<name> for a content release, releases/<name>/audio for a library release.
 release_name_of() { [[ $(basename "$1") == audio ]] && basename "$(dirname "$1")" || basename "$1"; }
 
@@ -149,6 +190,13 @@ stale=()
 release=""
 for u in $running; do
   if n=$(newer_library "$u"); then stale+=("$u"); release=$n; fi
+done
+# Run from the checkout though the project has a release now: moved onto it (as a release change).
+for u in $running; do
+  onto_release "$u" >/dev/null || continue
+  moves+=("$u")
+  [[ " ${stale[*]} " == *" $u "* ]] || stale+=("$u")
+  [ -n "$release" ] || release=$(realpath "${AUTOAMB_CONTENT:-$HOME/autoamb-content}/$DEFAULT_PROJECT/current")
 done
 release_name=$(release_name_of "$release" 2>/dev/null)
 
@@ -213,14 +261,8 @@ if deps_changed; then
   nice -n 10 npm ci --no-audit --no-fund || rollback "npm ci failed"
 fi
 
-reload=0
-for f in $(grep -E '^scripts/oracle/[^/]+\.(service|timer)$' <<<"$changed"); do
-  dest=/etc/systemd/system/$(basename "$f")
-  [ -f "$f" ] && [ -f "$dest" ] || continue
-  if sudo -n install -m 644 "$f" "$dest"; then reload=1; say "unit updated: $dest"
-  else notify_once "unit-$new-$f" "Couldn't update $dest (no sudo); install it by hand."; fi
-done
-[ $reload = 1 ] && sudo -n systemctl daemon-reload
+# The box's files as this commit has them (units, timers, settings).
+install_box_files
 
 # Which streams move: all of them for a change they use, else those on an older library release.
 if [ $mode = code ] && [ -n "$running" ] && needs_restart; then targets=$running; else targets="${stale[*]}"; fi
@@ -234,6 +276,7 @@ why=$([ $mode = audio ] && echo "release $release_name" || echo "$(short "$new" 
 # release can change the picture too.
 for u in $targets; do
   s=$(slot_of "$u")
+  is_move "$u" && s=$(slot_of "$(onto_release "$u")")
   say "building the loop for $s"
   nice -n 19 node scripts/stream.js --stream "$s" --build-only || rollback "the loop for $s didn't build"
 done
@@ -293,9 +336,11 @@ for u in $targets; do
   s=$(slot_of "$u")
   # Stopped or turned off while the loops were built: left as it is.
   if ! systemctl is-active -q "$u" || ! wanted "$u"; then say "leaving $s alone: it was stopped or turned off"; continue; fi
+  u0=$u
   if can_hand_over "$u"; then
     v=$(other "$u")
-    say "handing $s over to $(slot_of "$v")"
+    is_move "$u" && v=$(onto_release "$u")
+    say "handing $s over to $(slot_of "$v")$(is_move "$u" && echo ' (onto its content release)')"
     hand_over "$u" "$v"
     case $? in
       1) sudo -n systemctl stop "$v"
@@ -311,6 +356,14 @@ for u in $targets; do
     fi
     { sudo -n systemctl enable -q "$v" && sudo -n systemctl disable -q "$u"; } ||
       notify_once "enable-$new-$v" "Couldn't swap which slot starts at boot ($u -> $v); do it by hand."
+    # moved onto its release: neither checkout slot starts at boot now
+    is_move "$u0" && { sudo -n systemctl disable -q "$(other "$u0")" 2>/dev/null || true; }
+    u=$v
+  elif is_move "$u"; then
+    v=$(onto_release "$u")
+    say "moving $s onto its content release by a restart (its version can't hand over)"
+    { sudo -n systemctl stop "$u" && sudo -n systemctl start "$v"; } || { touched+=("$u"); rollback "couldn't move $s onto $(slot_of "$v") (sudo?)"; }
+    sudo -n systemctl enable -q "$v"; sudo -n systemctl disable -q "$u" "$(other "$u")" 2>/dev/null || true
     u=$v
   else
     say "restarting $u (its version can't hand over)"
