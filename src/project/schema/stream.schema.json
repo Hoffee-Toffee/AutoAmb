@@ -109,6 +109,10 @@
           "minimum": 0,
           "maximum": 2,
           "description": "Global intensity at or below which a moment counts as quiet for a handover (default: the base level, i.e. no high on top)."
+        },
+        "handoverIngest": {
+          "enum": ["same", "alternate"],
+          "description": "Where a handover connects to YouTube. same (the default): the new process waits for the old connection to close, then connects (a short gap). alternate: it connects to YouTube's other ingest (primary or backup, the same key) at the handover time, and YouTube moves over as the old one stops; the next handover goes back."
         }
       }
     },

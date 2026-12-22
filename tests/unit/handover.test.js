@@ -6,7 +6,7 @@ import { describe, test, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import os from 'os'
 import path from 'path'
-import { liveRun, writeHandover, readHandover, handoverAt, waitForRelease } from '../../src/stream/handover.js'
+import { liveRun, otherIngest, writeHandover, readHandover, handoverAt, waitForRelease } from '../../src/stream/handover.js'
 
 let dir
 const now = 1_800_000_000
@@ -21,11 +21,19 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }))
 describe('liveRun: who streams from this run folder now', () => {
   test('a live, recent, running process that can hand over', () => {
     status({})
-    expect(liveRun(dir, { now, self: 222, isAlive })).toEqual({ pid: 111, handover: true })
+    expect(liveRun(dir, { now, self: 222, isAlive })).toEqual({ pid: 111, handover: true, ingest: 'primary' })
   })
   test('an older version (no handover flag) is found, marked as unable', () => {
     status({ handover: undefined })
-    expect(liveRun(dir, { now, self: 222, isAlive })).toEqual({ pid: 111, handover: false })
+    expect(liveRun(dir, { now, self: 222, isAlive })).toEqual({ pid: 111, handover: false, ingest: 'primary' })
+  })
+  test('which ingest it sends to: primary unless it says backup; a takeover alternating takes the other', () => {
+    status({ ingest: 'backup' })
+    expect(liveRun(dir, { now, self: 222, isAlive }).ingest).toBe('backup')
+    status({ ingest: 'something' })
+    expect(liveRun(dir, { now, self: 222, isAlive }).ingest).toBe('primary')
+    expect(otherIngest('primary')).toBe('backup')
+    expect(otherIngest('backup')).toBe('primary')
   })
   test('none: no status, stopped, stale, dead, or this process itself', () => {
     expect(liveRun(dir, { now, self: 222, isAlive })).toBeNull()

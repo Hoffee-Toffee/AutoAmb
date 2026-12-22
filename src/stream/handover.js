@@ -52,15 +52,19 @@ function readJson(file) {
 }
 
 /**
- * The process streaming from this run folder now, if any: { pid, handover } (handover: whether it
- * can hand over). Null when there is none (no status, stopped, stale, or this process).
+ * The process streaming from this run folder now, if any: { pid, handover, ingest } (handover: whether it
+ * can hand over; ingest: which of YouTube's ingests it sends to, "primary" unless it says "backup"). Null when
+ * there is none (no status, stopped, stale, or this process).
  */
 export function liveRun(runDir, { now = Date.now() / 1000, self = process.pid, isAlive = alive } = {}) {
   const s = readJson(path.join(runDir, 'status.json'))
   if (!s || s.pid === self || !['live', 'buffering'].includes(s.state)) return null
   if (!(now - s.updated < 20) || !isAlive(s.pid)) return null
-  return { pid: s.pid, handover: s.handover === true }
+  return { pid: s.pid, handover: s.handover === true, ingest: s.ingest === 'backup' ? 'backup' : 'primary' }
 }
+
+/** The ingest a takeover comes in on, given the running stream's (render.handoverIngest "alternate"). */
+export const otherIngest = (ingest) => (ingest === 'backup' ? 'primary' : 'backup')
 
 export const readHandover = (runDir) => readJson(handoverFile(runDir))
 

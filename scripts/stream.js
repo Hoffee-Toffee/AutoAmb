@@ -84,10 +84,10 @@ const { createSoundscape, resolveStartTime } = await import('../src/engine/sound
 const { runStream, isRtmp } = await import('../src/stream/streamer.js')
 const { readStreamConfig, streamSettings, visualsFor, checkStreamConfig, streamOutDir, KEYFRAME_SECONDS } = await import('../src/stream/config.js')
 const { ensureLoop, startPhase, rotateLoop } = await import('../src/stream/loop.js')
-const { maskSecrets, secretPaths, YOUTUBE_INGEST } = await import('../src/stream/secrets.js')
+const { maskSecrets, secretPaths, YOUTUBE_INGEST, YOUTUBE_BACKUP_INGEST } = await import('../src/stream/secrets.js')
 const { recommend, summarize } = await import('../src/stream/capacity.js')
 const { formatNz, nzClock, nzZone } = await import('./nz-time.js')
-const { HANDOVER_LEAD, READY_NOTICE, RELEASE_WAIT, alive, liveRun, writeHandover, handoverAt, waitForRelease, readHandover, pickHandoverTime, quietPlan } = await import('../src/stream/handover.js')
+const { HANDOVER_LEAD, READY_NOTICE, RELEASE_WAIT, alive, liveRun, otherIngest, writeHandover, handoverAt, waitForRelease, readHandover, pickHandoverTime, quietPlan } = await import('../src/stream/handover.js')
 const { saveSnapshot, loadSnapshot, crossfadeRenderer } = await import('../src/stream/crossfade.js')
 const { renderSlots } = await import('../src/stream/renderSlots.js')
 
@@ -134,6 +134,8 @@ const render = read.config.render ?? {}
 // ── where it goes ──
 const preview = arg('preview')
 let output
+// The stream key, when going live (an ingest is put in front of it).
+let liveKey = null
 let minutes = parseFloat(arg('minutes', 'Infinity'))
 let realtime = flag('realtime')
 let what
@@ -170,6 +172,7 @@ if (capacity) {
   } catch {
     /* no keys file */
   }
+  liveKey = key
   output = key ? `${YOUTUBE_INGEST}${key}` : process.env.AUTOAMB_STREAM_URL
   if (!output) fail(`no stream key for ${id} in ${keys} (or AUTOAMB_STREAM_URL)`)
   if (!isRtmp(output)) fail('the stream URL is not an rtmp(s):// URL')
@@ -258,6 +261,15 @@ if (previous && missing.length) {
   writeHandover(runDir, { from: previous.pid, to: process.pid, state: 'failed', reason })
   console.error(`Not taking over: ${reason}. Send them with npm run host-sync; pid ${previous.pid} streams on.`)
   process.exit(5)
+}
+// Which of YouTube's two ingests this sends to. Both take the same key. With stream.json render.handoverIngest
+// "alternate", a takeover comes in on the one the running stream isn't on, so it connects at T without waiting for
+// the old connection to close, and YouTube moves over as the old one stops. The next handover goes back.
+let ingest = 'primary'
+if (liveKey && previous && render.handoverIngest === 'alternate') {
+  ingest = otherIngest(previous.ingest)
+  output = `${ingest === 'backup' ? YOUTUBE_BACKUP_INGEST : YOUTUBE_INGEST}${liveKey}`
+  say(`Taking over on YouTube's ${ingest} ingest (the running stream is on its ${previous.ingest})`)
 }
 const workers = parseInt(arg('workers', render.workers ?? 2), 10)
 const bufferChunks = capacity ? Math.max(4, workers * 3) : parseInt(arg('buffer', render.bufferChunks ?? 4), 10)
@@ -395,7 +407,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) {
 let last = null
 const status = (state) => {
   if (previous && !onAir) return // the stream's status is still the old process's
-  const s = { handover: true, pid: process.pid, stream: `${projectKey}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, project: dir, ...(content ? { content: content.root, release: content.release } : {}), library, libraryPath, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
+  const s = { handover: true, pid: process.pid, stream: `${projectKey}/${name}`, kind, state, destination: what, updated: Date.now() / 1000, project: dir, ...(content ? { content: content.root, release: content.release } : {}), ...(liveKey ? { ingest } : {}), library, libraryPath, start, lead: aligned ? lead : null, loop: path.basename(loop.file), ...(last ?? {}) }
   try {
     writeFileSync(path.join(runDir, 'status.json'), JSON.stringify(s, null, 2))
   } catch {
@@ -472,6 +484,8 @@ try {
     // A takeover connects once the old process has let go (one connection per stream key).
     beforeEncode: async () => {
       if (!previous) return
+      // on the other ingest: no need to wait, the two connections don't clash
+      if (liveKey && ingest !== previous.ingest) return
       if (!(await waitForRelease(previous.pid, RELEASE_WAIT + Math.max(0, start - Date.now() / 1000), { runDir }))) {
         say(`pid ${previous.pid} still running ${RELEASE_WAIT} s after the handover: stopping it`)
         try {

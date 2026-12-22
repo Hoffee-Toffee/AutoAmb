@@ -227,6 +227,7 @@ describe('stubs and helpers', () => {
     expect(path.dirname(p.keys)).toBe(secretsDir())
     expect(p.keys.startsWith(REPO)).toBe(false)
     expect(maskSecrets('rtmp://a.rtmp.youtube.com/live2/abcd-efgh-ijkl failed')).toBe('rtmp://a.rtmp.youtube.com/live2/<stream-key> failed')
+    expect(maskSecrets('rtmps://b.rtmps.youtube.com:443/live2?backup=1/abcd-efgh-ijkl failed')).toBe('rtmps://b.rtmps.youtube.com:443/live2?backup=1/<stream-key> failed')
   })
 
   test('the debug panel stub returns an SVG of the right size', () => {

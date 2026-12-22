@@ -15,6 +15,8 @@ import path from 'path'
 
 /** YouTube's RTMP ingest; the stream key goes after it. */
 export const YOUTUBE_INGEST = 'rtmps://a.rtmps.youtube.com:443/live2/' // RTMPS: port 1935 (plain RTMP) is blocked on some networks, this one included
+/** YouTube's backup ingest: the same key, a second connection. A handover can come in on it (render.handoverIngest). */
+export const YOUTUBE_BACKUP_INGEST = 'rtmps://b.rtmps.youtube.com:443/live2?backup=1/'
 
 /** The secrets folder (it may not exist). */
 export function secretsDir() {
@@ -38,6 +40,6 @@ export function secretPaths(dir = secretsDir()) {
  */
 export function maskSecrets(line) {
   return String(line)
-    .replace(/(\/live2\/)[^\s'"]+/gi, '$1<stream-key>')
+    .replace(/(\/live2(?:\?backup=1)?\/)[^\s'"]+/gi, '$1<stream-key>')
     .replace(/rtmps?:\/\/[^\s'"]+/gi, (url) => (url.includes('<stream-key>') ? url : url.replace(/\/[^/]+$/, '/<stream-key>')))
 }
