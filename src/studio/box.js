@@ -13,9 +13,15 @@
  *   key, show it (on request only), apply title / description / privacy / category, forget.
  * - deploy: run the deploy check now (new code from main, or a project's new content release).
  * Content goes by scripts/host-sync.js (a content release per project), run as a Studio job (server.js).
+ *
+ * With `box.key` set (a key file whose authorized_keys line runs only scripts/oracle/box.sh), status,
+ * start / stop / restart, remove, YouTube (state, key, apply), logs and the deploy go through box.sh's
+ * named commands instead of a script: that key can do nothing else. Show key and publishing still need a
+ * full login (your own ssh key), since box.sh never prints a key and never takes files.
  */
 import { execFileSync, spawn } from 'child_process'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
+import os from 'os'
 import path from 'path'
 import { REPO, localSettings } from '../project/load.js'
 import { parseSlot, slotName } from '../stream/slot.js'
@@ -24,6 +30,11 @@ const SSH_OPTS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10']
 const NAME = /^[a-z0-9_-]+$/i
 
 export const boxHost = () => localSettings().box?.host ?? null
+/** The box's restricted key (box.sh), if this machine has one: autoamb.local.json box.key, "~/" allowed. */
+export function boxKey() {
+  const k = localSettings().box?.key
+  return k ? k.replace(/^~(?=[\\/])/, os.homedir()) : null
+}
 /** Streams the box may run at once (autoamb.local.json box.maxStreams; 14 from the 13-12 measurements). */
 export const boxMaxStreams = () => Number(localSettings().box?.maxStreams) || 14
 
@@ -42,9 +53,33 @@ const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`
 
 /** Run a bash script on the box: { code, out, err }. */
 export function onBox(script, { host = boxHost(), timeout = 30_000 } = {}) {
+  return sshBox([host, 'bash -s'], script, { host, timeout })
+}
+
+/** The words box.sh is given for a command (each checked there too): only plain words go. */
+export function boxWords(words) {
+  for (const w of words) if (!/^[A-Za-z0-9][A-Za-z0-9._/:+=-]{0,20000}$/.test(String(w))) throw httpErr(400, `bad word for the box: ${String(w).slice(0, 40)}`)
+  return words.join(' ')
+}
+
+/** A box.sh command over the restricted key: { code, out, err }. */
+export function boxCmd(words, { host = boxHost(), timeout = 30_000 } = {}) {
+  const key = boxKey()
+  if (!key) return Promise.reject(httpErr(400, 'no restricted key set (box.key)'))
+  return sshBox(['-i', key, '-o', 'IdentitiesOnly=yes', host, boxWords(words)], '', { host, timeout })
+}
+
+/** "<project>.<stream>", as box.sh names a stream. */
+const dotted = async (project, stream) => {
+  const p = project ?? (await defaultProject())
+  if (!NAME.test(stream) || !p || !NAME.test(p)) throw httpErr(400, 'bad stream name')
+  return `${p}.${stream}`
+}
+
+function sshBox(args, input, { host, timeout }) {
   if (!host) return Promise.reject(httpErr(400, 'no box set: give its address (user@host) first'))
   return new Promise((resolve, reject) => {
-    const p = spawn('ssh', [...SSH_OPTS, host, 'bash -s'], { windowsHide: true })
+    const p = spawn('ssh', [...SSH_OPTS, ...args], { windowsHide: true })
     let out = ''
     let err = ''
     const timer = setTimeout(() => p.kill(), timeout)
@@ -59,7 +94,7 @@ export function onBox(script, { host = boxHost(), timeout = 30_000 } = {}) {
       if (code === 255) return reject(httpErr(502, `can't reach the box (${host}): ${err.trim().split('\n').at(-1) || 'ssh failed'}`))
       resolve({ code, out, err })
     })
-    p.stdin.end(script)
+    p.stdin.end(input)
   })
 }
 
@@ -186,7 +221,7 @@ export function streamList(r) {
 
 let lastDefault = null
 export async function boxStatus() {
-  const { out } = await onBox(STATUS_SCRIPT, { timeout: 45_000 })
+  const { out } = boxKey() ? await boxCmd(['studio-status'], { timeout: 45_000 }) : await onBox(STATUS_SCRIPT, { timeout: 45_000 })
   const r = parseStatus(out)
   if (r.defaultProject) lastDefault = r.defaultProject
   return { host: boxHost(), maxStreams: boxMaxStreams(), ...r }
@@ -211,6 +246,12 @@ async function unitsOf(project, stream) {
  */
 export async function boxStream(project, stream, action) {
   if (!['start', 'stop', 'restart'].includes(action)) throw httpErr(400, 'action: start, stop or restart')
+  if (boxKey()) {
+    const r = await boxCmd(['stream', action, await dotted(project, stream)])
+    if (r.code === 3) throw httpErr(409, r.out.trim())
+    if (r.code !== 0) throw httpErr(502, `${action} failed: ${(r.err || r.out).trim().split('\n').at(-1)}`)
+    return { ok: true, said: r.out.trim() }
+  }
   const { a, b } = await unitsOf(project, stream)
   const pick = `u=${a}; systemctl is-enabled -q ${b} 2>/dev/null && u=${b}`
   const running = `u=; for x in ${a} ${b}; do systemctl is-active -q $x && u=$x; done`
@@ -232,6 +273,11 @@ export async function boxStream(project, stream, action) {
  * run folder. `removeContent`: also the project's content release, if no other stream of it is left.
  */
 export async function boxRemove(project, stream, { deleteVideo = false, removeContent = false } = {}) {
+  if (boxKey()) {
+    const r = await boxCmd(['remove', await dotted(project, stream), ...(deleteVideo ? ['video'] : []), ...(removeContent ? ['content'] : [])], { timeout: 90_000 })
+    if (r.code !== 0) throw httpErr(502, `remove failed: ${(r.err || r.out).trim().split('\n').at(-1)}`)
+    return { ok: true, said: r.out.trim() }
+  }
   const { slot, a, b, runDir } = await unitsOf(project, stream)
   const dflt = await defaultProject()
   const script = `
@@ -250,6 +296,16 @@ if [ "$left" = 0 ] && [ -d ~/autoamb-content/${q(project)} ]; then rm -rf ~/auto
 
 /** youtube-broadcast on the box for a stream: { code, out, err }. */
 async function youtubeOnBox(project, stream, cmd, args = []) {
+  // Over the restricted key: state, key (never --show) and apply (its fields as one base64 JSON word).
+  if (boxKey() && !args.includes('--show')) {
+    const extra = []
+    if (cmd === 'apply') {
+      const fields = {}
+      for (let i = 0; i < args.length; i += 2) fields[args[i].replace(/^--/, '')] = args[i + 1]
+      extra.push(Buffer.from(JSON.stringify(fields)).toString('base64'))
+    }
+    return boxCmd(['youtube', cmd, await dotted(project, stream), ...extra], { timeout: 60_000 })
+  }
   const { slot } = await unitsOf(project, stream)
   return onBox(`cd ~/AutoAmb && node scripts/youtube-broadcast.js ${cmd} --stream ${q(slot)} ${args.map(q).join(' ')}`, { timeout: 60_000 })
 }
@@ -293,6 +349,10 @@ export async function boxYoutube(project, stream, action, fields = {}) {
 
 /** A stream's last journal lines on the box (both slots; keys are masked by stream.js). */
 export async function boxLog(project, stream, lines = 60) {
+  if (boxKey()) {
+    const r = await boxCmd(['logs', await dotted(project, stream), String(Math.min(400, Number(lines) || 60))])
+    return { lines: r.out.split(/\r?\n/).filter((l) => l.trim()) }
+  }
   const { a, b } = await unitsOf(project, stream)
   const r = await onBox(`journalctl -u ${a} -u ${b} -n ${Math.min(400, Number(lines) || 60)} --no-pager -o short-iso 2>&1`)
   return { lines: r.out.split(/\r?\n/).filter((l) => l.trim()) }
@@ -300,12 +360,21 @@ export async function boxLog(project, stream, lines = 60) {
 
 /** The deploy's last run (its journal). */
 export async function deployLog(lines = 40) {
+  if (boxKey()) {
+    const r = await boxCmd(['deploy', String(Math.min(400, Number(lines) || 40))])
+    return { lines: r.out.split(/\r?\n/).filter((l) => l.trim()) }
+  }
   const r = await onBox(`journalctl -u autoamb-deploy -n ${Math.min(400, Number(lines) || 40)} --no-pager -o short-iso 2>&1`)
   return { lines: r.out.split(/\r?\n/).filter((l) => l.trim()) }
 }
 
 /** Run the deploy check now (new main, or a new content release). */
 export async function deployNow() {
+  if (boxKey()) {
+    const r = await boxCmd(['deploy-now'])
+    if (r.code !== 0) throw httpErr(502, `couldn't start the deploy: ${(r.err || r.out).trim().split('\n').at(-1)}`)
+    return { ok: true }
+  }
   const r = await onBox('sudo -n systemctl start --no-block autoamb-deploy && echo started')
   if (r.code !== 0) throw httpErr(502, `couldn't start the deploy: ${(r.err || r.out).trim().split('\n').at(-1)}`)
   return { ok: true }

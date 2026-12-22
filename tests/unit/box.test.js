@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { parseStatus } from '../../src/studio/box.js'
+import { boxWords, parseStatus } from '../../src/studio/box.js'
 
 const SAMPLE = [
   'commit=0a4567a9e3aed37fedc5bbd6627c7e08ecb11772|0a4567a|2026-12-11T19:33:31+13:00|HOSTING-SPEC: list | spacing',
@@ -56,4 +56,14 @@ describe('the box status', () => {
     expect(r.now).toBe(1796985062)
   })
   test('no checkout on the box', () => expect(parseStatus('norepo=1').error).toMatch(/no ~\/AutoAmb/))
+})
+
+describe('box.sh words (the restricted key)', () => {
+  test('plain words and base64 go, joined by spaces', () => {
+    const b64 = Buffer.from(JSON.stringify({ title: "A b\nc; rm -rf ~", privacy: "private" })).toString("base64")
+    expect(boxWords(['youtube', 'apply', 'deadspace.debug', b64])).toBe(`youtube apply deadspace.debug ${b64}`)
+  })
+  test('anything a shell could read is refused', () => {
+    for (const w of ['a b', 'x;rm', '$(id)', '-x', '', 'a|b', "it's"]) expect(() => boxWords(['stream', w])).toThrow(/bad word/)
+  })
 })
