@@ -31,7 +31,7 @@ import { createSoundscape, normalizeLayers, directorKeyOf } from '../engine/soun
 import { loadAudioFiles, normalizeSets, measurementStore, fileOptions } from '../utils/audio.js'
 import { libraryIndex, indexOfRoot, dropIndex, searchLibrary, libraryFolders, resolveListed, fingerprint, toLibPath, isHidden, HIDDEN_FOLDERS, AUDIO_EXT } from '../utils/library.js'
 import { runStream } from '../stream/streamer.js'
-import { boxHost, setBoxHost, boxStatus, boxStream, boxRemove, boxYoutube, boxYoutubeState, boxLog, deployLog, deployNow, localGit } from './box.js'
+import { boxHost, setBoxHost, boxStatus, boxStream, boxRemove, boxYoutube, boxYoutubeState, boxLog, deployLog, deployNow, localGit, boxSendToken } from './box.js'
 import { renderChunk } from '../engine/renderChunk.js'
 import { weightAt, getInterpolatedLayerData } from '../utils/intensity.js'
 import { readFile, unlink } from 'fs/promises'
@@ -2088,6 +2088,50 @@ api['POST /api/streams/stop'] = async (q, body) => {
   writeFileSync(path.join(streamOutDir(DIR, name), 'stop'), '')
   return { stopping: true }
 }
+// ── YouTube sign-in (src/stream/youtubeAuth.js): on this PC, then sent to the box ──
+// One at a time: { state: 'waiting' | 'sending' | 'done' | 'failed', channel, box, error, url }.
+let signIn = null
+const signInView = () => (signIn ? { state: signIn.state, channel: signIn.channel ?? null, box: signIn.box ?? null, error: signIn.error ?? null, url: signIn.state === 'waiting' ? signIn.url : null } : { state: 'none' })
+/** Start signing in: opens Google's consent page in this PC's browser; the answer comes back by itself. */
+api['POST /api/youtube/signin'] = async (q, body) => {
+  if (signIn?.state === 'waiting' || signIn?.state === 'sending') return signInView()
+  const { openInBrowser, startSignIn, tokenText } = await import('../stream/youtubeAuth.js')
+  const { url, done } = await startSignIn()
+  const toBox = body?.box !== false && !!boxHost()
+  const run = (signIn = { state: 'waiting', url })
+  openInBrowser(url)
+  done.then(
+    async ({ channel }) => {
+      Object.assign(run, { channel, state: toBox ? 'sending' : 'done' })
+      if (!toBox) return
+      try {
+        run.box = (await boxSendToken(tokenText())).said
+        run.state = 'done'
+      } catch (e) {
+        Object.assign(run, { state: 'failed', error: `signed in here, but ${e.message}` })
+      }
+    },
+    (e) => Object.assign(run, { state: 'failed', error: e.message }),
+  )
+  return signInView()
+}
+api['GET /api/youtube/signin'] = async () => signInView()
+/** Send this PC's sign-in to the box again (e.g. after the box was rebuilt). */
+api['POST /api/youtube/send'] = async () => {
+  const { tokenText } = await import('../stream/youtubeAuth.js')
+  return boxSendToken(tokenText())
+}
+/** The channel this PC is signed in as (null if not signed in). */
+api['GET /api/youtube/channel'] = async () => {
+  const { channelOf, tokenText } = await import('../stream/youtubeAuth.js')
+  if (!tokenText()) return { channel: null, signedIn: false }
+  try {
+    return { channel: await channelOf(), signedIn: true }
+  } catch (e) {
+    return { channel: null, signedIn: false, error: e.message }
+  }
+}
+
 // ── the box (the stream host, over ssh: src/studio/box.js) ──
 api['GET /api/box'] = async () => ({ host: boxHost(), local: localGit() })
 api['POST /api/box/host'] = async (q, body) => {

@@ -266,6 +266,77 @@ function BoxRow({ e, b, current }: { e: BoxEntry; b: BoxStatus; current: boolean
   )
 }
 
+interface SignIn { state: 'none' | 'waiting' | 'sending' | 'done' | 'failed'; channel: { id: string; title: string } | null; box: string | null; error: string | null; url: string | null }
+interface Channel { channel: { id: string; title: string } | null; signedIn: boolean; error?: string }
+
+/** YouTube sign-in: on this PC (Google's page opens in the browser), then sent to the box. */
+function YouTubeSignIn({ hasBox }: { hasBox: boolean }) {
+  const ch = useQuery({ queryKey: ['yt-channel'], queryFn: () => api<Channel>('/api/youtube/channel'), staleTime: 300_000 })
+  const [run, setRun] = useState<SignIn | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const going = run?.state === 'waiting' || run?.state === 'sending'
+  useEffect(() => {
+    if (!going) return
+    const t = setInterval(() => {
+      void api<SignIn>('/api/youtube/signin').then((r) => {
+        setRun(r)
+        if (r.state === 'done') void ch.refetch()
+      }, (e) => setError(msg(e)))
+    }, 2000)
+    return () => clearInterval(t)
+  }, [going, ch])
+  const start = async () => {
+    setError(null)
+    setSaid(null)
+    try {
+      setRun(await api<SignIn>('/api/youtube/signin', { method: 'POST', body: {} }))
+    } catch (e) {
+      setError(msg(e))
+    }
+  }
+  const send = async () => {
+    setBusy(true)
+    setError(null)
+    setSaid(null)
+    try {
+      setSaid((await api<{ said: string }>('/api/youtube/send', { method: 'POST' })).said)
+    } catch (e) {
+      setError(msg(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const who = ch.data?.channel?.title
+  return (
+    <>
+      <Text size="xs" fw={600} mt={4}>YouTube</Text>
+      <Text size="xs" c="dimmed">
+        {ch.isLoading ? 'Checking…' : who ? <>Signed in as <b>{who}</b>.</> : ch.data?.error ? <Text span size="xs" c="red">Sign-in no longer works: sign in again.</Text> : 'Not signed in on this PC.'}
+      </Text>
+      {run?.state === 'waiting' && (
+        <Text size="xs">Finish in the browser tab that opened{run.url && <> (or <a href={run.url} target="_blank" rel="noreferrer">open it here</a>)</>}.</Text>
+      )}
+      {run?.state === 'sending' && <Group gap={6}><Loader size="xs" /><Text size="xs">Sending it to the box…</Text></Group>}
+      {run?.state === 'done' && <Text size="xs" c="green">Signed in{run.channel ? <> as <b>{run.channel.title}</b></> : ''}.{run.box ? ' The box has it too.' : ''}</Text>}
+      {run?.state === 'failed' && <Alert color="red" py={6}>{run.error}</Alert>}
+      {said && <Text size="xs" c="green">Sent. The box is {said}.</Text>}
+      {error && <Alert color="red" py={6}>{error}</Alert>}
+      <Group gap={6}>
+        <Tooltip label={hasBox ? 'Opens Google in your browser. Pick the channel, allow, and the box gets the sign-in too.' : 'Opens Google in your browser. Pick the channel and allow.'} multiline w={260}>
+          <span><Button size="xs" variant={who ? 'default' : 'filled'} loading={going} onClick={() => void start()}>{who ? 'Sign in again' : 'Sign in to YouTube'}</Button></span>
+        </Tooltip>
+        {hasBox && who && (
+          <Tooltip label="Gives the box this PC's sign-in, e.g. after the box was rebuilt." multiline w={240}>
+            <span><Button size="xs" variant="subtle" loading={busy} disabled={going} onClick={() => void send()}>Send to the box</Button></span>
+          </Tooltip>
+        )}
+      </Group>
+    </>
+  )
+}
+
 /** The box's card: its health, every stream on it, publishing this project, deploys. */
 export function BoxCard() {
   const qc = useQueryClient()
@@ -352,6 +423,8 @@ export function BoxCard() {
               <span><Button size="xs" disabled={syncing} loading={syncing && sync?.label.startsWith('Publish')} onClick={() => void startSync(false)}>Publish to the box</Button></span>
             </Tooltip>
           </Group>
+
+          <YouTubeSignIn hasBox />
 
           <Text size="xs" fw={600} mt={4}>Engine</Text>
           {b.commit && (

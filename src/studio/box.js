@@ -347,6 +347,22 @@ export async function boxYoutube(project, stream, action, fields = {}) {
   throw httpErr(400, 'action: key, show-key or apply')
 }
 
+/**
+ * Send this PC's YouTube sign-in (the token file's text) to the box, where youtube-broadcast uses it:
+ * box.sh youtube-token reads it from stdin, saves it mode 600 and answers with the channel it signs in as.
+ * Over the restricted key, or the full login running the same box.sh command. Never logged or returned.
+ */
+export async function boxSendToken(text) {
+  if (!text) throw httpErr(400, 'this PC has no YouTube sign-in yet')
+  const host = boxHost()
+  const args = boxKey()
+    ? ['-i', boxKey(), '-o', 'IdentitiesOnly=yes', host, 'youtube-token']
+    : [host, 'SSH_ORIGINAL_COMMAND=youtube-token bash ~/AutoAmb/scripts/oracle/box.sh']
+  const r = await sshBox(args, text, { host, timeout: 60_000 })
+  if (r.code !== 0) throw httpErr(502, `couldn't send the sign-in: ${lastLine(r.out) || lastLine(r.err) || 'ssh failed'}`)
+  return { said: lastLine(r.out) }
+}
+
 /** A stream's last journal lines on the box (both slots; keys are masked by stream.js). */
 export async function boxLog(project, stream, lines = 60) {
   if (boxKey()) {
