@@ -340,8 +340,14 @@ async function forget() {
     return null
   })
   if (s) {
-    await yt.call('DELETE', 'liveStreams', { id: s.id }).catch((e) => { if (e.status !== 404) throw e })
-    console.log(`Deleted the YouTube stream "${s.snippet.title}".`)
+    // YouTube won't delete some streams (403 liveStreamDeletionNotAllowed, e.g. one an ended broadcast still
+    // names): leave it there and still drop the key here, so the stream is off this host either way.
+    const gone = await yt.call('DELETE', 'liveStreams', { id: s.id }).then(() => true, (e) => {
+      if (e.status === 404) return true
+      if (e.status === 403) return console.log(`YouTube won't delete the stream "${s.snippet.title}" (${e.message.split(': ').at(-1)}): left on YouTube, unused.`), false
+      throw e
+    })
+    if (gone) console.log(`Deleted the YouTube stream "${s.snippet.title}".`)
   }
   if (readKey()) writeKey(null)
   console.log(`${id} has no key now.`)
