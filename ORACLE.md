@@ -211,10 +211,11 @@ as sizing for our own load ("one stream fits in N % of the VM"), not as a publis
   - **Moving onto a release:** once the default project has a content release, the next deploy hands its
     checkout streams (`debug`, `main:b`) over to the release's slots (`<project>.<stream>`: the same run folder
     and key), and only those start at boot from then on.
-  - **No gap on YouTube at a handover** (stream.json `render.handoverIngest: "alternate"`, per project): the new
-    process connects to YouTube's other ingest (primary or backup, the same key) at the handover time instead of
-    waiting for the old connection to close, and the next handover goes back. Off by default; try it on a test
-    stream first.
+  - **Handovers use both of YouTube's ingests:** the new process connects to the other one (primary or backup,
+    the same key) at the handover time instead of waiting for the old connection to close, and the next handover
+    goes back. On for every stream on the box (`AUTOAMB_HANDOVER_INGEST=alternate` in `autoamb-stream@.service`,
+    since 22-12, after a test on the DS debug stream); `same` waits as before. A project can also set
+    stream.json `render.handoverIngest`, and `--handover-ingest` wins for one run.
 - **From the Studio:** the Streams panel has the box's card (`src/studio/box.js`, the address in `autoamb.local.json`
   as `box.host`). It shows what the box runs against origin/main, its library release, and its last and next deploy.
   Its buttons are Check audio / Send audio (host-sync), Deploy check now, and per stream Start / Stop / Restart / Log

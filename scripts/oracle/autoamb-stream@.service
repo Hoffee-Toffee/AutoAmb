@@ -29,6 +29,9 @@ Environment=FFPROBE_PATH=/home/ubuntu/opt/ffmpeg/bin/ffprobe
 # Two malloc arenas, not one per thread: the Node mixer's large chunk buffers, freed on libuv's threads, otherwise stay
 # held in each thread's arena (RSS ~420 MB; ~240-290 MB with two, same render speed, over 12 simulated hours).
 Environment=MALLOC_ARENA_MAX=2
+# A handover connects to YouTube's other ingest (primary / backup, alternating) at the handover time, without waiting
+# for the old connection to close (tried on the DS test stream 22-12). "same" goes back to waiting.
+Environment=AUTOAMB_HANDOVER_INGEST=alternate
 # Make sure the stream's YouTube broadcast exists (reused while it's live; a new one only if it was ended).
 # The "-" lets a stream with no YouTube setup start anyway.
 ExecStartPre=-/usr/bin/node scripts/youtube-broadcast.js ensure --stream %i
