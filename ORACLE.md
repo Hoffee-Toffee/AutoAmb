@@ -208,6 +208,13 @@ as sizing for our own load ("one stream fits in N % of the VM"), not as a publis
   - **A project still run from the checkout** (Dead Space until it moves): `host-sync --library` sends its audio
     into a library release instead (LINUX.md step 3). Send audio before pushing a config that needs it: a new slot
     that can't find a listed file doesn't take over (the old one streams on), and the push names the files.
+  - **Moving onto a release:** once the default project has a content release, the next deploy hands its
+    checkout streams (`debug`, `main:b`) over to the release's slots (`<project>.<stream>`: the same run folder
+    and key), and only those start at boot from then on.
+  - **No gap on YouTube at a handover** (stream.json `render.handoverIngest: "alternate"`, per project): the new
+    process connects to YouTube's other ingest (primary or backup, the same key) at the handover time instead of
+    waiting for the old connection to close, and the next handover goes back. Off by default; try it on a test
+    stream first.
 - **From the Studio:** the Streams panel has the box's card (`src/studio/box.js`, the address in `autoamb.local.json`
   as `box.host`). It shows what the box runs against origin/main, its library release, and its last and next deploy.
   Its buttons are Check audio / Send audio (host-sync), Deploy check now, and per stream Start / Stop / Restart / Log
@@ -221,14 +228,14 @@ as sizing for our own load ("one stream fits in N % of the VM"), not as a publis
   journalctl -u autoamb-deploy -n 50     # what each deploy did
   ```
 
-- **Automatic Ubuntu updates** would restart the streams and a running deploy: `needrestart` restarts services that use an upgraded
-  library (it did at 19:51 on 2026-12-11). `scripts/oracle/needrestart-autoamb.conf` leaves them out; they pick up
-  new libraries at the next deploy. Install it with
-  `sudo cp ~/AutoAmb/scripts/oracle/needrestart-autoamb.conf /etc/needrestart/conf.d/autoamb.conf`.
-- **Which updates:** Ubuntu installs only security updates by itself. `scripts/oracle/unattended-upgrades-autoamb.conf`
-  adds the regular 24.04 fixes, so they don't pile up. A new release (24.04 to 26.04) stays a planned, manual step.
-  Install it with
-  `sudo install -m 644 ~/AutoAmb/scripts/oracle/unattended-upgrades-autoamb.conf /etc/apt/apt.conf.d/51autoamb-unattended-upgrades`.
+- **The box's own files** (units, timers and settings) are listed in `scripts/oracle/box-files.txt` with where each
+  goes. The deploy installs any that are new or changed (sudo -n) and turns a new timer on, so after the one-time
+  install above a new timer or setting is just a push. Two of them:
+  - **Automatic Ubuntu updates** would restart the streams and a running deploy: `needrestart` restarts services that use
+    an upgraded library (it did at 19:51 on 2026-12-11). `needrestart-autoamb.conf` leaves them out; they pick up new
+    libraries at the next deploy.
+  - **Which updates:** Ubuntu installs only security updates by itself. `unattended-upgrades-autoamb.conf` adds the
+    regular 24.04 fixes, so they don't pile up. A new release (24.04 to 26.04) stays a planned, manual step.
 
 ## Housekeeping
 
