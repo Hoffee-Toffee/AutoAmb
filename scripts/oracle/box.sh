@@ -5,7 +5,7 @@
 # by a shell). It never prints keys.json or stream keys. New commands come only through a commit on main (the deploy).
 #   look:    status | streams | logs <project.stream> [lines] | heartbeat [lines] | deploy [lines] | egress | upgrades
 #            | motd | timers | runs <project/stream> | report | studio-status | help
-#   control: stream start|stop|restart <p.s> | remove <p.s> [video] [content] | youtube state|key|ensure|end|forget|apply <p.s> [..] | deploy-now
+#   control: stream start|stop|restart <p.s> | remove <p.s> [video] [content] | youtube state|key|ensure|end|forget|apply <p.s> [..] | youtube-token (stdin) | deploy-now
 set -u
 read -r -a w <<<"${SSH_ORIGINAL_COMMAND:-${*:-help}}"
 cmd=${w[0]:-help}
@@ -179,6 +179,32 @@ case $cmd in
       forget) if [ "$extra" = video ]; then node scripts/youtube-broadcast.js forget --stream "$slot" --delete; else node scripts/youtube-broadcast.js forget --stream "$slot"; fi ;;
       *) node scripts/youtube-broadcast.js "$arg" --stream "$slot" ;;
     esac ;;
+  youtube-token)
+    # The Studio's YouTube sign-in, on stdin ({ refresh_token, scope, obtained }, at most 4 KB): saved as
+    # ~/.autoamb/youtube-token.json (mode 600, the old one kept as .old), then checked by asking YouTube for
+    # the channel. Prints only the channel's name, never the token. A sign-in that doesn't work is not kept.
+    cd "$HOME/AutoAmb" || exit 1
+    node --input-type=module -e '
+      import fs from "node:fs"
+      const dir = process.env.HOME + "/.autoamb", file = dir + "/youtube-token.json", tmp = file + ".new"
+      const text = fs.readFileSync(0, "utf8")
+      if (text.length > 4096) { console.log("too big for a sign-in"); process.exit(2) }
+      let j
+      try { j = JSON.parse(text) } catch { console.log("not a sign-in (not JSON)"); process.exit(2) }
+      if (typeof j.refresh_token !== "string" || !j.refresh_token) { console.log("not a sign-in (no refresh token)"); process.exit(2) }
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(tmp, JSON.stringify({ refresh_token: j.refresh_token, scope: j.scope ?? null, obtained: j.obtained ?? new Date().toISOString() }, null, 2) + "\n", { mode: 0o600 })
+      const { youtube } = await import(process.cwd() + "/src/stream/youtubeApi.js")
+      try {
+        const c = (await youtube({ tokenFile: tmp }).call("GET", "channels", { part: "snippet", mine: true })).items?.[0]
+        if (fs.existsSync(file)) fs.copyFileSync(file, file + ".old")
+        fs.renameSync(tmp, file)
+        console.log(c ? "signed in as " + c.snippet.title : "signed in (no channel on this account)")
+      } catch (e) {
+        fs.rmSync(tmp, { force: true })
+        console.log("YouTube refused this sign-in, kept the old one: " + String(e.message).split(";")[0])
+        process.exit(1)
+      }' ;;
   deploy-now) sudo -n systemctl start --no-block autoamb-deploy && echo "deploy check started" ;;
   *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac
