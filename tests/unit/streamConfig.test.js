@@ -174,6 +174,15 @@ describe('checks, each with a fix', () => {
     expect(w.map((p) => p.message).join()).toMatch(/not built yet/)
   })
 
+  test('a description line starting with - or * is flagged (YouTube makes it a bullet point)', () => {
+    const desc = '– Fine (an en dash)\n\n- Currently in development -\nok\n  * starred'
+    const w = checkStreamConfig({ streams: { main: { youtube: { title: 't', description: desc } } } }).filter((p) => p.where === 'streams.main.youtube.description')
+    expect(w).toHaveLength(1)
+    expect(w[0].level).toBe('warning')
+    expect(w[0].message).toMatch(/lines 3, 5 \("- Currently in development -"\)/)
+    expect(checkStreamConfig({ streams: { main: { youtube: { description: 'a - b\n• c' } } } }).filter((p) => /description/.test(p.where))).toEqual([])
+  })
+
   test('the bar geometry matches visuals.js at 1080p', () => {
     const g = barGeometry([1920, 1080])
     expect(g).toMatchObject({ logo: 80, pad: 20, barHeight: 120, x: 28, y: 980 })
