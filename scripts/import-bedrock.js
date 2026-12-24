@@ -60,10 +60,13 @@ const EVENTS = [
   /^random\.(door_open|door_close|chestopen|chestclosed|anvil_use|bow|bowhit|splash|fizz)$/,
   /^block\.(barrel\.(open|close)|bell\.hit|composter\.fill|grindstone\.use|lantern\.place)$/,
   /^ambient\.weather\.lightning\.impact$/,
-  /^(music\.(game|menu)|music\.game\.(creative|water|nether|end))$/,
+  /^hit\.(stone|wood|gravel|grass|sand)$/,
+  /^random\.(pop|orb|levelup|break|eat|burp|drink|shulkerboxopen|shulkerboxclosed|enderchestopen|enderchestclosed)$/,
+  /^block\.stonecutter\.use$/,
+  /^music\./,
   /^record\./,
 ]
-const FOLDERS = ['sounds/cave']
+const FOLDERS = ['sounds/cave', 'sounds/music/game']
 
 const strip = (t) => t.replace(/^\uFEFF/, '').replace(/\/\/.*$/gm, '')
 const readJson = (f) => JSON.parse(strip(readFileSync(f, 'utf8')))
@@ -96,10 +99,17 @@ for (const [event, d] of Object.entries(defs)) {
   events[event] = { category: d.category ?? null, ...(d.min_distance != null ? { minDistance: d.min_distance } : {}), ...(d.max_distance != null ? { maxDistance: d.max_distance } : {}), files }
 }
 for (const f of FOLDERS) {
-  const dir = path.join(packs, 'vanilla', ...f.split('/'))
-  const names = existsSync(dir) ? (await import('node:fs')).readdirSync(dir).filter((x) => x.endsWith('.fsb')) : []
-  events[`folder:${f}`] = { category: null, files: names.map((x) => ({ file: `${f.replace(/^sounds\//, '')}/${x.replace(/\.fsb$/, '.ogg')}` })) }
-  for (const x of names) want.set(`${f}/${x.replace(/\.fsb$/, '')}`, path.join(dir, x))
+  // The folder in either pack (music lives in vanilla_music), its banks and .ogg files (not its subfolders).
+  const { readdirSync } = await import('node:fs')
+  const found = new Map()
+  for (const r of roots) {
+    const dir = path.join(r, ...f.split('/'))
+    if (!existsSync(dir)) continue
+    for (const x of readdirSync(dir)) if (/\.(fsb|ogg)$/.test(x) && !found.has(x.replace(/\.\w+$/, ''))) found.set(x.replace(/\.\w+$/, ''), path.join(dir, x))
+  }
+  const names = [...found.keys()].sort()
+  events[`folder:${f}`] = { category: null, files: names.map((x) => ({ file: `${f.replace(/^sounds\//, '')}/${x}.ogg` })) }
+  for (const x of names) want.set(`${f}/${x}`, found.get(x))
 }
 
 const tmp = path.join(os.tmpdir(), `bedrock-import-${process.pid}.wav`)
