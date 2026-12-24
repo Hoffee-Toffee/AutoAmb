@@ -131,6 +131,12 @@ describe('checks, each with a fix', () => {
     expect(e[0].message).toMatch(/whole number/)
   })
 
+  test('fit "height" turns across only: no pan, zoom or drift.y', () => {
+    expect(errorsOf(base({ layers: [{ file: 'a.jpg', fit: 'height', drift: { x: -1, period: 120 } }] }))).toEqual([])
+    const e = errorsOf(base({ layers: [{ file: 'a.jpg', fit: 'height', pan: { x: 40, period: 120 }, drift: { y: 1, period: 120 } }] }))
+    expect(e.map((x) => x.where)).toEqual(['visuals.layers[0].fit', 'visuals.layers[0].drift.y'])
+  })
+
   test('a missing file, and a loop that is not a multiple of the logo', () => {
     const e = errorsOf({ visuals: { loop: 100, layers: [{ file: 'nope.png' }] }, streams: { main: {} } }, { dir: DEADSPACE })
     expect(e.map((x) => x.message).join('\n')).toMatch(/no file nope\.png/)

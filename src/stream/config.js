@@ -366,6 +366,10 @@ export function checkStreamConfig(config, { dir = null, project = '' } = {}) {
       err(where, `no file ${layer.file} in ${path.relative(REPO, streamAssetsDir(dir)) || 'stream/'}`)
     }
     for (const m of ['pan', 'zoom', 'drift', 'breathe']) if (layer[m]) period(`${where}.${m}`, layer[m].period)
+    if (layer.fit === 'height') {
+      if (layer.pan || layer.zoom) err(`${where}.fit`, '"height" works with drift only, not pan or zoom')
+      if (layer.drift?.y) err(`${where}.drift.y`, 'a "height" layer turns across only: remove drift.y')
+    }
     if (layer.drift) {
       for (const axis of ['x', 'y']) {
         const d = layer.drift[axis]

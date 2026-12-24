@@ -81,6 +81,21 @@ describe.skipIf(!hasFfmpeg)('render — stream loop', () => {
     expect(frame(raw, 25).equals(frame(raw, 0))).toBe(false)
   })
 
+  test('fit "height": a wide strip keeps its width and turns round once per period, seamlessly', { timeout: 120_000 }, async () => {
+    // red = x along a 900 px strip (5× the frame at this height)
+    ff(['-f', 'lavfi', '-i', 'color=c=black:s=900x180', '-vf', "format=rgb24,geq=r='X*255/W':g=60:b=60", '-frames:v', '1', path.join(dir, 'stream/strip.png')])
+    const visuals = { loop: 15, layers: [{ file: 'strip.png', fit: 'height', drift: { x: -1, period: 15 } }], bar: {} }
+    const N = 15 * FPS
+    const raw = await buildLoop({ visuals, dir, size: SIZE, fps: FPS, frames: N + 1, raw: true, assets: { title: null, gear: null, font: null } })
+    expect(frame(raw, N).equals(frame(raw, 0))).toBe(true)
+    const red = (i, x) => frame(raw, i)[x * 3]
+    // not squashed: across the frame red climbs by 320 of the strip's 900 px
+    expect(red(0, W - 1) - red(0, 0)).toBeGreaterThan(80)
+    expect(red(0, W - 1) - red(0, 0)).toBeLessThan(100)
+    // a quarter of the way through, the view starts a quarter of the way along
+    expect(Math.abs(red(N / 4, 0) - 225 * 255 / 900)).toBeLessThan(4)
+  })
+
   let built
   test('the loop is cached: a second start does not rebuild', { timeout: 120_000 }, async () => {
     const o = { visuals: { loop: 15, layers: layers(), bar: { text: { mode: 'static', lines: ['x'] } } }, dir, project: 'Test', size: SIZE, fps: FPS, videoBitrate: '500k', preset: 'ultrafast', outRoot: out }

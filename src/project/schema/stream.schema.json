@@ -140,6 +140,10 @@
           "minLength": 1,
           "description": "An image (jpg or png, transparency kept), relative to <project>/stream/."
         },
+        "fit": {
+          "enum": ["cover", "height"],
+          "description": "cover (default): the image is scaled and cropped to fill the frame. height: scaled to the frame's height, keeping its width (at least the frame's), for a wide strip such as a 360° panorama; with drift.x it turns round, one image width per step."
+        },
         "pan": {
           "type": "object",
           "additionalProperties": false,
@@ -167,7 +171,7 @@
           "required": ["period"],
           "description": "The layer slides across and wraps (for tileable fog or particles).",
           "properties": {
-            "x": { "type": "integer", "description": "Frame widths per period (whole numbers, so it wraps seamlessly); negative is to the left." },
+            "x": { "type": "integer", "description": "Frame widths per period (with fit height: image widths), whole numbers so it wraps seamlessly; negative is to the left." },
             "y": { "type": "integer", "description": "Frame heights per period; negative is up." },
             "period": { "$ref": "#/definitions/period" }
           }

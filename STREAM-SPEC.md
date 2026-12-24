@@ -148,7 +148,7 @@ loops seamlessly. Layers are drawn bottom to top. Each layer can have any of the
 |---|---|---|
 | `pan` | the view drifts over the image and back (a slow ellipse); the image is scaled up a little to have room | `crop` with x/y as functions of t |
 | `zoom` | slow in-and-out between 1 and `amount` (e.g. 1.05) | `scale` evaluated per frame, then `crop` |
-| `drift` | the layer slides across and wraps (for tileable fog or particles) | `overlay` with x/y as functions of t |
+| `drift` | the layer slides across and wraps (for tileable fog or particles). With `"fit": "height"` the image keeps its own width (a wide strip such as a 360° panorama) and wraps at it, so the view turns round one way | `crop` of the image doubled, x as a function of t |
 | `breathe` | opacity moves between two values | per-layer alpha (`geq` or `blend`); if too slow to build, rendered in Node like the gear |
 
 All motion is a cosine or a wrap over its period, so it's seamless by construction. The builder turns the layer

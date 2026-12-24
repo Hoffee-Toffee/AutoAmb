@@ -25,7 +25,9 @@
  *
  * Known limits (v1): pan and drift move in whole pixels (FFmpeg's crop), so a
  * very slow pan steps a pixel at a time; zoom is smooth (rescaled per frame).
- * A drift layer should be tileable, or its wrap shows a seam.
+ * A drift layer should be tileable, or its wrap shows a seam. A fit "height"
+ * layer (a wide strip, e.g. a 360° panorama) keeps its width and wraps at it,
+ * so drift.x counts turns of the strip.
  */
 import { spawn } from 'child_process'
 import { createHash } from 'crypto'
@@ -122,6 +124,8 @@ function coverSize(layer, W, H) {
   return { px, py, CW: W + 2 * px, CH: H + 2 * py }
 }
 const driftOnly = (layer) => layer.drift && (layer.drift.x || layer.drift.y) && !layer.pan && !layer.zoom
+/** fit "height": scaled to the frame's height at its own width (a wide strip); its drift wraps at that width. */
+const fitHeight = (layer) => layer.fit === 'height'
 
 /**
  * The filters that prepare a layer's image once, before the loop: scaled and
@@ -130,6 +134,13 @@ const driftOnly = (layer) => layer.drift && (layer.drift.x || layer.drift.y) && 
  * Doing this per frame (a 4K JPEG rescaled 3600 times) was most of the build.
  */
 export function prepareFilters(layer, { width: W, height: H }) {
+  if (fitHeight(layer)) {
+    // At least the frame's width, then two side by side so each frame only crops it.
+    const f = ['format=rgba', `scale=-2:${H}:flags=lanczos`, `scale='max(iw,${W})':${H}`]
+    if (driftOnly(layer)) f.push('split[a][b];[a][b]hstack')
+    else f.push(`crop=${W}:${H}`)
+    return f.join(',')
+  }
   const { CW, CH } = coverSize(layer, W, H)
   const f = ['format=rgba', `scale=${CW}:${CH}:force_original_aspect_ratio=increase:flags=lanczos`, `crop=${CW}:${CH}`]
   if (driftOnly(layer)) {
@@ -161,7 +172,8 @@ export function layerFilters(layer, i, { width: W, height: H, fps }) {
   if (layer.drift && (dx || dy)) {
     const ph = phaseExpr(layer.drift.period, fps)
     const wrap = (c, size) => (c ? `'${size}*(${num(-c)}*${ph}-floor(${num(-c)}*${ph}))'` : '0')
-    const crop = `crop=${W}:${H}:x=${wrap(dx, W)}:y=${wrap(dy, H)}`
+    // A "height" strip wraps at its own width (half the doubled input), else at the frame's.
+    const crop = `crop=${W}:${H}:x=${wrap(dx, fitHeight(layer) ? 'iw/2' : W)}:y=${wrap(dy, H)}`
     if (driftOnly(layer)) {
       head.push(crop, ...alphaFilters(layer, i, fps))
       st.push(`[${i}:v]${head.join(',')}[l${i}]`)
