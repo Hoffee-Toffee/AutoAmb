@@ -1,0 +1,45 @@
+{
+  "notes": "DS3, chapter 7: Crash Course, parts 1 to 3 (~8 min each), part by part with intensity; the Full Sequence left out. Added 2026-12-18 for review (not live): built from file names and lengths; check the stems play together and the order rises.",
+  "status": "unpublished",
+  "preset": "bed",
+  "tags": [
+    "music"
+  ],
+  "onCut": "stop",
+  "crossfade": 4,
+  "pickWeight": 0.25,
+  "sets": {
+    "part1": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_132_Crash_Course_Part_1_Layers_(CH7).opus"
+      ]
+    },
+    "part2": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_133_Crash_Course_Part_2_Layers_(CH7).opus"
+      ]
+    },
+    "part3": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_134_Crash_Course_Part_3_Layers_(CH7).opus"
+      ]
+    }
+  },
+  "tiers": [
+    {
+      "at": 0,
+      "set": "part1",
+      "volume": 0.25
+    },
+    {
+      "at": 0.9,
+      "set": "part2",
+      "volume": 0.3
+    },
+    {
+      "at": 1.6,
+      "set": "part3",
+      "volume": 0.35
+    }
+  ]
+}

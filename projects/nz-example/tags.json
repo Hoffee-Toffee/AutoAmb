@@ -1,0 +1,13 @@
+{
+  "bed": {},
+  "water": {
+    "limit": 1
+  },
+  "birds": {
+    "limit": 3
+  },
+  "insects": {
+    "limit": 1
+  },
+  "weather": {}
+}

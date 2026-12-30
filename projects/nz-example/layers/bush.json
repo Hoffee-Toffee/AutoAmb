@@ -1,0 +1,22 @@
+{
+  "notes": "NZ bush, recorded here: one recording per 5 minutes, looped, crossfading into the next.",
+  "status": "published",
+  "tags": ["bed"],
+  "always": true,
+  "normalize": -20,
+  "spacingFrom": "end",
+  "crossfade": 3,
+  "hold": "file",
+  "epochCrossfade": 20,
+  "startAt": "anywhere",
+  "sets": {
+    "main": {
+      "files": [
+        "Forest/ia-aporee_19801_23000-signofthebellbird23septemberdawnchorus002dawnchorus.mp3",
+        "Forest/ia-aporee_27519_31726-birdsstarnaudnz.mp3",
+        "Forest/ia-aporee_59526_68341-karekareglade.mp3"
+      ]
+    }
+  },
+  "intensity": [{ "at": 0, "volume": 1, "spacing": 0 }]
+}

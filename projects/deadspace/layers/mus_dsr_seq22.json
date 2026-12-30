@@ -1,0 +1,56 @@
+{
+  "notes": "Dead Space (2023) OST, Sequence 22 (CH10): 4 stems (core1, core2, buildup, layer), 2 at a time as intensity rises. Built 2026-12-15 from audits/2026-12-15-ds-ost-stems.md by the stems' names (not yet checked against the mixes, as DS2's were); the pre-mixed files are left out.",
+  "status": "published",
+  "preset": "stems",
+  "tags": ["music"],
+  "sets": {
+    "core1": {
+      "files": ["mus/Dead_Space_Remake_Ingame_OST_-_291_Sequence_22_Ambient_Core_1_(CH10).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_291_Sequence_22_Ambient_Core_1_(CH10).opus": {
+          "trimEnd": 253.1088,
+          "trimStart": 1.5
+        }
+      }
+    },
+    "core2": {
+      "files": ["mus/Dead_Space_Remake_Ingame_OST_-_292_Sequence_22_Ambient_Core_2_(CH10).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_292_Sequence_22_Ambient_Core_2_(CH10).opus": {
+          "trimEnd": 253.0968,
+          "trimStart": 1.5
+        }
+      }
+    },
+    "buildup": {
+      "files": ["mus/Dead_Space_Remake_Ingame_OST_-_294_Sequence_22_Chase_Buildup_(CH10).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_294_Sequence_22_Chase_Buildup_(CH10).opus": {
+          "trimEnd": 253.0625,
+          "trimStart": 1.5
+        }
+      }
+    },
+    "layer": {
+      "files": ["mus/Dead_Space_Remake_Ingame_OST_-_295_Sequence_22_Chase_Layer_(CH10).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_295_Sequence_22_Chase_Layer_(CH10).opus": {
+          "trimEnd": 253.0888,
+          "trimStart": 1.5
+        }
+      }
+    }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    { "at": 0, "levels": [0.5, 0, 0, 0] },
+    { "at": 0.6, "levels": [0.55, 0.7, 0, 0] },
+    { "at": 1.2, "levels": [0.6, 0.75, 0.9, 0] },
+    { "at": 1.8, "levels": [0.65, 0.8, 0.95, 1] }
+  ],
+  "startAt": "anywhere"
+}

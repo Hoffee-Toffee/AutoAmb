@@ -1,0 +1,46 @@
+{
+  "status": "published",
+  "notes": "A lava pool nearby: slow bubbling with pops. Middle and high intensity.",
+  "tags": [
+    "cave"
+  ],
+  "normalize": -26,
+  "transition": "slow",
+  "position": "per-appearance",
+  "distance": [
+    0.3,
+    0.7
+  ],
+  "distanceVaries": "per-appearance",
+  "pickRange": [
+    0.7,
+    2
+  ],
+  "pickWeight": 0.6,
+  "sets": {
+    "flow": {
+      "files": [
+        "liquid/lava_bed.ogg"
+      ],
+      "spacingFrom": "end",
+      "spacing": 0
+    },
+    "pop": {
+      "files": [
+        "liquid/lavapop.ogg"
+      ],
+      "spacing": 6,
+      "jitter": 12
+    }
+  },
+  "intensity": [
+    {
+      "at": 0.7,
+      "volume": 0.5
+    },
+    {
+      "at": 2,
+      "volume": 0.7
+    }
+  ]
+}

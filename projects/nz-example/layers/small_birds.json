@@ -1,0 +1,30 @@
+{
+  "notes": "Fantail, grey warbler, silvereye, whitehead, tomtit, robin.",
+  "status": "published",
+  "tags": ["birds"],
+  "normalize": -17,
+  "position": "per-sound",
+  "distance": [0.15, 0.7],
+  "spacingFrom": "end",
+  "jitter": 20,
+  "sets": {
+    "main": {
+      "files": [
+        "Birds/fantail-02.mp3",
+        "Birds/grey-warbler-song.mp3",
+        "Birds/north-island-robin-song.mp3",
+        "Birds/silvereye-song-22sy.mp3",
+        "Birds/south-island-tomtit-song-24yb.mp3",
+        "Birds/whitehead-song-56.mp3",
+        "Birds/xc1059569-tomtit-song.mp3",
+        "Birds/xc1060266-grey-gerygone-song.mp3",
+        "Birds/xc1063601-grey-gerygone-song.mp3"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.45, "spacing": 20 },
+    { "at": 1, "volume": 0.7, "spacing": 8 },
+    { "at": 2, "volume": 0.8, "spacing": 4 }
+  ]
+}

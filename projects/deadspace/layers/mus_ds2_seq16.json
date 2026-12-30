@@ -1,6 +1,6 @@
 {
   "notes": "Dead Space 2 OST, Sequence 16: 4 stems (core1, core2, buildup, layer), 2 at a time as intensity rises. Built 2026-12-08 from audits/2026-12-08-ds2-ost-stems.md; the pre-mixed files are left out. Trimmed to the shortest stem (decay tails): core1 −10 s, core2 −10 s, buildup −10 s.",
-  "status": "unpublished",
+  "status": "published",
   "preset": "stems",
   "tags": ["music"],
   "sets": {
@@ -8,7 +8,8 @@
       "files": ["mus/Dead_Space_2_Ingame_OST_-_177_Sequence_16_Ambient_Core_1_(CH10).mp3"],
       "fileSettings": {
         "mus/Dead_Space_2_Ingame_OST_-_177_Sequence_16_Ambient_Core_1_(CH10).mp3": {
-          "trimEnd": 10.13
+          "trimEnd": 128.0291,
+          "trimStart": 2
         }
       }
     },
@@ -16,7 +17,8 @@
       "files": ["mus/Dead_Space_2_Ingame_OST_-_178_Sequence_16_Ambient_Core_2_(CH10).mp3"],
       "fileSettings": {
         "mus/Dead_Space_2_Ingame_OST_-_178_Sequence_16_Ambient_Core_2_(CH10).mp3": {
-          "trimEnd": 10.13
+          "trimEnd": 128.0306,
+          "trimStart": 2
         }
       }
     },
@@ -24,11 +26,20 @@
       "files": ["mus/Dead_Space_2_Ingame_OST_-_180_Sequence_16_Chase_Buildup_(CH10).mp3"],
       "fileSettings": {
         "mus/Dead_Space_2_Ingame_OST_-_180_Sequence_16_Chase_Buildup_(CH10).mp3": {
-          "trimEnd": 10.13
+          "trimEnd": 128.0179,
+          "trimStart": 2
         }
       }
     },
-    "layer": { "files": ["mus/Dead_Space_2_Ingame_OST_-_181_Sequence_16_Chase_Layer_(CH10).mp3"] }
+    "layer": {
+      "files": ["mus/Dead_Space_2_Ingame_OST_-_181_Sequence_16_Chase_Layer_(CH10).mp3"],
+      "fileSettings": {
+        "mus/Dead_Space_2_Ingame_OST_-_181_Sequence_16_Chase_Layer_(CH10).mp3": {
+          "trimEnd": 117.8866,
+          "trimStart": 2
+        }
+      }
+    }
   },
   "onCut": "stop",
   "volume": 0.4,

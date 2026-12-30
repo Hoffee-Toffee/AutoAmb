@@ -1,0 +1,67 @@
+{
+  "status": "published",
+  "notes": "A village nearby: villagers muttering and trading, now and then the bell. Calm stretches.",
+  "tags": [
+    "village",
+    "passive"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.2,
+    0.7
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 12,
+  "pickRange": [
+    0,
+    1.1
+  ],
+  "pickWeight": 1.5,
+  "sets": {
+    "talk": {
+      "files": [
+        "mob/villager/idle1.ogg",
+        "mob/villager/idle2.ogg",
+        "mob/villager/idle3.ogg",
+        "mob/villager/haggle1.ogg",
+        "mob/villager/haggle2.ogg",
+        "mob/villager/haggle3.ogg"
+      ]
+    },
+    "bell": {
+      "files": [
+        "block/bell/bell_use01.ogg",
+        "block/bell/bell_use02.ogg"
+      ],
+      "spacing": 240,
+      "jitter": 300,
+      "distance": [
+        0.5,
+        0.9
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.32,
+      "spacing": 16
+    },
+    {
+      "at": 0.35,
+      "volume": 0.7,
+      "spacing": 8
+    },
+    {
+      "at": 1.1,
+      "volume": 0.45,
+      "spacing": 20
+    }
+  ],
+  "transition": "slow"
+}

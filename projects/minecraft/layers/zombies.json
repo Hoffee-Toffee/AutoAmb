@@ -1,0 +1,46 @@
+{
+  "status": "published",
+  "notes": "Zombies groaning: from middle intensity up, closer and more often at the top.",
+  "tags": [
+    "hostile"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.25,
+    0.85
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    0.9,
+    2
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "mob/zombie/say1.ogg",
+        "mob/zombie/say2.ogg",
+        "mob/zombie/say3.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0.9,
+      "volume": 0.45,
+      "spacing": 20
+    },
+    {
+      "at": 2,
+      "volume": 0.75,
+      "spacing": 10
+    }
+  ],
+  "pickWeight": 1.4,
+  "transition": "slow"
+}

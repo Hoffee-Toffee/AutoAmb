@@ -1,0 +1,98 @@
+{
+  "Birds/bellbird-04.mp3": { "volume": 0.2833 },
+  "Birds/bellbird-06.mp3": { "fadeOut": 3.052, "volume": 0.5333 },
+  "Birds/bellbird-56.mp3": {
+    "trimStart": 1.595,
+    "trimEnd": 2.092,
+    "fadeIn": 0.332,
+    "fadeOut": 0.881
+  },
+  "Birds/chatham-island-tomtit-song-32ci.mp3": { "volume": 0.5573 },
+  "Birds/fantail-02.mp3": { "trimEnd": 2.381, "volume": 0.661 },
+  "Birds/grey-warbler-song.mp3": { "trimEnd": 1.658, "volume": 0.4592 },
+  "Birds/kokako-song-12.mp3": { "trimStart": 0.522, "trimEnd": 1.392, "volume": 0.3759 },
+  "Birds/kokako-song.mp3": { "volume": 0.3481 },
+  "Birds/north-island-kaka.mp3": { "volume": 0.5981 },
+  "Birds/north-island-robin-song.mp3": { "trimStart": 3.669, "volume": 0.4369 },
+  "Birds/north-island-tomtit-song-18ni.mp3": { "trimStart": 1.66 },
+  "Birds/nz-pigeon-song.mp3": { "volume": 0.5796 },
+  "Birds/silvereye-song-22sy.mp3": { "trimEnd": 4.29, "volume": 0.4777 },
+  "Birds/south-island-kaka.mp3": { "trimStart": 0.167, "fadeOut": 0, "volume": 0.4036 },
+  "Birds/south-island-tomtit-song-24yb.mp3": {
+    "trimStart": 1.967,
+    "trimEnd": 2.268,
+    "fadeOut": 2.692,
+    "volume": 0.5407
+  },
+  "Birds/tui-song-42.mp3": { "trimStart": 2.414, "volume": 0.274 },
+  "Birds/whitehead-song-56.mp3": { "trimStart": 2.852, "trimEnd": 2.713, "volume": 0.3388 },
+  "Birds/wm-male-bellbird-01.ogg": { "trimStart": 4.772, "fadeIn": 0, "fadeOut": 1.67 },
+  "Birds/wm-male-bellbird-04.ogg": { "fadeIn": 1.81, "fadeOut": 1.358, "volume": 0.2925 },
+  "Birds/wm-new-zealand-bellbirds-anthornis-melanura-singing-in-craigieb.ogg": {
+    "fadeIn": 3.729,
+    "fadeOut": 2.664,
+    "volume": 0.5443
+  },
+  "Birds/wm-new-zealand-bellbirds-anthornis-melanura-singing-on-tiritiri.ogg": {
+    "fadeOut": 1.102,
+    "volume": 0.3128
+  },
+  "Birds/wm-tui-song-trelissick-park-8-march-2021.ogg": { "volume": 0.2703 },
+  "Birds/xc1059099-new-zealand-bellbird-song.mp3": {
+    "trimStart": 0.156,
+    "trimEnd": 0.172,
+    "fadeIn": 0
+  },
+  "Birds/xc1059569-tomtit-song.mp3": { "fadeIn": 1.621, "volume": 0.5666 },
+  "Birds/xc1060266-grey-gerygone-song.mp3": { "trimStart": 2.036, "trimEnd": 4.213 },
+  "Birds/xc1063601-grey-gerygone-song.mp3": { "trimStart": 2.329, "trimEnd": 1.588 },
+  "Birds/xc600222-grey-gerygone-song.mp3": { "volume": 0.474 },
+  "Birds/xc915121-tui-song.mp3": { "volume": 0.5703 },
+  "Forest/ia-aporee_27519_31726-birdsstarnaudnz.mp3": {
+    "trimEnd": 8.799,
+    "fadeIn": 0,
+    "volume": 0.4091
+  },
+  "Forest/ia-aporee_59526_68341-karekareglade.mp3": { "volume": 0.511 },
+  "Insects/ia-aporee_27350_31507-trevorterracecicada.mp3": { "trimStart": 3.059 },
+  "Insects/ia-aporee_56334_64421-cicadacoromandelnewzealandsteroomnidaytimejuly2148khz.flac": {
+    "fadeIn": 0.873,
+    "fadeOut": 1.164
+  },
+  "Insects/wm-new-zealand-cicada-song.ogg": { "fadeOut": 0.513 },
+  "Rain/ia-aporee_59036_67751-ponyclubfencexdrizzle.mp3": { "volume": 0.4212 },
+  "Rain/wm-bourne-woods-rain-2020-05-10-0800.mp3": { "trimStart": 8.381 },
+  "Rain/wm-rain-1.ogg": { "fadeIn": 2.078, "fadeOut": 1.524 },
+  "Rain/wm-rain-on-leaves-gravity-sound.wav": {
+    "trimEnd": 26.145,
+    "fadeIn": 2.589,
+    "volume": 0.5943
+  },
+  "Rain/wm-sound-of-light-rainfall.ogg": { "trimEnd": 0.464, "volume": 0.5203 },
+  "Thunder/wm-storm-thunderbolts.ogg": { "volume": 0.2925 },
+  "Thunder/wm-thunder-claps.ogg": { "volume": 0.5888 },
+  "Thunder/wm-thunder-crack-2b.wav": { "fadeIn": 1, "fadeOut": 1, "volume": 0.3759 },
+  "Thunder/wm-very-close-thunder-cracks.flac": { "volume": 0.2147 },
+  "To Sort/upgrade_bench_weapon_scan_beam_01_00.ogg": { "volume": 0.5573 },
+  "To Sort/upgrade_bench_weapon_scan_processing_01_00.ogg": { "volume": 0.4489 },
+  "Water/wm-brook-sound.ogg": { "volume": 0.274 },
+  "Water/wm-shallow-small-river-with-stony-riverbed.ogg": {
+    "fadeIn": 0.358,
+    "fadeOut": 0.358,
+    "volume": 0.4489
+  },
+  "Water/wm-sound-effects-the-sound-of-a-small-stream.ogg": { "volume": 0.3934 },
+  "Water/wm-welling-rivulet-in-the-woods.ogg": { "fadeIn": 0.22, "volume": 0.5203 },
+  "Wind/ia-aporee_51617_58911-dr1000295whau.wav": { "volume": 1.928 },
+  "Wind/wm-bourne-woods-windy-2020-05-05-0757.mp3": { "trimStart": 2.04 },
+  "Wind/wm-het-ruisen-van-de-wind-soundcloud-beeld-en-geluid.ogg": {
+    "trimStart": 1.457,
+    "fadeIn": 0,
+    "fadeOut": 10.201
+  },
+  "Wind/wm-wind-in-swedish-pine-forest-at-25-mps.ogg": {
+    "fadeIn": 1.025,
+    "fadeOut": 0.838,
+    "volume": 0.2888
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "status": "published",
+  "notes": "Horses and the odd llama out on the plains. Calm stretches.",
+  "tags": [
+    "passive"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.3,
+    0.8
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    0,
+    1.2
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "mob/horse/idle1.ogg",
+        "mob/horse/idle2.ogg",
+        "mob/horse/idle3.ogg",
+        "mob/llama/idle1.ogg",
+        "mob/llama/idle2.ogg",
+        "mob/llama/idle3.ogg",
+        "mob/llama/idle4.ogg",
+        "mob/llama/idle5.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.32,
+      "spacing": 28
+    },
+    {
+      "at": 0.35,
+      "volume": 0.7,
+      "spacing": 14
+    },
+    {
+      "at": 1,
+      "volume": 0.5,
+      "spacing": 35
+    }
+  ],
+  "pickWeight": 0.6,
+  "transition": "slow"
+}

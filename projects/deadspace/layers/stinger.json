@@ -1,12 +1,40 @@
 {
-  "notes": "Stingers: one hit at each cut that halts the music (a high ending in a sudden drop). Bigger highs get bigger stingers: medium hits from 1.5 (cuts start there), the long large ones from 1.85. The small brass stabs are disabled (the user found them all bad, 2026-12-03); enable the set to bring them back.",
+  "notes": "Stingers: one at each cut that halts the music (a high ending in a sudden drop). Only swells play (18-12): each starts early so its loudest moment lands on the cut, the music fading out under its rise, and it hits overMusic dB louder than the music was (so a tame passage gets a small sting). The hits (medium, large_hits) and the small brass stabs are disabled: the user rated hits on a cut bad (12 of 13, 2026-12-18) and found the small ones all bad (2026-12-03). enemy_spotted_04 is with the hits (rated bad), and so are rnm23_09, rnm23_12 and rnm24_23: their loudest half second is within the first second.",
   "status": "published",
   "tags": ["stinger"],
   "trigger": "cut",
   "volume": 1,
   "normalize": -16,
   "duck": { "by": 6, "attack": 0.3, "release": 1.5 },
+  "overMusic": 6,
   "sets": {
+    "swells": {
+      "files": [
+        "To Sort/enemy_spotted_05.exa.ogg",
+        "sfx/stng_lrg_brass_01.exa.ogg",
+        "sfx/stng_lrg_rnm23_10.exa.ogg",
+        "sfx/stng_lrg_rnm23_11.exa.ogg",
+        "sfx/stng_lrg_rnm23_13.exa.ogg",
+        "sfx/stng_lrg_rnm23_14.exa.ogg",
+        "sfx/stng_lrg_rnm23_15.exa.ogg",
+        "sfx/stng_lrg_rnm23_18.exa.ogg",
+        "sfx/stng_lrg_rnm24_20.exa.ogg",
+        "sfx/stng_lrg_rnm24_21.exa.ogg",
+        "sfx/stng_lrg_rnm24_22.exa.ogg",
+        "sfx/stng_lrg_rnm24_24.exa.ogg",
+        "sfx/stng_lrg_rnm24_26.exa.ogg",
+        "sfx/stng_lrg_rnm24_27.exa.ogg",
+        "sfx/stng_lrg_rnm24_28.exa.ogg",
+        "sfx/stng_lrg_rnm24_30.exa.ogg",
+        "sfx/stng_lrg_rnm24_31.exa.ogg",
+        "sfx/stng_lrg_rnm24_32.exa.ogg",
+        "sfx/stng_lrg_rnm24_34.exa.ogg",
+        "sfx/stng_lrg_rnm24_35.exa.ogg",
+        "sfx/stng_lrg_rnm24_36.exa.ogg",
+        "sfx/stng_lrg_rnm24_39.exa.ogg",
+        "sfx/stng_lrg_rnm24_40.exa.ogg"
+      ]
+    },
     "small": {
       "disabled": true,
       "files": [
@@ -27,6 +55,7 @@
       ]
     },
     "medium": {
+      "disabled": true,
       "files": [
         "sfx/stng_med_brass_01.exa.ogg",
         "sfx/stng_med_brass_02.exa.ogg",
@@ -71,59 +100,34 @@
         "To Sort/enemy_spotted_01.exa.ogg",
         "To Sort/enemy_spotted_02.exa.ogg",
         "To Sort/enemy_spotted_03.exa.ogg",
-        "To Sort/enemy_spotted_04.exa.ogg",
-        "To Sort/enemy_spotted_05.exa.ogg",
         "To Sort/enemy_spotted_06.exa.ogg",
-        "To Sort/enemy_spotted_07.exa.ogg",
         "To Sort/enemy_spotted_08.exa.ogg",
         "To Sort/enemy_spotted_09.exa.ogg",
-        "To Sort/enemy_spotted_10.exa.ogg"
+        "To Sort/enemy_spotted_10.exa.ogg",
+        "To Sort/enemy_spotted_04.exa.ogg",
+        "To Sort/enemy_spotted_07.exa.ogg"
       ]
     },
-    "large": {
+    "large_hits": {
+      "disabled": true,
       "files": [
-        "sfx/stng_lrg_brass_01.exa.ogg",
         "sfx/stng_lrg_brass_02.exa.ogg",
         "sfx/stng_lrg_brass_03.exa.ogg",
         "sfx/stng_lrg_brass_04.exa.ogg",
         "sfx/stng_lrg_brass_05.exa.ogg",
         "sfx/stng_lrg_rnm23_09.exa.ogg",
-        "sfx/stng_lrg_rnm23_10.exa.ogg",
-        "sfx/stng_lrg_rnm23_11.exa.ogg",
         "sfx/stng_lrg_rnm23_12.exa.ogg",
-        "sfx/stng_lrg_rnm23_13.exa.ogg",
-        "sfx/stng_lrg_rnm23_14.exa.ogg",
-        "sfx/stng_lrg_rnm23_15.exa.ogg",
         "sfx/stng_lrg_rnm23_16.exa.ogg",
         "sfx/stng_lrg_rnm23_17.exa.ogg",
-        "sfx/stng_lrg_rnm23_18.exa.ogg",
         "sfx/stng_lrg_rnm24_19.exa.ogg",
-        "sfx/stng_lrg_rnm24_20.exa.ogg",
-        "sfx/stng_lrg_rnm24_21.exa.ogg",
-        "sfx/stng_lrg_rnm24_22.exa.ogg",
         "sfx/stng_lrg_rnm24_23.exa.ogg",
-        "sfx/stng_lrg_rnm24_24.exa.ogg",
         "sfx/stng_lrg_rnm24_25.exa.ogg",
-        "sfx/stng_lrg_rnm24_26.exa.ogg",
-        "sfx/stng_lrg_rnm24_27.exa.ogg",
-        "sfx/stng_lrg_rnm24_28.exa.ogg",
         "sfx/stng_lrg_rnm24_29.exa.ogg",
-        "sfx/stng_lrg_rnm24_30.exa.ogg",
-        "sfx/stng_lrg_rnm24_31.exa.ogg",
-        "sfx/stng_lrg_rnm24_32.exa.ogg",
         "sfx/stng_lrg_rnm24_33.exa.ogg",
-        "sfx/stng_lrg_rnm24_34.exa.ogg",
-        "sfx/stng_lrg_rnm24_35.exa.ogg",
-        "sfx/stng_lrg_rnm24_36.exa.ogg",
         "sfx/stng_lrg_rnm24_37.exa.ogg",
-        "sfx/stng_lrg_rnm24_38.exa.ogg",
-        "sfx/stng_lrg_rnm24_39.exa.ogg",
-        "sfx/stng_lrg_rnm24_40.exa.ogg"
+        "sfx/stng_lrg_rnm24_38.exa.ogg"
       ]
     }
   },
-  "intensity": [
-    { "at": 0, "volume": 1, "on": ["medium"] },
-    { "at": 1.85, "volume": 1, "on": ["large"] }
-  ]
+  "intensity": [{ "at": 0, "volume": 1, "on": ["swells"] }]
 }

@@ -1,0 +1,89 @@
+{
+  "status": "published",
+  "notes": "The music bed: the game's overworld tracks, played whole, one after another with a gap. Picked often and kept for a long stay, so music is nearly always there. As intensity rises it gets quieter, further off (duller) and the gaps grow, so the mobs and storm come through.",
+  "tags": [
+    "music",
+    "bed"
+  ],
+  "normalize": -20,
+  "spacingFrom": "end",
+  "sets": {
+    "main": {
+      "files": [
+        "music/game/a_familiar_room.ogg",
+        "music/game/aerie.ogg",
+        "music/game/an_ordinary_day.ogg",
+        "music/game/ancestry.ogg",
+        "music/game/below_and_above.ogg",
+        "music/game/broken_clocks.ogg",
+        "music/game/bromeliad.ogg",
+        "music/game/calm1.ogg",
+        "music/game/calm2.ogg",
+        "music/game/calm3.ogg",
+        "music/game/comforting_memories.ogg",
+        "music/game/crescent_dunes.ogg",
+        "music/game/deeper.ogg",
+        "music/game/echo_in_the_wind.ogg",
+        "music/game/eld_unknown.ogg",
+        "music/game/endless.ogg",
+        "music/game/featherfall.ogg",
+        "music/game/firebugs.ogg",
+        "music/game/fireflies.ogg",
+        "music/game/floating_dream.ogg",
+        "music/game/hal1.ogg",
+        "music/game/hal2.ogg",
+        "music/game/hal3.ogg",
+        "music/game/hal4.ogg",
+        "music/game/infinite_amethyst.ogg",
+        "music/game/komorebi.ogg",
+        "music/game/labyrinthine.ogg",
+        "music/game/left_to_bloom.ogg",
+        "music/game/lilypad.ogg",
+        "music/game/nuance1.ogg",
+        "music/game/nuance2.ogg",
+        "music/game/one_more_day.ogg",
+        "music/game/os_piano.ogg",
+        "music/game/piano1.ogg",
+        "music/game/piano2.ogg",
+        "music/game/piano3.ogg",
+        "music/game/pokopoko.ogg",
+        "music/game/puzzlebox.ogg",
+        "music/game/stand_tall.ogg",
+        "music/game/watcher.ogg",
+        "music/game/wending.ogg",
+        "music/game/yakusoku.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.3,
+      "spacing": 20,
+      "distance": 0
+    },
+    {
+      "at": 1,
+      "volume": 0.24,
+      "spacing": 45,
+      "distance": 0.25
+    },
+    {
+      "at": 2,
+      "volume": 0.15,
+      "spacing": 90,
+      "distance": 0.5
+    }
+  ],
+  "wholeFiles": true,
+  "transition": "slow",
+  "pickRange": [
+    0,
+    2
+  ],
+  "pickWeight": 3,
+  "stay": [
+    900,
+    1500
+  ]
+}

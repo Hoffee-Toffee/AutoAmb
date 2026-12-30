@@ -1,0 +1,25 @@
+{
+  "notes": "Rain on the bush: light at first, heavy at the peaks.",
+  "status": "published",
+  "preset": "bed",
+  "tags": ["weather"],
+  "normalize": -21,
+  "transition": "slow",
+  "startAt": "anywhere",
+  "pickRange": [1, 2],
+  "sets": {
+    "light": {
+      "files": [
+        "Rain/ia-aporee_59036_67751-ponyclubfencexdrizzle.mp3",
+        "Rain/wm-rain-on-leaves-gravity-sound.wav",
+        "Rain/wm-sound-of-light-rainfall.ogg"
+      ]
+    },
+    "heavy": { "files": ["Rain/wm-rain-1.ogg"] }
+  },
+  "tiers": [
+    { "at": 0.8, "set": "light", "volume": 0.5 },
+    { "at": 1.3, "set": "light", "volume": 0.7 },
+    { "at": 1.9, "set": "heavy", "volume": 0.7 }
+  ]
+}

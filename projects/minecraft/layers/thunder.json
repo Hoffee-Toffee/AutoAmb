@@ -1,0 +1,41 @@
+{
+  "status": "published",
+  "notes": "Thunder: only at the highest global intensity, from all around.",
+  "tags": [
+    "weather"
+  ],
+  "normalize": -18,
+  "position": "per-sound",
+  "distance": [
+    0.35,
+    0.9
+  ],
+  "spacingFrom": "end",
+  "jitter": 40,
+  "pickRange": [
+    1.45,
+    2
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "ambient/weather/thunder1.ogg",
+        "ambient/weather/thunder2.ogg",
+        "ambient/weather/thunder3.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 1.4,
+      "volume": 0.5,
+      "spacing": 90
+    },
+    {
+      "at": 2,
+      "volume": 0.85,
+      "spacing": 35
+    }
+  ],
+  "transition": "slow"
+}

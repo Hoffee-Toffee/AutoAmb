@@ -1,0 +1,173 @@
+{
+  "status": "published",
+  "notes": "Someone building close by: a few blocks placed, a few steps along, more blocks. Wood, stone or dirt; each cycle is place, then walk.",
+  "tags": [
+    "blocks"
+  ],
+  "normalize": -22,
+  "play": "in-turn",
+  "phases": [
+    "place",
+    "walk"
+  ],
+  "spacingFrom": "end",
+  "jitter": 1.5,
+  "position": "per-appearance",
+  "distance": [
+    0.2,
+    0.6
+  ],
+  "distanceVaries": "per-appearance",
+  "pitch": [
+    0.85,
+    1.05
+  ],
+  "pickRange": [
+    0,
+    1.3
+  ],
+  "sets": {
+    "wood_place": {
+      "files": [
+        "dig/wood1.ogg",
+        "dig/wood2.ogg",
+        "dig/wood3.ogg",
+        "dig/wood4.ogg"
+      ],
+      "burst": {
+        "count": [
+          2,
+          6
+        ],
+        "gap": [
+          0.25,
+          0.5
+        ]
+      },
+      "spacing": 0.4
+    },
+    "wood_walk": {
+      "files": [
+        "step/wood1.ogg",
+        "step/wood2.ogg",
+        "step/wood3.ogg",
+        "step/wood4.ogg",
+        "step/wood5.ogg",
+        "step/wood6.ogg"
+      ],
+      "burst": {
+        "count": [
+          2,
+          6
+        ],
+        "gap": [
+          0.32,
+          0.4
+        ]
+      },
+      "volume": 0.6,
+      "spacing": 0.6
+    },
+    "stone_place": {
+      "files": [
+        "dig/stone1.ogg",
+        "dig/stone2.ogg",
+        "dig/stone3.ogg",
+        "dig/stone4.ogg"
+      ],
+      "burst": {
+        "count": [
+          2,
+          6
+        ],
+        "gap": [
+          0.25,
+          0.5
+        ]
+      },
+      "spacing": 0.4
+    },
+    "stone_walk": {
+      "files": [
+        "step/stone1.ogg",
+        "step/stone2.ogg",
+        "step/stone3.ogg",
+        "step/stone4.ogg",
+        "step/stone5.ogg",
+        "step/stone6.ogg"
+      ],
+      "burst": {
+        "count": [
+          2,
+          6
+        ],
+        "gap": [
+          0.32,
+          0.4
+        ]
+      },
+      "volume": 0.6,
+      "spacing": 0.6
+    },
+    "dirt_place": {
+      "files": [
+        "dig/grass1.ogg",
+        "dig/grass2.ogg",
+        "dig/grass3.ogg",
+        "dig/grass4.ogg",
+        "dig/gravel1.ogg",
+        "dig/gravel2.ogg",
+        "dig/gravel3.ogg",
+        "dig/gravel4.ogg"
+      ],
+      "burst": {
+        "count": [
+          2,
+          6
+        ],
+        "gap": [
+          0.25,
+          0.5
+        ]
+      },
+      "spacing": 0.4
+    },
+    "dirt_walk": {
+      "files": [
+        "step/grass1.ogg",
+        "step/grass2.ogg",
+        "step/grass3.ogg",
+        "step/grass4.ogg",
+        "step/grass5.ogg",
+        "step/grass6.ogg"
+      ],
+      "burst": {
+        "count": [
+          2,
+          6
+        ],
+        "gap": [
+          0.32,
+          0.4
+        ]
+      },
+      "volume": 0.6,
+      "spacing": 0.6
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.25
+    },
+    {
+      "at": 0.35,
+      "volume": 0.55
+    },
+    {
+      "at": 1.3,
+      "volume": 0.4
+    }
+  ],
+  "transition": "slow"
+}

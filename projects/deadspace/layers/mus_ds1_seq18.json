@@ -1,0 +1,56 @@
+{
+  "notes": "Dead Space (2008) OST, Sequence 18 (CH11): 4 stems (core1, core2, buildup, layer), 2 at a time as intensity rises. Built 2026-12-15 from audits/2026-12-15-ds-ost-stems.md by the stems' names (not yet checked against the mixes, as DS2's were); the pre-mixed files are left out. 17-12: the one copy of this music (also was: Chase 01); audits/2026-12-17-ds-music-duplicate-combos.md.",
+  "status": "published",
+  "preset": "stems",
+  "tags": ["music"],
+  "sets": {
+    "core1": {
+      "files": ["mus/Dead_Space_Ingame_OST_-_169_Sequence_18_Ambient_Core_1_(CH11).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_Ingame_OST_-_169_Sequence_18_Ambient_Core_1_(CH11).opus": {
+          "trimEnd": 45.2622,
+          "trimStart": 1.5
+        }
+      }
+    },
+    "core2": {
+      "files": ["mus/Dead_Space_Ingame_OST_-_170_Sequence_18_Ambient_Core_2_(CH11).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_Ingame_OST_-_170_Sequence_18_Ambient_Core_2_(CH11).opus": {
+          "trimEnd": 45.2705,
+          "trimStart": 1.5
+        }
+      }
+    },
+    "buildup": {
+      "files": ["mus/Dead_Space_Ingame_OST_-_172_Sequence_18_Chase_Buildup_(CH11).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_Ingame_OST_-_172_Sequence_18_Chase_Buildup_(CH11).opus": {
+          "trimEnd": 45.2703,
+          "trimStart": 1.0119
+        }
+      }
+    },
+    "layer": {
+      "files": ["mus/Dead_Space_Ingame_OST_-_173_Sequence_18_Chase_Layer_(CH11).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_Ingame_OST_-_173_Sequence_18_Chase_Layer_(CH11).opus": {
+          "trimEnd": 45.2622,
+          "trimStart": 1.5
+        }
+      }
+    }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    { "at": 0, "levels": [0.5, 0, 0, 0] },
+    { "at": 0.6, "levels": [0.55, 0.7, 0, 0] },
+    { "at": 1.2, "levels": [0, 0.75, 0.9, 0] },
+    { "at": 1.8, "levels": [0, 0, 0.95, 1] }
+  ],
+  "startAt": "anywhere"
+}

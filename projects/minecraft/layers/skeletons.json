@@ -1,0 +1,61 @@
+{
+  "status": "published",
+  "notes": "Skeletons rattling, a bow shot now and then: high intensity.",
+  "tags": [
+    "hostile"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.25,
+    0.85
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    1,
+    2
+  ],
+  "pickWeight": 1,
+  "sets": {
+    "main": {
+      "files": [
+        "mob/skeleton/say1.ogg",
+        "mob/skeleton/say2.ogg",
+        "mob/skeleton/say3.ogg"
+      ]
+    },
+    "bow": {
+      "files": [
+        "random/bow.ogg",
+        "random/bowhit1.ogg",
+        "random/bowhit2.ogg",
+        "random/bowhit3.ogg",
+        "random/bowhit4.ogg"
+      ],
+      "spacing": 40,
+      "jitter": 50,
+      "distance": [
+        0.4,
+        0.9
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 1,
+      "volume": 0.45,
+      "spacing": 20
+    },
+    {
+      "at": 2,
+      "volume": 0.75,
+      "spacing": 10
+    }
+  ],
+  "transition": "slow"
+}

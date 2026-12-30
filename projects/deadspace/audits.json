@@ -1,0 +1,306 @@
+{
+  "layers": {
+    "anti": {
+      "evenness": {
+        "state": "passed",
+        "at": "2026-12-11T09:20:35.154Z",
+        "hash": "6b67a466d1aaa57d",
+        "inputs": {
+          "engine": 1,
+          "layer": {},
+          "sets": {
+            "main": {
+              "files": [
+                "sfx/computerladybanks_00.ogg",
+                "sfx/computerladybanks_01.ogg",
+                "sfx/computerladybanks_02.ogg",
+                "sfx/computerladybanks_03.ogg",
+                "sfx/computerladybanks_04.ogg",
+                "sfx/computerladybanks_05.ogg",
+                "sfx/computerladybanks_06.ogg",
+                "sfx/computerladybanks_07.ogg",
+                "sfx/computerladybanks_08.ogg",
+                "sfx/computerladybanks_09.ogg",
+                "sfx/computerladybanks_10.ogg",
+                "sfx/computerladybanks_11.ogg"
+              ]
+            }
+          },
+          "project": { "render.normalize": "layer" },
+          "files": {
+            "sfx/computerladybanks_00.ogg": "51e59fd3c7716f74",
+            "sfx/computerladybanks_01.ogg": "46967a6d135f8f43",
+            "sfx/computerladybanks_02.ogg": "081b1f8d8b132043",
+            "sfx/computerladybanks_03.ogg": "9e3a49b82fdb7912",
+            "sfx/computerladybanks_04.ogg": "2eedf04a2fcabe91",
+            "sfx/computerladybanks_05.ogg": "9efa6c9aab3db44f",
+            "sfx/computerladybanks_06.ogg": "9ef8926a793fd0c0",
+            "sfx/computerladybanks_07.ogg": "6883b4dcb4658761",
+            "sfx/computerladybanks_08.ogg": "abb60010dfd39b42",
+            "sfx/computerladybanks_09.ogg": "c75c0b6982f64788",
+            "sfx/computerladybanks_10.ogg": "f090030d8b67e47e",
+            "sfx/computerladybanks_11.ogg": "cc5024a1a4931154"
+          }
+        },
+        "note": "",
+        "reason": ""
+      }
+    },
+    "baby": {
+      "evenness": {
+        "state": "passed",
+        "at": "2026-12-11T09:27:12.269Z",
+        "hash": "b46d95c8eccd059e",
+        "inputs": {
+          "engine": 1,
+          "layer": { "normalize": -30 },
+          "sets": {
+            "main": {
+              "files": [
+                "npc/amb_baby_cry_00.ogg",
+                "npc/amb_baby_cry_01.ogg",
+                "npc/amb_baby_cry_02.ogg",
+                "npc/amb_baby_cry_03.ogg",
+                "npc/amb_baby_cry_04.ogg",
+                "npc/amb_baby_cry_05.ogg",
+                "npc/amb_baby_cry_06.ogg",
+                "npc/amb_baby_cry_07.ogg",
+                "npc/amb_baby_cry_08.ogg"
+              ]
+            }
+          },
+          "project": { "render.normalize": "layer" },
+          "files": {
+            "npc/amb_baby_cry_00.ogg": "7363cfd09edbfa1a",
+            "npc/amb_baby_cry_01.ogg": "e7b8e2c3ba1c85b9",
+            "npc/amb_baby_cry_02.ogg": "2b8cce7331c55abf",
+            "npc/amb_baby_cry_03.ogg": "8aeffe0f0dfb9348",
+            "npc/amb_baby_cry_04.ogg": "25ebbf181b4cb028",
+            "npc/amb_baby_cry_05.ogg": "c8386587baa7be6a",
+            "npc/amb_baby_cry_06.ogg": "c0df1089645effa4",
+            "npc/amb_baby_cry_07.ogg": "9c5c76a31d4cdf9c",
+            "npc/amb_baby_cry_08.ogg": "ea65880089fe3067"
+          }
+        },
+        "note": "",
+        "reason": ""
+      }
+    }
+  },
+  "waivers": [
+    {
+      "at": "2026-12-17T10:01:46.372Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_brute_fight": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T10:06:33.153Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_cassini_towers": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T10:11:03.358Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": {
+        "mus_ds1_outer_decon_room": ["level", "evenness", "ends", "joins", "energy", "comings"]
+      }
+    },
+    {
+      "at": "2026-12-17T10:12:16.415Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": {
+        "mus_ds1_refueling_chamber": ["level", "evenness", "ends", "joins", "energy", "comings"]
+      }
+    },
+    {
+      "at": "2026-12-17T10:13:12.577Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds1_seq03": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T10:13:30.284Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_church": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T21:55:46.918Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds2_seq08": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T21:57:50.700Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds2_seq14": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T21:59:03.273Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds2_seq20": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:00:02.527Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds2_seq24": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:00:24.576Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds2_tripod_boss": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:01:28.357Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_dsr_seq08": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:01:58.004Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_dsr_seq16": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:03:38.012Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_hunter": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:04:20.497Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": {
+        "mus_maintenance_room": ["level", "evenness", "ends", "joins", "energy", "comings"]
+      }
+    },
+    {
+      "at": "2026-12-17T22:05:37.235Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_titan_heights": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:06:03.505Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_tormentor_run": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:26:38.104Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": {
+        "mus_ds1_zero_gravity": ["level", "evenness", "ends", "joins", "energy", "comings"]
+      }
+    },
+    {
+      "at": "2026-12-17T22:29:01.920Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds1_seq18": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:29:24.117Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds2_seq05": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:31:56.319Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds2_ubermorph": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:35:54.760Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds3_seq12": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:37:14.660Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds3_seq13": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:37:39.906Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds3_seq19": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T22:38:09.518Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": {
+        "mus_ds3_specimen_roof": ["level", "evenness", "ends", "joins", "energy", "comings"]
+      }
+    },
+    {
+      "at": "2026-12-17T23:14:25.891Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": {
+        "mus_ds1_refueling_chamber": ["level", "evenness", "ends", "joins", "energy", "comings"]
+      }
+    },
+    {
+      "at": "2026-12-17T23:16:50.608Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds2_seq12": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T23:17:16.083Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_ds2_seq16": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T23:18:34.528Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_dsr_seq22": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T23:18:46.251Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_dsr_seq20": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-17T23:19:11.283Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": {
+        "mus_titan_elementary": ["level", "evenness", "ends", "joins", "energy", "comings"]
+      }
+    },
+    {
+      "at": "2026-12-18T00:21:57.226Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "mus_cryo_morgue": ["level", "evenness", "ends", "joins", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-30T13:57:51.871Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": {
+        "mus_dsr_leviathan_remnant": ["level", "evenness", "ends", "joins", "energy", "comings"]
+      }
+    }
+  ]
+}

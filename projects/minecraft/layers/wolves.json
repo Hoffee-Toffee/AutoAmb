@@ -1,0 +1,52 @@
+{
+  "status": "published",
+  "notes": "A tamed wolf close by: pants, whines, the odd bark. Calm stretches.",
+  "tags": [
+    "passive"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.1,
+    0.4
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    0,
+    1.2
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "mob/wolf/panting.ogg",
+        "mob/wolf/whine.ogg",
+        "mob/wolf/bark1.ogg",
+        "mob/wolf/bark2.ogg",
+        "mob/wolf/bark3.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.32,
+      "spacing": 24
+    },
+    {
+      "at": 0.35,
+      "volume": 0.7,
+      "spacing": 12
+    },
+    {
+      "at": 1,
+      "volume": 0.5,
+      "spacing": 30
+    }
+  ],
+  "transition": "slow"
+}

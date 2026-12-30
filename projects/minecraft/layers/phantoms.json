@@ -1,0 +1,48 @@
+{
+  "status": "published",
+  "notes": "Phantoms screeching overhead: only near the peak.",
+  "tags": [
+    "hostile"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.4,
+    0.9
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    1.6,
+    2
+  ],
+  "pickWeight": 0.5,
+  "sets": {
+    "main": {
+      "files": [
+        "mob/phantom/idle1.ogg",
+        "mob/phantom/idle2.ogg",
+        "mob/phantom/idle3.ogg",
+        "mob/phantom/idle4.ogg",
+        "mob/phantom/idle5.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 1.6,
+      "volume": 0.45,
+      "spacing": 36
+    },
+    {
+      "at": 2,
+      "volume": 0.75,
+      "spacing": 18
+    }
+  ],
+  "transition": "slow"
+}

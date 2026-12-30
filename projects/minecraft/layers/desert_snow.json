@@ -1,0 +1,48 @@
+{
+  "status": "unpublished",
+  "notes": "Husks and strays (desert and snow mobs). Off until a mix wants them.",
+  "tags": [
+    "hostile"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.25,
+    0.85
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    1,
+    2
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "mob/husk/idle1.ogg",
+        "mob/husk/idle2.ogg",
+        "mob/husk/idle3.ogg",
+        "mob/stray/idle1.ogg",
+        "mob/stray/idle2.ogg",
+        "mob/stray/idle3.ogg",
+        "mob/stray/idle4.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 1,
+      "volume": 0.45,
+      "spacing": 20
+    },
+    {
+      "at": 2,
+      "volume": 0.75,
+      "spacing": 10
+    }
+  ]
+}

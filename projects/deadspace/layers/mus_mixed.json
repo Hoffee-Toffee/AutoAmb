@@ -1,13 +1,31 @@
 {
-  "notes": "Unsorted music pieces with four stems each (Brute, Zgair), to be listened to and moved into their own families.",
+  "notes": "Unsorted music pieces with four stems each (Brute, Zgair), to be listened to and moved into their own families. 17-12: the pieces that were the same music as other layers were removed (audits/2026-12-17-ds-music-duplicate-combos.md).",
   "status": "published",
   "preset": "stems",
-  "tags": ["music"],
+  "tags": [
+    "music"
+  ],
   "sets": {
-    "0": { "files": ["mus/01. Brute 01.mp3", "mus/173. Zgair 01.mp3"] },
-    "1": { "files": ["mus/02. Brute 02.mp3", "mus/174. Zgair 02.mp3"] },
-    "2": { "files": ["mus/03. Brute 03.mp3", "mus/175. Zgair 03.mp3"] },
-    "3": { "files": ["mus/04. Brute 04.mp3", "mus/176. Zgair 04.mp3"] }
+    "0": {
+      "files": [
+        "mus/01. Brute 01.mp3"
+      ]
+    },
+    "1": {
+      "files": [
+        "mus/02. Brute 02.mp3"
+      ]
+    },
+    "2": {
+      "files": [
+        "mus/03. Brute 03.mp3"
+      ]
+    },
+    "3": {
+      "files": [
+        "mus/04. Brute 04.mp3"
+      ]
+    }
   },
   "onCut": "stop",
   "volume": 0.4,
@@ -15,10 +33,42 @@
   "buildIn": 90,
   "pickWeight": 2,
   "stemLevels": [
-    { "at": 0, "levels": [0.5, 0, 0, 0] },
-    { "at": 0.6, "levels": [0.55, 0.7, 0, 0] },
-    { "at": 1.2, "levels": [0.6, 0.75, 0.9, 0] },
-    { "at": 1.8, "levels": [0.65, 0.8, 0.95, 1] }
+    {
+      "at": 0,
+      "levels": [
+        0.5,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 0.6,
+      "levels": [
+        0.55,
+        0.7,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 1.2,
+      "levels": [
+        0.6,
+        0.75,
+        0.9,
+        0
+      ]
+    },
+    {
+      "at": 1.8,
+      "levels": [
+        0.65,
+        0.8,
+        0.95,
+        1
+      ]
+    }
   ],
   "startAt": "anywhere"
 }

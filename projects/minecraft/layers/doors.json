@@ -1,0 +1,56 @@
+{
+  "status": "published",
+  "notes": "Doors at the base: opened, someone walks through, closed again.",
+  "tags": [
+    "blocks"
+  ],
+  "normalize": -20,
+  "play": "in-turn",
+  "phases": [
+    "open",
+    "close"
+  ],
+  "spacingFrom": "end",
+  "position": "per-appearance",
+  "distance": [
+    0.15,
+    0.5
+  ],
+  "distanceVaries": "per-appearance",
+  "pitch": [
+    0.9,
+    1.1
+  ],
+  "pickRange": [
+    0,
+    1.3
+  ],
+  "pickWeight": 0.8,
+  "sets": {
+    "door_open": {
+      "files": [
+        "random/door_open.ogg"
+      ],
+      "spacing": 1.2,
+      "jitter": 1.5
+    },
+    "door_close": {
+      "files": [
+        "random/door_close.ogg"
+      ],
+      "spacing": 20,
+      "jitter": 30
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.23
+    },
+    {
+      "at": 0.35,
+      "volume": 0.5
+    }
+  ],
+  "transition": "slow"
+}

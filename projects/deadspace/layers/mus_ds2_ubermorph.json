@@ -1,13 +1,45 @@
 {
   "notes": "Dead Space 2 OST, Ubermorph: 4 stems (core1, core2, buildup, layer), 2 at a time as intensity rises. Built 2026-12-08 from audits/2026-12-08-ds2-ost-stems.md; the pre-mixed files are left out.",
-  "status": "unpublished",
+  "status": "published",
   "preset": "stems",
   "tags": ["music"],
   "sets": {
-    "core1": { "files": ["mus/Dead_Space_2_Ingame_OST_-_228_Ubermorph_Alert_Core_1_(CH14).mp3"] },
-    "core2": { "files": ["mus/Dead_Space_2_Ingame_OST_-_229_Ubermorph_Alert_Core_2_(CH14).mp3"] },
-    "buildup": { "files": ["mus/Dead_Space_2_Ingame_OST_-_231_Ubermorph_Chase_Buildup_(CH14).mp3"] },
-    "layer": { "files": ["mus/Dead_Space_2_Ingame_OST_-_232_Ubermorph_Chase_Layer_(CH14).mp3"] }
+    "core1": {
+      "files": ["mus/Dead_Space_2_Ingame_OST_-_228_Ubermorph_Alert_Core_1_(CH14).mp3"],
+      "fileSettings": {
+        "mus/Dead_Space_2_Ingame_OST_-_228_Ubermorph_Alert_Core_1_(CH14).mp3": {
+          "trimEnd": 128.3853,
+          "trimStart": 0.5
+        }
+      }
+    },
+    "core2": {
+      "files": ["mus/Dead_Space_2_Ingame_OST_-_229_Ubermorph_Alert_Core_2_(CH14).mp3"],
+      "fileSettings": {
+        "mus/Dead_Space_2_Ingame_OST_-_229_Ubermorph_Alert_Core_2_(CH14).mp3": {
+          "trimEnd": 128.3871,
+          "trimStart": 0.5
+        }
+      }
+    },
+    "buildup": {
+      "files": ["mus/Dead_Space_2_Ingame_OST_-_231_Ubermorph_Chase_Buildup_(CH14).mp3"],
+      "fileSettings": {
+        "mus/Dead_Space_2_Ingame_OST_-_231_Ubermorph_Chase_Buildup_(CH14).mp3": {
+          "trimEnd": 128.3881,
+          "trimStart": 0.5
+        }
+      }
+    },
+    "layer": {
+      "files": ["mus/Dead_Space_2_Ingame_OST_-_232_Ubermorph_Chase_Layer_(CH14).mp3"],
+      "fileSettings": {
+        "mus/Dead_Space_2_Ingame_OST_-_232_Ubermorph_Chase_Layer_(CH14).mp3": {
+          "trimEnd": 128.4109,
+          "trimStart": 0.5
+        }
+      }
+    }
   },
   "onCut": "stop",
   "volume": 0.4,

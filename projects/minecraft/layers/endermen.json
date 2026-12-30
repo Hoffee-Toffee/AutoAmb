@@ -1,0 +1,49 @@
+{
+  "status": "published",
+  "notes": "Endermen: warbles from far off, the odd teleport. High intensity.",
+  "tags": [
+    "hostile"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.4,
+    0.9
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    1.2,
+    2
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "mob/endermen/idle1.ogg",
+        "mob/endermen/idle2.ogg",
+        "mob/endermen/idle3.ogg",
+        "mob/endermen/idle4.ogg",
+        "mob/endermen/idle5.ogg",
+        "mob/endermen/portal.ogg",
+        "mob/endermen/portal2.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 1.2,
+      "volume": 0.45,
+      "spacing": 28
+    },
+    {
+      "at": 2,
+      "volume": 0.75,
+      "spacing": 14
+    }
+  ],
+  "transition": "slow"
+}

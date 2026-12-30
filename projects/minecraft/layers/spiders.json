@@ -1,0 +1,46 @@
+{
+  "status": "published",
+  "notes": "Spiders hissing and clicking: high intensity.",
+  "tags": [
+    "hostile"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.25,
+    0.85
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    1,
+    2
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "mob/spider/say1.ogg",
+        "mob/spider/say2.ogg",
+        "mob/spider/say3.ogg",
+        "mob/spider/say4.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 1,
+      "volume": 0.45,
+      "spacing": 20
+    },
+    {
+      "at": 2,
+      "volume": 0.75,
+      "spacing": 10
+    }
+  ],
+  "transition": "slow"
+}

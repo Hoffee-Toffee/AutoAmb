@@ -1,0 +1,76 @@
+{
+  "notes": "Remake, chapter 5: the Hunter chase, three parts of the same length (176 s) as the Hunter layers, stacked. Added 2026-12-18 for review (not live): built from file names and lengths; check the stems play together and the order rises.",
+  "status": "unpublished",
+  "preset": "stems",
+  "tags": [
+    "music",
+    "hunter"
+  ],
+  "sets": {
+    "chase1": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_169_Hunter_Chase_1_(CH5).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_169_Hunter_Chase_1_(CH5).opus": {
+          "trimStart": 8.25,
+          "trimEnd": 80.0845
+        }
+      }
+    },
+    "chase2": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_170_Hunter_Chase_2_(CH5).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_170_Hunter_Chase_2_(CH5).opus": {
+          "trimStart": 8.25,
+          "trimEnd": 80.0994
+        }
+      }
+    },
+    "chase3": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_171_Hunter_Chase_3_(CH5).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_171_Hunter_Chase_3_(CH5).opus": {
+          "trimStart": 8.25,
+          "trimEnd": 80.0863
+        }
+      }
+    }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    {
+      "at": 0,
+      "levels": [
+        0.5,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 0.9,
+      "levels": [
+        0.55,
+        0.7,
+        0
+      ]
+    },
+    {
+      "at": 1.8,
+      "levels": [
+        0.6,
+        0.75,
+        0.9
+      ]
+    }
+  ],
+  "startAt": "anywhere"
+}

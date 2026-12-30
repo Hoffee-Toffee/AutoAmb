@@ -1,0 +1,45 @@
+{
+  "notes": "DS3, chapter 5: Quarantine Country Surprise 1 to 3 (~6 min each), one by one with intensity. Added 2026-12-18 for review (not live): built from file names and lengths; check the stems play together and the order rises.",
+  "status": "unpublished",
+  "preset": "bed",
+  "tags": [
+    "music"
+  ],
+  "onCut": "stop",
+  "crossfade": 4,
+  "pickWeight": 0.25,
+  "sets": {
+    "part1": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_119_Quarantine_Country_Surprise_(CH5).opus"
+      ]
+    },
+    "part2": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_120_Quarantine_Country_Surprise_2_(CH5).opus"
+      ]
+    },
+    "part3": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_121_Quarantine_Country_Surprise_3_(CH5).opus"
+      ]
+    }
+  },
+  "tiers": [
+    {
+      "at": 0,
+      "set": "part1",
+      "volume": 0.25
+    },
+    {
+      "at": 0.9,
+      "set": "part2",
+      "volume": 0.3
+    },
+    {
+      "at": 1.6,
+      "set": "part3",
+      "volume": 0.35
+    }
+  ]
+}

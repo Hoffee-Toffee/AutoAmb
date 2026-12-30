@@ -1,0 +1,67 @@
+{
+  "status": "published",
+  "notes": "Someone eating close by: a few bites, then the burp.",
+  "tags": [
+    "blocks"
+  ],
+  "normalize": -22,
+  "play": "in-turn",
+  "phases": [
+    "eat",
+    "done"
+  ],
+  "spacingFrom": "end",
+  "position": "per-appearance",
+  "distance": [
+    0.1,
+    0.35
+  ],
+  "distanceVaries": "per-appearance",
+  "pitch": [
+    0.9,
+    1.1
+  ],
+  "pickRange": [
+    0,
+    1.2
+  ],
+  "pickWeight": 0.5,
+  "sets": {
+    "food_eat": {
+      "files": [
+        "random/eat1.ogg",
+        "random/eat2.ogg",
+        "random/eat3.ogg"
+      ],
+      "burst": {
+        "count": [
+          5,
+          8
+        ],
+        "gap": [
+          0.2,
+          0.25
+        ]
+      },
+      "spacing": 0.15
+    },
+    "food_done": {
+      "files": [
+        "random/burp.ogg"
+      ],
+      "spacing": 40,
+      "jitter": 60
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.2
+    },
+    {
+      "at": 0.35,
+      "volume": 0.45
+    }
+  ],
+  "transition": "slow"
+}

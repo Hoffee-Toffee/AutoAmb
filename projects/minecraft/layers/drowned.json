@@ -1,0 +1,50 @@
+{
+  "status": "unpublished",
+  "notes": "Drowned gurgling in the water. Off until a water mix wants them.",
+  "tags": [
+    "hostile"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.25,
+    0.85
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    1,
+    2
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "mob/drowned/idle1.ogg",
+        "mob/drowned/idle2.ogg",
+        "mob/drowned/idle3.ogg",
+        "mob/drowned/idle4.ogg",
+        "mob/drowned/idle5.ogg",
+        "mob/drowned/water/idle1.ogg",
+        "mob/drowned/water/idle2.ogg",
+        "mob/drowned/water/idle3.ogg",
+        "mob/drowned/water/idle4.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 1,
+      "volume": 0.45,
+      "spacing": 20
+    },
+    {
+      "at": 2,
+      "volume": 0.75,
+      "spacing": 10
+    }
+  ]
+}

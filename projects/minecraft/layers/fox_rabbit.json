@@ -1,0 +1,57 @@
+{
+  "status": "published",
+  "notes": "Foxes and rabbits at the forest edge. Calm to middle intensity.",
+  "tags": [
+    "passive"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.3,
+    0.8
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    0,
+    1.4
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "mob/fox/idle1.ogg",
+        "mob/fox/idle2.ogg",
+        "mob/fox/idle3.ogg",
+        "mob/fox/idle4.ogg",
+        "mob/fox/idle5.ogg",
+        "mob/fox/idle6.ogg",
+        "mob/rabbit/idle1.ogg",
+        "mob/rabbit/idle2.ogg",
+        "mob/rabbit/idle3.ogg",
+        "mob/rabbit/idle4.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.32,
+      "spacing": 32
+    },
+    {
+      "at": 0.35,
+      "volume": 0.7,
+      "spacing": 16
+    },
+    {
+      "at": 1,
+      "volume": 0.5,
+      "spacing": 40
+    }
+  ],
+  "transition": "slow"
+}

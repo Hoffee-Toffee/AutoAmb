@@ -1,0 +1,33 @@
+{
+  "status": "unpublished",
+  "notes": "Menu music. Off by default.",
+  "tags": [
+    "music"
+  ],
+  "normalize": -20,
+  "transition": "slow",
+  "spacingFrom": "end",
+  "pickRange": [
+    0,
+    1.4
+  ],
+  "pickWeight": 0.35,
+  "sets": {
+    "main": {
+      "files": [
+        "music/menu/menu1.ogg",
+        "music/menu/menu2.ogg",
+        "music/menu/menu3.ogg",
+        "music/menu/menu4.ogg"
+      ],
+      "spacing": 0
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.6
+    }
+  ],
+  "crossfade": 4
+}

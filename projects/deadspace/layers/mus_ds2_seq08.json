@@ -1,28 +1,43 @@
 {
-  "notes": "Dead Space 2 OST, Sequence 08: 4 stems (core1, core2, buildup, layer), 2 at a time as intensity rises. Built 2026-12-08 from audits/2026-12-08-ds2-ost-stems.md; the pre-mixed files are left out. Trimmed to the shortest stem (decay tails): core2 −11 s, buildup −11 s, layer −11 s.",
-  "status": "unpublished",
+  "notes": "Dead Space 2 OST, Sequence 08: 4 stems (core1, core2, buildup, layer), 2 at a time as intensity rises. Built 2026-12-08 from audits/2026-12-08-ds2-ost-stems.md; the pre-mixed files are left out. Trimmed to the shortest stem (decay tails): core2 −11 s, buildup −11 s, layer −11 s. 17-12: the one copy of this music (also was: Creepy 05); audits/2026-12-17-ds-music-duplicate-combos.md.",
+  "status": "published",
   "preset": "stems",
   "tags": ["music"],
   "sets": {
-    "core1": { "files": ["mus/Dead_Space_2_Ingame_OST_-_83_Sequence_08_Ambient_Core_1_(CH5).mp3"] },
+    "core1": {
+      "files": ["mus/Dead_Space_2_Ingame_OST_-_83_Sequence_08_Ambient_Core_1_(CH5).mp3"],
+      "fileSettings": {
+        "mus/Dead_Space_2_Ingame_OST_-_83_Sequence_08_Ambient_Core_1_(CH5).mp3": {
+          "trimEnd": 121.4546,
+          "trimStart": 2.5
+        }
+      }
+    },
     "core2": {
       "files": ["mus/Dead_Space_2_Ingame_OST_-_84_Sequence_08_Ambient_Core_2_(CH5).mp3"],
       "fileSettings": {
         "mus/Dead_Space_2_Ingame_OST_-_84_Sequence_08_Ambient_Core_2_(CH5).mp3": {
-          "trimEnd": 11.06
+          "trimEnd": 132.2991,
+          "trimStart": 2.5
         }
       }
     },
     "buildup": {
       "files": ["mus/Dead_Space_2_Ingame_OST_-_86_Sequence_08_Chase_Buildup_(CH5).mp3"],
       "fileSettings": {
-        "mus/Dead_Space_2_Ingame_OST_-_86_Sequence_08_Chase_Buildup_(CH5).mp3": { "trimEnd": 11.06 }
+        "mus/Dead_Space_2_Ingame_OST_-_86_Sequence_08_Chase_Buildup_(CH5).mp3": {
+          "trimEnd": 132.2991,
+          "trimStart": 2.5
+        }
       }
     },
     "layer": {
       "files": ["mus/Dead_Space_2_Ingame_OST_-_87_Sequence_08_Chase_Layer_(CH5).mp3"],
       "fileSettings": {
-        "mus/Dead_Space_2_Ingame_OST_-_87_Sequence_08_Chase_Layer_(CH5).mp3": { "trimEnd": 11.06 }
+        "mus/Dead_Space_2_Ingame_OST_-_87_Sequence_08_Chase_Layer_(CH5).mp3": {
+          "trimEnd": 132.2991,
+          "trimStart": 2.5
+        }
       }
     }
   },

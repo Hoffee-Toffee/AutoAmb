@@ -1,0 +1,47 @@
+{
+  "status": "unpublished",
+  "notes": "Parrots in a jungle canopy. Off until a jungle mix wants them.",
+  "tags": [
+    "passive"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.3,
+    0.8
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 8,
+  "pickRange": [
+    0,
+    1.2
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "mob/parrot/idle1.ogg",
+        "mob/parrot/idle2.ogg",
+        "mob/parrot/idle3.ogg",
+        "mob/parrot/idle4.ogg",
+        "mob/parrot/idle5.ogg",
+        "mob/parrot/idle6.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.7,
+      "spacing": 6
+    },
+    {
+      "at": 1,
+      "volume": 0.5,
+      "spacing": 15
+    }
+  ]
+}

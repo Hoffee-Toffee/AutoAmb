@@ -1,13 +1,27 @@
 {
   "notes": "Dead Space 2 OST, Sequence 24: 2 stems (buildup, layer), 2 at a time as intensity rises. Built 2026-12-08 from audits/2026-12-08-ds2-ost-stems.md; the pre-mixed files are left out.",
-  "status": "unpublished",
+  "status": "published",
   "preset": "stems",
   "tags": ["music"],
   "sets": {
     "buildup": {
-      "files": ["mus/Dead_Space_2_Ingame_OST_-_242_Sequence_24_Chase_Buildup_(CH15).mp3"]
+      "files": ["mus/Dead_Space_2_Ingame_OST_-_242_Sequence_24_Chase_Buildup_(CH15).mp3"],
+      "fileSettings": {
+        "mus/Dead_Space_2_Ingame_OST_-_242_Sequence_24_Chase_Buildup_(CH15).mp3": {
+          "trimEnd": 50.445,
+          "trimStart": 0.5
+        }
+      }
     },
-    "layer": { "files": ["mus/Dead_Space_2_Ingame_OST_-_243_Sequence_24_Chase_Layer_(CH15).mp3"] }
+    "layer": {
+      "files": ["mus/Dead_Space_2_Ingame_OST_-_243_Sequence_24_Chase_Layer_(CH15).mp3"],
+      "fileSettings": {
+        "mus/Dead_Space_2_Ingame_OST_-_243_Sequence_24_Chase_Layer_(CH15).mp3": {
+          "trimEnd": 50.445,
+          "trimStart": 0.5
+        }
+      }
+    }
   },
   "onCut": "stop",
   "volume": 0.4,

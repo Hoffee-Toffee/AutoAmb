@@ -1,0 +1,24 @@
+{
+  "status": "published",
+  "notes": "Bats squeaking in a cave mouth: middle and high intensity.",
+  "tags": ["cave"],
+  "normalize": -24,
+  "position": "per-sound",
+  "spacingFrom": "end",
+  "jitter": 8,
+  "pickRange": [0.8, 2],
+  "pickWeight": 0.6,
+  "sets": {
+    "main": {
+      "files": ["mob/bat/idle1.ogg", "mob/bat/idle2.ogg", "mob/bat/idle3.ogg", "mob/bat/idle4.ogg"]
+    }
+  },
+  "intensity": [
+    { "at": 0.8, "volume": 0.27, "spacing": 12 },
+    { "at": 1.15, "volume": 0.45, "spacing": 6 },
+    { "at": 2, "volume": 0.6, "spacing": 3 }
+  ],
+  "transition": "slow",
+  "distance": 0,
+  "pitch": [0.95, 1.1]
+}

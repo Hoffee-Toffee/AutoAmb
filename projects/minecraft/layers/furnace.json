@@ -1,0 +1,57 @@
+{
+  "status": "published",
+  "notes": "A furnace or smoker at work nearby: crackles now and then. Calm stretches.",
+  "tags": [
+    "fire",
+    "blocks"
+  ],
+  "normalize": -24,
+  "position": "per-appearance",
+  "distance": [
+    0.2,
+    0.5
+  ],
+  "spacingFrom": "end",
+  "jitter": 6,
+  "pickRange": [
+    0,
+    1.2
+  ],
+  "sets": {
+    "furnace": {
+      "files": [
+        "block/furnace/fire_crackle1.ogg",
+        "block/furnace/fire_crackle2.ogg",
+        "block/furnace/fire_crackle3.ogg",
+        "block/furnace/fire_crackle4.ogg",
+        "block/furnace/fire_crackle5.ogg"
+      ]
+    },
+    "smoker": {
+      "files": [
+        "block/smoker/smoke1.ogg",
+        "block/smoker/smoke2.ogg",
+        "block/furnace/fire_crackle4.ogg"
+      ],
+      "spacing": 14
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.27,
+      "spacing": 6
+    },
+    {
+      "at": 0.35,
+      "volume": 0.6,
+      "spacing": 3
+    },
+    {
+      "at": 1.2,
+      "volume": 0.4,
+      "spacing": 8
+    }
+  ],
+  "transition": "slow"
+}

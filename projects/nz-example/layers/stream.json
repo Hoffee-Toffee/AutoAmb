@@ -1,0 +1,20 @@
+{
+  "notes": "A creek nearby: quiet when calm, closer at the peaks.",
+  "status": "published",
+  "preset": "bed",
+  "tags": ["water"],
+  "normalize": -23,
+  "transition": "slow",
+  "startAt": "anywhere",
+  "sets": {
+    "main": {
+      "files": [
+        "Water/wm-brook-sound.ogg",
+        "Water/wm-shallow-small-river-with-stony-riverbed.ogg",
+        "Water/wm-sound-effects-the-sound-of-a-small-stream.ogg",
+        "Water/wm-welling-rivulet-in-the-woods.ogg"
+      ]
+    }
+  },
+  "tiers": [{ "at": 0, "set": "main", "volume": 0.35 }, { "at": 2, "set": "main", "volume": 0.7 }]
+}

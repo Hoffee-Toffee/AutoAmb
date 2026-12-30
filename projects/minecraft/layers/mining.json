@@ -1,0 +1,222 @@
+{
+  "status": "published",
+  "notes": "Someone mining nearby: a run of pick hits, the block breaks, its drop pops into the inventory. Stone, ore (the pop is an XP orb, now and then a level-up), gravel (shovel: fewer hits) and wood (an axe on a tree). Each block is one cycle: hit, break, pop.",
+  "tags": [
+    "blocks"
+  ],
+  "normalize": -22,
+  "play": "in-turn",
+  "phases": [
+    "hit",
+    "break",
+    "pop"
+  ],
+  "spacingFrom": "end",
+  "jitter": 0.4,
+  "position": "per-appearance",
+  "distance": [
+    0.3,
+    0.75
+  ],
+  "distanceVaries": "per-appearance",
+  "pitch": [
+    0.92,
+    1.08
+  ],
+  "pickRange": [
+    0,
+    1.6
+  ],
+  "pickWeight": 1.4,
+  "sets": {
+    "stone_hit": {
+      "files": [
+        "step/stone1.ogg",
+        "step/stone2.ogg",
+        "step/stone3.ogg",
+        "step/stone4.ogg",
+        "step/stone5.ogg",
+        "step/stone6.ogg"
+      ],
+      "burst": {
+        "count": [
+          4,
+          7
+        ],
+        "gap": [
+          0.24,
+          0.28
+        ]
+      },
+      "volume": 0.45,
+      "spacing": 0.05
+    },
+    "stone_break": {
+      "files": [
+        "dig/stone1.ogg",
+        "dig/stone2.ogg",
+        "dig/stone3.ogg",
+        "dig/stone4.ogg"
+      ],
+      "spacing": 0.25
+    },
+    "stone_pop": {
+      "files": [
+        "random/pop.ogg"
+      ],
+      "volume": 0.5,
+      "spacing": 1.2
+    },
+    "ore_hit": {
+      "files": [
+        "step/stone1.ogg",
+        "step/stone2.ogg",
+        "step/stone3.ogg",
+        "step/stone4.ogg",
+        "step/stone5.ogg",
+        "step/stone6.ogg"
+      ],
+      "burst": {
+        "count": [
+          8,
+          14
+        ],
+        "gap": [
+          0.24,
+          0.28
+        ]
+      },
+      "volume": 0.45,
+      "spacing": 0.05
+    },
+    "ore_break": {
+      "files": [
+        "dig/stone1.ogg",
+        "dig/stone2.ogg",
+        "dig/stone3.ogg",
+        "dig/stone4.ogg"
+      ],
+      "spacing": 0.3
+    },
+    "ore_pop": {
+      "files": [
+        "random/orb.ogg",
+        "random/levelup.ogg"
+      ],
+      "volume": 0.45,
+      "spacing": 2,
+      "fileSettings": {
+        "random/levelup.ogg": {
+          "weight": 0.1
+        }
+      }
+    },
+    "gravel_hit": {
+      "files": [
+        "step/gravel1.ogg",
+        "step/gravel2.ogg",
+        "step/gravel3.ogg",
+        "step/gravel4.ogg"
+      ],
+      "burst": {
+        "count": [
+          1,
+          3
+        ],
+        "gap": [
+          0.22,
+          0.26
+        ]
+      },
+      "volume": 0.45,
+      "spacing": 0.05
+    },
+    "gravel_break": {
+      "files": [
+        "dig/gravel1.ogg",
+        "dig/gravel2.ogg",
+        "dig/gravel3.ogg",
+        "dig/gravel4.ogg"
+      ],
+      "spacing": 0.2
+    },
+    "gravel_pop": {
+      "files": [
+        "random/pop.ogg"
+      ],
+      "volume": 0.5,
+      "spacing": 0.8
+    },
+    "wood_hit": {
+      "files": [
+        "step/wood1.ogg",
+        "step/wood2.ogg",
+        "step/wood3.ogg",
+        "step/wood4.ogg",
+        "step/wood5.ogg",
+        "step/wood6.ogg"
+      ],
+      "burst": {
+        "count": [
+          5,
+          9
+        ],
+        "gap": [
+          0.24,
+          0.28
+        ]
+      },
+      "volume": 0.45,
+      "spacing": 0.05
+    },
+    "wood_break": {
+      "files": [
+        "dig/wood1.ogg",
+        "dig/wood2.ogg",
+        "dig/wood3.ogg",
+        "dig/wood4.ogg"
+      ],
+      "spacing": 0.25
+    },
+    "wood_pop": {
+      "files": [
+        "random/pop.ogg"
+      ],
+      "volume": 0.5,
+      "spacing": 1.5
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.3,
+      "on": [
+        "stone_hit",
+        "stone_break",
+        "stone_pop",
+        "gravel_hit",
+        "gravel_break",
+        "gravel_pop",
+        "wood_hit",
+        "wood_break",
+        "wood_pop"
+      ]
+    },
+    {
+      "at": 0.7,
+      "volume": 0.6,
+      "on": [
+        "stone_hit",
+        "stone_break",
+        "stone_pop",
+        "ore_hit",
+        "ore_break",
+        "ore_pop",
+        "gravel_hit",
+        "gravel_break",
+        "gravel_pop"
+      ]
+    }
+  ],
+  "transition": "slow"
+}

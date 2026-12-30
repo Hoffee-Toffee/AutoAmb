@@ -1,0 +1,56 @@
+{
+  "status": "published",
+  "notes": "A cat close by: meows and purrs. Calm stretches.",
+  "tags": [
+    "passive"
+  ],
+  "normalize": -22,
+  "position": "per-sound",
+  "distance": [
+    0.05,
+    0.35
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    0,
+    1.2
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "mob/cat/meow1.ogg",
+        "mob/cat/meow2.ogg",
+        "mob/cat/meow3.ogg",
+        "mob/cat/meow4.ogg",
+        "mob/cat/purr1.ogg",
+        "mob/cat/purr2.ogg",
+        "mob/cat/purr3.ogg",
+        "mob/cat/purreow1.ogg",
+        "mob/cat/purreow2.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.32,
+      "spacing": 28
+    },
+    {
+      "at": 0.35,
+      "volume": 0.7,
+      "spacing": 14
+    },
+    {
+      "at": 1,
+      "volume": 0.5,
+      "spacing": 35
+    }
+  ],
+  "transition": "slow"
+}

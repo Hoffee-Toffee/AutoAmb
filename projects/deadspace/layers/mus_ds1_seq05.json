@@ -1,0 +1,98 @@
+{
+  "notes": "Dead Space (2008) OST, Sequence 05 (CH1): 4 stems (core1, core2, buildup, layer), 2 at a time as intensity rises. Built 2026-12-15 from audits/2026-12-15-ds-ost-stems.md by the stems' names (not yet checked against the mixes, as DS2's were); the pre-mixed files are left out. 17-12: the one copy of this music (also was: Tension 03); audits/2026-12-17-ds-music-duplicate-combos.md.",
+  "status": "published",
+  "preset": "stems",
+  "tags": [
+    "music"
+  ],
+  "sets": {
+    "core1": {
+      "files": [
+        "mus/Dead_Space_Ingame_OST_-_35_Sequence_05_Ambient_Core_1_(CH1).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Ingame_OST_-_35_Sequence_05_Ambient_Core_1_(CH1).opus": {
+          "trimEnd": 118.0877,
+          "trimStart": 2
+        }
+      }
+    },
+    "core2": {
+      "files": [
+        "mus/Dead_Space_Ingame_OST_-_36_Sequence_05_Ambient_Core_2_(CH1).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Ingame_OST_-_36_Sequence_05_Ambient_Core_2_(CH1).opus": {
+          "trimEnd": 118.0835,
+          "trimStart": 2
+        }
+      }
+    },
+    "buildup": {
+      "files": [
+        "mus/Dead_Space_Ingame_OST_-_37_Sequence_05_Chase_Buildup_(CH1).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Ingame_OST_-_37_Sequence_05_Chase_Buildup_(CH1).opus": {
+          "trimEnd": 118.2835,
+          "trimStart": 2
+        }
+      }
+    },
+    "layer": {
+      "files": [
+        "mus/Dead_Space_Ingame_OST_-_38_Sequence_05_Chase_Layer_(CH1).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Ingame_OST_-_38_Sequence_05_Chase_Layer_(CH1).opus": {
+          "trimEnd": 118.0808,
+          "trimStart": 2
+        }
+      }
+    }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    {
+      "at": 0,
+      "levels": [
+        0.5,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 0.6,
+      "levels": [
+        0.55,
+        0.7,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 1.2,
+      "levels": [
+        0,
+        0.75,
+        0.9,
+        0
+      ]
+    },
+    {
+      "at": 1.8,
+      "levels": [
+        0,
+        0,
+        0.95,
+        1
+      ]
+    }
+  ],
+  "startAt": "anywhere"
+}

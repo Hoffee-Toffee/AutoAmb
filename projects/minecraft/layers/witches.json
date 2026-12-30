@@ -1,0 +1,47 @@
+{
+  "status": "published",
+  "notes": "A witch giggling somewhere: high intensity.",
+  "tags": [
+    "hostile"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.25,
+    0.85
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    1.2,
+    2
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "mob/witch/ambient5.ogg",
+        "mob/witch/ambient1.ogg",
+        "mob/witch/ambient2.ogg",
+        "mob/witch/ambient3.ogg",
+        "mob/witch/ambient4.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 1.2,
+      "volume": 0.45,
+      "spacing": 32
+    },
+    {
+      "at": 2,
+      "volume": 0.75,
+      "spacing": 16
+    }
+  ],
+  "transition": "slow"
+}

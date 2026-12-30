@@ -1,0 +1,94 @@
+{
+  "status": "published",
+  "notes": "Someone walking past: a run of footsteps on grass, gravel, stone or wood (one surface per walk), then a pause.",
+  "tags": [
+    "blocks"
+  ],
+  "normalize": -24,
+  "spacingFrom": "end",
+  "jitter": 10,
+  "hold": "set",
+  "position": "per-appearance",
+  "distance": [
+    0.15,
+    0.6
+  ],
+  "distanceVaries": "per-appearance",
+  "pitch": [
+    0.9,
+    1.1
+  ],
+  "pickRange": [
+    0,
+    1.5
+  ],
+  "pickWeight": 0.8,
+  "burst": {
+    "count": [
+      8,
+      20
+    ],
+    "gap": [
+      0.36,
+      0.42
+    ]
+  },
+  "sets": {
+    "grass": {
+      "files": [
+        "step/grass1.ogg",
+        "step/grass2.ogg",
+        "step/grass3.ogg",
+        "step/grass4.ogg",
+        "step/grass5.ogg",
+        "step/grass6.ogg"
+      ]
+    },
+    "gravel": {
+      "files": [
+        "step/gravel1.ogg",
+        "step/gravel2.ogg",
+        "step/gravel3.ogg",
+        "step/gravel4.ogg"
+      ]
+    },
+    "stone": {
+      "files": [
+        "step/stone1.ogg",
+        "step/stone2.ogg",
+        "step/stone3.ogg",
+        "step/stone4.ogg",
+        "step/stone5.ogg",
+        "step/stone6.ogg"
+      ]
+    },
+    "wood": {
+      "files": [
+        "step/wood1.ogg",
+        "step/wood2.ogg",
+        "step/wood3.ogg",
+        "step/wood4.ogg",
+        "step/wood5.ogg",
+        "step/wood6.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.2,
+      "spacing": 24
+    },
+    {
+      "at": 0.35,
+      "volume": 0.45,
+      "spacing": 12
+    },
+    {
+      "at": 1.5,
+      "volume": 0.35,
+      "spacing": 20
+    }
+  ],
+  "transition": "slow"
+}

@@ -1,0 +1,40 @@
+{
+  "status": "published",
+  "notes": "Rain: comes in as global intensity climbs, heavier towards the peak. A 2-minute bed made from the game’s four rain clips, overlapping as in the game; it loops with no join.",
+  "tags": [
+    "weather",
+    "bed"
+  ],
+  "normalize": -22,
+  "transition": "slow",
+  "spacingFrom": "end",
+  "pickRange": [
+    1,
+    2
+  ],
+  "pickWeight": 2,
+  "sets": {
+    "main": {
+      "files": [
+        "ambient/weather/rain_bed.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0.8,
+      "volume": 0.35,
+      "spacing": 0
+    },
+    {
+      "at": 1.4,
+      "volume": 0.6,
+      "spacing": 0
+    },
+    {
+      "at": 2,
+      "volume": 0.85,
+      "spacing": 0
+    }
+  ]
+}

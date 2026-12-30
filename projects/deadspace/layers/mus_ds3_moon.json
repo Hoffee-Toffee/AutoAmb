@@ -1,0 +1,52 @@
+{
+  "notes": "Dead Space 3 OST, Moon (CH18): 2 stems (buildup, layer), 2 at a time as intensity rises. Built 2026-12-15 from audits/2026-12-15-ds-ost-stems.md by the stems' names (not yet checked against the mixes, as DS2's were); the pre-mixed files are left out.",
+  "status": "unpublished",
+  "preset": "stems",
+  "tags": [
+    "music"
+  ],
+  "sets": {
+    "buildup": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_292_Moon_Chase_Buildup_(CH18).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_292_Moon_Chase_Buildup_(CH18).opus": {
+          "trimEnd": 167.5323
+        }
+      }
+    },
+    "layer": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_293_Moon_Chase_Layer_(CH18).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_293_Moon_Chase_Layer_(CH18).opus": {
+          "trimEnd": 167.6123
+        }
+      }
+    }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    {
+      "at": 0,
+      "levels": [
+        0.5,
+        0
+      ]
+    },
+    {
+      "at": 1.8,
+      "levels": [
+        0.55,
+        0.7
+      ]
+    }
+  ],
+  "startAt": "anywhere"
+}

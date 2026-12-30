@@ -1,0 +1,1146 @@
+# Dead Space 1, 3 and Remake in-game OST: duplicates and stems (2026-12-15)
+
+Downloaded from the YouTube playlists of @tobito6160 (yt-dlp, best audio: Opus ~138 kb/s). **All raw downloads are
+kept** in `Music/DS stems/{ds1,ds3,dsr}`. One copy of each distinct track went into `Amb Cats/mus` (the Opus
+stream remuxed, not re-encoded), named like the DS2 files (`Dead_Space_Ingame_OST_-_…`, `Dead_Space_3_…`,
+`Dead_Space_Remake_…`).
+
+**How duplicates were found:** Chromaprint fingerprints of every file (the new sets and everything already in
+`mus`), compared at every offset; 10 s windows under 25% bit error count as the same audio. A **duplicate** is the
+same audio over 80% of both files (and lengths within 15%); the copy kept is the one already in `mus`, else the
+first of DS1, DS3, Remake. **Contained** is one file inside another (80% of the shorter). **Shared** is 30 s or more
+in common. Only duplicates were left out; contained and shared files were all kept.
+
+| Set | Downloaded | Kept | Duplicates left out |
+|---|---|---|---|
+| DS1 | 217 | 130 | 87 |
+| DS3 | 341 | 218 | 123 |
+| DSR | 356 | 269 | 87 |
+
+## Duplicate groups (179)
+
+The first of each is the one kept.
+
+- **mus 05. Ch03 Access Hallway 01 Multi Channel 01.mp3 (2:08)** = DS1 50 Sequence 07 Ambient Core 1 (CH2) (2:08)
+- **mus 06. Ch03 Access Hallway 01 Multi Channel 02.mp3 (2:08)** = mus 10. Ch03 Access Hallway 02 Multi Channel 02.mp3 (2:08); mus 14. Ch03 Arena Entrance Multi Channel 02.mp3 (2:07); DS1 51 Sequence 07 Ambient Core 2 (CH2) (2:08)
+- **mus 07. Ch03 Access Hallway 01 Multi Channel 03.mp3 (2:08)** = mus 11. Ch03 Access Hallway 02 Multi Channel 03.mp3 (2:08); mus 15. Ch03 Arena Entrance Multi Channel 03.mp3 (2:07); DS1 54 Sequence 07 Chase Layer (CH2) (2:08)
+- **mus 08. Ch03 Access Hallway 01 Multi Channel 04.mp3 (2:08)** = mus 12. Ch03 Access Hallway 02 Multi Channel 04.mp3 (2:08); mus 16. Ch03 Arena Entrance Multi Channel 04.mp3 (2:07); DS1 53 Sequence 07 Chase Buildup (CH2) (2:08)
+- **mus 100. Drone Ominous Moody 01.mp3 (1:04)** = DS1 04 On Board The Ishimura (CH1) (1:04); DS3 188 Enter Drill Room (CH10) (1:06)
+- **mus 111. Horrific.mp3 (1:35)** = DS1 191 Horrific (Misc) (1:35)
+- **mus 134. Seattle Pensive.mp3 (3:33)** = DS1 40 At The Tram Station (CH1) (3:33)
+- **mus 150. Tension 02-03.mp3 (1:59)** = DS1 24 Sequence 03 Chase Buildup (CH1) (1:59)
+- **mus 173. Zgair 01.mp3 (4:10)** = mus Dead_Space_2_Ingame_OST_-_165_Processing_Facility_Ambient_Core_1_(CH8).mp3 (4:10); mus Dead_Space_2_Ingame_OST_-_82_Mortuary_Shunt_Gravity_Offline_(CH5).mp3 (4:01); DS1 57 Zero Gravity Ambient Core 1 (CH2) (4:10)
+- **mus 174. Zgair 02.mp3 (4:10)** = mus Dead_Space_2_Ingame_OST_-_166_Processing_Facility_Ambient_Core_2_(CH8).mp3 (4:16); DS1 58 Zero Gravity Ambient Core 2 (CH2) (4:27)
+- **mus 176. Zgair 04.mp3 (4:10)** = DS1 60 Zero Gravity Chase Buildup (CH2) (4:26)
+- **mus 29. Ch03 Hunting Ground Multi Channel 01.mp3 (2:26)** = DS1 64 Refueling Chamber Ambient Core 1 (CH3) (2:26)
+- **mus 58. Chase 02-04.mp3 (0:58)** = DSR 06 Run Isaac Layer (CH1) (0:59)
+- **mus 59. Chase 03a 01.mp3 (0:57)** = mus 63. Chase 03b.mp3 (0:57)
+- **mus 72. Creepy 01a 01.mp3 (1:59)** = mus 76. Creepy 01b 01.mp3 (1:59)
+- **mus 73. Creepy 01a 02.mp3 (1:59)** = mus 77. Creepy 01b 02.mp3 (1:59)
+- **mus 74. Creepy 01a 03.mp3 (1:59)** = mus 79. Creepy 01b 04.mp3 (1:59)
+- **mus 75. Creepy 01a 04.mp3 (1:59)** = mus 78. Creepy 01b 03.mp3 (1:59)
+- **mus chapter01_aquarium_futz_v2.exa.ogg (0:41)** = mus Dead_Space_2_Ingame_OST_-_251_Aquarium_Music_(Misc).mp3 (0:41)
+- **mus chapter02_levitations_futz.exa.ogg (1:04)** = mus Dead_Space_2_Ingame_OST_-_250_Levitations_Music_(Misc).mp3 (1:05)
+- **mus chapter02_toytoy_futz.exa.ogg (1:05)** = mus Dead_Space_2_Ingame_OST_-_249_Toy_Toy_Music_(Misc).mp3 (1:05)
+- **mus chapter02_trixiescandies_futz.exa.ogg (1:16)** = mus Dead_Space_2_Ingame_OST_-_248_Trixies_Candies_(Misc).mp3 (1:16)
+- **mus Dead_Space_2_Ingame_OST_-_09_Passage_Ambience_(CH1).mp3 (4:02)** = mus Dead_Space_2_Ingame_OST_-_175_The_Ship_Remembers_(CH10).mp3 (4:12); mus Dead_Space_2_Ingame_OST_-_68_Sequence_07_Ambient_Core_1_(CH4).mp3 (4:12); DS3 68 Sequence 04 Ambient Core 1 (CH3) (4:13); DSR 199 Sequence 18 Ambient Core 2 (CH6) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_100_Sequence_10_Ambient_Core_1_(CH5).mp3 (4:11)** = mus Dead_Space_2_Ingame_OST_-_143_Enter_The_Elevator_(CH7).mp3 (4:11); DS1 22 Sequence 03 Ambient Core 1 (CH1) (4:01); DSR 104 Sequence 10 Ambient Core 1 (CH3) (4:01); DSR 247 Briefing Room (CH9) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_101_Sequence_10_Ambient_Core_2_(CH5).mp3 (4:11)** = DS1 23 Sequence 03 Ambient Core 2 (CH1) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_102_Sequence_10_Ambient_(CH5).mp3 (4:11)** = DS1 21 Sequence 03 Ambient (CH1) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_104_Sequence_10_Chase_Layer_(CH5).mp3 (4:11)** = DS1 25 Sequence 03 Chase Layer (CH1) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_105_Sequence_10_Chase_Peak_(CH5).mp3 (4:11)** = DS1 26 Sequence 03 Chase Peak (CH1) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_106_Plaza_Combat_Layer_1_(CH5).mp3 (4:11)** = mus Dead_Space_2_Ingame_OST_-_206_Sequence_20_Chase_Buildup_(CH13).mp3 (4:11)
+- **mus Dead_Space_2_Ingame_OST_-_107_Plaza_Combat_Layer_2_(CH5).mp3 (4:11)** = mus Dead_Space_2_Ingame_OST_-_207_Sequence_20_Chase_Layer_(CH13).mp3 (4:11)
+- **mus Dead_Space_2_Ingame_OST_-_108_Plaza_Combat_(CH5).mp3 (4:11)** = mus Dead_Space_2_Ingame_OST_-_208_Sequence_20_Chase_Peak_(CH13).mp3 (4:11)
+- **mus Dead_Space_2_Ingame_OST_-_116_Nightlight_(CH6).mp3 (0:35)** = mus nightlight_lp.exa.ogg (0:35)
+- **mus Dead_Space_2_Ingame_OST_-_121_Brute_Fight_Layer_1_(CH6).mp3 (4:02)** = mus Dead_Space_2_Ingame_OST_-_123_Brute_Fight_(CH6).mp3 (4:02)
+- **mus Dead_Space_2_Ingame_OST_-_131_Sequence_12_Ambient_Core_1_(CH6).mp3 (4:01)** = DS1 154 Sequence 16 Ambient Core 1 (CH7) (4:01); DS3 315 Sequence 21 Ambient Core 1 (Misc) (4:03); DSR 285 Sequence 21 Ambient Core 1 (CH10) (4:00)
+- **mus Dead_Space_2_Ingame_OST_-_132_Sequence_12_Ambient_Core_2_(CH6).mp3 (4:01)** = DS1 155 Sequence 16 Ambient Core 2 (CH7) (4:01); DS3 316 Sequence 21 Ambient Core 2 (Misc) (4:03); DSR 286 Sequence 21 Ambient Core 2 (CH10) (4:00)
+- **mus Dead_Space_2_Ingame_OST_-_133_Sequence_12_Ambient_(CH6).mp3 (4:01)** = DS1 156 Sequence 16 Ambient (CH7) (4:01); DS3 317 Sequence 21 Ambient (Misc) (4:02); DSR 287 Sequence 21 Ambient (CH10) (4:00)
+- **mus Dead_Space_2_Ingame_OST_-_134_Sequence_12_Chase_Buildup_(CH6).mp3 (4:10)** = DS1 157 Sequence 16 Chase Buildup (CH7) (4:01); DS3 318 Sequence 21 Chase Buildup (Misc) (4:12)
+- **mus Dead_Space_2_Ingame_OST_-_135_Sequence_12_Chase_Layer_(CH6).mp3 (4:10)** = DS1 158 Sequence 16 Chase Layer (CH7) (4:01); DS3 319 Sequence 21 Chase Layer (Misc) (4:12); DSR 289 Sequence 21 Chase Layer (CH10) (4:00)
+- **mus Dead_Space_2_Ingame_OST_-_136_Sequence_12_Chase_Peak_(CH6).mp3 (4:10)** = DS1 159 Sequence 16 Chase Peak (CH7) (4:01); DS3 320 Sequence 21 Chase Peak (Misc) (4:13)
+- **mus Dead_Space_2_Ingame_OST_-_144_Elevator_Fight_(CH7).mp3 (2:09)** = DSR 15 Sequence 01 Chase Peak 1 (CH1) (1:59)
+- **mus Dead_Space_2_Ingame_OST_-_145_Howard_Philips_Apartment_(CH7).mp3 (4:28)** = DS3 46 Letting The Crew Inside (CH3) (4:30)
+- **mus Dead_Space_2_Ingame_OST_-_151_Solar_Array_Alignement_(CH7).mp3 (5:04)** = mus Dead_Space_2_Ingame_OST_-_199_Sequence_19_Ambient_Core_1_(CH12).mp3 (5:04)
+- **mus Dead_Space_2_Ingame_OST_-_153_Sequence_14_Ambient_Core_1_(CH8).mp3 (4:09)** = DS1 110 Sequence 11 Ambient Core 1 (CH4) (4:09); DS3 103 Sequence 09 Ambient Core 1 (CH5) (4:11); DSR 173 Sequence 15 Ambient Core 1 (CH5) (4:09)
+- **mus Dead_Space_2_Ingame_OST_-_154_Sequence_14_Ambient_Core_2_(CH8).mp3 (4:09)** = DS1 111 Sequence 11 Ambient Core 2 (CH4) (4:09); DS3 104 Sequence 09 Ambient Core 2 (CH5) (4:11); DSR 174 Sequence 15 Ambient Core 2 (CH5) (4:09)
+- **mus Dead_Space_2_Ingame_OST_-_155_Sequence_14_Ambient_(CH8).mp3 (4:09)** = DS1 112 Sequence 11 Ambient (CH4) (4:09); DS3 105 Sequence 09 Ambient (CH5) (4:11); DSR 175 Sequence 15 Ambient (CH5) (4:09)
+- **mus Dead_Space_2_Ingame_OST_-_156_Sequence_14_Chase_Buildup_(CH8).mp3 (4:19)** = DS1 113 Sequence 11 Chase Buildup (CH4) (4:09); DS3 106 Sequence 09 Chase Buildup (CH5) (4:21); DSR 176 Sequence 15 Chase Buildup (CH5) (4:09)
+- **mus Dead_Space_2_Ingame_OST_-_157_Sequence_14_Chase_Layer_(CH8).mp3 (4:19)** = DS1 114 Sequence 11 Chase Layer (CH4) (4:09); DS3 107 Sequence 09 Chase Layer (CH5) (4:21); DSR 177 Sequence 15 Chase Layer (CH5) (4:09)
+- **mus Dead_Space_2_Ingame_OST_-_158_Sequence_14_Chase_Peak_(CH8).mp3 (4:19)** = DS1 115 Sequence 11 Chase Peak (CH4) (4:09); DS3 108 Sequence 09 Chase Peak (CH5) (4:21); DSR 178 Sequence 15 Chase Peak (CH5) (4:09)
+- **mus Dead_Space_2_Ingame_OST_-_159_Sequence_15_Ambient_Core_1_(CH8).mp3 (4:15)** = DS1 132 Sequence 13 Ambient Core 1 (CH5) (4:06); DS3 259 Sequence 18 Ambient Core 1 (CH14) (4:17); DSR 82 Sequence 09 Ambient Core 1 (CH2) (4:05)
+- **mus Dead_Space_2_Ingame_OST_-_160_Sequence_15_Ambient_Core_2_(CH8).mp3 (4:16)** = DS1 133 Sequence 13 Ambient Core 2 (CH5) (4:06); DS3 260 Sequence 18 Ambient Core 2 (CH14) (4:17); DSR 83 Sequence 09 Ambient Core 2 (CH2) (4:05)
+- **mus Dead_Space_2_Ingame_OST_-_161_Sequence_15_Ambient_(CH8).mp3 (4:16)** = DS1 134 Sequence 13 Ambient (CH5) (4:06); DS3 261 Sequence 18 Ambient (CH14) (4:18)
+- **mus Dead_Space_2_Ingame_OST_-_162_Sequence_15_Chase_Buildup_(CH8).mp3 (4:16)** = DS1 135 Sequence 13 Chase Buildup (CH5) (4:06); DS3 262 Sequence 18 Chase Buildup (CH14) (4:18); DSR 85 Sequence 09 Chase Buildup (CH2) (4:07)
+- **mus Dead_Space_2_Ingame_OST_-_163_Sequence_15_Chase_Layer_(CH8).mp3 (4:16)** = DS1 136 Sequence 13 Chase Layer (CH5) (4:06); DS3 263 Sequence 18 Chase Layer (CH14) (4:18); DSR 86 Sequence 09 Chase Layer (CH2) (4:05)
+- **mus Dead_Space_2_Ingame_OST_-_164_Sequence_15_Chase_Peak_(CH8).mp3 (4:16)** = DS1 137 Sequence 13 Chase Peak (CH5) (4:06); DS3 264 Sequence 18 Chase Peak (CH14) (4:18)
+- **mus Dead_Space_2_Ingame_OST_-_167_Processing_Facility_Ambient_(CH8).mp3 (4:15)** = DS1 59 Zero Gravity Ambient (CH2) (4:25)
+- **mus Dead_Space_2_Ingame_OST_-_171_Fuel_Storage_Tripod_Boss_(CH9).mp3 (2:14)** = mus Dead_Space_2_Ingame_OST_-_32_Tripod_Boss_Layer_1_(CH1).mp3 (2:14)
+- **mus Dead_Space_2_Ingame_OST_-_174_Familiar_Corridors_(CH10).mp3 (4:07)** = mus Dead_Space_2_Ingame_OST_-_177_Sequence_16_Ambient_Core_1_(CH10).mp3 (4:07); DS3 84 Sequence 06 Ambient Core 1 (CH4) (4:10); DSR 297 Sequence 23 Ambient Core 1 (CH11) (3:57)
+- **mus Dead_Space_2_Ingame_OST_-_176_Echoes_in_Rusted_Steel_(CH10).mp3 (4:13)** = mus Dead_Space_2_Ingame_OST_-_44_Sequence_03_Ambient_Core_1_(CH3).mp3 (4:13); DS1 148 Sequence 15 Ambient Core 1 (CH7) (4:13); DS3 78 Sequence 05 Ambient Core 1 (CH4) (4:15); DSR 192 Sequence 17 Ambient Core 1 (CH6) (4:13); DSR 249 Valor Ambient Core 1 (CH9) (4:13)
+- **mus Dead_Space_2_Ingame_OST_-_178_Sequence_16_Ambient_Core_2_(CH10).mp3 (4:07)** = DS3 85 Sequence 06 Ambient Core 2 (CH4) (4:09); DSR 272 Mess Hall (CH10) (3:57); DSR 298 Sequence 23 Ambient Core 2 (CH11) (3:57)
+- **mus Dead_Space_2_Ingame_OST_-_179_Sequence_16_Ambient_(CH10).mp3 (4:07)** = DS3 86 Sequence 06 Ambient (CH4) (4:10)
+- **mus Dead_Space_2_Ingame_OST_-_180_Sequence_16_Chase_Buildup_(CH10).mp3 (4:07)** = DS3 87 Sequence 06 Chase Buildup (CH4) (4:10)
+- **mus Dead_Space_2_Ingame_OST_-_181_Sequence_16_Chase_Layer_(CH10).mp3 (3:57)** = DS3 88 Sequence 06 Chase Layer (CH4) (3:59); DSR 301 Sequence 23 Chase Layer (CH11) (3:57)
+- **mus Dead_Space_2_Ingame_OST_-_182_Sequence_16_Chase_Peak_(CH10).mp3 (4:07)** = DS3 89 Sequence 06 Chase Peak (CH4) (4:10)
+- **mus Dead_Space_2_Ingame_OST_-_184_Tenticle_Grab_(CH11).mp3 (4:12)** = mus Dead_Space_2_Ingame_OST_-_73_Sequence_07_Chase_Peak_(CH4).mp3 (4:12); DS1 32 Sequence 04 Chase Peak (CH1) (4:02); DS3 73 Sequence 04 Chase Peak (CH3) (4:14); DSR 203 Sequence 18 Chase Peak (CH6) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_192_Sequence_18_Ambient_Core_1_(CH11).mp3 (4:08)** = mus Dead_Space_2_Ingame_OST_-_20_Flicker_of_Sanity_(CH1).mp3 (4:08); DS3 162 Basement Ambient Core 1 (CH9) (4:10); DSR 42 Sequence 05 Ambient Core 2 (CH1) (3:58)
+- **mus Dead_Space_2_Ingame_OST_-_193_Sequence_18_Ambient_Core_2_(CH11).mp3 (4:08)** = DS3 163 Basement Ambient Core 2 (CH9) (4:11); DSR 41 Sequence 05 Ambient Core 1 (CH1) (3:58)
+- **mus Dead_Space_2_Ingame_OST_-_194_Sequence_18_Ambient_(CH11).mp3 (4:08)** = DS3 164 Basement Ambient (CH9) (4:10); DSR 43 Sequence 05 Ambient (CH1) (3:58)
+- **mus Dead_Space_2_Ingame_OST_-_195_Sequence_18_Chase_Buildup_(CH11).mp3 (4:08)** = DS3 165 Basement Chase Buildup (CH9) (4:10); DSR 44 Sequence 05 Chase Buildup (CH1) (3:58)
+- **mus Dead_Space_2_Ingame_OST_-_196_Sequence_18_Chase_Layer_(CH11).mp3 (4:08)** = DS3 166 Basement Chase Layer (CH9) (4:11); DSR 45 Sequence 05 Chase Layer (CH1) (3:58)
+- **mus Dead_Space_2_Ingame_OST_-_197_Sequence_18_Chase_Peak_(CH11).mp3 (4:08)** = DS3 167 Basement Chase Peak (CH9) (4:11); DSR 46 Sequence 05 Chase Peak (CH1) (3:58)
+- **mus Dead_Space_2_Ingame_OST_-_209_Sequence_21_Ambient_Core_1_(CH13).mp3 (4:12)** = DS3 54 Sequence 02 Ambient Core 1 (CH3) (4:13); DS3 252 Rosetta's Lab (CH14) (4:14); DSR 214 Sequence 19 Ambient Core 1 (CH7) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_210_Sequence_21_Ambient_Core_2_(CH13).mp3 (4:12)** = DS3 55 Sequence 02 Ambient Core 2 (CH3) (4:13); DSR 215 Sequence 19 Ambient Core 2 (CH7) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_211_Sequence_21_Ambient_(CH13).mp3 (4:12)** = DS3 56 Sequence 02 Ambient (CH3) (4:13)
+- **mus Dead_Space_2_Ingame_OST_-_212_Sequence_21_Chase_Buildup_(CH13).mp3 (4:12)** = DS3 57 Sequence 02 Chase Buildup (CH3) (4:13); DSR 217 Sequence 19 Chase Buildup (CH7) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_213_Sequence_21_Chase_Layer_(CH13).mp3 (4:12)** = DS3 58 Sequence 02 Chase Layer (CH3) (4:13); DSR 218 Sequence 19 Chase Layer (CH7) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_214_Sequence_21_Chase_Peak_(CH13).mp3 (4:12)** = DS3 59 Sequence 02 Chase Peak (CH3) (4:13)
+- **mus Dead_Space_2_Ingame_OST_-_215_Sequence_22_Ambient_Core_1_(CH13).mp3 (3:37)** = DS3 206 Armory Ambient Core 1 (CH11) (3:39)
+- **mus Dead_Space_2_Ingame_OST_-_216_Sequence_22_Ambient_Core_2_(CH13).mp3 (3:37)** = DS3 207 Armory Ambient Core 2 (CH11) (3:39)
+- **mus Dead_Space_2_Ingame_OST_-_217_Sequence_22_Ambient_(CH13).mp3 (3:37)** = DS3 208 Armory Ambient (CH11) (3:39)
+- **mus Dead_Space_2_Ingame_OST_-_218_Sequence_22_Chase_Buildup_(CH13).mp3 (3:37)** = DS3 209 Armory Chase Buildup (CH11) (3:39)
+- **mus Dead_Space_2_Ingame_OST_-_219_Sequence_22_Chase_Layer_(CH13).mp3 (3:37)** = DS3 210 Armory Chase Layer (CH11) (3:39)
+- **mus Dead_Space_2_Ingame_OST_-_220_Sequence_22_Chase_Peak_(CH13).mp3 (3:37)** = DS3 211 Armory Chase Peak (CH11) (3:39)
+- **mus Dead_Space_2_Ingame_OST_-_221_Core_Sample_Storage_(CH13).mp3 (1:08)** = mus Dead_Space_2_Ingame_OST_-_75_Stalkers_(CH4).mp3 (1:08)
+- **mus Dead_Space_2_Ingame_OST_-_23_Sequence_02_Ambient_Core_1_(CH1).mp3 (4:08)** = DS3 96 Sequence 08 Ambient Core 1 (CH4) (4:09)
+- **mus Dead_Space_2_Ingame_OST_-_24_Sequence_02_Ambient_Core_2_(CH1).mp3 (3:56)** = DS3 97 Sequence 08 Ambient Core 2 (CH4) (3:58)
+- **mus Dead_Space_2_Ingame_OST_-_255_Reveal_Musics_(Misc).mp3 (2:06)** = DS1 200 Reveal Musics (Misc) (2:06)
+- **mus Dead_Space_2_Ingame_OST_-_25_Sequence_02_Ambient_(CH1).mp3 (4:08)** = DS3 98 Sequence 08 Ambient (CH4) (4:09)
+- **mus Dead_Space_2_Ingame_OST_-_261_Stingers_Small_(Misc).mp3 (0:50)** = DS3 333 Stingers Small (Misc) (0:52)
+- **mus Dead_Space_2_Ingame_OST_-_263_Stingers_Medium_(Misc).mp3 (4:20)** = DS3 335 Stingers Medium (Misc) (4:22)
+- **mus Dead_Space_2_Ingame_OST_-_265_Stingers_Large_(Misc).mp3 (5:24)** = DS1 195 Large Stingers (Misc) (5:08); DS3 337 Stingers Large (Misc) (5:26)
+- **mus Dead_Space_2_Ingame_OST_-_268_Enemy_Spotted_(Misc).mp3 (0:50)** = DS3 340 Enemy Spotted (Misc) (0:51)
+- **mus Dead_Space_2_Ingame_OST_-_269_Randomized_Stinger_(Misc).mp3 (2:00)** = DS3 341 Randomized Stinger (Misc) (2:02)
+- **mus Dead_Space_2_Ingame_OST_-_26_Sequence_02_Chase_Buildup_(CH1).mp3 (4:07)** = DS3 99 Sequence 08 Chase Buildup (CH4) (4:10)
+- **mus Dead_Space_2_Ingame_OST_-_27_Sequence_02_Chase_Layer_(CH1).mp3 (4:07)** = DS3 100 Sequence 08 Chase Layer (CH4) (4:09)
+- **mus Dead_Space_2_Ingame_OST_-_28_Sequence_02_Chase_Peak_(CH1).mp3 (4:07)** = DS3 101 Sequence 08 Chase Peak (CH4) (4:09)
+- **mus Dead_Space_2_Ingame_OST_-_37_Upside_Down_Alert_2_(CH2).mp3 (2:09)** = DS1 165 Sequence 17 Ambient (CH10) (1:59)
+- **mus Dead_Space_2_Ingame_OST_-_38_Upside_Down_Shootout_Buildup_(CH2).mp3 (2:09)** = DS1 166 Sequence 17 Chase Buildup (CH10) (1:59)
+- **mus Dead_Space_2_Ingame_OST_-_39_Upside_Down_Shootout_Layer_(CH2).mp3 (2:09)** = DS1 167 Sequence 17 Chase Layer (CH10) (1:59); DSR 13 Sequence 01 Chase Buildup (CH1) (1:59); DSR 114 Sequence 11 Chase Layer (CH3) (1:59)
+- **mus Dead_Space_2_Ingame_OST_-_40_Upside_Down_Shootout_Peak_(CH2).mp3 (2:09)** = DS1 168 Sequence 17 Chase Peak (CH10) (1:59)
+- **mus Dead_Space_2_Ingame_OST_-_45_Sequence_03_Ambient_Core_2_(CH3).mp3 (4:23)** = DS1 149 Sequence 15 Ambient Core 2 (CH7) (4:13); DS3 79 Sequence 05 Ambient Core 2 (CH4) (4:25); DSR 250 Valor Ambient Core 2 (CH9) (4:13)
+- **mus Dead_Space_2_Ingame_OST_-_46_Sequence_03_Ambient_(CH3).mp3 (4:13)** = DS1 150 Sequence 15 Ambient (CH7) (4:13); DS3 80 Sequence 05 Ambient (CH4) (4:15)
+- **mus Dead_Space_2_Ingame_OST_-_47_Sequence_03_Chase_Buildup_(CH3).mp3 (4:23)** = DS1 151 Sequence 15 Chase Buildup (CH7) (4:13); DS3 81 Sequence 05 Chase Buildup (CH4) (4:25); DSR 195 Sequence 17 Chase Buildup (CH6) (4:13)
+- **mus Dead_Space_2_Ingame_OST_-_48_Sequence_03_Chase_Layer_(CH3).mp3 (4:23)** = DS1 152 Sequence 15 Chase Layer (CH7) (4:13); DS3 82 Sequence 05 Chase Layer (CH4) (4:25)
+- **mus Dead_Space_2_Ingame_OST_-_49_Sequence_03_Chase_Peak_(CH3).mp3 (4:23)** = DS1 153 Sequence 15 Chase Peak (CH7) (4:13); DS3 83 Sequence 05 Chase Peak (CH4) (4:25)
+- **mus Dead_Space_2_Ingame_OST_-_50_Sequence_04_Ambient_Core_1_(CH3).mp3 (4:01)** = DS1 138 Sequence 14 Ambient Core 1 (CH6) (4:01); DS3 90 Sequence 07 Ambient Core 1 (CH4) (4:03); DSR 62 Sequence 06 Ambient Core 1 (CH2) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_51_Sequence_04_Ambient_Core_2_(CH3).mp3 (4:11)** = DS1 139 Sequence 14 Ambient Core 2 (CH6) (4:01); DS3 91 Sequence 07 Ambient Core 2 (CH4) (4:12); DSR 63 Sequence 06 Ambient Core 2 (CH2) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_52_Sequence_04_Ambient_(CH3).mp3 (4:01)** = DS1 140 Sequence 14 Ambient (CH6) (4:01); DS3 92 Sequence 07 Ambient (CH4) (4:03)
+- **mus Dead_Space_2_Ingame_OST_-_53_Sequence_04_Chase_Buildup_(CH3).mp3 (4:11)** = DS1 141 Sequence 14 Chase Buildup (CH6) (4:02); DS3 93 Sequence 07 Chase Buildup (CH4) (4:13)
+- **mus Dead_Space_2_Ingame_OST_-_54_Sequence_04_Chase_Layer_(CH3).mp3 (4:11)** = DS1 142 Sequence 14 Chase Layer (CH6) (4:01); DS3 94 Sequence 07 Chase Layer (CH4) (4:13); DSR 65 Sequence 06 Chase Buildup (CH2) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_55_Sequence_04_Chase_Peak_(CH3).mp3 (4:11)** = DS1 143 Sequence 14 Chase Peak (CH6) (4:01); DS3 95 Sequence 07 Chase Peak (CH4) (4:13)
+- **mus Dead_Space_2_Ingame_OST_-_56_Sequence_05_Ambient_Core_1_(CH4).mp3 (3:37)** = DS1 14 Sequence 02 Ambient Core 1 (CH1) (3:37); DS3 234 Sequence 14 Ambient Core 1 (CH13) (3:39); DS3 253 Sequence 17 Ambient Core 1 (CH14) (3:39)
+- **mus Dead_Space_2_Ingame_OST_-_57_Sequence_05_Ambient_Core_2_(CH4).mp3 (1:52)** = DS1 15 Sequence 02 Ambient Core 2 (CH1) (1:52); DS3 235 Sequence 14 Ambient Core 2 (CH13) (1:54); DS3 254 Sequence 17 Ambient Core 2 (CH14) (1:55); DSR 143 Sequence 14 Ambient Core 2 (CH4) (1:52)
+- **mus Dead_Space_2_Ingame_OST_-_58_Sequence_05_Ambient_(CH4).mp3 (1:52)** = DS1 13 Sequence 02 Ambient (CH1) (1:52); DS3 236 Sequence 14 Ambient (CH13) (1:54); DS3 255 Sequence 17 Ambient (CH14) (1:54); DSR 144 Sequence 14 Ambient (CH4) (1:52)
+- **mus Dead_Space_2_Ingame_OST_-_59_Sequence_05_Chase_Buildup_(CH4).mp3 (2:02)** = DS1 16 Sequence 02 Chase Buildup (CH1) (1:52); DS3 237 Sequence 14 Chase Buildup (CH13) (2:04); DS3 256 Sequence 17 Chase Buildup (CH14) (2:04); DSR 145 Sequence 14 Chase Buildup (CH4) (1:52)
+- **mus Dead_Space_2_Ingame_OST_-_60_Sequence_05_Chase_Layer_(CH4).mp3 (1:52)** = DS1 17 Sequence 02 Chase Layer (CH1) (1:52); DS3 238 Sequence 14 Chase Layer (CH13) (1:55); DS3 257 Sequence 17 Chase Layer (CH14) (1:55); DSR 146 Sequence 14 Chase Layer (CH4) (1:52)
+- **mus Dead_Space_2_Ingame_OST_-_61_Sequence_05_Chase_Peak_(CH4).mp3 (2:02)** = DS1 18 Sequence 02 Chase Peak (CH1) (1:52); DS3 239 Sequence 14 Chase Peak (CH13) (2:04); DS3 258 Sequence 17 Chase Peak (CH14) (2:04); DSR 147 Sequence 14 Chase Peak (CH4) (1:52)
+- **mus Dead_Space_2_Ingame_OST_-_62_Sequence_06_Ambient_Core_1_(CH4).mp3 (4:08)** = DS1 08 Sequence 01 Ambient Core 1 (CH1) (3:57); DS3 154 The Abandoned Shelter (CH8) (4:09); DSR 151 Tension Layer 1 (CH4) (3:57)
+- **mus Dead_Space_2_Ingame_OST_-_63_Sequence_06_Ambient_Core_2_(CH4).mp3 (4:08)** = DS1 09 Sequence 01 Ambient Core 2 (CH1) (3:58); DSR 152 Tension Layer 2 (CH4) (3:57)
+- **mus Dead_Space_2_Ingame_OST_-_64_Sequence_06_Ambient_(CH4).mp3 (4:08)** = DS1 07 Sequence 01 Ambient (CH1) (3:58); DSR 153 Tension (CH4) (3:57)
+- **mus Dead_Space_2_Ingame_OST_-_65_Sequence_06_Chase_Buildup_(CH4).mp3 (4:08)** = DS1 10 Sequence 01 Chase Buildup (CH1) (3:58)
+- **mus Dead_Space_2_Ingame_OST_-_66_Sequence_06_Chase_Layer_(CH4).mp3 (4:07)** = DS1 11 Sequence 01 Chase Layer (CH1) (3:58)
+- **mus Dead_Space_2_Ingame_OST_-_67_Sequence_06_Chase_Peak_(CH4).mp3 (4:07)** = DS1 12 Sequence 01 Chase Peak (CH1) (3:58)
+- **mus Dead_Space_2_Ingame_OST_-_69_Sequence_07_Ambient_Core_2_(CH4).mp3 (4:02)** = DS1 29 Sequence 04 Ambient Core 2 (CH1) (4:02); DS3 69 Sequence 04 Ambient Core 2 (CH3) (4:03); DSR 198 Sequence 18 Ambient Core 1 (CH6) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_70_Sequence_07_Ambient_(CH4).mp3 (4:02)** = DS1 27 Sequence 04 Ambient (CH1) (4:02); DS3 70 Sequence 04 Ambient (CH3) (4:04); DSR 200 Sequence 18 Ambient (CH6) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_71_Sequence_07_Chase_Buildup_(CH4).mp3 (4:12)** = DS1 30 Sequence 04 Chase Buildup (CH1) (4:02); DS3 71 Sequence 04 Chase Buildup (CH3) (4:13); DSR 202 Sequence 18 Chase Layer (CH6) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_72_Sequence_07_Chase_Layer_(CH4).mp3 (4:12)** = DS1 31 Sequence 04 Chase Layer (CH1) (4:02); DS3 72 Sequence 04 Chase Layer (CH3) (4:13); DSR 201 Sequence 18 Chase Buildup (CH6) (4:01)
+- **mus Dead_Space_2_Ingame_OST_-_76_Cryo_Morgue_Ambient_Core_1_(CH5).mp3 (4:16)** = DS3 246 Sequence 16 Ambient Core 1 (CH14) (4:18)
+- **mus Dead_Space_2_Ingame_OST_-_77_Cryo_Morgue_Ambient_Core_2_(CH5).mp3 (4:16)** = DS3 247 Sequence 16 Ambient Core 2 (CH14) (4:18)
+- **mus Dead_Space_2_Ingame_OST_-_78_Cryo_Morgue_Ambient_(CH5).mp3 (4:16)** = DS3 248 Sequence 16 Ambient (CH14) (4:18)
+- **mus Dead_Space_2_Ingame_OST_-_79_Cryo_Morgue_Chase_Buildup_(CH5).mp3 (4:16)** = DS3 249 Sequence 16 Chase Buildup (CH14) (4:18)
+- **mus Dead_Space_2_Ingame_OST_-_80_Cryo_Morgue_Chase_Layer_(CH5).mp3 (4:16)** = DS3 250 Sequence 16 Chase Layer (CH14) (4:18)
+- **mus Dead_Space_2_Ingame_OST_-_81_Cryo_Morgue_Chase_Peak_(CH5).mp3 (4:16)** = DS3 251 Sequence 16 Chase Peak (CH14) (4:18)
+- **mus Dead_Space_2_Ingame_OST_-_83_Sequence_08_Ambient_Core_1_(CH5).mp3 (4:06)** = DS1 104 Sequence 10 Ambient Core 1 (CH4) (4:07); DS3 48 Sequence 01 Ambient Core 1 (CH3) (4:08); DSR 131 Sequence 12 Ambient Core 2 (CH4) (4:07)
+- **mus Dead_Space_2_Ingame_OST_-_84_Sequence_08_Ambient_Core_2_(CH5).mp3 (4:17)** = DS1 105 Sequence 10 Ambient Core 2 (CH4) (4:08); DS3 49 Sequence 01 Ambient Core 2 (CH3) (4:19); DSR 130 Sequence 12 Ambient Core 1 (CH4) (4:07)
+- **mus Dead_Space_2_Ingame_OST_-_85_Sequence_08_Ambient_(CH5).mp3 (4:17)** = DS1 106 Sequence 10 Ambient (CH4) (4:08); DS3 50 Sequence 01 Ambient (CH3) (4:19)
+- **mus Dead_Space_2_Ingame_OST_-_86_Sequence_08_Chase_Buildup_(CH5).mp3 (4:17)** = DS1 107 Sequence 10 Chase Buildup (CH4) (4:07); DS3 51 Sequence 01 Chase Buildup (CH3) (4:19); DSR 133 Sequence 12 Chase Buildup (CH4) (4:07)
+- **mus Dead_Space_2_Ingame_OST_-_87_Sequence_08_Chase_Layer_(CH5).mp3 (4:17)** = DS1 108 Sequence 10 Chase Layer (CH4) (4:07); DS3 52 Sequence 01 Chase Layer (CH3) (4:19); DSR 134 Sequence 12 Chase Layer (CH4) (4:07)
+- **mus Dead_Space_2_Ingame_OST_-_88_Sequence_08_Chase_Peak_(CH5).mp3 (4:17)** = DS1 109 Sequence 10 Chase Peak (CH4) (4:07); DS3 53 Sequence 01 Chase Peak (CH3) (4:19); DSR 135 Sequence 12 Chase Peak (CH4) (4:07)
+- **mus Dead_Space_2_Ingame_OST_-_91_Daina's_Secret_(CH5).mp3 (1:44)** = mus safety_music.exa.ogg (1:45)
+- **mus Dead_Space_2_Ingame_OST_-_94_Sequence_09_Ambient_Core_1_(CH5).mp3 (4:05)** = DS1 120 Sequence 12 Ambient Core 1 (CH5) (4:04); DS3 45 Exploring Roanoke (CH3) (4:07); DS3 309 Sequence 20 Ambient Core 1 (Misc) (4:07)
+- **mus Dead_Space_2_Ingame_OST_-_95_Sequence_09_Ambient_Core_2_(CH5).mp3 (4:05)** = DS1 121 Sequence 12 Ambient Core 2 (CH5) (4:04); DS3 310 Sequence 20 Ambient Core 2 (Misc) (4:07); DSR 137 Sequence 13 Ambient Core 2 (CH4) (4:04)
+- **mus Dead_Space_2_Ingame_OST_-_96_Sequence_09_Ambient_(CH5).mp3 (4:04)** = DS1 122 Sequence 12 Ambient (CH5) (4:04); DS3 311 Sequence 20 Ambient (Misc) (4:06); DSR 138 Sequence 13 Ambient (CH4) (4:04)
+- **mus Dead_Space_2_Ingame_OST_-_97_Sequence_09_Chase_Buildup_(CH5).mp3 (4:14)** = DS1 123 Sequence 12 Chase Buildup (CH5) (4:04); DS3 312 Sequence 20 Chase Buildup (Misc) (4:16)
+- **mus Dead_Space_2_Ingame_OST_-_98_Sequence_09_Chase_Layer_(CH5).mp3 (4:14)** = DS1 124 Sequence 12 Chase Layer (CH5) (4:04); DS3 313 Sequence 20 Chase Layer (Misc) (4:16); DSR 139 Sequence 13 Chase Buildup (CH4) (4:04)
+- **mus Dead_Space_2_Ingame_OST_-_99_Sequence_09_Chase_Peak_(CH5).mp3 (4:14)** = DS1 125 Sequence 12 Chase Peak (CH5) (4:04); DS3 314 Sequence 20 Chase Peak (Misc) (4:16)
+- **DS1 35 Sequence 05 Ambient Core 1 (CH1) (3:58)** = DSR 68 Sequence 07 Ambient Core 1 (CH2) (3:57); DSR 256 Valor Shooting Range Part 1 (CH9) (3:57)
+- **DS1 36 Sequence 05 Ambient Core 2 (CH1) (3:58)** = DSR 69 Sequence 07 Ambient Core 2 (CH2) (3:57); DSR 257 Valor Shooting Range Part 2 (CH9) (3:57)
+- **DS1 37 Sequence 05 Chase Buildup (CH1) (3:58)** = DSR 72 Sequence 07 Chase Layer (CH2) (3:57); DSR 258 Valor Shooting Range Part 3 (CH9) (3:57)
+- **DS1 38 Sequence 05 Chase Layer (CH1) (3:58)** = DSR 71 Sequence 07 Chase Buildup (CH2) (3:57); DSR 259 Valor Shooting Range Part 4 (CH9) (3:57)
+- **DS1 41 Sequence 06 Ambient Core 1 (CH1) (4:13)** = DS3 240 Sequence 15 Ambient Core 1 (CH14) (4:15); DSR 28 Sequence 03 Ambient Core 2 (CH1) (4:13)
+- **DS1 42 Sequence 06 Ambient Core 2 (CH1) (4:13)** = DS3 241 Sequence 15 Ambient Core 2 (CH14) (4:15); DSR 27 Sequence 03 Ambient Core 1 (CH1) (4:13)
+- **DS1 43 Sequence 06 Ambient (CH1) (4:13)** = DS3 242 Sequence 15 Ambient (CH14) (4:15)
+- **DS1 44 Sequence 06 Chase Buildup (CH1) (4:14)** = DS3 243 Sequence 15 Chase Buildup (CH14) (4:16); DSR 30 Sequence 03 Chase Buildup (CH1) (4:13)
+- **DS1 45 Sequence 06 Chase Layer (CH1) (4:14)** = DS3 244 Sequence 15 Chase Layer (CH14) (4:16)
+- **DS1 46 Sequence 06 Chase Peak (CH1) (4:14)** = DS3 245 Sequence 15 Chase Peak (CH14) (4:16); DSR 32 Sequence 03 Chase Peak (CH1) (4:13)
+- **DS1 70 Outer Decon Room Ambient Core 1 (CH3) (2:50)** = DS3 204 Broken Warehouse (CH11) (2:52)
+- **DS1 116 Destroying Asteroids 1 (CH4) (1:59)** = DS1 186 Back To The Shuttle (CH12) (1:59)
+- **DS1 117 Destroying Asteroids 2 (CH4) (2:14)** = DS1 181 Moving The Marker To Platform 1 (CH12) (2:14)
+- **DS1 118 Destroying Asteroids 3 (CH4) (2:07)** = DS1 182 Moving The Marker To Platform 2 (CH12) (2:07)
+- **DS1 119 Destroying Asteroids 4 (CH4) (2:17)** = DS1 183 Moving The Marker To Platform 3 (CH12) (2:17)
+- **DS1 160 Valor Crashes Into The Ishimura (CH8) (0:50)** = DSR 246 Valor Crashes Into The Ishimura (CH8) (0:50)
+- **DS1 163 Sequence 17 Ambient Core 1 (CH10) (1:59)** = DSR 11 Sequence 01 Ambient Core 2 (CH1) (1:59); DSR 110 Sequence 11 Ambient Core 1 (CH3) (1:59)
+- **DS1 164 Sequence 17 Ambient Core 2 (CH10) (1:59)** = DSR 14 Sequence 01 Chase Layer (CH1) (1:59)
+- **DS1 175 Sequence 19 Ambient Core 1 (CH12) (1:57)** = DSR 303 Sequence 24 Ambient Core 1 (CH11) (1:57)
+- **DS1 193 Neutral (Misc) (1:57)** = DS3 110 Tram Control Room (CH5) (2:10); DS3 111 Cradle Ops Ambient Core 1 (CH5) (2:10)
+- **DS3 16 Courtyard Combat (CH1) (2:46)** = DS3 182 Unitologist Combat 2 (CH10) (2:47)
+- **DS3 39 Exploding Hallway (CH2) (2:23)** = DS3 296 Fly To The Blood Moon (CH18) (2:07)
+- **DS3 44 Enter CMS Roanoke (CH3) (4:02)** = DS3 63 Sequence 03 Ambient (CH3) (4:02)
+- **DS3 118 Hunter Chase (CH5) (1:43)** = DS3 128 Clearing The Gears (CH6) (1:43)
+- **DS3 136 Surviving The Crash (CH7) (1:11)** = DS3 326 Uncategorized Cutscene (Misc) (1:11)
+- **DS3 137 Exploring The Frozen Land (CH8) (4:13)** = DS3 139 Sequence 10 Ambient Core 1 (CH8) (4:13)
+- **DS3 190 The Specimen - Nexus Nest (CH10) (4:09)** = DS3 213 The Nexus Ambient Core 1 (CH12) (4:19)
+- **DS3 229 Climbing The Cliffs (CH13) (2:38)** = DS3 289 Rappel Inside Machine (CH18) (2:43)
+- **DSR 17 Sequence 02 Ambient Core 1 (CH1) (4:11)** = DSR 34 Sequence 04 Ambient Core 1 (CH1) (4:11)
+- **DSR 20 Sequence 02 Chase Buildup (CH1) (4:11)** = DSR 253 Valor Chase Layer (CH9) (4:11)
+- **DSR 21 Sequence 02 Chase Layer (CH1) (4:11)** = DSR 252 Valor Chase Buildup (CH9) (4:11)
+- **DSR 22 Sequence 02 Chase Peak 1 (CH1) (4:11)** = DSR 254 Valor Chase Peak (CH9) (4:11)
+- **DSR 59 Head Banger A (CH2) (1:54)** = DSR 60 Head Banger B (CH2) (1:54); DSR 61 Head Banger C (CH2) (1:55)
+- **DSR 75 Zero-G Ambient (CH2) (2:14)** = DSR 354 Zero-G Ambient 7 (Misc) (2:14)
+
+## Pre-mixes left out of mus (145)
+
+Each is its two stems already mixed; the layers mix the stems themselves, so only the raw download keeps these.
+
+- DS1 07 Sequence 01 Ambient (CH1) (3:58)
+- DS1 12 Sequence 01 Chase Peak (CH1) (3:58)
+- DS1 13 Sequence 02 Ambient (CH1) (1:52)
+- DS1 18 Sequence 02 Chase Peak (CH1) (1:52)
+- DS1 21 Sequence 03 Ambient (CH1) (4:01)
+- DS1 26 Sequence 03 Chase Peak (CH1) (4:01)
+- DS1 27 Sequence 04 Ambient (CH1) (4:02)
+- DS1 32 Sequence 04 Chase Peak (CH1) (4:02)
+- DS1 34 Sequence 05 Ambient (CH1) (3:57)
+- DS1 39 Sequence 05 Chase Peak (CH1) (3:58)
+- DS1 43 Sequence 06 Ambient (CH1) (4:13)
+- DS1 46 Sequence 06 Chase Peak (CH1) (4:14)
+- DS1 52 Sequence 07 Ambient (CH2) (2:08)
+- DS1 55 Sequence 07 Chase Peak (CH2) (2:08)
+- DS1 59 Zero Gravity Ambient (CH2) (4:25)
+- DS1 62 Zero Gravity Chase Peak (CH2) (4:50)
+- DS1 66 Refueling Chamber Ambient (CH3) (4:54)
+- DS1 69 Refueling Chamber Chase Peak (CH3) (4:54)
+- DS1 72 Outer Decon Room Ambient (CH3) (2:50)
+- DS1 75 Outer Decon Room Chase Peak (CH3) (2:51)
+- DS1 88 Sequence 08 Ambient (CH3) (4:18)
+- DS1 91 Sequence 08 Chase Peak (CH3) (4:17)
+- DS1 94 Sequence 09 Ambient (CH3) (4:29)
+- DS1 97 Sequence 09 Chase Peak (CH3) (4:29)
+- DS1 106 Sequence 10 Ambient (CH4) (4:08)
+- DS1 109 Sequence 10 Chase Peak (CH4) (4:07)
+- DS1 112 Sequence 11 Ambient (CH4) (4:09)
+- DS1 115 Sequence 11 Chase Peak (CH4) (4:09)
+- DS1 122 Sequence 12 Ambient (CH5) (4:04)
+- DS1 125 Sequence 12 Chase Peak (CH5) (4:04)
+- DS1 134 Sequence 13 Ambient (CH5) (4:06)
+- DS1 137 Sequence 13 Chase Peak (CH5) (4:06)
+- DS1 140 Sequence 14 Ambient (CH6) (4:01)
+- DS1 143 Sequence 14 Chase Peak (CH6) (4:01)
+- DS1 150 Sequence 15 Ambient (CH7) (4:13)
+- DS1 153 Sequence 15 Chase Peak (CH7) (4:13)
+- DS1 156 Sequence 16 Ambient (CH7) (4:01)
+- DS1 159 Sequence 16 Chase Peak (CH7) (4:01)
+- DS1 165 Sequence 17 Ambient (CH10) (1:59)
+- DS1 168 Sequence 17 Chase Peak (CH10) (1:59)
+- DS1 171 Sequence 18 Ambient (CH11) (1:31)
+- DS1 174 Sequence 18 Chase Peak (CH11) (1:30)
+- DS1 177 Sequence 19 Ambient (CH12) (1:57)
+- DS1 180 Sequence 19 Chase Peak (CH12) (1:57)
+- DS3 50 Sequence 01 Ambient (CH3) (4:19)
+- DS3 53 Sequence 01 Chase Peak (CH3) (4:19)
+- DS3 56 Sequence 02 Ambient (CH3) (4:13)
+- DS3 59 Sequence 02 Chase Peak (CH3) (4:13)
+- DS3 63 Sequence 03 Ambient (CH3) (4:02)
+- DS3 66 Sequence 03 Chase Peak (CH3) (4:12)
+- DS3 70 Sequence 04 Ambient (CH3) (4:04)
+- DS3 73 Sequence 04 Chase Peak (CH3) (4:14)
+- DS3 80 Sequence 05 Ambient (CH4) (4:15)
+- DS3 83 Sequence 05 Chase Peak (CH4) (4:25)
+- DS3 86 Sequence 06 Ambient (CH4) (4:10)
+- DS3 89 Sequence 06 Chase Peak (CH4) (4:10)
+- DS3 92 Sequence 07 Ambient (CH4) (4:03)
+- DS3 95 Sequence 07 Chase Peak (CH4) (4:13)
+- DS3 98 Sequence 08 Ambient (CH4) (4:09)
+- DS3 101 Sequence 08 Chase Peak (CH4) (4:09)
+- DS3 105 Sequence 09 Ambient (CH5) (4:11)
+- DS3 108 Sequence 09 Chase Peak (CH5) (4:21)
+- DS3 113 Cradle Ops Ambient (CH5) (2:10)
+- DS3 116 Cradle Ops Chase Peak (CH5) (2:10)
+- DS3 124 Aft Station Shuttle Bay Alert (CH6) (4:05)
+- DS3 127 Aft Station Shuttle Bay Chase Peak (CH6) (4:04)
+- DS3 141 Sequence 10 Ambient (CH8) (4:13)
+- DS3 146 Sequence 11 Ambient (CH8) (4:10)
+- DS3 158 Sequence 12 Ambient (CH9) (4:10)
+- DS3 161 Sequence 12 Chase Peak (CH9) (4:10)
+- DS3 164 Basement Ambient (CH9) (4:10)
+- DS3 167 Basement Chase Peak (CH9) (4:11)
+- DS3 193 Specimen Roof Ambient (CH10) (4:30)
+- DS3 196 Specimen Roof Chase Peak (CH10) (4:30)
+- DS3 200 Sequence 13 Ambient (CH11) (6:06)
+- DS3 203 Sequence 13 Chase Peak (CH11) (6:06)
+- DS3 208 Armory Ambient (CH11) (3:39)
+- DS3 211 Armory Chase Peak (CH11) (3:39)
+- DS3 215 The Nexus Ambient (CH12) (4:19)
+- DS3 218 The Nexus Chase Peak (CH12) (4:20)
+- DS3 236 Sequence 14 Ambient (CH13) (1:54)
+- DS3 239 Sequence 14 Chase Peak (CH13) (2:04)
+- DS3 242 Sequence 15 Ambient (CH14) (4:15)
+- DS3 245 Sequence 15 Chase Peak (CH14) (4:16)
+- DS3 248 Sequence 16 Ambient (CH14) (4:18)
+- DS3 251 Sequence 16 Chase Peak (CH14) (4:18)
+- DS3 255 Sequence 17 Ambient (CH14) (1:54)
+- DS3 258 Sequence 17 Chase Peak (CH14) (2:04)
+- DS3 261 Sequence 18 Ambient (CH14) (4:18)
+- DS3 264 Sequence 18 Chase Peak (CH14) (4:18)
+- DS3 281 The Machine Chase Peak (CH17) (4:13)
+- DS3 294 Moon Chase Peak (CH18) (5:21)
+- DS3 307 Sequence 19 Chase Peak (Misc) (4:57)
+- DS3 311 Sequence 20 Ambient (Misc) (4:06)
+- DS3 314 Sequence 20 Chase Peak (Misc) (4:16)
+- DS3 317 Sequence 21 Ambient (Misc) (4:02)
+- DS3 320 Sequence 21 Chase Peak (Misc) (4:13)
+- DSR 12 Sequence 01 Ambient (CH1) (1:59)
+- DSR 19 Sequence 02 Ambient (CH1) (4:11)
+- DSR 29 Sequence 03 Ambient (CH1) (4:13)
+- DSR 32 Sequence 03 Chase Peak (CH1) (4:13)
+- DSR 36 Sequence 04 Ambient (CH1) (4:11)
+- DSR 39 Sequence 04 Chase Peak (CH1) (4:11)
+- DSR 43 Sequence 05 Ambient (CH1) (3:58)
+- DSR 46 Sequence 05 Chase Peak (CH1) (3:58)
+- DSR 64 Sequence 06 Ambient (CH2) (4:01)
+- DSR 67 Sequence 06 Chase Peak (CH2) (4:01)
+- DSR 70 Sequence 07 Ambient (CH2) (3:57)
+- DSR 73 Sequence 07 Chase Peak (CH2) (3:57)
+- DSR 78 Sequence 08 Ambient (CH2) (3:45)
+- DSR 81 Sequence 08 Chase Peak (CH2) (3:46)
+- DSR 84 Sequence 09 Ambient (CH2) (4:05)
+- DSR 87 Sequence 09 Chase Peak (CH2) (4:07)
+- DSR 106 Sequence 10 Ambient (CH3) (4:01)
+- DSR 109 Sequence 10 Chase Peak (CH3) (4:01)
+- DSR 112 Sequence 11 Ambient (CH3) (1:59)
+- DSR 115 Sequence 11 Chase Peak (CH3) (1:60)
+- DSR 132 Sequence 12 Ambient (CH4) (4:07)
+- DSR 135 Sequence 12 Chase Peak (CH4) (4:07)
+- DSR 138 Sequence 13 Ambient (CH4) (4:04)
+- DSR 141 Sequence 13 Chase Peak (CH4) (4:04)
+- DSR 144 Sequence 14 Ambient (CH4) (1:52)
+- DSR 147 Sequence 14 Chase Peak (CH4) (1:52)
+- DSR 175 Sequence 15 Ambient (CH5) (4:09)
+- DSR 178 Sequence 15 Chase Peak (CH5) (4:09)
+- DSR 188 Sequence 16 Ambient (CH6) (4:13)
+- DSR 191 Sequence 16 Chase Peak (CH6) (4:13)
+- DSR 194 Sequence 17 Ambient (CH6) (4:13)
+- DSR 197 Sequence 17 Chase Peak (CH6) (4:13)
+- DSR 200 Sequence 18 Ambient (CH6) (4:01)
+- DSR 203 Sequence 18 Chase Peak (CH6) (4:01)
+- DSR 216 Sequence 19 Ambient (CH7) (4:01)
+- DSR 219 Sequence 19 Chase Peak (CH7) (4:01)
+- DSR 251 Valor Ambient (CH9) (4:13)
+- DSR 254 Valor Chase Peak (CH9) (4:11)
+- DSR 281 Sequence 20 Ambient (CH10) (4:01)
+- DSR 284 Sequence 20 Chase Peak (CH10) (4:01)
+- DSR 287 Sequence 21 Ambient (CH10) (4:00)
+- DSR 290 Sequence 21 Chase Peak (CH10) (4:02)
+- DSR 293 Sequence 22 Ambient (CH10) (8:26)
+- DSR 296 Sequence 22 Chase Peak (CH10) (8:27)
+- DSR 299 Sequence 23 Ambient (CH11) (3:57)
+- DSR 302 Sequence 23 Chase Peak (CH11) (3:57)
+- DSR 305 Sequence 24 Ambient (CH11) (1:56)
+- DSR 308 Sequence 24 Chase Peak (CH11) (1:57)
+
+## Contained (400): one inside the other, both kept
+
+- mus 01. Brute 01.mp3 (1:01) and DS1 98 Brute Layer 1 (CH4) (2:05): 0:59 in common
+- mus 02. Brute 02.mp3 (1:01) and DS1 99 Brute Layer 2 (CH4) (2:05): 0:59 in common
+- mus 03. Brute 03.mp3 (1:01) and DS1 100 Brute Layer 3 (CH4) (2:05): 0:59 in common
+- mus 04. Brute 04.mp3 (1:01) and DS1 101 Brute Layer 4 (CH4) (2:05): 0:59 in common
+- mus 06. Ch03 Access Hallway 01 Multi Channel 02.mp3 (2:08) and DS1 87 Sequence 08 Ambient Core 2 (CH3) (4:17): 1:59 in common
+- mus 07. Ch03 Access Hallway 01 Multi Channel 03.mp3 (2:08) and DS1 89 Sequence 08 Chase Layer (CH3) (4:17): 1:59 in common
+- mus 08. Ch03 Access Hallway 01 Multi Channel 04.mp3 (2:08) and DS1 90 Sequence 08 Chase Buildup (CH3) (4:17): 1:59 in common
+- mus 08. Ch03 Access Hallway 01 Multi Channel 04.mp3 (2:08) and DS1 91 Sequence 08 Chase Peak (CH3) (4:17): 1:59 in common
+- mus 10. Ch03 Access Hallway 02 Multi Channel 02.mp3 (2:08) and DS1 87 Sequence 08 Ambient Core 2 (CH3) (4:17): 1:59 in common
+- mus 100. Drone Ominous Moody 01.mp3 (1:04) and DS1 184 Marker Docked (CH12) (1:36): 0:59 in common
+- mus 101. Drone Ominous Moody 02.mp3 (0:31) and DSR 04 On Board The Ishimura (CH1) (1:04): 0:30 in common
+- mus 11. Ch03 Access Hallway 02 Multi Channel 03.mp3 (2:08) and DS1 89 Sequence 08 Chase Layer (CH3) (4:17): 1:59 in common
+- mus 110. Hive Mind.mp3 (1:56) and DS1 187 The Hive Mind (CH12) (4:27): 1:49 in common
+- mus 112. Hunter 01.mp3 (1:05) and DS1 126 Hunter Chase 1 (CH5) (2:12): 0:59 in common
+- mus 113. Hunter 02.mp3 (1:05) and DS1 127 Hunter Chase 2 (CH5) (2:11): 0:59 in common
+- mus 114. Hunter 03.mp3 (1:05) and DS1 128 Hunter Chase 3 (CH5) (2:12): 0:59 in common
+- mus 115. Hunter 04.mp3 (1:05) and DS1 129 Hunter Chase 4 (CH5) (2:12): 0:59 in common
+- mus 117. Leviathan Stage 01.mp3 (0:58) and DS1 145 The Leviathan Fight 1 (CH6) (1:59): 0:50 in common
+- mus 118. Leviathan Stage 02.mp3 (0:59) and DS1 146 The Leviathan Fight 2 (CH6) (2:01): 0:50 in common
+- mus 119. Leviathan Stage 03.mp3 (0:59) and DS1 147 The Leviathan Fight 3 (CH6) (2:02): 0:59 in common
+- mus 12. Ch03 Access Hallway 02 Multi Channel 04.mp3 (2:08) and DS1 90 Sequence 08 Chase Buildup (CH3) (4:17): 1:59 in common
+- mus 12. Ch03 Access Hallway 02 Multi Channel 04.mp3 (2:08) and DS1 91 Sequence 08 Chase Peak (CH3) (4:17): 1:59 in common
+- mus 121. Neutral.mp3 (0:57) and DS3 110 Tram Control Room (CH5) (2:10): 0:50 in common
+- mus 121. Neutral.mp3 (0:57) and DS3 111 Cradle Ops Ambient Core 1 (CH5) (2:10): 0:50 in common
+- mus 121. Neutral.mp3 (0:57) and DS1 193 Neutral (Misc) (1:57): 0:50 in common
+- mus 121. Neutral.mp3 (0:57) and DS3 113 Cradle Ops Ambient (CH5) (2:10): 0:50 in common
+- mus 13. Ch03 Arena Entrance Multi Channel 01.mp3 (2:07) and DS1 86 Sequence 08 Ambient Core 1 (CH3) (4:18): 1:59 in common
+- mus 14. Ch03 Arena Entrance Multi Channel 02.mp3 (2:07) and DS1 87 Sequence 08 Ambient Core 2 (CH3) (4:17): 1:59 in common
+- mus 144. Tension 01-01.mp3 (0:55) and DSR 142 Sequence 14 Ambient Core 1 (CH4) (2:43): 0:50 in common
+- mus 144. Tension 01-01.mp3 (0:55) and mus Dead_Space_2_Ingame_OST_-_56_Sequence_05_Ambient_Core_1_(CH4).mp3 (3:37): 0:50 in common
+- mus 144. Tension 01-01.mp3 (0:55) and DS1 14 Sequence 02 Ambient Core 1 (CH1) (3:37): 0:50 in common
+- mus 144. Tension 01-01.mp3 (0:55) and DS3 234 Sequence 14 Ambient Core 1 (CH13) (3:39): 0:50 in common
+- mus 144. Tension 01-01.mp3 (0:55) and DS3 253 Sequence 17 Ambient Core 1 (CH14) (3:39): 0:50 in common
+- mus 144. Tension 01-01.mp3 (0:55) and DS3 162 Basement Ambient Core 1 (CH9) (4:10): 0:50 in common
+- mus 145. Tension 01-02.mp3 (0:55) and mus Dead_Space_2_Ingame_OST_-_57_Sequence_05_Ambient_Core_2_(CH4).mp3 (1:52): 0:50 in common
+- mus 145. Tension 01-02.mp3 (0:55) and DS1 15 Sequence 02 Ambient Core 2 (CH1) (1:52): 0:50 in common
+- mus 145. Tension 01-02.mp3 (0:55) and DS3 235 Sequence 14 Ambient Core 2 (CH13) (1:54): 0:50 in common
+- mus 145. Tension 01-02.mp3 (0:55) and DS3 254 Sequence 17 Ambient Core 2 (CH14) (1:55): 0:50 in common
+- mus 145. Tension 01-02.mp3 (0:55) and DSR 143 Sequence 14 Ambient Core 2 (CH4) (1:52): 0:50 in common
+- mus 145. Tension 01-02.mp3 (0:55) and mus Dead_Space_2_Ingame_OST_-_58_Sequence_05_Ambient_(CH4).mp3 (1:52): 0:50 in common
+- mus 145. Tension 01-02.mp3 (0:55) and DS1 13 Sequence 02 Ambient (CH1) (1:52): 0:50 in common
+- mus 145. Tension 01-02.mp3 (0:55) and DS3 236 Sequence 14 Ambient (CH13) (1:54): 0:50 in common
+- mus 145. Tension 01-02.mp3 (0:55) and DS3 255 Sequence 17 Ambient (CH14) (1:54): 0:50 in common
+- mus 146. Tension 01-03.mp3 (0:55) and DS1 16 Sequence 02 Chase Buildup (CH1) (1:52): 0:50 in common
+- mus 146. Tension 01-03.mp3 (0:55) and DS3 256 Sequence 17 Chase Buildup (CH14) (2:04): 0:50 in common
+- mus 146. Tension 01-03.mp3 (0:55) and mus Dead_Space_2_Ingame_OST_-_59_Sequence_05_Chase_Buildup_(CH4).mp3 (2:02): 0:50 in common
+- mus 146. Tension 01-03.mp3 (0:55) and DS3 237 Sequence 14 Chase Buildup (CH13) (2:04): 0:50 in common
+- mus 146. Tension 01-03.mp3 (0:55) and DSR 145 Sequence 14 Chase Buildup (CH4) (1:52): 0:50 in common
+- mus 146. Tension 01-03.mp3 (0:55) and mus Dead_Space_2_Ingame_OST_-_225_Sequence_23_Chase_Buildup_(CH13).mp3 (4:04): 0:50 in common
+- mus 146. Tension 01-03.mp3 (0:55) and mus Dead_Space_2_Ingame_OST_-_61_Sequence_05_Chase_Peak_(CH4).mp3 (2:02): 0:50 in common
+- mus 146. Tension 01-03.mp3 (0:55) and DS1 18 Sequence 02 Chase Peak (CH1) (1:52): 0:50 in common
+- mus 146. Tension 01-03.mp3 (0:55) and DS3 239 Sequence 14 Chase Peak (CH13) (2:04): 0:50 in common
+- mus 146. Tension 01-03.mp3 (0:55) and DS3 258 Sequence 17 Chase Peak (CH14) (2:04): 0:50 in common
+- mus 146. Tension 01-03.mp3 (0:55) and mus Dead_Space_2_Ingame_OST_-_227_Sequence_23_Chase_Peak_(CH13).mp3 (4:04): 0:50 in common
+- mus 147. Tension 01-04.mp3 (0:55) and mus Dead_Space_2_Ingame_OST_-_60_Sequence_05_Chase_Layer_(CH4).mp3 (1:52): 0:50 in common
+- mus 147. Tension 01-04.mp3 (0:55) and DS1 17 Sequence 02 Chase Layer (CH1) (1:52): 0:50 in common
+- mus 147. Tension 01-04.mp3 (0:55) and DSR 146 Sequence 14 Chase Layer (CH4) (1:52): 0:50 in common
+- mus 147. Tension 01-04.mp3 (0:55) and DS3 238 Sequence 14 Chase Layer (CH13) (1:55): 0:50 in common
+- mus 147. Tension 01-04.mp3 (0:55) and DS3 257 Sequence 17 Chase Layer (CH14) (1:55): 0:50 in common
+- mus 147. Tension 01-04.mp3 (0:55) and mus Dead_Space_2_Ingame_OST_-_226_Sequence_23_Chase_Layer_(CH13).mp3 (4:04): 0:50 in common
+- mus 148. Tension 02-01.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_100_Sequence_10_Ambient_Core_1_(CH5).mp3 (4:11): 1:59 in common
+- mus 148. Tension 02-01.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_143_Enter_The_Elevator_(CH7).mp3 (4:11): 1:59 in common
+- mus 148. Tension 02-01.mp3 (1:59) and DSR 247 Briefing Room (CH9) (4:01): 1:59 in common
+- mus 148. Tension 02-01.mp3 (1:59) and DS1 22 Sequence 03 Ambient Core 1 (CH1) (4:01): 1:59 in common
+- mus 148. Tension 02-01.mp3 (1:59) and DSR 104 Sequence 10 Ambient Core 1 (CH3) (4:01): 1:59 in common
+- mus 149. Tension 02-02.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_101_Sequence_10_Ambient_Core_2_(CH5).mp3 (4:11): 1:59 in common
+- mus 149. Tension 02-02.mp3 (1:59) and DS1 23 Sequence 03 Ambient Core 2 (CH1) (4:01): 1:59 in common
+- mus 15. Ch03 Arena Entrance Multi Channel 03.mp3 (2:07) and DS1 89 Sequence 08 Chase Layer (CH3) (4:17): 1:59 in common
+- mus 150. Tension 02-03.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_103_Sequence_10_Chase_Buildup_(CH5).mp3 (4:11): 1:59 in common
+- mus 151. Tension 02-04.mp3 (1:59) and DS1 25 Sequence 03 Chase Layer (CH1) (4:01): 1:59 in common
+- mus 151. Tension 02-04.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_104_Sequence_10_Chase_Layer_(CH5).mp3 (4:11): 1:59 in common
+- mus 152. Tension 03-01.mp3 (1:57) and DS1 35 Sequence 05 Ambient Core 1 (CH1) (3:58): 1:49 in common
+- mus 152. Tension 03-01.mp3 (1:57) and DSR 68 Sequence 07 Ambient Core 1 (CH2) (3:57): 1:49 in common
+- mus 152. Tension 03-01.mp3 (1:57) and DSR 256 Valor Shooting Range Part 1 (CH9) (3:57): 1:49 in common
+- mus 153. Tension 03-02.mp3 (1:57) and DS1 36 Sequence 05 Ambient Core 2 (CH1) (3:58): 1:49 in common
+- mus 153. Tension 03-02.mp3 (1:57) and DSR 69 Sequence 07 Ambient Core 2 (CH2) (3:57): 1:49 in common
+- mus 153. Tension 03-02.mp3 (1:57) and DSR 257 Valor Shooting Range Part 2 (CH9) (3:57): 1:49 in common
+- mus 153. Tension 03-02.mp3 (1:57) and DS1 34 Sequence 05 Ambient (CH1) (3:57): 1:49 in common
+- mus 154. Tension 03-03.mp3 (1:57) and DS1 38 Sequence 05 Chase Layer (CH1) (3:58): 1:49 in common
+- mus 154. Tension 03-03.mp3 (1:57) and DSR 71 Sequence 07 Chase Buildup (CH2) (3:57): 1:49 in common
+- mus 154. Tension 03-03.mp3 (1:57) and DSR 259 Valor Shooting Range Part 4 (CH9) (3:57): 1:49 in common
+- mus 155. Tension 03-04.mp3 (1:57) and DS1 37 Sequence 05 Chase Buildup (CH1) (3:58): 1:49 in common
+- mus 155. Tension 03-04.mp3 (1:57) and DS1 39 Sequence 05 Chase Peak (CH1) (3:58): 1:49 in common
+- mus 155. Tension 03-04.mp3 (1:57) and DSR 258 Valor Shooting Range Part 3 (CH9) (3:57): 1:49 in common
+- mus 155. Tension 03-04.mp3 (1:57) and DSR 72 Sequence 07 Chase Layer (CH2) (3:57): 1:49 in common
+- mus 156. Tension 04-01.mp3 (2:03) and mus Dead_Space_2_Ingame_OST_-_153_Sequence_14_Ambient_Core_1_(CH8).mp3 (4:09): 1:59 in common
+- mus 156. Tension 04-01.mp3 (2:03) and DS1 110 Sequence 11 Ambient Core 1 (CH4) (4:09): 1:59 in common
+- mus 156. Tension 04-01.mp3 (2:03) and DS3 103 Sequence 09 Ambient Core 1 (CH5) (4:11): 1:59 in common
+- mus 156. Tension 04-01.mp3 (2:03) and DSR 173 Sequence 15 Ambient Core 1 (CH5) (4:09): 1:59 in common
+- mus 157. Tension 04-02.mp3 (2:03) and mus Dead_Space_2_Ingame_OST_-_154_Sequence_14_Ambient_Core_2_(CH8).mp3 (4:09): 1:59 in common
+- mus 157. Tension 04-02.mp3 (2:03) and DS1 111 Sequence 11 Ambient Core 2 (CH4) (4:09): 1:59 in common
+- mus 157. Tension 04-02.mp3 (2:03) and DSR 174 Sequence 15 Ambient Core 2 (CH5) (4:09): 1:59 in common
+- mus 157. Tension 04-02.mp3 (2:03) and DS3 104 Sequence 09 Ambient Core 2 (CH5) (4:11): 1:59 in common
+- mus 158. Tension 04-03.mp3 (2:03) and DSR 176 Sequence 15 Chase Buildup (CH5) (4:09): 1:59 in common
+- mus 158. Tension 04-03.mp3 (2:03) and DS1 113 Sequence 11 Chase Buildup (CH4) (4:09): 1:59 in common
+- mus 158. Tension 04-03.mp3 (2:03) and DS3 106 Sequence 09 Chase Buildup (CH5) (4:21): 1:59 in common
+- mus 158. Tension 04-03.mp3 (2:03) and mus Dead_Space_2_Ingame_OST_-_156_Sequence_14_Chase_Buildup_(CH8).mp3 (4:19): 1:59 in common
+- mus 159. Tension 04-04.mp3 (2:03) and mus Dead_Space_2_Ingame_OST_-_157_Sequence_14_Chase_Layer_(CH8).mp3 (4:19): 1:59 in common
+- mus 159. Tension 04-04.mp3 (2:03) and DS1 114 Sequence 11 Chase Layer (CH4) (4:09): 1:59 in common
+- mus 159. Tension 04-04.mp3 (2:03) and DS3 107 Sequence 09 Chase Layer (CH5) (4:21): 1:59 in common
+- mus 159. Tension 04-04.mp3 (2:03) and DSR 177 Sequence 15 Chase Layer (CH5) (4:09): 1:59 in common
+- mus 16. Ch03 Arena Entrance Multi Channel 04.mp3 (2:07) and DS1 90 Sequence 08 Chase Buildup (CH3) (4:17): 1:59 in common
+- mus 16. Ch03 Arena Entrance Multi Channel 04.mp3 (2:07) and DS1 91 Sequence 08 Chase Peak (CH3) (4:17): 1:59 in common
+- mus 160. Tension 05-01.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_131_Sequence_12_Ambient_Core_1_(CH6).mp3 (4:01): 1:59 in common
+- mus 160. Tension 05-01.mp3 (1:59) and DSR 278 Post Tentacle Attack (CH10) (16:10): 1:59 in common
+- mus 160. Tension 05-01.mp3 (1:59) and DSR 285 Sequence 21 Ambient Core 1 (CH10) (4:00): 1:59 in common
+- mus 160. Tension 05-01.mp3 (1:59) and DS1 154 Sequence 16 Ambient Core 1 (CH7) (4:01): 1:59 in common
+- mus 160. Tension 05-01.mp3 (1:59) and DS3 315 Sequence 21 Ambient Core 1 (Misc) (4:03): 1:59 in common
+- mus 161. Tension 05-02.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_132_Sequence_12_Ambient_Core_2_(CH6).mp3 (4:01): 1:59 in common
+- mus 161. Tension 05-02.mp3 (1:59) and DS3 316 Sequence 21 Ambient Core 2 (Misc) (4:03): 1:59 in common
+- mus 161. Tension 05-02.mp3 (1:59) and DSR 286 Sequence 21 Ambient Core 2 (CH10) (4:00): 1:59 in common
+- mus 161. Tension 05-02.mp3 (1:59) and DS1 155 Sequence 16 Ambient Core 2 (CH7) (4:01): 1:59 in common
+- mus 162. Tension 05-03.mp3 (1:59) and DS3 318 Sequence 21 Chase Buildup (Misc) (4:12): 1:59 in common
+- mus 162. Tension 05-03.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_134_Sequence_12_Chase_Buildup_(CH6).mp3 (4:10): 1:59 in common
+- mus 162. Tension 05-03.mp3 (1:59) and DS1 157 Sequence 16 Chase Buildup (CH7) (4:01): 1:59 in common
+- mus 163. Tension 05-04.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_135_Sequence_12_Chase_Layer_(CH6).mp3 (4:10): 1:59 in common
+- mus 163. Tension 05-04.mp3 (1:59) and DS3 319 Sequence 21 Chase Layer (Misc) (4:12): 1:59 in common
+- mus 163. Tension 05-04.mp3 (1:59) and DSR 289 Sequence 21 Chase Layer (CH10) (4:00): 1:59 in common
+- mus 163. Tension 05-04.mp3 (1:59) and DS1 158 Sequence 16 Chase Layer (CH7) (4:01): 1:59 in common
+- mus 164. Tension 06-01.mp3 (1:57) and mus Dead_Space_2_Ingame_OST_-_62_Sequence_06_Ambient_Core_1_(CH4).mp3 (4:08): 1:49 in common
+- mus 164. Tension 06-01.mp3 (1:57) and DS1 08 Sequence 01 Ambient Core 1 (CH1) (3:57): 1:49 in common
+- mus 164. Tension 06-01.mp3 (1:57) and DSR 151 Tension Layer 1 (CH4) (3:57): 1:49 in common
+- mus 164. Tension 06-01.mp3 (1:57) and DS3 154 The Abandoned Shelter (CH8) (4:09): 1:49 in common
+- mus 164. Tension 06-01.mp3 (1:57) and DSR 255 Torpedo Bay (CH9) (3:57): 1:49 in common
+- mus 165. Tension 06-02.mp3 (1:57) and mus Dead_Space_2_Ingame_OST_-_63_Sequence_06_Ambient_Core_2_(CH4).mp3 (4:08): 1:49 in common
+- mus 165. Tension 06-02.mp3 (1:57) and DSR 152 Tension Layer 2 (CH4) (3:57): 1:49 in common
+- mus 165. Tension 06-02.mp3 (1:57) and DS1 09 Sequence 01 Ambient Core 2 (CH1) (3:58): 1:49 in common
+- mus 166. Tension 06-03.mp3 (1:57) and DS1 10 Sequence 01 Chase Buildup (CH1) (3:58): 1:49 in common
+- mus 166. Tension 06-03.mp3 (1:57) and mus Dead_Space_2_Ingame_OST_-_65_Sequence_06_Chase_Buildup_(CH4).mp3 (4:08): 1:49 in common
+- mus 167. Tension 06-04.mp3 (1:57) and mus Dead_Space_2_Ingame_OST_-_66_Sequence_06_Chase_Layer_(CH4).mp3 (4:07): 1:49 in common
+- mus 167. Tension 06-04.mp3 (1:57) and DS1 11 Sequence 01 Chase Layer (CH1) (3:58): 1:49 in common
+- mus 17. Ch03 Arena Main Multi Channel 01.mp3 (2:13) and DS1 92 Sequence 09 Ambient Core 1 (CH3) (4:29): 2:09 in common
+- mus 175. Zgair 03.mp3 (4:10) and mus Dead_Space_2_Ingame_OST_-_168_Processing_Facility_Chase_Buildup_(CH8).mp3 (8:34): 4:08 in common
+- mus 175. Zgair 03.mp3 (4:10) and DS1 61 Zero Gravity Chase Layer (CH2) (4:58): 4:08 in common
+- mus 176. Zgair 04.mp3 (4:10) and mus Dead_Space_2_Ingame_OST_-_169_Processing_Facility_Chase_Layer_(CH8).mp3 (8:34): 4:08 in common
+- mus 176. Zgair 04.mp3 (4:10) and mus Dead_Space_2_Ingame_OST_-_170_Processing_Facility_Chase_Peak_(CH8).mp3 (8:34): 4:08 in common
+- mus 18. Ch03 Arena Main Multi Channel 02.mp3 (2:13) and DS1 93 Sequence 09 Ambient Core 2 (CH3) (4:29): 2:09 in common
+- mus 19. Ch03 Arena Main Multi Channel 03.mp3 (2:13) and DS1 96 Sequence 09 Chase Layer (CH3) (4:29): 2:09 in common
+- mus 20. Ch03 Arena Main Multi Channel 04.mp3 (2:13) and DS1 95 Sequence 09 Chase Buildup (CH3) (4:29): 2:09 in common
+- mus 25. Ch03 Decon Room 01.mp3 (2:13) and DS1 80 Decon Room Chase 01 (CH3) (4:29): 2:09 in common
+- mus 26. Ch03 Decon Room 02.mp3 (2:13) and DS1 81 Decon Room Chase 02 (CH3) (4:29): 2:09 in common
+- mus 27. Ch03 Decon Room 03.mp3 (2:13) and DS1 82 Decon Room Chase 03 (CH3) (4:29): 2:09 in common
+- mus 28. Ch03 Decon Room 04.mp3 (2:13) and DS1 83 Decon Room Chase 04 (CH3) (4:31): 2:09 in common
+- mus 30. Ch03 Hunting Ground Multi Channel 02.mp3 (2:26) and DS1 65 Refueling Chamber Ambient Core 2 (CH3) (4:54): 2:19 in common
+- mus 31. Ch03 Hunting Ground Multi Channel 03.mp3 (2:26) and DS1 67 Refueling Chamber Chase Buildup (CH3) (4:54): 2:19 in common
+- mus 32. Ch03 Hunting Ground Multi Channel 04.mp3 (2:26) and DS1 68 Refueling Chamber Chase Layer (CH3) (4:54): 2:19 in common
+- mus 37. Ch03 Outer Decon Room 01.mp3 (1:23) and DS1 70 Outer Decon Room Ambient Core 1 (CH3) (2:50): 1:19 in common
+- mus 37. Ch03 Outer Decon Room 01.mp3 (1:23) and DS3 204 Broken Warehouse (CH11) (2:52): 1:19 in common
+- mus 38. Ch03 Outer Decon Room 02.mp3 (1:23) and DS1 71 Outer Decon Room Ambient Core 2 (CH3) (2:50): 1:19 in common
+- mus 38. Ch03 Outer Decon Room 02.mp3 (1:23) and DS1 72 Outer Decon Room Ambient (CH3) (2:50): 1:19 in common
+- mus 38. Ch03 Outer Decon Room 02.mp3 (1:23) and mus Dead_Space_2_Ingame_OST_-_238_Airless_Jump_(CH15).mp3 (1:09): 0:59 in common
+- mus 39. Ch03 Outer Decon Room 03.mp3 (1:23) and DS1 74 Outer Decon Room Chase Layer (CH3) (2:50): 1:19 in common
+- mus 40. Ch03 Outer Decon Room 04.mp3 (1:23) and DS1 73 Outer Decon Room Chase Buildup (CH3) (2:50): 1:19 in common
+- mus 41. Ch03 Post Tentacle Attack 01.mp3 (0:57) and DS1 209 Post Tentacle Attack 1 (Misc) (1:57): 0:50 in common
+- mus 42. Ch03 Post Tentacle Attack 02.mp3 (0:57) and DS1 210 Post Tentacle Attack 2 (Misc) (1:57): 0:50 in common
+- mus 43. Ch03 Post Tentacle Attack 03.mp3 (0:57) and DS1 211 Post Tentacle Attack 3 (Misc) (1:57): 0:50 in common
+- mus 44. Ch03 Post Tentacle Attack 04.mp3 (0:57) and DS1 212 Post Tentacle Attack 4 (Misc) (1:57): 0:50 in common
+- mus 50. Chase 01-01.mp3 (0:44) and DS1 169 Sequence 18 Ambient Core 1 (CH11) (1:31): 0:40 in common
+- mus 51. Chase 01-02.mp3 (0:44) and DS1 170 Sequence 18 Ambient Core 2 (CH11) (1:31): 0:40 in common
+- mus 51. Chase 01-02.mp3 (0:44) and DS1 171 Sequence 18 Ambient (CH11) (1:31): 0:40 in common
+- mus 52. Chase 01-03.mp3 (0:44) and DS1 172 Sequence 18 Chase Buildup (CH11) (1:30): 0:40 in common
+- mus 52. Chase 01-03.mp3 (0:44) and DS3 118 Hunter Chase (CH5) (1:43): 0:40 in common
+- mus 52. Chase 01-03.mp3 (0:44) and DS3 128 Clearing The Gears (CH6) (1:43): 0:40 in common
+- mus 53. Chase 01-04.mp3 (0:44) and DS1 173 Sequence 18 Chase Layer (CH11) (1:31): 0:40 in common
+- mus 55. Chase 02-01.mp3 (0:58) and mus Dead_Space_2_Ingame_OST_-_36_Upside_Down_Alert_(CH2).mp3 (2:09): 0:50 in common
+- mus 55. Chase 02-01.mp3 (0:58) and DSR 11 Sequence 01 Ambient Core 2 (CH1) (1:59): 0:50 in common
+- mus 55. Chase 02-01.mp3 (0:58) and DS1 163 Sequence 17 Ambient Core 1 (CH10) (1:59): 0:50 in common
+- mus 55. Chase 02-01.mp3 (0:58) and DSR 110 Sequence 11 Ambient Core 1 (CH3) (1:59): 0:50 in common
+- mus 56. Chase 02-02.mp3 (0:58) and mus Dead_Space_2_Ingame_OST_-_37_Upside_Down_Alert_2_(CH2).mp3 (2:09): 0:50 in common
+- mus 56. Chase 02-02.mp3 (0:58) and DS1 164 Sequence 17 Ambient Core 2 (CH10) (1:59): 0:50 in common
+- mus 56. Chase 02-02.mp3 (0:58) and DS1 165 Sequence 17 Ambient (CH10) (1:59): 0:50 in common
+- mus 56. Chase 02-02.mp3 (0:58) and DSR 14 Sequence 01 Chase Layer (CH1) (1:59): 0:50 in common
+- mus 57. Chase 02-03.mp3 (0:58) and mus Dead_Space_2_Ingame_OST_-_38_Upside_Down_Shootout_Buildup_(CH2).mp3 (2:09): 0:50 in common
+- mus 57. Chase 02-03.mp3 (0:58) and DS1 166 Sequence 17 Chase Buildup (CH10) (1:59): 0:50 in common
+- mus 58. Chase 02-04.mp3 (0:58) and mus Dead_Space_2_Ingame_OST_-_39_Upside_Down_Shootout_Layer_(CH2).mp3 (2:09): 0:50 in common
+- mus 58. Chase 02-04.mp3 (0:58) and DSR 114 Sequence 11 Chase Layer (CH3) (1:59): 0:50 in common
+- mus 58. Chase 02-04.mp3 (0:58) and DS1 167 Sequence 17 Chase Layer (CH10) (1:59): 0:50 in common
+- mus 59. Chase 03a 01.mp3 (0:57) and DS1 175 Sequence 19 Ambient Core 1 (CH12) (1:57): 0:50 in common
+- mus 59. Chase 03a 01.mp3 (0:57) and DSR 303 Sequence 24 Ambient Core 1 (CH11) (1:57): 0:50 in common
+- mus 60. Chase 03a 02.mp3 (0:57) and DS1 176 Sequence 19 Ambient Core 2 (CH12) (1:57): 0:50 in common
+- mus 60. Chase 03a 02.mp3 (0:57) and DSR 304 Sequence 24 Ambient Core 2 (CH11) (1:57): 0:50 in common
+- mus 60. Chase 03a 02.mp3 (0:57) and DS1 177 Sequence 19 Ambient (CH12) (1:57): 0:50 in common
+- mus 61. Chase 03a 03.mp3 (0:57) and DS1 178 Sequence 19 Chase Buildup (CH12) (1:57): 0:50 in common
+- mus 62. Chase 03a 04.mp3 (0:57) and DS1 179 Sequence 19 Chase Layer (CH12) (1:57): 0:50 in common
+- mus 62. Chase 03a 04.mp3 (0:57) and DSR 307 Sequence 24 Chase Layer (CH11) (1:57): 0:50 in common
+- mus 63. Chase 03b.mp3 (0:57) and DS1 175 Sequence 19 Ambient Core 1 (CH12) (1:57): 0:50 in common
+- mus 63. Chase 03b.mp3 (0:57) and DSR 303 Sequence 24 Ambient Core 1 (CH11) (1:57): 0:50 in common
+- mus 64. Chase 04-01.mp3 (2:05) and DS1 41 Sequence 06 Ambient Core 1 (CH1) (4:13): 1:59 in common
+- mus 64. Chase 04-01.mp3 (2:05) and DS3 240 Sequence 15 Ambient Core 1 (CH14) (4:15): 1:59 in common
+- mus 64. Chase 04-01.mp3 (2:05) and DSR 28 Sequence 03 Ambient Core 2 (CH1) (4:13): 1:59 in common
+- mus 64. Chase 04-01.mp3 (2:05) and DSR 29 Sequence 03 Ambient (CH1) (4:13): 1:59 in common
+- mus 64. Chase 04-01.mp3 (2:05) and mus Dead_Space_2_Ingame_OST_-_29_Enter_Patient_Care_(CH1).mp3 (0:33): 0:30 in common
+- mus 65. Chase 04-02.mp3 (2:05) and DS1 42 Sequence 06 Ambient Core 2 (CH1) (4:13): 1:59 in common
+- mus 65. Chase 04-02.mp3 (2:05) and DS3 241 Sequence 15 Ambient Core 2 (CH14) (4:15): 1:59 in common
+- mus 65. Chase 04-02.mp3 (2:05) and DSR 27 Sequence 03 Ambient Core 1 (CH1) (4:13): 1:59 in common
+- mus 66. Chase 04-03.mp3 (2:05) and DS3 243 Sequence 15 Chase Buildup (CH14) (4:16): 1:59 in common
+- mus 66. Chase 04-03.mp3 (2:05) and DS1 44 Sequence 06 Chase Buildup (CH1) (4:14): 1:59 in common
+- mus 66. Chase 04-03.mp3 (2:05) and DSR 30 Sequence 03 Chase Buildup (CH1) (4:13): 1:59 in common
+- mus 67. Chase 04-04.mp3 (2:05) and DS1 45 Sequence 06 Chase Layer (CH1) (4:14): 1:59 in common
+- mus 67. Chase 04-04.mp3 (2:05) and DS3 244 Sequence 15 Chase Layer (CH14) (4:16): 1:59 in common
+- mus 67. Chase 04-04.mp3 (2:05) and DSR 31 Sequence 03 Chase Layer (CH1) (4:13): 1:59 in common
+- mus 68. Chase 05-01.mp3 (2:01) and mus Dead_Space_2_Ingame_OST_-_94_Sequence_09_Ambient_Core_1_(CH5).mp3 (4:05): 1:59 in common
+- mus 68. Chase 05-01.mp3 (2:01) and DS1 120 Sequence 12 Ambient Core 1 (CH5) (4:04): 1:59 in common
+- mus 68. Chase 05-01.mp3 (2:01) and DS3 45 Exploring Roanoke (CH3) (4:07): 1:59 in common
+- mus 68. Chase 05-01.mp3 (2:01) and DS3 309 Sequence 20 Ambient Core 1 (Misc) (4:07): 1:59 in common
+- mus 68. Chase 05-01.mp3 (2:01) and DSR 136 Sequence 13 Ambient Core 1 (CH4) (4:04): 1:59 in common
+- mus 69. Chase 05-02.mp3 (2:01) and mus Dead_Space_2_Ingame_OST_-_95_Sequence_09_Ambient_Core_2_(CH5).mp3 (4:05): 1:59 in common
+- mus 69. Chase 05-02.mp3 (2:01) and DSR 137 Sequence 13 Ambient Core 2 (CH4) (4:04): 1:59 in common
+- mus 69. Chase 05-02.mp3 (2:01) and DS1 121 Sequence 12 Ambient Core 2 (CH5) (4:04): 1:59 in common
+- mus 69. Chase 05-02.mp3 (2:01) and DS3 310 Sequence 20 Ambient Core 2 (Misc) (4:07): 1:59 in common
+- mus 70. Chase 05-03.mp3 (2:01) and mus Dead_Space_2_Ingame_OST_-_97_Sequence_09_Chase_Buildup_(CH5).mp3 (4:14): 1:59 in common
+- mus 70. Chase 05-03.mp3 (2:01) and DS1 123 Sequence 12 Chase Buildup (CH5) (4:04): 1:59 in common
+- mus 70. Chase 05-03.mp3 (2:01) and DS3 312 Sequence 20 Chase Buildup (Misc) (4:16): 1:59 in common
+- mus 71. Chase 05-04.mp3 (2:01) and DS3 313 Sequence 20 Chase Layer (Misc) (4:16): 1:59 in common
+- mus 71. Chase 05-04.mp3 (2:01) and DSR 139 Sequence 13 Chase Buildup (CH4) (4:04): 1:59 in common
+- mus 71. Chase 05-04.mp3 (2:01) and mus Dead_Space_2_Ingame_OST_-_98_Sequence_09_Chase_Layer_(CH5).mp3 (4:14): 1:59 in common
+- mus 71. Chase 05-04.mp3 (2:01) and DS1 124 Sequence 12 Chase Layer (CH5) (4:04): 1:59 in common
+- mus 72. Creepy 01a 01.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_09_Passage_Ambience_(CH1).mp3 (4:02): 1:59 in common
+- mus 72. Creepy 01a 01.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_175_The_Ship_Remembers_(CH10).mp3 (4:12): 1:59 in common
+- mus 72. Creepy 01a 01.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_68_Sequence_07_Ambient_Core_1_(CH4).mp3 (4:12): 1:59 in common
+- mus 72. Creepy 01a 01.mp3 (1:59) and DS1 28 Sequence 04 Ambient Core 1 (CH1) (3:23): 1:59 in common
+- mus 72. Creepy 01a 01.mp3 (1:59) and DS3 68 Sequence 04 Ambient Core 1 (CH3) (4:13): 1:59 in common
+- mus 72. Creepy 01a 01.mp3 (1:59) and DSR 199 Sequence 18 Ambient Core 2 (CH6) (4:01): 1:59 in common
+- mus 73. Creepy 01a 02.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_70_Sequence_07_Ambient_(CH4).mp3 (4:02): 1:59 in common
+- mus 73. Creepy 01a 02.mp3 (1:59) and DS1 27 Sequence 04 Ambient (CH1) (4:02): 1:59 in common
+- mus 73. Creepy 01a 02.mp3 (1:59) and DS3 69 Sequence 04 Ambient Core 2 (CH3) (4:03): 1:59 in common
+- mus 73. Creepy 01a 02.mp3 (1:59) and DS3 70 Sequence 04 Ambient (CH3) (4:04): 1:59 in common
+- mus 73. Creepy 01a 02.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_69_Sequence_07_Ambient_Core_2_(CH4).mp3 (4:02): 1:59 in common
+- mus 73. Creepy 01a 02.mp3 (1:59) and DS1 29 Sequence 04 Ambient Core 2 (CH1) (4:02): 1:59 in common
+- mus 73. Creepy 01a 02.mp3 (1:59) and DSR 198 Sequence 18 Ambient Core 1 (CH6) (4:01): 1:59 in common
+- mus 73. Creepy 01a 02.mp3 (1:59) and DSR 200 Sequence 18 Ambient (CH6) (4:01): 1:59 in common
+- mus 74. Creepy 01a 03.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_71_Sequence_07_Chase_Buildup_(CH4).mp3 (4:12): 1:59 in common
+- mus 74. Creepy 01a 03.mp3 (1:59) and DS1 30 Sequence 04 Chase Buildup (CH1) (4:02): 1:59 in common
+- mus 74. Creepy 01a 03.mp3 (1:59) and DS3 71 Sequence 04 Chase Buildup (CH3) (4:13): 1:59 in common
+- mus 74. Creepy 01a 03.mp3 (1:59) and DSR 202 Sequence 18 Chase Layer (CH6) (4:01): 1:59 in common
+- mus 74. Creepy 01a 03.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_184_Tenticle_Grab_(CH11).mp3 (4:12): 1:59 in common
+- mus 74. Creepy 01a 03.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_73_Sequence_07_Chase_Peak_(CH4).mp3 (4:12): 1:59 in common
+- mus 74. Creepy 01a 03.mp3 (1:59) and DS3 73 Sequence 04 Chase Peak (CH3) (4:14): 1:59 in common
+- mus 74. Creepy 01a 03.mp3 (1:59) and DS1 32 Sequence 04 Chase Peak (CH1) (4:02): 1:39 in common
+- mus 75. Creepy 01a 04.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_72_Sequence_07_Chase_Layer_(CH4).mp3 (4:12): 1:59 in common
+- mus 75. Creepy 01a 04.mp3 (1:59) and DS1 31 Sequence 04 Chase Layer (CH1) (4:02): 1:59 in common
+- mus 75. Creepy 01a 04.mp3 (1:59) and DS3 72 Sequence 04 Chase Layer (CH3) (4:13): 1:59 in common
+- mus 75. Creepy 01a 04.mp3 (1:59) and DSR 201 Sequence 18 Chase Buildup (CH6) (4:01): 1:59 in common
+- mus 76. Creepy 01b 01.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_09_Passage_Ambience_(CH1).mp3 (4:02): 1:59 in common
+- mus 76. Creepy 01b 01.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_175_The_Ship_Remembers_(CH10).mp3 (4:12): 1:59 in common
+- mus 76. Creepy 01b 01.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_68_Sequence_07_Ambient_Core_1_(CH4).mp3 (4:12): 1:59 in common
+- mus 76. Creepy 01b 01.mp3 (1:59) and DS1 28 Sequence 04 Ambient Core 1 (CH1) (3:23): 1:59 in common
+- mus 76. Creepy 01b 01.mp3 (1:59) and DS3 68 Sequence 04 Ambient Core 1 (CH3) (4:13): 1:59 in common
+- mus 76. Creepy 01b 01.mp3 (1:59) and DSR 199 Sequence 18 Ambient Core 2 (CH6) (4:01): 1:59 in common
+- mus 77. Creepy 01b 02.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_70_Sequence_07_Ambient_(CH4).mp3 (4:02): 1:59 in common
+- mus 77. Creepy 01b 02.mp3 (1:59) and DS1 27 Sequence 04 Ambient (CH1) (4:02): 1:59 in common
+- mus 77. Creepy 01b 02.mp3 (1:59) and DS3 69 Sequence 04 Ambient Core 2 (CH3) (4:03): 1:59 in common
+- mus 77. Creepy 01b 02.mp3 (1:59) and DS3 70 Sequence 04 Ambient (CH3) (4:04): 1:59 in common
+- mus 77. Creepy 01b 02.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_69_Sequence_07_Ambient_Core_2_(CH4).mp3 (4:02): 1:59 in common
+- mus 77. Creepy 01b 02.mp3 (1:59) and DS1 29 Sequence 04 Ambient Core 2 (CH1) (4:02): 1:59 in common
+- mus 77. Creepy 01b 02.mp3 (1:59) and DSR 198 Sequence 18 Ambient Core 1 (CH6) (4:01): 1:59 in common
+- mus 77. Creepy 01b 02.mp3 (1:59) and DSR 200 Sequence 18 Ambient (CH6) (4:01): 1:59 in common
+- mus 78. Creepy 01b 03.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_72_Sequence_07_Chase_Layer_(CH4).mp3 (4:12): 1:59 in common
+- mus 78. Creepy 01b 03.mp3 (1:59) and DS1 31 Sequence 04 Chase Layer (CH1) (4:02): 1:59 in common
+- mus 78. Creepy 01b 03.mp3 (1:59) and DS3 72 Sequence 04 Chase Layer (CH3) (4:13): 1:59 in common
+- mus 78. Creepy 01b 03.mp3 (1:59) and DSR 201 Sequence 18 Chase Buildup (CH6) (4:01): 1:59 in common
+- mus 79. Creepy 01b 04.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_71_Sequence_07_Chase_Buildup_(CH4).mp3 (4:12): 1:59 in common
+- mus 79. Creepy 01b 04.mp3 (1:59) and DS1 30 Sequence 04 Chase Buildup (CH1) (4:02): 1:59 in common
+- mus 79. Creepy 01b 04.mp3 (1:59) and DS3 71 Sequence 04 Chase Buildup (CH3) (4:13): 1:59 in common
+- mus 79. Creepy 01b 04.mp3 (1:59) and DSR 202 Sequence 18 Chase Layer (CH6) (4:01): 1:59 in common
+- mus 79. Creepy 01b 04.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_184_Tenticle_Grab_(CH11).mp3 (4:12): 1:59 in common
+- mus 79. Creepy 01b 04.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_73_Sequence_07_Chase_Peak_(CH4).mp3 (4:12): 1:59 in common
+- mus 79. Creepy 01b 04.mp3 (1:59) and DS3 73 Sequence 04 Chase Peak (CH3) (4:14): 1:59 in common
+- mus 79. Creepy 01b 04.mp3 (1:59) and DS1 32 Sequence 04 Chase Peak (CH1) (4:02): 1:39 in common
+- mus 80. Creepy 02-01.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_50_Sequence_04_Ambient_Core_1_(CH3).mp3 (4:01): 1:59 in common
+- mus 80. Creepy 02-01.mp3 (1:59) and DS1 138 Sequence 14 Ambient Core 1 (CH6) (4:01): 1:59 in common
+- mus 80. Creepy 02-01.mp3 (1:59) and DS3 90 Sequence 07 Ambient Core 1 (CH4) (4:03): 1:59 in common
+- mus 80. Creepy 02-01.mp3 (1:59) and DSR 62 Sequence 06 Ambient Core 1 (CH2) (4:01): 1:59 in common
+- mus 81. Creepy 02-02.mp3 (1:59) and DSR 63 Sequence 06 Ambient Core 2 (CH2) (4:01): 1:59 in common
+- mus 81. Creepy 02-02.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_51_Sequence_04_Ambient_Core_2_(CH3).mp3 (4:11): 1:59 in common
+- mus 81. Creepy 02-02.mp3 (1:59) and DS1 139 Sequence 14 Ambient Core 2 (CH6) (4:01): 1:59 in common
+- mus 81. Creepy 02-02.mp3 (1:59) and DS3 91 Sequence 07 Ambient Core 2 (CH4) (4:12): 1:59 in common
+- mus 82. Creepy 02-03.mp3 (1:59) and DS1 141 Sequence 14 Chase Buildup (CH6) (4:02): 1:59 in common
+- mus 82. Creepy 02-03.mp3 (1:59) and DS3 93 Sequence 07 Chase Buildup (CH4) (4:13): 1:59 in common
+- mus 82. Creepy 02-03.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_53_Sequence_04_Chase_Buildup_(CH3).mp3 (4:11): 1:59 in common
+- mus 82. Creepy 02-03.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_55_Sequence_04_Chase_Peak_(CH3).mp3 (4:11): 1:59 in common
+- mus 82. Creepy 02-03.mp3 (1:59) and DS3 95 Sequence 07 Chase Peak (CH4) (4:13): 1:59 in common
+- mus 82. Creepy 02-03.mp3 (1:59) and DS1 143 Sequence 14 Chase Peak (CH6) (4:01): 1:59 in common
+- mus 82. Creepy 02-03.mp3 (1:59) and DSR 66 Sequence 06 Chase Layer (CH2) (4:01): 1:59 in common
+- mus 83. Creepy 02-04.mp3 (1:59) and DS1 142 Sequence 14 Chase Layer (CH6) (4:01): 1:59 in common
+- mus 83. Creepy 02-04.mp3 (1:59) and DS3 94 Sequence 07 Chase Layer (CH4) (4:13): 1:59 in common
+- mus 83. Creepy 02-04.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_54_Sequence_04_Chase_Layer_(CH3).mp3 (4:11): 1:59 in common
+- mus 83. Creepy 02-04.mp3 (1:59) and DSR 65 Sequence 06 Chase Buildup (CH2) (4:01): 1:59 in common
+- mus 85. Creepy 03-01.mp3 (2:05) and mus Dead_Space_2_Ingame_OST_-_176_Echoes_in_Rusted_Steel_(CH10).mp3 (4:13): 1:59 in common
+- mus 85. Creepy 03-01.mp3 (2:05) and mus Dead_Space_2_Ingame_OST_-_44_Sequence_03_Ambient_Core_1_(CH3).mp3 (4:13): 1:59 in common
+- mus 85. Creepy 03-01.mp3 (2:05) and DS1 148 Sequence 15 Ambient Core 1 (CH7) (4:13): 1:59 in common
+- mus 85. Creepy 03-01.mp3 (2:05) and DS3 78 Sequence 05 Ambient Core 1 (CH4) (4:15): 1:59 in common
+- mus 85. Creepy 03-01.mp3 (2:05) and DSR 192 Sequence 17 Ambient Core 1 (CH6) (4:13): 1:59 in common
+- mus 85. Creepy 03-01.mp3 (2:05) and DSR 249 Valor Ambient Core 1 (CH9) (4:13): 1:59 in common
+- mus 86. Creepy 03-02.mp3 (2:05) and mus Dead_Space_2_Ingame_OST_-_45_Sequence_03_Ambient_Core_2_(CH3).mp3 (4:23): 1:59 in common
+- mus 86. Creepy 03-02.mp3 (2:05) and DS1 149 Sequence 15 Ambient Core 2 (CH7) (4:13): 1:59 in common
+- mus 86. Creepy 03-02.mp3 (2:05) and DS3 79 Sequence 05 Ambient Core 2 (CH4) (4:25): 1:59 in common
+- mus 86. Creepy 03-02.mp3 (2:05) and DSR 250 Valor Ambient Core 2 (CH9) (4:13): 1:59 in common
+- mus 87. Creepy 03-03.mp3 (2:05) and DS1 151 Sequence 15 Chase Buildup (CH7) (4:13): 1:59 in common
+- mus 87. Creepy 03-03.mp3 (2:05) and DSR 195 Sequence 17 Chase Buildup (CH6) (4:13): 1:59 in common
+- mus 87. Creepy 03-03.mp3 (2:05) and mus Dead_Space_2_Ingame_OST_-_47_Sequence_03_Chase_Buildup_(CH3).mp3 (4:23): 1:59 in common
+- mus 87. Creepy 03-03.mp3 (2:05) and DS3 81 Sequence 05 Chase Buildup (CH4) (4:25): 1:59 in common
+- mus 88. Creepy 03-04.mp3 (2:05) and mus Dead_Space_2_Ingame_OST_-_48_Sequence_03_Chase_Layer_(CH3).mp3 (4:23): 1:59 in common
+- mus 88. Creepy 03-04.mp3 (2:05) and DS3 82 Sequence 05 Chase Layer (CH4) (4:25): 1:59 in common
+- mus 88. Creepy 03-04.mp3 (2:05) and DS1 152 Sequence 15 Chase Layer (CH7) (4:13): 1:59 in common
+- mus 89. Creepy 04-01.mp3 (2:01) and DS3 259 Sequence 18 Ambient Core 1 (CH14) (4:17): 1:59 in common
+- mus 89. Creepy 04-01.mp3 (2:01) and mus Dead_Space_2_Ingame_OST_-_159_Sequence_15_Ambient_Core_1_(CH8).mp3 (4:15): 1:59 in common
+- mus 89. Creepy 04-01.mp3 (2:01) and DS1 132 Sequence 13 Ambient Core 1 (CH5) (4:06): 1:59 in common
+- mus 89. Creepy 04-01.mp3 (2:01) and DSR 82 Sequence 09 Ambient Core 1 (CH2) (4:05): 1:59 in common
+- mus 90. Creepy 04-02.mp3 (2:01) and DS1 133 Sequence 13 Ambient Core 2 (CH5) (4:06): 1:59 in common
+- mus 90. Creepy 04-02.mp3 (2:01) and DS3 260 Sequence 18 Ambient Core 2 (CH14) (4:17): 1:59 in common
+- mus 90. Creepy 04-02.mp3 (2:01) and mus Dead_Space_2_Ingame_OST_-_160_Sequence_15_Ambient_Core_2_(CH8).mp3 (4:16): 1:59 in common
+- mus 90. Creepy 04-02.mp3 (2:01) and DSR 83 Sequence 09 Ambient Core 2 (CH2) (4:05): 1:59 in common
+- mus 91. Creepy 04-03.mp3 (2:01) and mus Dead_Space_2_Ingame_OST_-_162_Sequence_15_Chase_Buildup_(CH8).mp3 (4:16): 1:59 in common
+- mus 91. Creepy 04-03.mp3 (2:01) and DS1 135 Sequence 13 Chase Buildup (CH5) (4:06): 1:59 in common
+- mus 91. Creepy 04-03.mp3 (2:01) and DS3 262 Sequence 18 Chase Buildup (CH14) (4:18): 1:59 in common
+- mus 91. Creepy 04-03.mp3 (2:01) and DS3 264 Sequence 18 Chase Peak (CH14) (4:18): 1:59 in common
+- mus 91. Creepy 04-03.mp3 (2:01) and DSR 85 Sequence 09 Chase Buildup (CH2) (4:07): 1:59 in common
+- mus 91. Creepy 04-03.mp3 (2:01) and mus Dead_Space_2_Ingame_OST_-_164_Sequence_15_Chase_Peak_(CH8).mp3 (4:16): 1:49 in common
+- mus 91. Creepy 04-03.mp3 (2:01) and DS1 137 Sequence 13 Chase Peak (CH5) (4:06): 1:49 in common
+- mus 92. Creepy 04-04.mp3 (2:01) and DS1 136 Sequence 13 Chase Layer (CH5) (4:06): 1:59 in common
+- mus 92. Creepy 04-04.mp3 (2:01) and DS3 263 Sequence 18 Chase Layer (CH14) (4:18): 1:59 in common
+- mus 92. Creepy 04-04.mp3 (2:01) and DSR 86 Sequence 09 Chase Layer (CH2) (4:05): 1:59 in common
+- mus 92. Creepy 04-04.mp3 (2:01) and mus Dead_Space_2_Ingame_OST_-_163_Sequence_15_Chase_Layer_(CH8).mp3 (4:16): 1:59 in common
+- mus 93. Creepy 05-01.mp3 (2:02) and mus Dead_Space_2_Ingame_OST_-_83_Sequence_08_Ambient_Core_1_(CH5).mp3 (4:06): 1:59 in common
+- mus 93. Creepy 05-01.mp3 (2:02) and DS1 104 Sequence 10 Ambient Core 1 (CH4) (4:07): 1:59 in common
+- mus 93. Creepy 05-01.mp3 (2:02) and DSR 131 Sequence 12 Ambient Core 2 (CH4) (4:07): 1:59 in common
+- mus 93. Creepy 05-01.mp3 (2:02) and DS3 48 Sequence 01 Ambient Core 1 (CH3) (4:08): 1:59 in common
+- mus 93. Creepy 05-01.mp3 (2:02) and DSR 101 Centrifuge (CH3) (3:48): 1:59 in common
+- mus 94. Creepy 05-02.mp3 (2:02) and DS3 49 Sequence 01 Ambient Core 2 (CH3) (4:19): 1:59 in common
+- mus 94. Creepy 05-02.mp3 (2:02) and DSR 130 Sequence 12 Ambient Core 1 (CH4) (4:07): 1:59 in common
+- mus 94. Creepy 05-02.mp3 (2:02) and mus Dead_Space_2_Ingame_OST_-_84_Sequence_08_Ambient_Core_2_(CH5).mp3 (4:17): 1:59 in common
+- mus 94. Creepy 05-02.mp3 (2:02) and DS1 105 Sequence 10 Ambient Core 2 (CH4) (4:08): 1:59 in common
+- mus 95. Creepy 05-03.mp3 (2:02) and mus Dead_Space_2_Ingame_OST_-_86_Sequence_08_Chase_Buildup_(CH5).mp3 (4:17): 1:59 in common
+- mus 95. Creepy 05-03.mp3 (2:02) and DS1 107 Sequence 10 Chase Buildup (CH4) (4:07): 1:59 in common
+- mus 95. Creepy 05-03.mp3 (2:02) and DS3 51 Sequence 01 Chase Buildup (CH3) (4:19): 1:59 in common
+- mus 96. Creepy 05-04.mp3 (2:02) and DS1 108 Sequence 10 Chase Layer (CH4) (4:07): 1:59 in common
+- mus 96. Creepy 05-04.mp3 (2:02) and mus Dead_Space_2_Ingame_OST_-_87_Sequence_08_Chase_Layer_(CH5).mp3 (4:17): 1:59 in common
+- mus 96. Creepy 05-04.mp3 (2:02) and DS3 52 Sequence 01 Chase Layer (CH3) (4:19): 1:59 in common
+- mus 96. Creepy 05-04.mp3 (2:02) and DSR 134 Sequence 12 Chase Layer (CH4) (4:07): 1:59 in common
+- mus Dead_Space_2_Ingame_OST_-_103_Sequence_10_Chase_Buildup_(CH5).mp3 (4:11) and DS1 24 Sequence 03 Chase Buildup (CH1) (1:59): 1:59 in common
+- mus Dead_Space_2_Ingame_OST_-_131_Sequence_12_Ambient_Core_1_(CH6).mp3 (4:01) and DSR 278 Post Tentacle Attack (CH10) (16:10): 3:58 in common
+- mus Dead_Space_2_Ingame_OST_-_168_Processing_Facility_Chase_Buildup_(CH8).mp3 (8:34) and DS1 61 Zero Gravity Chase Layer (CH2) (4:58): 4:57 in common
+- mus Dead_Space_2_Ingame_OST_-_169_Processing_Facility_Chase_Layer_(CH8).mp3 (8:34) and DS1 60 Zero Gravity Chase Buildup (CH2) (4:26): 4:18 in common
+- mus Dead_Space_2_Ingame_OST_-_169_Processing_Facility_Chase_Layer_(CH8).mp3 (8:34) and DS1 62 Zero Gravity Chase Peak (CH2) (4:50): 4:47 in common
+- mus Dead_Space_2_Ingame_OST_-_170_Processing_Facility_Chase_Peak_(CH8).mp3 (8:34) and DS1 62 Zero Gravity Chase Peak (CH2) (4:50): 4:47 in common
+- mus Dead_Space_2_Ingame_OST_-_170_Processing_Facility_Chase_Peak_(CH8).mp3 (8:34) and DS1 60 Zero Gravity Chase Buildup (CH2) (4:26): 4:18 in common
+- mus Dead_Space_2_Ingame_OST_-_175_The_Ship_Remembers_(CH10).mp3 (4:12) and DS1 28 Sequence 04 Ambient Core 1 (CH1) (3:23): 2:48 in common
+- mus Dead_Space_2_Ingame_OST_-_237_Ellie_To_The_Rescue_(CH15).mp3 (1:24) and mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_238_Airless_Jump_(CH15).mp3 (1:09) and DS1 71 Outer Decon Room Ambient Core 2 (CH3) (2:50): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_263_Stingers_Medium_(Misc).mp3 (4:20) and DS1 197 Medium Stingers (Misc) (1:55): 1:49 in common
+- mus Dead_Space_2_Ingame_OST_-_29_Enter_Patient_Care_(CH1).mp3 (0:33) and DS1 41 Sequence 06 Ambient Core 1 (CH1) (4:13): 0:30 in common
+- mus Dead_Space_2_Ingame_OST_-_29_Enter_Patient_Care_(CH1).mp3 (0:33) and DS3 240 Sequence 15 Ambient Core 1 (CH14) (4:15): 0:30 in common
+- mus Dead_Space_2_Ingame_OST_-_29_Enter_Patient_Care_(CH1).mp3 (0:33) and DSR 28 Sequence 03 Ambient Core 2 (CH1) (4:13): 0:30 in common
+- mus Dead_Space_2_Ingame_OST_-_39_Upside_Down_Shootout_Layer_(CH2).mp3 (2:09) and DSR 06 Run Isaac Layer (CH1) (0:59): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_40_Upside_Down_Shootout_Peak_(CH2).mp3 (2:09) and DS1 05 Run Isaac (CH1) (0:33): 0:30 in common
+- mus Dead_Space_2_Ingame_OST_-_53_Sequence_04_Chase_Buildup_(CH3).mp3 (4:11) and DS1 161 Enhanced Brute Fight (CH9) (2:03): 1:49 in common
+- mus Dead_Space_2_Ingame_OST_-_55_Sequence_04_Chase_Peak_(CH3).mp3 (4:11) and DS1 161 Enhanced Brute Fight (CH9) (2:03): 1:49 in common
+- mus Dead_Space_2_Ingame_OST_-_56_Sequence_05_Ambient_Core_1_(CH4).mp3 (3:37) and DSR 142 Sequence 14 Ambient Core 1 (CH4) (2:43): 2:39 in common
+- mus Dead_Space_2_Ingame_OST_-_68_Sequence_07_Ambient_Core_1_(CH4).mp3 (4:12) and DS1 28 Sequence 04 Ambient Core 1 (CH1) (3:23): 2:48 in common
+- mus Dead_Space_2_Ingame_OST_-_71_Sequence_07_Chase_Buildup_(CH4).mp3 (4:12) and DS1 32 Sequence 04 Chase Peak (CH1) (4:02): 3:18 in common
+- mus Dead_Space_2_Ingame_OST_-_98_Sequence_09_Chase_Layer_(CH5).mp3 (4:14) and DSR 141 Sequence 13 Chase Peak (CH4) (4:04): 3:18 in common
+- DS1 04 On Board The Ishimura (CH1) (1:04) and DS1 184 Marker Docked (CH12) (1:36): 0:59 in common
+- DS1 05 Run Isaac (CH1) (0:33) and DS1 168 Sequence 17 Chase Peak (CH10) (1:59): 0:30 in common
+- DS1 14 Sequence 02 Ambient Core 1 (CH1) (3:37) and DSR 142 Sequence 14 Ambient Core 1 (CH4) (2:43): 2:39 in common
+- DS1 28 Sequence 04 Ambient Core 1 (CH1) (3:23) and DS3 68 Sequence 04 Ambient Core 1 (CH3) (4:13): 2:48 in common
+- DS1 32 Sequence 04 Chase Peak (CH1) (4:02) and DS3 71 Sequence 04 Chase Buildup (CH3) (4:13): 3:18 in common
+- DS1 51 Sequence 07 Ambient Core 2 (CH2) (2:08) and DS1 87 Sequence 08 Ambient Core 2 (CH3) (4:17): 1:59 in common
+- DS1 53 Sequence 07 Chase Buildup (CH2) (2:08) and DS1 90 Sequence 08 Chase Buildup (CH3) (4:17): 1:59 in common
+- DS1 53 Sequence 07 Chase Buildup (CH2) (2:08) and DS1 91 Sequence 08 Chase Peak (CH3) (4:17): 1:59 in common
+- DS1 54 Sequence 07 Chase Layer (CH2) (2:08) and DS1 89 Sequence 08 Chase Layer (CH3) (4:17): 1:59 in common
+- DS1 55 Sequence 07 Chase Peak (CH2) (2:08) and DS1 91 Sequence 08 Chase Peak (CH3) (4:17): 1:59 in common
+- DS1 55 Sequence 07 Chase Peak (CH2) (2:08) and DS1 90 Sequence 08 Chase Buildup (CH3) (4:17): 1:59 in common
+- DS1 141 Sequence 14 Chase Buildup (CH6) (4:02) and DS1 161 Enhanced Brute Fight (CH9) (2:03): 1:49 in common
+- DS1 143 Sequence 14 Chase Peak (CH6) (4:01) and DS1 161 Enhanced Brute Fight (CH9) (2:03): 1:49 in common
+- DS1 154 Sequence 16 Ambient Core 1 (CH7) (4:01) and DSR 278 Post Tentacle Attack (CH10) (16:10): 3:58 in common
+- DS1 161 Enhanced Brute Fight (CH9) (2:03) and DS3 95 Sequence 07 Chase Peak (CH4) (4:13): 1:59 in common
+- DS1 161 Enhanced Brute Fight (CH9) (2:03) and DS3 93 Sequence 07 Chase Buildup (CH4) (4:13): 1:49 in common
+- DS1 167 Sequence 17 Chase Layer (CH10) (1:59) and DSR 06 Run Isaac Layer (CH1) (0:59): 0:50 in common
+- DS1 184 Marker Docked (CH12) (1:36) and DS3 188 Enter Drill Room (CH10) (1:06): 0:59 in common
+- DS1 185 Nicole Suicide (CH12) (1:33) and DSR 318 Nicoles Farewell (CH12) (2:20): 1:19 in common
+- DS1 190 Credits (3:07) and DSR 330 Credits Part 3 (3:50): 2:58 in common
+- DS1 197 Medium Stingers (Misc) (1:55) and DS3 335 Stingers Medium (Misc) (4:22): 1:49 in common
+- DS3 37 Arriving At Tau Volantis (CH2) (1:56) and DS3 77 Arrive At CMS Greely (CH4) (0:33): 0:30 in common
+- DS3 102 Arrive To Terra Nova (CH5) (0:44) and DS3 191 Specimen Roof Ambient Core 1 (CH10) (4:31): 0:40 in common
+- DS3 102 Arrive To Terra Nova (CH5) (0:44) and DS3 193 Specimen Roof Ambient (CH10) (4:30): 0:40 in common
+- DS3 148 Sequence 11 Chase (CH8) (4:10) and DS3 169 Fodder Fight Intro (CH9) (1:60): 1:59 in common
+- DS3 169 Fodder Fight Intro (CH9) (1:60) and DS3 305 Sequence 19 Chase Buildup (Misc) (4:57): 1:59 in common
+- DS3 169 Fodder Fight Intro (CH9) (1:60) and DS3 307 Sequence 19 Chase Peak (Misc) (4:57): 1:59 in common
+- DS3 234 Sequence 14 Ambient Core 1 (CH13) (3:39) and DSR 142 Sequence 14 Ambient Core 1 (CH4) (2:43): 2:39 in common
+- DS3 253 Sequence 17 Ambient Core 1 (CH14) (3:39) and DSR 142 Sequence 14 Ambient Core 1 (CH4) (2:43): 2:39 in common
+- DS3 264 Sequence 18 Chase Peak (CH14) (4:18) and DSR 85 Sequence 09 Chase Buildup (CH2) (4:07): 3:18 in common
+- DS3 315 Sequence 21 Ambient Core 1 (Misc) (4:03) and DSR 278 Post Tentacle Attack (CH10) (16:10): 3:58 in common
+- DSR 02 Menu Music (3:45) and DSR 338 Loading Screen 5 (Misc) (7:30): 3:38 in common
+- DSR 02 Menu Music (3:45) and DSR 225 Zero-G Ambient 6 (CH7) (7:21): 3:08 in common
+- DSR 06 Run Isaac Layer (CH1) (0:59) and DSR 13 Sequence 01 Chase Buildup (CH1) (1:59): 0:50 in common
+- DSR 06 Run Isaac Layer (CH1) (0:59) and DSR 114 Sequence 11 Chase Layer (CH3) (1:59): 0:50 in common
+- DSR 07 Run Isaac (CH1) (0:59) and DSR 115 Sequence 11 Chase Peak (CH3) (1:60): 0:50 in common
+- DSR 245 Leviathan Remnant Fight End (CH8) (1:01) and DSR 268 Valor Explosion (CH9) (2:02): 0:59 in common
+- DSR 278 Post Tentacle Attack (CH10) (16:10) and DSR 285 Sequence 21 Ambient Core 1 (CH10) (4:00): 3:58 in common
+
+## Shared passages (522), both kept
+
+- mus 04. Brute 04.mp3 (1:01) and DS1 102 Brute Attack 1 (CH4) (2:05): 0:40 in common
+- mus 05. Ch03 Access Hallway 01 Multi Channel 01.mp3 (2:08) and mus 09. Ch03 Access Hallway 02 Multi Channel 01.mp3 (2:08): 1:09 in common
+- mus 06. Ch03 Access Hallway 01 Multi Channel 02.mp3 (2:08) and DS1 88 Sequence 08 Ambient (CH3) (4:18): 1:19 in common
+- mus 09. Ch03 Access Hallway 02 Multi Channel 01.mp3 (2:08) and DS1 50 Sequence 07 Ambient Core 1 (CH2) (2:08): 1:09 in common
+- mus 10. Ch03 Access Hallway 02 Multi Channel 02.mp3 (2:08) and DS1 88 Sequence 08 Ambient (CH3) (4:18): 1:19 in common
+- mus 13. Ch03 Arena Entrance Multi Channel 01.mp3 (2:07) and mus Dead_Space_2_Ingame_OST_-_90_On_Top_of_The_Church_(CH5).mp3 (1:34): 0:50 in common
+- mus 14. Ch03 Arena Entrance Multi Channel 02.mp3 (2:07) and DS1 88 Sequence 08 Ambient (CH3) (4:18): 1:19 in common
+- mus 144. Tension 01-01.mp3 (0:55) and mus Dead_Space_2_Ingame_OST_-_192_Sequence_18_Ambient_Core_1_(CH11).mp3 (4:08): 0:40 in common
+- mus 144. Tension 01-01.mp3 (0:55) and mus Dead_Space_2_Ingame_OST_-_20_Flicker_of_Sanity_(CH1).mp3 (4:08): 0:40 in common
+- mus 144. Tension 01-01.mp3 (0:55) and mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11): 0:40 in common
+- mus 144. Tension 01-01.mp3 (0:55) and DSR 42 Sequence 05 Ambient Core 2 (CH1) (3:58): 0:40 in common
+- mus 145. Tension 01-02.mp3 (0:55) and DSR 144 Sequence 14 Ambient (CH4) (1:52): 0:40 in common
+- mus 148. Tension 02-01.mp3 (1:59) and DS1 01 Menu (8:40): 0:40 in common
+- mus 149. Tension 02-02.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_102_Sequence_10_Ambient_(CH5).mp3 (4:11): 1:19 in common
+- mus 149. Tension 02-02.mp3 (1:59) and DS1 21 Sequence 03 Ambient (CH1) (4:01): 1:19 in common
+- mus 152. Tension 03-01.mp3 (1:57) and DS1 01 Menu (8:40): 0:40 in common
+- mus 156. Tension 04-01.mp3 (2:03) and mus Dead_Space_2_Ingame_OST_-_155_Sequence_14_Ambient_(CH8).mp3 (4:09): 1:19 in common
+- mus 156. Tension 04-01.mp3 (2:03) and DS1 112 Sequence 11 Ambient (CH4) (4:09): 1:19 in common
+- mus 156. Tension 04-01.mp3 (2:03) and DS3 105 Sequence 09 Ambient (CH5) (4:11): 1:19 in common
+- mus 161. Tension 05-02.mp3 (1:59) and DS3 317 Sequence 21 Ambient (Misc) (4:02): 0:40 in common
+- mus 161. Tension 05-02.mp3 (1:59) and DSR 287 Sequence 21 Ambient (CH10) (4:00): 0:40 in common
+- mus 173. Zgair 01.mp3 (4:10) and DSR 269 Zero-G Basketball (CH10) (3:17): 1:09 in common
+- mus 174. Zgair 02.mp3 (4:10) and mus 30. Ch03 Hunting Ground Multi Channel 02.mp3 (2:26): 0:59 in common
+- mus 174. Zgair 02.mp3 (4:10) and DS1 210 Post Tentacle Attack 2 (Misc) (1:57): 0:40 in common
+- mus 174. Zgair 02.mp3 (4:10) and DS1 65 Refueling Chamber Ambient Core 2 (CH3) (4:54): 2:09 in common
+- mus 174. Zgair 02.mp3 (4:10) and mus 38. Ch03 Outer Decon Room 02.mp3 (1:23): 0:40 in common
+- mus 174. Zgair 02.mp3 (4:10) and DS1 71 Outer Decon Room Ambient Core 2 (CH3) (2:50): 1:19 in common
+- mus 174. Zgair 02.mp3 (4:10) and DS1 72 Outer Decon Room Ambient (CH3) (2:50): 0:40 in common
+- mus 174. Zgair 02.mp3 (4:10) and DS1 66 Refueling Chamber Ambient (CH3) (4:54): 1:19 in common
+- mus 174. Zgair 02.mp3 (4:10) and mus Dead_Space_2_Ingame_OST_-_167_Processing_Facility_Ambient_(CH8).mp3 (4:15): 1:09 in common
+- mus 174. Zgair 02.mp3 (4:10) and mus 42. Ch03 Post Tentacle Attack 02.mp3 (0:57): 0:40 in common
+- mus 174. Zgair 02.mp3 (4:10) and DS1 59 Zero Gravity Ambient (CH2) (4:25): 0:50 in common
+- mus 175. Zgair 03.mp3 (4:10) and DS1 82 Decon Room Chase 03 (CH3) (4:29): 0:40 in common
+- mus 175. Zgair 03.mp3 (4:10) and mus 27. Ch03 Decon Room 03.mp3 (2:13): 0:40 in common
+- mus 175. Zgair 03.mp3 (4:10) and mus 39. Ch03 Outer Decon Room 03.mp3 (1:23): 0:40 in common
+- mus 175. Zgair 03.mp3 (4:10) and DS1 74 Outer Decon Room Chase Layer (CH3) (2:50): 1:29 in common
+- mus 176. Zgair 04.mp3 (4:10) and DS1 73 Outer Decon Room Chase Buildup (CH3) (2:50): 1:29 in common
+- mus 176. Zgair 04.mp3 (4:10) and mus 40. Ch03 Outer Decon Room 04.mp3 (1:23): 0:40 in common
+- mus 176. Zgair 04.mp3 (4:10) and mus 28. Ch03 Decon Room 04.mp3 (2:13): 0:40 in common
+- mus 176. Zgair 04.mp3 (4:10) and DS1 83 Decon Room Chase 04 (CH3) (4:31): 0:40 in common
+- mus 27. Ch03 Decon Room 03.mp3 (2:13) and mus Dead_Space_2_Ingame_OST_-_168_Processing_Facility_Chase_Buildup_(CH8).mp3 (8:34): 0:40 in common
+- mus 27. Ch03 Decon Room 03.mp3 (2:13) and DS1 61 Zero Gravity Chase Layer (CH2) (4:58): 0:40 in common
+- mus 28. Ch03 Decon Room 04.mp3 (2:13) and mus Dead_Space_2_Ingame_OST_-_169_Processing_Facility_Chase_Layer_(CH8).mp3 (8:34): 0:40 in common
+- mus 28. Ch03 Decon Room 04.mp3 (2:13) and DS1 60 Zero Gravity Chase Buildup (CH2) (4:26): 0:40 in common
+- mus 30. Ch03 Hunting Ground Multi Channel 02.mp3 (2:26) and mus Dead_Space_2_Ingame_OST_-_166_Processing_Facility_Ambient_Core_2_(CH8).mp3 (4:16): 0:59 in common
+- mus 30. Ch03 Hunting Ground Multi Channel 02.mp3 (2:26) and DS1 58 Zero Gravity Ambient Core 2 (CH2) (4:27): 0:40 in common
+- mus 30. Ch03 Hunting Ground Multi Channel 02.mp3 (2:26) and DS1 210 Post Tentacle Attack 2 (Misc) (1:57): 0:40 in common
+- mus 30. Ch03 Hunting Ground Multi Channel 02.mp3 (2:26) and mus 42. Ch03 Post Tentacle Attack 02.mp3 (0:57): 0:40 in common
+- mus 30. Ch03 Hunting Ground Multi Channel 02.mp3 (2:26) and DS1 66 Refueling Chamber Ambient (CH3) (4:54): 1:39 in common
+- mus 30. Ch03 Hunting Ground Multi Channel 02.mp3 (2:26) and DS1 71 Outer Decon Room Ambient Core 2 (CH3) (2:50): 0:50 in common
+- mus 30. Ch03 Hunting Ground Multi Channel 02.mp3 (2:26) and DS1 72 Outer Decon Room Ambient (CH3) (2:50): 0:40 in common
+- mus 30. Ch03 Hunting Ground Multi Channel 02.mp3 (2:26) and mus 38. Ch03 Outer Decon Room 02.mp3 (1:23): 0:40 in common
+- mus 38. Ch03 Outer Decon Room 02.mp3 (1:23) and mus Dead_Space_2_Ingame_OST_-_166_Processing_Facility_Ambient_Core_2_(CH8).mp3 (4:16): 0:40 in common
+- mus 38. Ch03 Outer Decon Room 02.mp3 (1:23) and DS1 58 Zero Gravity Ambient Core 2 (CH2) (4:27): 0:40 in common
+- mus 38. Ch03 Outer Decon Room 02.mp3 (1:23) and DS1 65 Refueling Chamber Ambient Core 2 (CH3) (4:54): 0:40 in common
+- mus 39. Ch03 Outer Decon Room 03.mp3 (1:23) and DS1 61 Zero Gravity Chase Layer (CH2) (4:58): 0:40 in common
+- mus 39. Ch03 Outer Decon Room 03.mp3 (1:23) and mus Dead_Space_2_Ingame_OST_-_168_Processing_Facility_Chase_Buildup_(CH8).mp3 (8:34): 0:40 in common
+- mus 39. Ch03 Outer Decon Room 03.mp3 (1:23) and DS1 82 Decon Room Chase 03 (CH3) (4:29): 0:40 in common
+- mus 40. Ch03 Outer Decon Room 04.mp3 (1:23) and mus Dead_Space_2_Ingame_OST_-_169_Processing_Facility_Chase_Layer_(CH8).mp3 (8:34): 0:40 in common
+- mus 40. Ch03 Outer Decon Room 04.mp3 (1:23) and DS1 60 Zero Gravity Chase Buildup (CH2) (4:26): 0:40 in common
+- mus 42. Ch03 Post Tentacle Attack 02.mp3 (0:57) and mus Dead_Space_2_Ingame_OST_-_166_Processing_Facility_Ambient_Core_2_(CH8).mp3 (4:16): 0:40 in common
+- mus 42. Ch03 Post Tentacle Attack 02.mp3 (0:57) and DS1 58 Zero Gravity Ambient Core 2 (CH2) (4:27): 0:40 in common
+- mus 42. Ch03 Post Tentacle Attack 02.mp3 (0:57) and DS1 65 Refueling Chamber Ambient Core 2 (CH3) (4:54): 0:40 in common
+- mus 64. Chase 04-01.mp3 (2:05) and DS1 43 Sequence 06 Ambient (CH1) (4:13): 0:59 in common
+- mus 64. Chase 04-01.mp3 (2:05) and DS3 242 Sequence 15 Ambient (CH14) (4:15): 0:59 in common
+- mus 66. Chase 04-03.mp3 (2:05) and DS1 46 Sequence 06 Chase Peak (CH1) (4:14): 1:09 in common
+- mus 69. Chase 05-02.mp3 (2:01) and mus Dead_Space_2_Ingame_OST_-_96_Sequence_09_Ambient_(CH5).mp3 (4:04): 0:59 in common
+- mus 69. Chase 05-02.mp3 (2:01) and DS1 122 Sequence 12 Ambient (CH5) (4:04): 0:59 in common
+- mus 69. Chase 05-02.mp3 (2:01) and DS3 311 Sequence 20 Ambient (Misc) (4:06): 0:59 in common
+- mus 69. Chase 05-02.mp3 (2:01) and DSR 138 Sequence 13 Ambient (CH4) (4:04): 0:40 in common
+- mus 71. Chase 05-04.mp3 (2:01) and DSR 141 Sequence 13 Chase Peak (CH4) (4:04): 1:29 in common
+- mus 80. Creepy 02-01.mp3 (1:59) and DSR 64 Sequence 06 Ambient (CH2) (4:01): 1:19 in common
+- mus 80. Creepy 02-01.mp3 (1:59) and DSR 311 Daniels Kills Kyne (CH11) (2:48): 0:40 in common
+- mus 81. Creepy 02-02.mp3 (1:59) and DS3 92 Sequence 07 Ambient (CH4) (4:03): 0:50 in common
+- mus 81. Creepy 02-02.mp3 (1:59) and mus Dead_Space_2_Ingame_OST_-_52_Sequence_04_Ambient_(CH3).mp3 (4:01): 0:50 in common
+- mus 81. Creepy 02-02.mp3 (1:59) and DS1 140 Sequence 14 Ambient (CH6) (4:01): 0:50 in common
+- mus 85. Creepy 03-01.mp3 (2:05) and mus Dead_Space_2_Ingame_OST_-_46_Sequence_03_Ambient_(CH3).mp3 (4:13): 1:09 in common
+- mus 85. Creepy 03-01.mp3 (2:05) and DS1 150 Sequence 15 Ambient (CH7) (4:13): 1:09 in common
+- mus 85. Creepy 03-01.mp3 (2:05) and DS3 80 Sequence 05 Ambient (CH4) (4:15): 1:09 in common
+- mus 90. Creepy 04-02.mp3 (2:01) and mus Dead_Space_2_Ingame_OST_-_161_Sequence_15_Ambient_(CH8).mp3 (4:16): 1:19 in common
+- mus 90. Creepy 04-02.mp3 (2:01) and DS1 134 Sequence 13 Ambient (CH5) (4:06): 1:09 in common
+- mus 90. Creepy 04-02.mp3 (2:01) and DS3 261 Sequence 18 Ambient (CH14) (4:18): 1:19 in common
+- mus 90. Creepy 04-02.mp3 (2:01) and DSR 84 Sequence 09 Ambient (CH2) (4:05): 0:50 in common
+- mus 91. Creepy 04-03.mp3 (2:01) and DS3 114 Cradle Ops Chase Buildup (CH5) (2:10): 0:59 in common
+- mus 91. Creepy 04-03.mp3 (2:01) and DS3 116 Cradle Ops Chase Peak (CH5) (2:10): 0:59 in common
+- mus 92. Creepy 04-04.mp3 (2:01) and DS3 115 Cradle Ops Chase Layer (CH5) (2:09): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_01_Title_Screen.mp3 (1:58) and mus Dead_Space_2_Ingame_OST_-_194_Sequence_18_Ambient_(CH11).mp3 (4:08): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_01_Title_Screen.mp3 (1:58) and mus Dead_Space_2_Ingame_OST_-_192_Sequence_18_Ambient_Core_1_(CH11).mp3 (4:08): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_01_Title_Screen.mp3 (1:58) and mus Dead_Space_2_Ingame_OST_-_20_Flicker_of_Sanity_(CH1).mp3 (4:08): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_01_Title_Screen.mp3 (1:58) and DS3 162 Basement Ambient Core 1 (CH9) (4:10): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_01_Title_Screen.mp3 (1:58) and DSR 42 Sequence 05 Ambient Core 2 (CH1) (3:58): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_01_Title_Screen.mp3 (1:58) and DS3 164 Basement Ambient (CH9) (4:10): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_01_Title_Screen.mp3 (1:58) and DSR 43 Sequence 05 Ambient (CH1) (3:58): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_01_Title_Screen.mp3 (1:58) and mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11): 1:09 in common
+- mus Dead_Space_2_Ingame_OST_-_09_Passage_Ambience_(CH1).mp3 (4:02) and DS1 28 Sequence 04 Ambient Core 1 (CH1) (3:23): 2:39 in common
+- mus Dead_Space_2_Ingame_OST_-_100_Sequence_10_Ambient_Core_1_(CH5).mp3 (4:11) and DS1 01 Menu (8:40): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_101_Sequence_10_Ambient_Core_2_(CH5).mp3 (4:11) and mus Dead_Space_2_Ingame_OST_-_102_Sequence_10_Ambient_(CH5).mp3 (4:11): 2:58 in common
+- mus Dead_Space_2_Ingame_OST_-_101_Sequence_10_Ambient_Core_2_(CH5).mp3 (4:11) and DS1 21 Sequence 03 Ambient (CH1) (4:01): 2:48 in common
+- mus Dead_Space_2_Ingame_OST_-_102_Sequence_10_Ambient_(CH5).mp3 (4:11) and DS1 23 Sequence 03 Ambient Core 2 (CH1) (4:01): 2:48 in common
+- mus Dead_Space_2_Ingame_OST_-_106_Plaza_Combat_Layer_1_(CH5).mp3 (4:11) and mus Dead_Space_2_Ingame_OST_-_108_Plaza_Combat_(CH5).mp3 (4:11): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_106_Plaza_Combat_Layer_1_(CH5).mp3 (4:11) and mus Dead_Space_2_Ingame_OST_-_208_Sequence_20_Chase_Peak_(CH13).mp3 (4:11): 1:09 in common
+- mus Dead_Space_2_Ingame_OST_-_108_Plaza_Combat_(CH5).mp3 (4:11) and mus Dead_Space_2_Ingame_OST_-_206_Sequence_20_Chase_Buildup_(CH13).mp3 (4:11): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_126_Sequence_11_Ambient_Core_2_(CH6).mp3 (4:07) and mus Dead_Space_2_Ingame_OST_-_127_Sequence_11_Ambient_(CH6).mp3 (4:07): 1:59 in common
+- mus Dead_Space_2_Ingame_OST_-_132_Sequence_12_Ambient_Core_2_(CH6).mp3 (4:01) and mus Dead_Space_2_Ingame_OST_-_133_Sequence_12_Ambient_(CH6).mp3 (4:01): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_132_Sequence_12_Ambient_Core_2_(CH6).mp3 (4:01) and DS1 156 Sequence 16 Ambient (CH7) (4:01): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_133_Sequence_12_Ambient_(CH6).mp3 (4:01) and DS1 155 Sequence 16 Ambient Core 2 (CH7) (4:01): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_143_Enter_The_Elevator_(CH7).mp3 (4:11) and DS1 01 Menu (8:40): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_145_Howard_Philips_Apartment_(CH7).mp3 (4:28) and DS3 308 Dark Ambient (Misc) (4:30): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_146_Maintenance_Room_Chase_Buildup_(CH7).mp3 (4:17) and mus Dead_Space_2_Ingame_OST_-_148_Maintenance_Room_Chase_Peak_(CH7).mp3 (4:17): 2:19 in common
+- mus Dead_Space_2_Ingame_OST_-_147_Maintenance_Room_Chase_Layer_(CH7).mp3 (4:17) and mus Dead_Space_2_Ingame_OST_-_148_Maintenance_Room_Chase_Peak_(CH7).mp3 (4:17): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_14_Sequence_01_Ambient_Core_1_(CH1).mp3 (3:57) and mus Dead_Space_2_Ingame_OST_-_16_Sequence_01_Ambient_(CH1).mp3 (3:57): 1:09 in common
+- mus Dead_Space_2_Ingame_OST_-_153_Sequence_14_Ambient_Core_1_(CH8).mp3 (4:09) and mus Dead_Space_2_Ingame_OST_-_155_Sequence_14_Ambient_(CH8).mp3 (4:09): 2:48 in common
+- mus Dead_Space_2_Ingame_OST_-_153_Sequence_14_Ambient_Core_1_(CH8).mp3 (4:09) and DS1 112 Sequence 11 Ambient (CH4) (4:09): 2:48 in common
+- mus Dead_Space_2_Ingame_OST_-_153_Sequence_14_Ambient_Core_1_(CH8).mp3 (4:09) and DS3 105 Sequence 09 Ambient (CH5) (4:11): 2:39 in common
+- mus Dead_Space_2_Ingame_OST_-_155_Sequence_14_Ambient_(CH8).mp3 (4:09) and DS1 110 Sequence 11 Ambient Core 1 (CH4) (4:09): 2:48 in common
+- mus Dead_Space_2_Ingame_OST_-_155_Sequence_14_Ambient_(CH8).mp3 (4:09) and DS3 103 Sequence 09 Ambient Core 1 (CH5) (4:11): 2:48 in common
+- mus Dead_Space_2_Ingame_OST_-_155_Sequence_14_Ambient_(CH8).mp3 (4:09) and DSR 173 Sequence 15 Ambient Core 1 (CH5) (4:09): 2:39 in common
+- mus Dead_Space_2_Ingame_OST_-_159_Sequence_15_Ambient_Core_1_(CH8).mp3 (4:15) and DSR 84 Sequence 09 Ambient (CH2) (4:05): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_15_Sequence_01_Ambient_Layer_2_(CH1).mp3 (3:57) and mus Dead_Space_2_Ingame_OST_-_16_Sequence_01_Ambient_(CH1).mp3 (3:57): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_160_Sequence_15_Ambient_Core_2_(CH8).mp3 (4:16) and DS1 134 Sequence 13 Ambient (CH5) (4:06): 2:39 in common
+- mus Dead_Space_2_Ingame_OST_-_160_Sequence_15_Ambient_Core_2_(CH8).mp3 (4:16) and DS3 261 Sequence 18 Ambient (CH14) (4:18): 2:39 in common
+- mus Dead_Space_2_Ingame_OST_-_160_Sequence_15_Ambient_Core_2_(CH8).mp3 (4:16) and mus Dead_Space_2_Ingame_OST_-_161_Sequence_15_Ambient_(CH8).mp3 (4:16): 2:39 in common
+- mus Dead_Space_2_Ingame_OST_-_160_Sequence_15_Ambient_Core_2_(CH8).mp3 (4:16) and DSR 84 Sequence 09 Ambient (CH2) (4:05): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_161_Sequence_15_Ambient_(CH8).mp3 (4:16) and DS1 133 Sequence 13 Ambient Core 2 (CH5) (4:06): 2:39 in common
+- mus Dead_Space_2_Ingame_OST_-_161_Sequence_15_Ambient_(CH8).mp3 (4:16) and DS3 260 Sequence 18 Ambient Core 2 (CH14) (4:17): 2:39 in common
+- mus Dead_Space_2_Ingame_OST_-_161_Sequence_15_Ambient_(CH8).mp3 (4:16) and DSR 83 Sequence 09 Ambient Core 2 (CH2) (4:05): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_162_Sequence_15_Chase_Buildup_(CH8).mp3 (4:16) and DS3 114 Cradle Ops Chase Buildup (CH5) (2:10): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_162_Sequence_15_Chase_Buildup_(CH8).mp3 (4:16) and DS3 116 Cradle Ops Chase Peak (CH5) (2:10): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_163_Sequence_15_Chase_Layer_(CH8).mp3 (4:16) and DS3 115 Cradle Ops Chase Layer (CH5) (2:09): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_164_Sequence_15_Chase_Peak_(CH8).mp3 (4:16) and DS3 116 Cradle Ops Chase Peak (CH5) (2:10): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_164_Sequence_15_Chase_Peak_(CH8).mp3 (4:16) and DS3 114 Cradle Ops Chase Buildup (CH5) (2:10): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_164_Sequence_15_Chase_Peak_(CH8).mp3 (4:16) and DSR 85 Sequence 09 Chase Buildup (CH2) (4:07): 3:08 in common
+- mus Dead_Space_2_Ingame_OST_-_165_Processing_Facility_Ambient_Core_1_(CH8).mp3 (4:10) and DSR 269 Zero-G Basketball (CH10) (3:17): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_166_Processing_Facility_Ambient_Core_2_(CH8).mp3 (4:16) and DS1 65 Refueling Chamber Ambient Core 2 (CH3) (4:54): 2:09 in common
+- mus Dead_Space_2_Ingame_OST_-_166_Processing_Facility_Ambient_Core_2_(CH8).mp3 (4:16) and DS1 210 Post Tentacle Attack 2 (Misc) (1:57): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_166_Processing_Facility_Ambient_Core_2_(CH8).mp3 (4:16) and DS1 71 Outer Decon Room Ambient Core 2 (CH3) (2:50): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_166_Processing_Facility_Ambient_Core_2_(CH8).mp3 (4:16) and DS1 72 Outer Decon Room Ambient (CH3) (2:50): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_166_Processing_Facility_Ambient_Core_2_(CH8).mp3 (4:16) and mus Dead_Space_2_Ingame_OST_-_167_Processing_Facility_Ambient_(CH8).mp3 (4:15): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_166_Processing_Facility_Ambient_Core_2_(CH8).mp3 (4:16) and DS1 59 Zero Gravity Ambient (CH2) (4:25): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_167_Processing_Facility_Ambient_(CH8).mp3 (4:15) and DS1 58 Zero Gravity Ambient Core 2 (CH2) (4:27): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_167_Processing_Facility_Ambient_(CH8).mp3 (4:15) and DS1 65 Refueling Chamber Ambient Core 2 (CH3) (4:54): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_168_Processing_Facility_Chase_Buildup_(CH8).mp3 (8:34) and DS1 82 Decon Room Chase 03 (CH3) (4:29): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_168_Processing_Facility_Chase_Buildup_(CH8).mp3 (8:34) and DS1 74 Outer Decon Room Chase Layer (CH3) (2:50): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_169_Processing_Facility_Chase_Layer_(CH8).mp3 (8:34) and DS1 73 Outer Decon Room Chase Buildup (CH3) (2:50): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_169_Processing_Facility_Chase_Layer_(CH8).mp3 (8:34) and DS1 83 Decon Room Chase 04 (CH3) (4:31): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_170_Processing_Facility_Chase_Peak_(CH8).mp3 (8:34) and DS1 75 Outer Decon Room Chase Peak (CH3) (2:51): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_170_Processing_Facility_Chase_Peak_(CH8).mp3 (8:34) and DS1 73 Outer Decon Room Chase Buildup (CH3) (2:50): 1:19 in common
+- mus Dead_Space_2_Ingame_OST_-_170_Processing_Facility_Chase_Peak_(CH8).mp3 (8:34) and DS1 83 Decon Room Chase 04 (CH3) (4:31): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_174_Familiar_Corridors_(CH10).mp3 (4:07) and DSR 299 Sequence 23 Ambient (CH11) (3:57): 1:39 in common
+- mus Dead_Space_2_Ingame_OST_-_176_Echoes_in_Rusted_Steel_(CH10).mp3 (4:13) and mus Dead_Space_2_Ingame_OST_-_46_Sequence_03_Ambient_(CH3).mp3 (4:13): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_176_Echoes_in_Rusted_Steel_(CH10).mp3 (4:13) and DS1 150 Sequence 15 Ambient (CH7) (4:13): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_176_Echoes_in_Rusted_Steel_(CH10).mp3 (4:13) and DS3 80 Sequence 05 Ambient (CH4) (4:15): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_177_Sequence_16_Ambient_Core_1_(CH10).mp3 (4:07) and DSR 299 Sequence 23 Ambient (CH11) (3:57): 1:39 in common
+- mus Dead_Space_2_Ingame_OST_-_181_Sequence_16_Chase_Layer_(CH10).mp3 (3:57) and mus Dead_Space_2_Ingame_OST_-_202_Sequence_19_Chase_Buildup_(CH12).mp3 (5:04): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_189_Sequence_17_Chase_Buildup_(CH11).mp3 (4:22) and mus Dead_Space_2_Ingame_OST_-_191_Sequence_17_Chase_Peak_(CH11).mp3 (4:22): 3:18 in common
+- mus Dead_Space_2_Ingame_OST_-_192_Sequence_18_Ambient_Core_1_(CH11).mp3 (4:08) and mus Dead_Space_2_Ingame_OST_-_194_Sequence_18_Ambient_(CH11).mp3 (4:08): 2:39 in common
+- mus Dead_Space_2_Ingame_OST_-_192_Sequence_18_Ambient_Core_1_(CH11).mp3 (4:08) and DS3 164 Basement Ambient (CH9) (4:10): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_192_Sequence_18_Ambient_Core_1_(CH11).mp3 (4:08) and DSR 43 Sequence 05 Ambient (CH1) (3:58): 2:09 in common
+- mus Dead_Space_2_Ingame_OST_-_192_Sequence_18_Ambient_Core_1_(CH11).mp3 (4:08) and mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_192_Sequence_18_Ambient_Core_1_(CH11).mp3 (4:08) and mus Dead_Space_2_Ingame_OST_-_56_Sequence_05_Ambient_Core_1_(CH4).mp3 (3:37): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_192_Sequence_18_Ambient_Core_1_(CH11).mp3 (4:08) and DS1 14 Sequence 02 Ambient Core 1 (CH1) (3:37): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_192_Sequence_18_Ambient_Core_1_(CH11).mp3 (4:08) and DS3 234 Sequence 14 Ambient Core 1 (CH13) (3:39): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_192_Sequence_18_Ambient_Core_1_(CH11).mp3 (4:08) and DS3 253 Sequence 17 Ambient Core 1 (CH14) (3:39): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_192_Sequence_18_Ambient_Core_1_(CH11).mp3 (4:08) and DSR 142 Sequence 14 Ambient Core 1 (CH4) (2:43): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_194_Sequence_18_Ambient_(CH11).mp3 (4:08) and mus Dead_Space_2_Ingame_OST_-_20_Flicker_of_Sanity_(CH1).mp3 (4:08): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_194_Sequence_18_Ambient_(CH11).mp3 (4:08) and DS3 162 Basement Ambient Core 1 (CH9) (4:10): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_194_Sequence_18_Ambient_(CH11).mp3 (4:08) and DSR 42 Sequence 05 Ambient Core 2 (CH1) (3:58): 2:19 in common
+- mus Dead_Space_2_Ingame_OST_-_194_Sequence_18_Ambient_(CH11).mp3 (4:08) and mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11): 1:09 in common
+- mus Dead_Space_2_Ingame_OST_-_202_Sequence_19_Chase_Buildup_(CH12).mp3 (5:04) and DSR 301 Sequence 23 Chase Layer (CH11) (3:57): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_202_Sequence_19_Chase_Buildup_(CH12).mp3 (5:04) and DS3 88 Sequence 06 Chase Layer (CH4) (3:59): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_206_Sequence_20_Chase_Buildup_(CH13).mp3 (4:11) and mus Dead_Space_2_Ingame_OST_-_208_Sequence_20_Chase_Peak_(CH13).mp3 (4:11): 1:09 in common
+- mus Dead_Space_2_Ingame_OST_-_20_Flicker_of_Sanity_(CH1).mp3 (4:08) and DS3 164 Basement Ambient (CH9) (4:10): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_20_Flicker_of_Sanity_(CH1).mp3 (4:08) and DSR 43 Sequence 05 Ambient (CH1) (3:58): 2:09 in common
+- mus Dead_Space_2_Ingame_OST_-_20_Flicker_of_Sanity_(CH1).mp3 (4:08) and mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_20_Flicker_of_Sanity_(CH1).mp3 (4:08) and mus Dead_Space_2_Ingame_OST_-_56_Sequence_05_Ambient_Core_1_(CH4).mp3 (3:37): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_20_Flicker_of_Sanity_(CH1).mp3 (4:08) and DS1 14 Sequence 02 Ambient Core 1 (CH1) (3:37): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_20_Flicker_of_Sanity_(CH1).mp3 (4:08) and DS3 234 Sequence 14 Ambient Core 1 (CH13) (3:39): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_20_Flicker_of_Sanity_(CH1).mp3 (4:08) and DS3 253 Sequence 17 Ambient Core 1 (CH14) (3:39): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_20_Flicker_of_Sanity_(CH1).mp3 (4:08) and DSR 142 Sequence 14 Ambient Core 1 (CH4) (2:43): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_215_Sequence_22_Ambient_Core_1_(CH13).mp3 (3:37) and mus Dead_Space_2_Ingame_OST_-_217_Sequence_22_Ambient_(CH13).mp3 (3:37): 1:49 in common
+- mus Dead_Space_2_Ingame_OST_-_215_Sequence_22_Ambient_Core_1_(CH13).mp3 (3:37) and DS3 208 Armory Ambient (CH11) (3:39): 1:49 in common
+- mus Dead_Space_2_Ingame_OST_-_217_Sequence_22_Ambient_(CH13).mp3 (3:37) and DS3 206 Armory Ambient Core 1 (CH11) (3:39): 1:49 in common
+- mus Dead_Space_2_Ingame_OST_-_217_Sequence_22_Ambient_(CH13).mp3 (3:37) and DSR 311 Daniels Kills Kyne (CH11) (2:48): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_225_Sequence_23_Chase_Buildup_(CH13).mp3 (4:04) and DSR 145 Sequence 14 Chase Buildup (CH4) (1:52): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_225_Sequence_23_Chase_Buildup_(CH13).mp3 (4:04) and mus Dead_Space_2_Ingame_OST_-_59_Sequence_05_Chase_Buildup_(CH4).mp3 (2:02): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_225_Sequence_23_Chase_Buildup_(CH13).mp3 (4:04) and DS3 237 Sequence 14 Chase Buildup (CH13) (2:04): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_225_Sequence_23_Chase_Buildup_(CH13).mp3 (4:04) and DS3 256 Sequence 17 Chase Buildup (CH14) (2:04): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_225_Sequence_23_Chase_Buildup_(CH13).mp3 (4:04) and DS1 16 Sequence 02 Chase Buildup (CH1) (1:52): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_225_Sequence_23_Chase_Buildup_(CH13).mp3 (4:04) and mus Dead_Space_2_Ingame_OST_-_61_Sequence_05_Chase_Peak_(CH4).mp3 (2:02): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_225_Sequence_23_Chase_Buildup_(CH13).mp3 (4:04) and DS1 18 Sequence 02 Chase Peak (CH1) (1:52): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_225_Sequence_23_Chase_Buildup_(CH13).mp3 (4:04) and DS3 239 Sequence 14 Chase Peak (CH13) (2:04): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_225_Sequence_23_Chase_Buildup_(CH13).mp3 (4:04) and DS3 258 Sequence 17 Chase Peak (CH14) (2:04): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_226_Sequence_23_Chase_Layer_(CH13).mp3 (4:04) and DS3 238 Sequence 14 Chase Layer (CH13) (1:55): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_226_Sequence_23_Chase_Layer_(CH13).mp3 (4:04) and DS3 257 Sequence 17 Chase Layer (CH14) (1:55): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_226_Sequence_23_Chase_Layer_(CH13).mp3 (4:04) and DSR 146 Sequence 14 Chase Layer (CH4) (1:52): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_226_Sequence_23_Chase_Layer_(CH13).mp3 (4:04) and mus Dead_Space_2_Ingame_OST_-_60_Sequence_05_Chase_Layer_(CH4).mp3 (1:52): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_226_Sequence_23_Chase_Layer_(CH13).mp3 (4:04) and DS1 17 Sequence 02 Chase Layer (CH1) (1:52): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_227_Sequence_23_Chase_Peak_(CH13).mp3 (4:04) and DSR 147 Sequence 14 Chase Peak (CH4) (1:52): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_227_Sequence_23_Chase_Peak_(CH13).mp3 (4:04) and DS3 239 Sequence 14 Chase Peak (CH13) (2:04): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_227_Sequence_23_Chase_Peak_(CH13).mp3 (4:04) and DS3 258 Sequence 17 Chase Peak (CH14) (2:04): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_227_Sequence_23_Chase_Peak_(CH13).mp3 (4:04) and DS1 18 Sequence 02 Chase Peak (CH1) (1:52): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_227_Sequence_23_Chase_Peak_(CH13).mp3 (4:04) and mus Dead_Space_2_Ingame_OST_-_61_Sequence_05_Chase_Peak_(CH4).mp3 (2:02): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_227_Sequence_23_Chase_Peak_(CH13).mp3 (4:04) and DS1 16 Sequence 02 Chase Buildup (CH1) (1:52): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_227_Sequence_23_Chase_Peak_(CH13).mp3 (4:04) and DS3 237 Sequence 14 Chase Buildup (CH13) (2:04): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_227_Sequence_23_Chase_Peak_(CH13).mp3 (4:04) and DS3 256 Sequence 17 Chase Buildup (CH14) (2:04): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_227_Sequence_23_Chase_Peak_(CH13).mp3 (4:04) and mus Dead_Space_2_Ingame_OST_-_59_Sequence_05_Chase_Buildup_(CH4).mp3 (2:02): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_23_Sequence_02_Ambient_Core_1_(CH1).mp3 (4:08) and mus Dead_Space_2_Ingame_OST_-_25_Sequence_02_Ambient_(CH1).mp3 (4:08): 1:59 in common
+- mus Dead_Space_2_Ingame_OST_-_23_Sequence_02_Ambient_Core_1_(CH1).mp3 (4:08) and DS3 98 Sequence 08 Ambient (CH4) (4:09): 1:59 in common
+- mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11) and DS3 164 Basement Ambient (CH9) (4:10): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11) and DS3 162 Basement Ambient Core 1 (CH9) (4:10): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11) and DSR 43 Sequence 05 Ambient (CH1) (3:58): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11) and DSR 42 Sequence 05 Ambient Core 2 (CH1) (3:58): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11) and mus Dead_Space_2_Ingame_OST_-_56_Sequence_05_Ambient_Core_1_(CH4).mp3 (3:37): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11) and DS1 14 Sequence 02 Ambient Core 1 (CH1) (3:37): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11) and DS3 234 Sequence 14 Ambient Core 1 (CH13) (3:39): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11) and DS3 253 Sequence 17 Ambient Core 1 (CH14) (3:39): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_241_Credits_(CH15).mp3 (8:11) and DSR 142 Sequence 14 Ambient Core 1 (CH4) (2:43): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_25_Sequence_02_Ambient_(CH1).mp3 (4:08) and DS3 96 Sequence 08 Ambient Core 1 (CH4) (4:09): 1:59 in common
+- mus Dead_Space_2_Ingame_OST_-_269_Randomized_Stinger_(Misc).mp3 (2:00) and DS1 194 Event Related Stingers (Misc) (2:00): 1:09 in common
+- mus Dead_Space_2_Ingame_OST_-_36_Upside_Down_Alert_(CH2).mp3 (2:09) and DSR 112 Sequence 11 Ambient (CH3) (1:59): 1:09 in common
+- mus Dead_Space_2_Ingame_OST_-_44_Sequence_03_Ambient_Core_1_(CH3).mp3 (4:13) and mus Dead_Space_2_Ingame_OST_-_46_Sequence_03_Ambient_(CH3).mp3 (4:13): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_44_Sequence_03_Ambient_Core_1_(CH3).mp3 (4:13) and DS1 150 Sequence 15 Ambient (CH7) (4:13): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_44_Sequence_03_Ambient_Core_1_(CH3).mp3 (4:13) and DS3 80 Sequence 05 Ambient (CH4) (4:15): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_45_Sequence_03_Ambient_Core_2_(CH3).mp3 (4:23) and DSR 251 Valor Ambient (CH9) (4:13): 1:39 in common
+- mus Dead_Space_2_Ingame_OST_-_46_Sequence_03_Ambient_(CH3).mp3 (4:13) and DS1 148 Sequence 15 Ambient Core 1 (CH7) (4:13): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_46_Sequence_03_Ambient_(CH3).mp3 (4:13) and DS3 78 Sequence 05 Ambient Core 1 (CH4) (4:15): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_46_Sequence_03_Ambient_(CH3).mp3 (4:13) and DSR 192 Sequence 17 Ambient Core 1 (CH6) (4:13): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_46_Sequence_03_Ambient_(CH3).mp3 (4:13) and DSR 249 Valor Ambient Core 1 (CH9) (4:13): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_47_Sequence_03_Chase_Buildup_(CH3).mp3 (4:23) and mus Dead_Space_2_Ingame_OST_-_49_Sequence_03_Chase_Peak_(CH3).mp3 (4:23): 2:39 in common
+- mus Dead_Space_2_Ingame_OST_-_50_Sequence_04_Ambient_Core_1_(CH3).mp3 (4:01) and DSR 64 Sequence 06 Ambient (CH2) (4:01): 2:29 in common
+- mus Dead_Space_2_Ingame_OST_-_50_Sequence_04_Ambient_Core_1_(CH3).mp3 (4:01) and DSR 311 Daniels Kills Kyne (CH11) (2:48): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_51_Sequence_04_Ambient_Core_2_(CH3).mp3 (4:11) and mus Dead_Space_2_Ingame_OST_-_52_Sequence_04_Ambient_(CH3).mp3 (4:01): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_51_Sequence_04_Ambient_Core_2_(CH3).mp3 (4:11) and DS1 140 Sequence 14 Ambient (CH6) (4:01): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_51_Sequence_04_Ambient_Core_2_(CH3).mp3 (4:11) and DS3 92 Sequence 07 Ambient (CH4) (4:03): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_52_Sequence_04_Ambient_(CH3).mp3 (4:01) and DS1 139 Sequence 14 Ambient Core 2 (CH6) (4:01): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_52_Sequence_04_Ambient_(CH3).mp3 (4:01) and DS3 91 Sequence 07 Ambient Core 2 (CH4) (4:12): 1:49 in common
+- mus Dead_Space_2_Ingame_OST_-_52_Sequence_04_Ambient_(CH3).mp3 (4:01) and DSR 63 Sequence 06 Ambient Core 2 (CH2) (4:01): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_56_Sequence_05_Ambient_Core_1_(CH4).mp3 (3:37) and DS3 162 Basement Ambient Core 1 (CH9) (4:10): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_56_Sequence_05_Ambient_Core_1_(CH4).mp3 (3:37) and DSR 42 Sequence 05 Ambient Core 2 (CH1) (3:58): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_57_Sequence_05_Ambient_Core_2_(CH4).mp3 (1:52) and DSR 144 Sequence 14 Ambient (CH4) (1:52): 1:09 in common
+- mus Dead_Space_2_Ingame_OST_-_62_Sequence_06_Ambient_Core_1_(CH4).mp3 (4:08) and mus Dead_Space_2_Ingame_OST_-_64_Sequence_06_Ambient_(CH4).mp3 (4:08): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_62_Sequence_06_Ambient_Core_1_(CH4).mp3 (4:08) and DS1 07 Sequence 01 Ambient (CH1) (3:58): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_62_Sequence_06_Ambient_Core_1_(CH4).mp3 (4:08) and DSR 153 Tension (CH4) (3:57): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_64_Sequence_06_Ambient_(CH4).mp3 (4:08) and DS3 154 The Abandoned Shelter (CH8) (4:09): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_64_Sequence_06_Ambient_(CH4).mp3 (4:08) and DS1 08 Sequence 01 Ambient Core 1 (CH1) (3:57): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_64_Sequence_06_Ambient_(CH4).mp3 (4:08) and DSR 151 Tension Layer 1 (CH4) (3:57): 0:40 in common
+- mus Dead_Space_2_Ingame_OST_-_76_Cryo_Morgue_Ambient_Core_1_(CH5).mp3 (4:16) and mus Dead_Space_2_Ingame_OST_-_78_Cryo_Morgue_Ambient_(CH5).mp3 (4:16): 2:58 in common
+- mus Dead_Space_2_Ingame_OST_-_76_Cryo_Morgue_Ambient_Core_1_(CH5).mp3 (4:16) and DS3 248 Sequence 16 Ambient (CH14) (4:18): 2:48 in common
+- mus Dead_Space_2_Ingame_OST_-_78_Cryo_Morgue_Ambient_(CH5).mp3 (4:16) and DS3 246 Sequence 16 Ambient Core 1 (CH14) (4:18): 2:48 in common
+- mus Dead_Space_2_Ingame_OST_-_79_Cryo_Morgue_Chase_Buildup_(CH5).mp3 (4:16) and mus Dead_Space_2_Ingame_OST_-_81_Cryo_Morgue_Chase_Peak_(CH5).mp3 (4:16): 2:58 in common
+- mus Dead_Space_2_Ingame_OST_-_79_Cryo_Morgue_Chase_Buildup_(CH5).mp3 (4:16) and DS3 251 Sequence 16 Chase Peak (CH14) (4:18): 3:08 in common
+- mus Dead_Space_2_Ingame_OST_-_81_Cryo_Morgue_Chase_Peak_(CH5).mp3 (4:16) and DS3 249 Sequence 16 Chase Buildup (CH14) (4:18): 2:58 in common
+- mus Dead_Space_2_Ingame_OST_-_82_Mortuary_Shunt_Gravity_Offline_(CH5).mp3 (4:01) and DSR 269 Zero-G Basketball (CH10) (3:17): 0:59 in common
+- mus Dead_Space_2_Ingame_OST_-_83_Sequence_08_Ambient_Core_1_(CH5).mp3 (4:06) and DSR 101 Centrifuge (CH3) (3:48): 1:59 in common
+- mus Dead_Space_2_Ingame_OST_-_90_On_Top_of_The_Church_(CH5).mp3 (1:34) and DS1 86 Sequence 08 Ambient Core 1 (CH3) (4:18): 0:50 in common
+- mus Dead_Space_2_Ingame_OST_-_94_Sequence_09_Ambient_Core_1_(CH5).mp3 (4:05) and DSR 136 Sequence 13 Ambient Core 1 (CH4) (4:04): 1:59 in common
+- mus Dead_Space_2_Ingame_OST_-_95_Sequence_09_Ambient_Core_2_(CH5).mp3 (4:05) and mus Dead_Space_2_Ingame_OST_-_96_Sequence_09_Ambient_(CH5).mp3 (4:04): 1:49 in common
+- mus Dead_Space_2_Ingame_OST_-_95_Sequence_09_Ambient_Core_2_(CH5).mp3 (4:05) and DS1 122 Sequence 12 Ambient (CH5) (4:04): 1:49 in common
+- mus Dead_Space_2_Ingame_OST_-_95_Sequence_09_Ambient_Core_2_(CH5).mp3 (4:05) and DS3 311 Sequence 20 Ambient (Misc) (4:06): 1:49 in common
+- mus Dead_Space_2_Ingame_OST_-_95_Sequence_09_Ambient_Core_2_(CH5).mp3 (4:05) and DSR 138 Sequence 13 Ambient (CH4) (4:04): 1:09 in common
+- mus Dead_Space_2_Ingame_OST_-_96_Sequence_09_Ambient_(CH5).mp3 (4:04) and DS1 121 Sequence 12 Ambient Core 2 (CH5) (4:04): 1:49 in common
+- mus Dead_Space_2_Ingame_OST_-_96_Sequence_09_Ambient_(CH5).mp3 (4:04) and DSR 137 Sequence 13 Ambient Core 2 (CH4) (4:04): 1:29 in common
+- mus Dead_Space_2_Ingame_OST_-_96_Sequence_09_Ambient_(CH5).mp3 (4:04) and DS3 310 Sequence 20 Ambient Core 2 (Misc) (4:07): 1:49 in common
+- DS1 01 Menu (8:40) and DSR 104 Sequence 10 Ambient Core 1 (CH3) (4:01): 0:40 in common
+- DS1 01 Menu (8:40) and DSR 247 Briefing Room (CH9) (4:01): 0:40 in common
+- DS1 01 Menu (8:40) and DS1 22 Sequence 03 Ambient Core 1 (CH1) (4:01): 0:40 in common
+- DS1 01 Menu (8:40) and DS1 35 Sequence 05 Ambient Core 1 (CH1) (3:58): 0:40 in common
+- DS1 03 Intro (2:24) and DSR 310 Flight Hangar (CH11) (1:06): 0:50 in common
+- DS1 07 Sequence 01 Ambient (CH1) (3:58) and DS1 08 Sequence 01 Ambient Core 1 (CH1) (3:57): 0:40 in common
+- DS1 07 Sequence 01 Ambient (CH1) (3:58) and DS3 154 The Abandoned Shelter (CH8) (4:09): 0:40 in common
+- DS1 07 Sequence 01 Ambient (CH1) (3:58) and DSR 151 Tension Layer 1 (CH4) (3:57): 0:40 in common
+- DS1 14 Sequence 02 Ambient Core 1 (CH1) (3:37) and DS3 162 Basement Ambient Core 1 (CH9) (4:10): 0:40 in common
+- DS1 14 Sequence 02 Ambient Core 1 (CH1) (3:37) and DSR 42 Sequence 05 Ambient Core 2 (CH1) (3:58): 0:40 in common
+- DS1 15 Sequence 02 Ambient Core 2 (CH1) (1:52) and DSR 144 Sequence 14 Ambient (CH4) (1:52): 1:09 in common
+- DS1 21 Sequence 03 Ambient (CH1) (4:01) and DS1 23 Sequence 03 Ambient Core 2 (CH1) (4:01): 2:48 in common
+- DS1 28 Sequence 04 Ambient Core 1 (CH1) (3:23) and DSR 199 Sequence 18 Ambient Core 2 (CH6) (4:01): 2:39 in common
+- DS1 41 Sequence 06 Ambient Core 1 (CH1) (4:13) and DS1 43 Sequence 06 Ambient (CH1) (4:13): 1:59 in common
+- DS1 41 Sequence 06 Ambient Core 1 (CH1) (4:13) and DS3 242 Sequence 15 Ambient (CH14) (4:15): 1:59 in common
+- DS1 43 Sequence 06 Ambient (CH1) (4:13) and DSR 28 Sequence 03 Ambient Core 2 (CH1) (4:13): 1:49 in common
+- DS1 43 Sequence 06 Ambient (CH1) (4:13) and DS3 240 Sequence 15 Ambient Core 1 (CH14) (4:15): 1:49 in common
+- DS1 44 Sequence 06 Chase Buildup (CH1) (4:14) and DS1 46 Sequence 06 Chase Peak (CH1) (4:14): 2:09 in common
+- DS1 44 Sequence 06 Chase Buildup (CH1) (4:14) and DS3 245 Sequence 15 Chase Peak (CH14) (4:16): 2:09 in common
+- DS1 45 Sequence 06 Chase Layer (CH1) (4:14) and DSR 31 Sequence 03 Chase Layer (CH1) (4:13): 2:09 in common
+- DS1 46 Sequence 06 Chase Peak (CH1) (4:14) and DS3 243 Sequence 15 Chase Buildup (CH14) (4:16): 2:09 in common
+- DS1 51 Sequence 07 Ambient Core 2 (CH2) (2:08) and DS1 88 Sequence 08 Ambient (CH3) (4:18): 1:29 in common
+- DS1 51 Sequence 07 Ambient Core 2 (CH2) (2:08) and DS1 52 Sequence 07 Ambient (CH2) (2:08): 0:59 in common
+- DS1 52 Sequence 07 Ambient (CH2) (2:08) and DS1 87 Sequence 08 Ambient Core 2 (CH3) (4:17): 0:59 in common
+- DS1 57 Zero Gravity Ambient Core 1 (CH2) (4:10) and DSR 269 Zero-G Basketball (CH10) (3:17): 0:59 in common
+- DS1 58 Zero Gravity Ambient Core 2 (CH2) (4:27) and DS1 65 Refueling Chamber Ambient Core 2 (CH3) (4:54): 2:09 in common
+- DS1 58 Zero Gravity Ambient Core 2 (CH2) (4:27) and DS1 210 Post Tentacle Attack 2 (Misc) (1:57): 0:40 in common
+- DS1 58 Zero Gravity Ambient Core 2 (CH2) (4:27) and DS1 71 Outer Decon Room Ambient Core 2 (CH3) (2:50): 1:29 in common
+- DS1 58 Zero Gravity Ambient Core 2 (CH2) (4:27) and DS1 72 Outer Decon Room Ambient (CH3) (2:50): 1:29 in common
+- DS1 58 Zero Gravity Ambient Core 2 (CH2) (4:27) and DS1 59 Zero Gravity Ambient (CH2) (4:25): 1:09 in common
+- DS1 59 Zero Gravity Ambient (CH2) (4:25) and DS1 65 Refueling Chamber Ambient Core 2 (CH3) (4:54): 0:40 in common
+- DS1 59 Zero Gravity Ambient (CH2) (4:25) and DS1 210 Post Tentacle Attack 2 (Misc) (1:57): 0:40 in common
+- DS1 60 Zero Gravity Chase Buildup (CH2) (4:26) and DS1 73 Outer Decon Room Chase Buildup (CH3) (2:50): 1:29 in common
+- DS1 60 Zero Gravity Chase Buildup (CH2) (4:26) and DS1 83 Decon Room Chase 04 (CH3) (4:31): 0:40 in common
+- DS1 61 Zero Gravity Chase Layer (CH2) (4:58) and DS1 82 Decon Room Chase 03 (CH3) (4:29): 0:40 in common
+- DS1 61 Zero Gravity Chase Layer (CH2) (4:58) and DS1 74 Outer Decon Room Chase Layer (CH3) (2:50): 1:29 in common
+- DS1 62 Zero Gravity Chase Peak (CH2) (4:50) and DS1 75 Outer Decon Room Chase Peak (CH3) (2:51): 1:29 in common
+- … and 222 more (matches.json)
+
+## Stems layers (43), all unpublished
+
+By the stems' names, as DS2's: Ambient Core 1 / 2 (or Alert), Chase Buildup / Layer (or Shootout); the
+pre-mixed Ambient and Chase Peak files are left out. Unlike DS2's, these weren't yet checked against their mixes.
+
+| Layer | Stems | Notes |
+|---|---|---|
+| `mus_ds1_outer_decon_room` | core1, core2, buildup, layer |  |
+| `mus_ds1_refueling_chamber` | core1, core2, buildup, layer | Check: core2 294 s against 146 s; buildup 294 s against 146 s; layer 294 s against 146 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_ds1_seq03` | core1, core2, buildup, layer | Check: core1 251 s against 119 s; core2 251 s against 119 s; layer 251 s against 119 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_ds1_seq04` | core1, core2, buildup, layer | Check: core2 242 s against 203 s; buildup 252 s against 203 s; layer 252 s against 203 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_ds1_seq05` | core1, core2, buildup, layer |  |
+| `mus_ds1_seq06` | core1, core2, buildup, layer |  |
+| `mus_ds1_seq07` | core1, core2, buildup, layer | Some stems are copies of files already in mus; the layer uses those. |
+| `mus_ds1_seq08` | core1, core2, buildup, layer |  |
+| `mus_ds1_seq09` | core1, core2, buildup, layer |  |
+| `mus_ds1_seq17` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): buildup −10 s, layer −10 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_ds1_seq18` | core1, core2, buildup, layer |  |
+| `mus_ds1_seq19` | core1, core2, buildup, layer |  |
+| `mus_ds1_zero_gravity` | core1, core2, buildup, layer | Check: layer 298 s against 250 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_ds3_aft_station_shuttle_bay` | core1, core2, buildup, layer |  |
+| `mus_ds3_cradle_ops` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): core2 −12 s, buildup −13 s, layer −12 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_ds3_moon` | buildup, layer |  |
+| `mus_ds3_seq03` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): core2 −10 s, buildup −10 s, layer −10 s. |
+| `mus_ds3_seq10` | core1, core2 |  |
+| `mus_ds3_seq11` | core1, core2 |  |
+| `mus_ds3_seq12` | core1, core2, buildup, layer |  |
+| `mus_ds3_seq13` | core1, core2, buildup, layer |  |
+| `mus_ds3_seq19` | buildup, layer |  |
+| `mus_ds3_specimen_roof` | core1, core2, buildup, layer |  |
+| `mus_ds3_the_machine` | buildup, layer | Trimmed to the shortest stem (decay tails): buildup −13 s. |
+| `mus_ds3_the_nexus` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): core2 −10 s, buildup −10 s, layer −10 s. |
+| `mus_dsr_seq01` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): buildup −10 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_dsr_seq02` | core1, core2, buildup, layer |  |
+| `mus_dsr_seq03` | core1, core2, buildup, layer | Some stems are copies of files already in mus; the layer uses those. |
+| `mus_dsr_seq04` | core1, core2, buildup, layer |  |
+| `mus_dsr_seq06` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): core2 −10 s, buildup −10 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_dsr_seq08` | core1, core2, buildup, layer |  |
+| `mus_dsr_seq10` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): core1 −10 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_dsr_seq11` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): layer −10 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_dsr_seq13` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): buildup −11 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_dsr_seq14` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): buildup −10 s. Check: core1 163 s against 112 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_dsr_seq16` | core1, core2, buildup, layer |  |
+| `mus_dsr_seq17` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): buildup −10 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_dsr_seq20` | core1, core2, buildup, layer |  |
+| `mus_dsr_seq21` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): layer −10 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_dsr_seq22` | core1, core2, buildup, layer |  |
+| `mus_dsr_seq23` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): core1 −10 s, core2 −10 s. Some stems are copies of files already in mus; the layer uses those. |
+| `mus_dsr_seq24` | core1, core2, buildup, layer | Some stems are copies of files already in mus; the layer uses those. |
+| `mus_dsr_valor` | core1, core2, buildup, layer | Trimmed to the shortest stem (decay tails): core2 −12 s. Some stems are copies of files already in mus; the layer uses those. |
+
+**Areas without a pair of stems** (no layer made): 
+
+- ds1 Sequence 01: the same audio as mus_ds2_seq06 (duplicates), no second layer
+- ds1 Sequence 02: the same audio as mus_ds2_seq05 (duplicates), no second layer
+- ds1 Sequence 10: the same audio as mus_ds2_seq08 (duplicates), no second layer
+- ds1 Sequence 11: the same audio as mus_ds2_seq14 (duplicates), no second layer
+- ds1 Sequence 12: the same audio as mus_ds2_seq09 (duplicates), no second layer
+- ds1 Sequence 13: the same audio as mus_ds2_seq15 (duplicates), no second layer
+- ds1 Sequence 14: the same audio as mus_ds2_seq04 (duplicates), no second layer
+- ds1 Sequence 15: the same audio as mus_ds2_seq03 (duplicates), no second layer
+- ds1 Sequence 16: the same audio as mus_ds2_seq12 (duplicates), no second layer
+- ds3 Armory: the same audio as mus_government_sector (duplicates), no second layer
+- ds3 Basement: the same audio as mus_titan_heights (duplicates), no second layer
+- ds3 Sequence 01: the same audio as mus_ds2_seq08 (duplicates), no second layer
+- ds3 Sequence 02: the same audio as mus_ds2_seq21 (duplicates), no second layer
+- ds3 Sequence 04: the same audio as mus_ds2_seq07 (duplicates), no second layer
+- ds3 Sequence 05: the same audio as mus_ds2_seq03 (duplicates), no second layer
+- ds3 Sequence 06: the same audio as mus_ds2_seq16 (duplicates), no second layer
+- ds3 Sequence 07: the same audio as mus_ds2_seq04 (duplicates), no second layer
+- ds3 Sequence 08: the same audio as mus_seq02 (duplicates), no second layer
+- ds3 Sequence 09: the same audio as mus_ds2_seq14 (duplicates), no second layer
+- ds3 Sequence 14: the same audio as mus_ds2_seq05 (duplicates), no second layer
+- ds3 Sequence 15: the same audio as mus_ds1_seq06 (duplicates), no second layer
+- ds3 Sequence 16: the same audio as mus_cryo_morgue (duplicates), no second layer
+- ds3 Sequence 17: the same audio as mus_ds2_seq05 (duplicates), no second layer
+- ds3 Sequence 18: the same audio as mus_ds2_seq15 (duplicates), no second layer
+- ds3 Sequence 20: the same audio as mus_ds2_seq09 (duplicates), no second layer
+- ds3 Sequence 21: the same audio as mus_ds2_seq12 (duplicates), no second layer
+- dsr Sequence 05: the same audio as mus_titan_heights (duplicates), no second layer
+- dsr Sequence 07: the same audio as mus_ds1_seq05 (duplicates), no second layer
+- dsr Sequence 09: the same audio as mus_ds2_seq15 (duplicates), no second layer
+- dsr Sequence 12: the same audio as mus_ds2_seq08 (duplicates), no second layer
+- dsr Sequence 15: the same audio as mus_ds2_seq14 (duplicates), no second layer
+- dsr Sequence 18: the same audio as mus_ds2_seq07 (duplicates), no second layer
+- dsr Sequence 19: the same audio as mus_ds2_seq21 (duplicates), no second layer

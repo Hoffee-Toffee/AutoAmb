@@ -1,0 +1,98 @@
+{
+  "notes": "Dead Space 3 OST, Sequence 10 (CH8): 2 stems (core1, core2), 2 at a time as intensity rises. Built 2026-12-15 from audits/2026-12-15-ds-ost-stems.md by the stems' names (not yet checked against the mixes, as DS2's were); the pre-mixed files are left out. 2026-12-18: Ambient Piano and Chase added as stems (same length, 255 s); check they belong.",
+  "status": "unpublished",
+  "preset": "stems",
+  "tags": [
+    "music"
+  ],
+  "sets": {
+    "core1": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_137_Exploring_The_Frozen_Land_(CH8).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_137_Exploring_The_Frozen_Land_(CH8).opus": {
+          "trimEnd": 107.4835,
+          "trimStart": 26.5
+        }
+      }
+    },
+    "core2": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_140_Sequence_10_Ambient_Core_2_(CH8).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_140_Sequence_10_Ambient_Core_2_(CH8).opus": {
+          "trimEnd": 107.1635,
+          "trimStart": 26.5
+        }
+      }
+    },
+    "piano": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_142_Sequence_10_Ambient_Piano_(CH8).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_142_Sequence_10_Ambient_Piano_(CH8).opus": {
+          "trimStart": 26.5,
+          "trimEnd": 107.1635
+        }
+      }
+    },
+    "chase": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_143_Sequence_10_Chase_(CH8).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_143_Sequence_10_Chase_(CH8).opus": {
+          "trimStart": 26.5,
+          "trimEnd": 107.2435
+        }
+      }
+    }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    {
+      "at": 0,
+      "levels": [
+        0.5,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 0.6,
+      "levels": [
+        0.55,
+        0.7,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 1.2,
+      "levels": [
+        0.6,
+        0.75,
+        0.9,
+        0
+      ]
+    },
+    {
+      "at": 1.8,
+      "levels": [
+        0.65,
+        0.8,
+        0.95,
+        1
+      ]
+    }
+  ],
+  "startAt": "anywhere"
+}

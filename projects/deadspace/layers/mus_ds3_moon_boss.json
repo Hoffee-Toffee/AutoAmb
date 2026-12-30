@@ -1,0 +1,54 @@
+{
+  "notes": "DS3, chapter 18: the Moon boss fight, two layers (256 s); the Full mix left out. Added 2026-12-18 for review (not live): built from file names and lengths; check the stems play together and the order rises.",
+  "status": "unpublished",
+  "preset": "stems",
+  "tags": [
+    "music"
+  ],
+  "sets": {
+    "layer1": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_298_Moon_Boss_Fight_Layer_1_(CH18).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_298_Moon_Boss_Fight_Layer_1_(CH18).opus": {
+          "trimStart": 116,
+          "trimEnd": 18.4217
+        }
+      }
+    },
+    "layer2": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_299_Moon_Boss_Fight_Layer_2_(CH18).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_299_Moon_Boss_Fight_Layer_2_(CH18).opus": {
+          "trimStart": 116,
+          "trimEnd": 18.1617
+        }
+      }
+    }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    {
+      "at": 0,
+      "levels": [
+        0.5,
+        0
+      ]
+    },
+    {
+      "at": 1.8,
+      "levels": [
+        0.55,
+        0.7
+      ]
+    }
+  ],
+  "startAt": "anywhere"
+}

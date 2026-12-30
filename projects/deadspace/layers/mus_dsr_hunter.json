@@ -1,0 +1,99 @@
+{
+  "notes": "Remake, chapter 5: the Hunter, four layers (176 s each), stacked as intensity rises. Added 2026-12-18 for review (not live): built from file names and lengths; check the stems play together and the order rises.",
+  "status": "unpublished",
+  "preset": "stems",
+  "tags": [
+    "music",
+    "hunter"
+  ],
+  "sets": {
+    "layer1": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_161_Hunter_Layer_1_(CH5).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_161_Hunter_Layer_1_(CH5).opus": {
+          "trimStart": 22.25,
+          "trimEnd": 66.0727
+        }
+      }
+    },
+    "layer2": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_163_Hunter_Layer_2_(CH5).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_163_Hunter_Layer_2_(CH5).opus": {
+          "trimStart": 22.25,
+          "trimEnd": 66.1063
+        }
+      }
+    },
+    "layer3": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_165_Hunter_Layer_3_(CH5).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_165_Hunter_Layer_3_(CH5).opus": {
+          "trimStart": 22.25,
+          "trimEnd": 66.08
+        }
+      }
+    },
+    "layer4": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_167_Hunter_Layer_4_(CH5).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_167_Hunter_Layer_4_(CH5).opus": {
+          "trimStart": 22.25,
+          "trimEnd": 66.1018
+        }
+      }
+    }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    {
+      "at": 0,
+      "levels": [
+        0.5,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 0.6,
+      "levels": [
+        0.55,
+        0.7,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 1.2,
+      "levels": [
+        0.6,
+        0.75,
+        0.9,
+        0
+      ]
+    },
+    {
+      "at": 1.8,
+      "levels": [
+        0.65,
+        0.8,
+        0.95,
+        1
+      ]
+    }
+  ],
+  "startAt": "anywhere"
+}

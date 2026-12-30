@@ -1,0 +1,32 @@
+{
+  "Birds/bellbird-06.mp3": [
+    { "type": "repair", "start": 8.562, "end": 8.822 },
+    { "type": "gain", "start": 76.433, "end": 79.433, "db": -12 }
+  ],
+  "Birds/fantail-02.mp3": [{ "type": "repair", "start": 0.744, "end": 0.768 }],
+  "Birds/kokako-song.mp3": [
+    { "type": "repair", "start": 23.237, "end": 23.812 },
+    { "type": "repair", "start": 73.462, "end": 78.769 }
+  ],
+  "Birds/south-island-tomtit-song-24yb.mp3": [{ "type": "repair", "start": 1.229, "end": 3.115 }],
+  "Birds/whitehead-song-56.mp3": [{ "type": "repair", "start": 19.266, "end": 21.422 }],
+  "Birds/xc1051322-new-zealand-bellbird-song.mp3": [
+    { "type": "repair", "start": 40.857, "end": 40.994 }
+  ],
+  "Birds/xc1059099-new-zealand-bellbird-song.mp3": [
+    { "type": "repair", "start": 7.956, "end": 8.367 },
+    { "type": "repair", "start": 7.497, "end": 7.622 },
+    { "type": "repair", "start": 8.874, "end": 8.998 }
+  ],
+  "Birds/xc1059569-tomtit-song.mp3": [{ "type": "repair", "start": 22.647, "end": 23.064 }],
+  "Forest/ia-CoromandelNewZealand-coromandel-new-zealand.wav": [
+    { "type": "repair", "start": 208.539, "end": 209.048 }
+  ],
+  "Forest/ia-aporee_19801_23000-signofthebellbird23septemberdawnchorus002dawnchorus.mp3": [
+    { "type": "repair", "start": 6.924, "end": 10.802 },
+    { "type": "repair", "start": 55.923, "end": 56.325 },
+    { "type": "repair", "start": 59.726, "end": 60.16 },
+    { "type": "repair", "start": 86.675, "end": 87.03 },
+    { "type": "repair", "start": 235.84, "end": 236.626 }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "status": "published",
+  "notes": "A stream or river nearby, as the game plays it: no loop, but the short flowing sound from many nearby water blocks, overlapping, each at its own pitch and spot. Sparse and far at first, closer and busier further in.",
+  "tags": [
+    "water",
+    "bed"
+  ],
+  "normalize": -24,
+  "transition": "slow",
+  "spacingFrom": "start",
+  "position": "per-sound",
+  "distance": [
+    0.15,
+    0.65
+  ],
+  "pickWeight": 1.5,
+  "pickRange": [
+    0,
+    1.6
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "liquid/water.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.35,
+      "spacing": 4.5,
+      "distance": [
+        0.35,
+        0.75
+      ]
+    },
+    {
+      "at": 0.8,
+      "volume": 0.55,
+      "spacing": 2.2,
+      "distance": [
+        0.15,
+        0.6
+      ]
+    },
+    {
+      "at": 2,
+      "volume": 0.45,
+      "spacing": 2.8
+    }
+  ],
+  "jitter": 3,
+  "pitch": [
+    0.55,
+    1.45
+  ],
+  "fadeIn": 0.05,
+  "fadeOut": 0.3
+}

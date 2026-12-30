@@ -1,0 +1,58 @@
+{
+  "status": "published",
+  "notes": "Villagers at their job blocks: composter, grindstone, lanterns. Calm stretches.",
+  "tags": [
+    "village",
+    "blocks"
+  ],
+  "normalize": -22,
+  "position": "per-sound",
+  "distance": [
+    0.3,
+    0.7
+  ],
+  "spacingFrom": "end",
+  "jitter": 20,
+  "pickRange": [
+    0,
+    1
+  ],
+  "pickWeight": 0.8,
+  "sets": {
+    "main": {
+      "files": [
+        "block/composter/fill1.ogg",
+        "block/composter/fill2.ogg",
+        "block/composter/fill3.ogg",
+        "block/composter/fill4.ogg",
+        "block/grindstone/grindstone1.ogg",
+        "block/grindstone/grindstone2.ogg",
+        "block/grindstone/grindstone3.ogg",
+        "block/lantern/place1.ogg",
+        "block/lantern/place2.ogg",
+        "block/lantern/place3.ogg",
+        "block/lantern/place4.ogg",
+        "block/lantern/place5.ogg",
+        "block/lantern/place6.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.25,
+      "spacing": 24
+    },
+    {
+      "at": 0.35,
+      "volume": 0.55,
+      "spacing": 12
+    },
+    {
+      "at": 1,
+      "volume": 0.4,
+      "spacing": 30
+    }
+  ],
+  "transition": "slow"
+}

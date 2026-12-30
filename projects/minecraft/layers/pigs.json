@@ -1,0 +1,50 @@
+{
+  "status": "published",
+  "notes": "Pigs about the farm. Calm stretches; fewer and quieter as intensity rises.",
+  "tags": [
+    "passive"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.15,
+    0.7
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 14,
+  "pickRange": [
+    0,
+    1.2
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "mob/pig/say1.ogg",
+        "mob/pig/say2.ogg",
+        "mob/pig/say3.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.32,
+      "spacing": 18
+    },
+    {
+      "at": 0.35,
+      "volume": 0.7,
+      "spacing": 9
+    },
+    {
+      "at": 1,
+      "volume": 0.5,
+      "spacing": 22.5
+    }
+  ],
+  "transition": "slow"
+}

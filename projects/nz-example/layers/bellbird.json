@@ -1,0 +1,30 @@
+{
+  "notes": "Korimako (bellbird).",
+  "status": "published",
+  "tags": ["birds"],
+  "normalize": -17,
+  "position": "per-sound",
+  "distance": [0.15, 0.7],
+  "spacingFrom": "end",
+  "jitter": 20,
+  "sets": {
+    "main": {
+      "files": [
+        "Birds/bellbird-04.mp3",
+        "Birds/bellbird-06.mp3",
+        "Birds/bellbird-56.mp3",
+        "Birds/wm-male-bellbird-01.ogg",
+        "Birds/wm-male-bellbird-04.ogg",
+        "Birds/wm-new-zealand-bellbirds-anthornis-melanura-singing-in-craigieb.ogg",
+        "Birds/wm-new-zealand-bellbirds-anthornis-melanura-singing-on-tiritiri.ogg",
+        "Birds/xc1059091-new-zealand-bellbird-song.mp3",
+        "Birds/xc1059099-new-zealand-bellbird-song.mp3"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.5, "spacing": 30 },
+    { "at": 1, "volume": 0.8, "spacing": 12 },
+    { "at": 2, "volume": 0.9, "spacing": 6 }
+  ]
+}

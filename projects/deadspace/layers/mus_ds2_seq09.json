@@ -1,22 +1,31 @@
 {
-  "notes": "Dead Space 2 OST, Sequence 09: 4 stems (core1, core2, buildup, layer), 2 at a time as intensity rises. Built 2026-12-08 from audits/2026-12-08-ds2-ost-stems.md; the pre-mixed files are left out. Trimmed to the shortest stem (decay tails): buildup −10 s, layer −10 s.",
+  "notes": "Dead Space 2 OST, Sequence 09: 4 stems (core1, core2, buildup, layer), 2 at a time as intensity rises. Built 2026-12-08 from audits/2026-12-08-ds2-ost-stems.md; the pre-mixed files are left out. Trimmed to the shortest stem (decay tails): buildup −10 s, layer −10 s. 17-12: the one copy of this music (also was: Chase 05, mus_dsr_seq13); audits/2026-12-17-ds-music-duplicate-combos.md. 18-12: all four are the game's own loop files (Chase 05-01..04 = the OST's core 1, core 2, buildup, chase layer), 123.43 s each and in line with each other (the OST core uploads ran about 0.2 s behind the chase ones). No trims; crossfade 0.01 as they join end to start.",
   "status": "unpublished",
   "preset": "stems",
-  "tags": ["music"],
+  "crossfade": 0.01,
+  "tags": [
+    "music"
+  ],
   "sets": {
-    "core1": { "files": ["mus/Dead_Space_2_Ingame_OST_-_94_Sequence_09_Ambient_Core_1_(CH5).mp3"] },
-    "core2": { "files": ["mus/Dead_Space_2_Ingame_OST_-_95_Sequence_09_Ambient_Core_2_(CH5).mp3"] },
+    "core1": {
+      "files": [
+        "mus/68. Chase 05-01.mp3"
+      ]
+    },
+    "core2": {
+      "files": [
+        "mus/69. Chase 05-02.mp3"
+      ]
+    },
     "buildup": {
-      "files": ["mus/Dead_Space_2_Ingame_OST_-_97_Sequence_09_Chase_Buildup_(CH5).mp3"],
-      "fileSettings": {
-        "mus/Dead_Space_2_Ingame_OST_-_97_Sequence_09_Chase_Buildup_(CH5).mp3": { "trimEnd": 9.82 }
-      }
+      "files": [
+        "mus/70. Chase 05-03.mp3"
+      ]
     },
     "layer": {
-      "files": ["mus/Dead_Space_2_Ingame_OST_-_98_Sequence_09_Chase_Layer_(CH5).mp3"],
-      "fileSettings": {
-        "mus/Dead_Space_2_Ingame_OST_-_98_Sequence_09_Chase_Layer_(CH5).mp3": { "trimEnd": 9.82 }
-      }
+      "files": [
+        "mus/71. Chase 05-04.mp3"
+      ]
     }
   },
   "onCut": "stop",
@@ -25,10 +34,42 @@
   "buildIn": 90,
   "pickWeight": 0.25,
   "stemLevels": [
-    { "at": 0, "levels": [0.5, 0, 0, 0] },
-    { "at": 0.6, "levels": [0.55, 0.7, 0, 0] },
-    { "at": 1.2, "levels": [0, 0.75, 0.9, 0] },
-    { "at": 1.8, "levels": [0, 0, 0.95, 1] }
+    {
+      "at": 0,
+      "levels": [
+        0.5,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 0.6,
+      "levels": [
+        0.55,
+        0.7,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 1.2,
+      "levels": [
+        0,
+        0.75,
+        0.9,
+        0
+      ]
+    },
+    {
+      "at": 1.8,
+      "levels": [
+        0,
+        0,
+        0.95,
+        1
+      ]
+    }
   ],
   "startAt": "anywhere"
 }

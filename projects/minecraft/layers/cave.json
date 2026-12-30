@@ -1,0 +1,47 @@
+{
+  "status": "published",
+  "notes": "Cave moods: the game's eerie cave sounds, far off and rare, more often as intensity rises.",
+  "tags": ["cave"],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [0.3, 0.8],
+  "spacingFrom": "end",
+  "jitter": 60,
+  "pickRange": [0.6, 2],
+  "pickWeight": 1.5,
+  "sets": {
+    "main": {
+      "files": [
+        "cave/cave1.ogg",
+        "cave/cave10.ogg",
+        "cave/cave11.ogg",
+        "cave/cave12.ogg",
+        "cave/cave13.ogg",
+        "cave/cave14.ogg",
+        "cave/cave15.ogg",
+        "cave/cave16.ogg",
+        "cave/cave17.ogg",
+        "cave/cave18.ogg",
+        "cave/cave19.ogg",
+        "cave/cave2.ogg",
+        "cave/cave20.ogg",
+        "cave/cave21.ogg",
+        "cave/cave22.ogg",
+        "cave/cave23.ogg",
+        "cave/cave3.ogg",
+        "cave/cave4.ogg",
+        "cave/cave5.ogg",
+        "cave/cave6.ogg",
+        "cave/cave7.ogg",
+        "cave/cave8.ogg",
+        "cave/cave9.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0.6, "volume": 0.45, "spacing": 120 },
+    { "at": 1.4, "volume": 0.6, "spacing": 70 },
+    { "at": 2, "volume": 0.75, "spacing": 45 }
+  ],
+  "transition": "slow"
+}

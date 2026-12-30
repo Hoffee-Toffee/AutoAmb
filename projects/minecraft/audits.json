@@ -1,0 +1,17 @@
+{
+  "layers": {},
+  "waivers": [
+    {
+      "at": "2026-12-30T13:14:36.585Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "campfire": ["level", "evenness", "ends", "energy", "comings"] }
+    },
+    {
+      "at": "2026-12-30T13:14:44.631Z",
+      "action": "publish",
+      "reason": "N/A",
+      "gaps": { "cave": ["level", "evenness", "ends", "energy", "comings"] }
+    }
+  ]
+}

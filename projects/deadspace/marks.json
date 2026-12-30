@@ -431,6 +431,66 @@
       "state": "open",
       "comment": "",
       "fixedIn": null
+    },
+    {
+      "id": "1796686293720",
+      "streamTime": 1796686293.72,
+      "wallTime": "2026-12-07T23:31:35.122Z",
+      "pack": "v10",
+      "seed": "autoamb",
+      "engine": "4a10524",
+      "note": "Whispers are far too chaotic",
+      "state": "open",
+      "comment": "",
+      "fixedIn": null
+    },
+    {
+      "id": "1796686313845",
+      "streamTime": 1796686313.845,
+      "wallTime": "2026-12-07T23:31:55.460Z",
+      "pack": "v10",
+      "seed": "autoamb",
+      "engine": "4a10524",
+      "note": "Many necros need tuning to match existing layers",
+      "state": "open",
+      "comment": "",
+      "fixedIn": null
+    },
+    {
+      "id": "1796785250573",
+      "streamTime": 1796785250.573,
+      "wallTime": "2026-12-09T03:00:51.831Z",
+      "pack": "v10",
+      "seed": "autoamb",
+      "engine": "4a10524",
+      "note": "Whatever that algorithm is that spreads points on a sphere to distribute them, could this be used for the scheduler handling tagging rules and probabilities and such?",
+      "state": "open",
+      "comment": "",
+      "fixedIn": null
+    },
+    {
+      "id": "1796853772972",
+      "streamTime": 1796853772.972,
+      "wallTime": "2026-12-09T22:02:53.855Z",
+      "pack": "v11",
+      "seed": "autoamb",
+      "engine": "abe27bc",
+      "note": "Fade proportional to volume? So it might be dB per second or something? Not sure",
+      "state": "open",
+      "comment": "",
+      "fixedIn": null
+    },
+    {
+      "id": "1796871224715",
+      "streamTime": 1796871224.715,
+      "wallTime": "2026-12-10T02:53:46.100Z",
+      "pack": "v11",
+      "seed": "autoamb",
+      "engine": "abe27bc",
+      "note": "Sounds like music has a very short Crossfade which ruins seem less transitions",
+      "state": "open",
+      "comment": "",
+      "fixedIn": null
     }
   ]
 }

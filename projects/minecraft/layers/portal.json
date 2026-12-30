@@ -1,0 +1,30 @@
+{
+  "status": "unpublished",
+  "notes": "A Nether portal humming. Off until a Nether mix wants it.",
+  "tags": [
+    "bed"
+  ],
+  "normalize": -26,
+  "transition": "slow",
+  "spacingFrom": "end",
+  "crossfade": 1,
+  "position": "per-appearance",
+  "distance": [
+    0.2,
+    0.5
+  ],
+  "sets": {
+    "main": {
+      "files": [
+        "portal/portal.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.5,
+      "spacing": 0
+    }
+  ]
+}

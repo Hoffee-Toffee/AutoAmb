@@ -1,0 +1,19 @@
+{
+  "notes": "Wind in the trees, as weather comes in.",
+  "status": "published",
+  "preset": "bed",
+  "tags": ["weather"],
+  "normalize": -23,
+  "transition": "slow",
+  "startAt": "anywhere",
+  "pickRange": [0.8, 2],
+  "sets": {
+    "main": {
+      "files": [
+        "Wind/wm-het-ruisen-van-de-wind-soundcloud-beeld-en-geluid.ogg",
+        "Wind/wm-wind-in-swedish-pine-forest-at-25-mps.ogg"
+      ]
+    }
+  },
+  "tiers": [{ "at": 0, "set": "main", "volume": 0.3 }, { "at": 2, "set": "main", "volume": 0.7 }]
+}

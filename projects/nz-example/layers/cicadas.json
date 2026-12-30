@@ -1,0 +1,19 @@
+{
+  "notes": "Cicadas on a warm afternoon (NZ recordings).",
+  "status": "published",
+  "preset": "bed",
+  "tags": ["insects"],
+  "normalize": -25,
+  "transition": "slow",
+  "startAt": "anywhere",
+  "pickRange": [0.3, 1.5],
+  "sets": {
+    "main": {
+      "files": [
+        "Insects/ia-aporee_56334_64421-cicadacoromandelnewzealandsteroomnidaytimejuly2148khz.flac",
+        "Insects/wm-new-zealand-cicada-song.ogg"
+      ]
+    }
+  },
+  "tiers": [{ "at": 0, "set": "main", "volume": 0.4 }, { "at": 1.5, "set": "main", "volume": 0.7 }]
+}

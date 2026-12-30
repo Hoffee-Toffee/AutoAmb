@@ -1,0 +1,92 @@
+{
+  "name": "Minecraft",
+  "notes": "Overworld. Global intensity 0: calm, a village and farm nearby. Middle: caves and lava close by, the farm thins out. High: hostile mobs, rain, then thunder at the peak. Regular scheduling: global and layer intensity only. Sounds from the user's Minecraft Bedrock install (scripts/import-bedrock.js); the game's own volumes and pitches are in bedrock-events.json.",
+  "library": "Minecraft",
+  "render": {
+    "masterVolume": 1,
+    "outputFile": "output.mp3",
+    "duration": 300,
+    "chunkDuration": 15,
+    "scheduleGranularity": 0.01,
+    "fileOrder": "shuffle",
+    "normalize": "layer"
+  },
+  "director": {
+    "mode": "v2",
+    "global": {
+      "base": {
+        "knot": 900,
+        "range": [
+          0.1,
+          0.9
+        ]
+      },
+      "highs": {
+        "every": 900,
+        "chance": 0.55,
+        "peak": [
+          1.3,
+          2
+        ],
+        "hold": [
+          120,
+          360
+        ],
+        "rise": {
+          "fast": [
+            60,
+            120
+          ],
+          "slow": [
+            180,
+            420
+          ]
+        },
+        "fall": {
+          "fast": [
+            90,
+            180
+          ],
+          "slow": [
+            300,
+            600
+          ]
+        }
+      }
+    },
+    "transitions": {
+      "fast": [
+        6,
+        15
+      ],
+      "slow": [
+        30,
+        90
+      ]
+    },
+    "minLayers": 3,
+    "maxLayers": 6,
+    "density": [
+      {
+        "at": 0,
+        "layers": 4
+      },
+      {
+        "at": 1,
+        "layers": 4
+      },
+      {
+        "at": 1.6,
+        "layers": 6
+      }
+    ],
+    "minDuration": 120,
+    "maxDuration": 420,
+    "maxExtended": 1500,
+    "transitionGap": [
+      15,
+      40
+    ],
+    "transitionSpacing": 15
+  }
+}

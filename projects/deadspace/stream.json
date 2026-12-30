@@ -1,8 +1,9 @@
 {
   "visuals": {
     "loop": 120,
+    "heading": "Dead Space",
     "layers": [
-      { "file": "deadspace-background.jpg" },
+      { "file": "dead-space-corridor.jpg" },
       {
         "file": "fog.png",
         "drift": { "x": -1, "period": 120 },
@@ -12,20 +13,11 @@
     "bar": {
       "font": "calibril.ttf",
       "text": {
-        "mode": "rotate",
-        "hold": 7.5,
-        "fade": 2.5,
         "lines": [
-          "Dead Space Rules!",
-          "Some Text Here",
-          "Debug Stream",
-          "Syrup is tasty, and this is a longer sentence to show off how these appear."
-        ],
-        "speed": "slow",
-        "separator": "",
-        "gap": 2.5
-      },
-      "logo": { "subtext": "(v0.2)" }
+          "Sounds and music from the Dead Space games",
+          "Dead Space is © Electronic Arts. Unofficial, not endorsed by EA."
+        ]
+      }
     }
   },
   "render": { "bufferChunks": 4, "workers": 2, "lead": 30 },
@@ -38,10 +30,23 @@
       "videoBitrate": "4500k",
       "audioBitrate": "192k",
       "youtube": {
-        "title": "🔴 Dead Space Ambience | 24/7 Perpetual Soundscape (TEST)",
-        "description": "- Currently in development -\n\n24/7 Perpetual Dead Space Ambience, generated using sounds from the Dead Space games.\n\nThis stream is generated using a custom algorithm that mixes ambient sounds, music, and sound effects from the Dead Space games.\nThe algorithm is designed after the Dead Space games' sound design, after analyzing the sound files from the games, and the atmospheres produced by them in-game.",
-        "privacy": "unlisted",
-        "category": "Music"
+        "title": "🔴 Dead Space Ambience | 24/7 Soundscape",
+        "description": "Dead Space Ambient Soundscape\n\nShip ambience, necromorphs and music from the Dead Space games.\n\nAutoAmb builds soundscapes from layers of sounds, mixing them together to create authentic audio ambience.\n\nDead Space is © and a trademark of Electronic Arts Inc. AutoAmb is unofficial and not endorsed by Electronic Arts.\nCredits: https://tristanbulmer.com/autoamb/deadspace\n\n#ambience #deadspace #soundscape",
+        "privacy": "public",
+        "category": "Music",
+        "tags": [
+          "dead space ambience",
+          "dead space",
+          "dead space music",
+          "sci-fi ambience",
+          "horror ambience",
+          "space ambience",
+          "ambient soundscape",
+          "24/7 ambience",
+          "dark ambient",
+          "sleep sounds"
+        ],
+        "language": "en"
       }
     },
     "debug": {

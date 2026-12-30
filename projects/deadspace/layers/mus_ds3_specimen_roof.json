@@ -1,0 +1,56 @@
+{
+  "notes": "Dead Space 3 OST, Specimen Roof (CH10): 4 stems (core1, core2, buildup, layer), 2 at a time as intensity rises. Built 2026-12-15 from audits/2026-12-15-ds-ost-stems.md by the stems' names (not yet checked against the mixes, as DS2's were); the pre-mixed files are left out.",
+  "status": "published",
+  "preset": "stems",
+  "tags": ["music"],
+  "sets": {
+    "core1": {
+      "files": ["mus/Dead_Space_3_Ingame_OST_-_191_Specimen_Roof_Ambient_Core_1_(CH10).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_191_Specimen_Roof_Ambient_Core_1_(CH10).opus": {
+          "trimEnd": 140.6476,
+          "trimStart": 2.25
+        }
+      }
+    },
+    "core2": {
+      "files": ["mus/Dead_Space_3_Ingame_OST_-_192_Specimen_Roof_Ambient_Core_2_(CH10).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_192_Specimen_Roof_Ambient_Core_2_(CH10).opus": {
+          "trimEnd": 140.3276,
+          "trimStart": 2.25
+        }
+      }
+    },
+    "buildup": {
+      "files": ["mus/Dead_Space_3_Ingame_OST_-_194_Specimen_Roof_Chase_Buildup_(CH10).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_194_Specimen_Roof_Chase_Buildup_(CH10).opus": {
+          "trimEnd": 140.2276,
+          "trimStart": 2.25
+        }
+      }
+    },
+    "layer": {
+      "files": ["mus/Dead_Space_3_Ingame_OST_-_195_Specimen_Roof_Chase_Layer_(CH10).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_195_Specimen_Roof_Chase_Layer_(CH10).opus": {
+          "trimEnd": 140.3876,
+          "trimStart": 2.25
+        }
+      }
+    }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    { "at": 0, "levels": [0.5, 0, 0, 0] },
+    { "at": 0.6, "levels": [0.55, 0.7, 0, 0] },
+    { "at": 1.2, "levels": [0, 0.75, 0.9, 0] },
+    { "at": 1.8, "levels": [0, 0, 0.95, 1] }
+  ],
+  "startAt": "anywhere"
+}

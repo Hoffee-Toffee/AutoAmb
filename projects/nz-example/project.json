@@ -1,0 +1,88 @@
+{
+  "name": "New Zealand",
+  "notes": "Native bush by a creek, birds through the day, weather at the peaks.",
+  "library": "New Zealand",
+  "render": {
+    "masterVolume": 1,
+    "outputFile": "output.mp3",
+    "duration": 300,
+    "chunkDuration": 15,
+    "scheduleGranularity": 0.01,
+    "fileOrder": "shuffle",
+    "normalize": "layer"
+  },
+  "director": {
+    "mode": "v2",
+    "global": {
+      "base": {
+        "knot": 900,
+        "range": [
+          0.2,
+          0.9
+        ]
+      },
+      "highs": {
+        "every": 600,
+        "chance": 0.6,
+        "peak": [
+          1.3,
+          2
+        ],
+        "hold": [
+          60,
+          240
+        ],
+        "rise": {
+          "fast": [
+            60,
+            120
+          ],
+          "slow": [
+            180,
+            360
+          ]
+        },
+        "fall": {
+          "fast": [
+            90,
+            180
+          ],
+          "slow": [
+            240,
+            480
+          ]
+        }
+      }
+    },
+    "transitions": {
+      "fast": [
+        8,
+        20
+      ],
+      "slow": [
+        30,
+        90
+      ]
+    },
+    "minLayers": 3,
+    "maxLayers": 5,
+    "density": [
+      {
+        "at": 0,
+        "layers": 3
+      },
+      {
+        "at": 1.5,
+        "layers": 5
+      }
+    ],
+    "minDuration": 180,
+    "maxDuration": 420,
+    "maxExtended": 900,
+    "transitionGap": [
+      20,
+      40
+    ],
+    "transitionSpacing": 20
+  }
+}

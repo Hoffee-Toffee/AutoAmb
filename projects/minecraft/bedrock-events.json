@@ -1,0 +1,2096 @@
+{
+  "from": "C:/Users/Admin/Games/Minecraft.Bedrock.Edition/Minecraft.Bedrock.Edition/Minecraft Bedrock Edition",
+  "music": {
+    "game": {
+      "event_name": "music.game",
+      "min_delay": 600,
+      "max_delay": 1200
+    },
+    "water": {
+      "event_name": "music.game.water",
+      "min_delay": 10,
+      "max_delay": 20
+    },
+    "creative": {
+      "event_name": "music.game.creative",
+      "min_delay": 60,
+      "max_delay": 180
+    },
+    "end": {
+      "event_name": "music.game.end",
+      "min_delay": 60,
+      "max_delay": 180
+    },
+    "endboss": {
+      "event_name": "music.game.endboss",
+      "min_delay": 60,
+      "max_delay": 180
+    },
+    "nether": {
+      "event_name": "music.game.nether",
+      "min_delay": 60,
+      "max_delay": 180
+    },
+    "credits": {
+      "event_name": "music.game.credits",
+      "min_delay": 0,
+      "max_delay": 0
+    },
+    "menu": {
+      "event_name": "music.menu",
+      "min_delay": 0,
+      "max_delay": 30
+    }
+  },
+  "events": {
+    "ambient.weather.thunder": {
+      "category": "weather",
+      "minDistance": 100,
+      "files": [
+        {
+          "file": "ambient/weather/thunder1.ogg"
+        },
+        {
+          "file": "ambient/weather/thunder2.ogg"
+        },
+        {
+          "file": "ambient/weather/thunder3.ogg"
+        }
+      ]
+    },
+    "ambient.weather.lightning.impact": {
+      "category": "weather",
+      "minDistance": 100,
+      "files": [
+        {
+          "file": "random/explode1.ogg"
+        },
+        {
+          "file": "random/explode2.ogg"
+        },
+        {
+          "file": "random/explode3.ogg"
+        },
+        {
+          "file": "random/explode4.ogg"
+        }
+      ]
+    },
+    "ambient.weather.rain": {
+      "category": "weather",
+      "minDistance": 100,
+      "files": [
+        {
+          "file": "ambient/weather/rain1.ogg",
+          "volume": 0.02
+        },
+        {
+          "file": "ambient/weather/rain2.ogg",
+          "volume": 0.02
+        },
+        {
+          "file": "ambient/weather/rain3.ogg",
+          "volume": 0.02
+        },
+        {
+          "file": "ambient/weather/rain4.ogg",
+          "volume": 0.02
+        }
+      ]
+    },
+    "block.lantern.place": {
+      "category": "block",
+      "files": [
+        {
+          "file": "block/lantern/place1.ogg",
+          "pitch": 1.1
+        },
+        {
+          "file": "block/lantern/place2.ogg",
+          "pitch": 1.1
+        },
+        {
+          "file": "block/lantern/place3.ogg",
+          "pitch": 1.1
+        },
+        {
+          "file": "block/lantern/place4.ogg",
+          "pitch": 1.1
+        },
+        {
+          "file": "block/lantern/place5.ogg",
+          "pitch": 1.1
+        },
+        {
+          "file": "block/lantern/place6.ogg",
+          "pitch": 1.1
+        }
+      ]
+    },
+    "block.campfire.crackle": {
+      "category": "block",
+      "files": [
+        {
+          "file": "block/campfire/crackle1.ogg"
+        },
+        {
+          "file": "block/campfire/crackle2.ogg"
+        },
+        {
+          "file": "block/campfire/crackle3.ogg"
+        },
+        {
+          "file": "block/campfire/crackle4.ogg"
+        },
+        {
+          "file": "block/campfire/crackle5.ogg"
+        },
+        {
+          "file": "block/campfire/crackle6.ogg"
+        }
+      ]
+    },
+    "block.barrel.close": {
+      "category": null,
+      "files": [
+        {
+          "file": "block/barrel/close.ogg",
+          "volume": 1
+        }
+      ]
+    },
+    "block.barrel.open": {
+      "category": null,
+      "files": [
+        {
+          "file": "block/barrel/open1.ogg",
+          "volume": 1,
+          "pitch": 1
+        },
+        {
+          "file": "block/barrel/open2.ogg",
+          "volume": 1,
+          "pitch": 1
+        }
+      ]
+    },
+    "block.composter.fill": {
+      "category": "block",
+      "files": [
+        {
+          "file": "block/composter/fill1.ogg",
+          "volume": 1.3,
+          "pitch": 0.8
+        },
+        {
+          "file": "block/composter/fill2.ogg",
+          "volume": 1.3,
+          "pitch": 0.8
+        },
+        {
+          "file": "block/composter/fill3.ogg",
+          "volume": 1.3,
+          "pitch": 0.8
+        },
+        {
+          "file": "block/composter/fill4.ogg",
+          "volume": 1.3,
+          "pitch": 0.8
+        }
+      ]
+    },
+    "block.stonecutter.use": {
+      "category": "block",
+      "files": [
+        {
+          "file": "block/stonecutter/cut1.ogg",
+          "volume": 1
+        },
+        {
+          "file": "block/stonecutter/cut1.ogg",
+          "volume": 1,
+          "pitch": 0.92
+        },
+        {
+          "file": "block/stonecutter/cut2.ogg",
+          "volume": 1
+        },
+        {
+          "file": "block/stonecutter/cut2.ogg",
+          "volume": 1,
+          "pitch": 0.92
+        }
+      ]
+    },
+    "block.grindstone.use": {
+      "category": "block",
+      "files": [
+        {
+          "file": "block/grindstone/grindstone1.ogg",
+          "volume": 0.5
+        },
+        {
+          "file": "block/grindstone/grindstone2.ogg",
+          "volume": 0.5
+        },
+        {
+          "file": "block/grindstone/grindstone3.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "dig.grass": {
+      "category": "block",
+      "files": [
+        {
+          "file": "dig/grass1.ogg"
+        },
+        {
+          "file": "dig/grass2.ogg"
+        },
+        {
+          "file": "dig/grass3.ogg"
+        },
+        {
+          "file": "dig/grass4.ogg"
+        }
+      ]
+    },
+    "dig.gravel": {
+      "category": "block",
+      "files": [
+        {
+          "file": "dig/gravel1.ogg"
+        },
+        {
+          "file": "dig/gravel2.ogg"
+        },
+        {
+          "file": "dig/gravel3.ogg"
+        },
+        {
+          "file": "dig/gravel4.ogg"
+        }
+      ]
+    },
+    "dig.sand": {
+      "category": "block",
+      "files": [
+        {
+          "file": "dig/sand1.ogg"
+        },
+        {
+          "file": "dig/sand2.ogg"
+        },
+        {
+          "file": "dig/sand3.ogg"
+        },
+        {
+          "file": "dig/sand4.ogg"
+        }
+      ]
+    },
+    "dig.stone": {
+      "category": "block",
+      "files": [
+        {
+          "file": "dig/stone1.ogg"
+        },
+        {
+          "file": "dig/stone2.ogg"
+        },
+        {
+          "file": "dig/stone3.ogg"
+        },
+        {
+          "file": "dig/stone4.ogg"
+        }
+      ]
+    },
+    "dig.wood": {
+      "category": "block",
+      "files": [
+        {
+          "file": "dig/wood1.ogg"
+        },
+        {
+          "file": "dig/wood2.ogg"
+        },
+        {
+          "file": "dig/wood3.ogg"
+        },
+        {
+          "file": "dig/wood4.ogg"
+        }
+      ]
+    },
+    "fire.fire": {
+      "category": "block",
+      "files": [
+        {
+          "file": "fire/fire.ogg"
+        }
+      ]
+    },
+    "liquid.lava": {
+      "category": "block",
+      "files": [
+        {
+          "file": "liquid/lava.ogg"
+        }
+      ]
+    },
+    "liquid.lavapop": {
+      "category": "block",
+      "files": [
+        {
+          "file": "liquid/lavapop.ogg"
+        }
+      ]
+    },
+    "liquid.water": {
+      "category": "block",
+      "files": [
+        {
+          "file": "liquid/water.ogg"
+        }
+      ]
+    },
+    "bubble.pop": {
+      "category": "block",
+      "files": [
+        {
+          "file": "bubbles/bubble1.ogg"
+        },
+        {
+          "file": "bubbles/bubble2.ogg"
+        },
+        {
+          "file": "bubbles/bubble3.ogg"
+        }
+      ]
+    },
+    "bubble.up": {
+      "category": "block",
+      "files": [
+        {
+          "file": "bubbles/upwards_ambient1.ogg"
+        },
+        {
+          "file": "bubbles/upwards_ambient2.ogg"
+        },
+        {
+          "file": "bubbles/upwards_ambient3.ogg"
+        },
+        {
+          "file": "bubbles/upwards_ambient4.ogg"
+        },
+        {
+          "file": "bubbles/upwards_ambient5.ogg"
+        }
+      ]
+    },
+    "bubble.down": {
+      "category": "block",
+      "files": [
+        {
+          "file": "bubbles/whirlpool_ambient1.ogg"
+        },
+        {
+          "file": "bubbles/whirlpool_ambient2.ogg"
+        },
+        {
+          "file": "bubbles/whirlpool_ambient3.ogg"
+        },
+        {
+          "file": "bubbles/whirlpool_ambient4.ogg"
+        },
+        {
+          "file": "bubbles/whirlpool_ambient5.ogg"
+        }
+      ]
+    },
+    "block.furnace.lit": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "block/furnace/fire_crackle1.ogg"
+        },
+        {
+          "file": "block/furnace/fire_crackle2.ogg"
+        },
+        {
+          "file": "block/furnace/fire_crackle3.ogg"
+        },
+        {
+          "file": "block/furnace/fire_crackle4.ogg"
+        },
+        {
+          "file": "block/furnace/fire_crackle5.ogg"
+        }
+      ]
+    },
+    "block.smoker.smoke": {
+      "category": null,
+      "files": [
+        {
+          "file": "block/smoker/smoke1.ogg"
+        },
+        {
+          "file": "block/smoker/smoke2.ogg"
+        },
+        {
+          "file": "block/furnace/fire_crackle4.ogg",
+          "pitch": 0.8
+        }
+      ]
+    },
+    "mob.bat.idle": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/bat/idle1.ogg"
+        },
+        {
+          "file": "mob/bat/idle2.ogg"
+        },
+        {
+          "file": "mob/bat/idle3.ogg"
+        },
+        {
+          "file": "mob/bat/idle4.ogg"
+        }
+      ]
+    },
+    "mob.chicken.say": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/chicken/say1.ogg"
+        },
+        {
+          "file": "mob/chicken/say2.ogg"
+        },
+        {
+          "file": "mob/chicken/say3.ogg"
+        }
+      ]
+    },
+    "mob.cow.say": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/cow/say1.ogg"
+        },
+        {
+          "file": "mob/cow/say2.ogg"
+        },
+        {
+          "file": "mob/cow/say3.ogg"
+        },
+        {
+          "file": "mob/cow/say4.ogg"
+        }
+      ]
+    },
+    "mob.creeper.say": {
+      "category": "hostile",
+      "files": [
+        {
+          "file": "mob/creeper/say1.ogg"
+        },
+        {
+          "file": "mob/creeper/say2.ogg"
+        },
+        {
+          "file": "mob/creeper/say3.ogg"
+        },
+        {
+          "file": "mob/creeper/say4.ogg"
+        }
+      ]
+    },
+    "mob.drowned.say_water": {
+      "category": null,
+      "files": [
+        {
+          "file": "mob/drowned/water/idle1.ogg"
+        },
+        {
+          "file": "mob/drowned/water/idle2.ogg"
+        },
+        {
+          "file": "mob/drowned/water/idle3.ogg"
+        },
+        {
+          "file": "mob/drowned/water/idle4.ogg"
+        }
+      ]
+    },
+    "mob.drowned.say": {
+      "category": null,
+      "files": [
+        {
+          "file": "mob/drowned/idle1.ogg"
+        },
+        {
+          "file": "mob/drowned/idle2.ogg"
+        },
+        {
+          "file": "mob/drowned/idle3.ogg"
+        },
+        {
+          "file": "mob/drowned/idle4.ogg"
+        },
+        {
+          "file": "mob/drowned/idle5.ogg"
+        }
+      ]
+    },
+    "mob.endermen.idle": {
+      "category": "hostile",
+      "files": [
+        {
+          "file": "mob/endermen/idle1.ogg"
+        },
+        {
+          "file": "mob/endermen/idle2.ogg"
+        },
+        {
+          "file": "mob/endermen/idle3.ogg"
+        },
+        {
+          "file": "mob/endermen/idle4.ogg"
+        },
+        {
+          "file": "mob/endermen/idle5.ogg"
+        }
+      ]
+    },
+    "mob.endermen.portal": {
+      "category": "hostile",
+      "files": [
+        {
+          "file": "mob/endermen/portal.ogg"
+        },
+        {
+          "file": "mob/endermen/portal2.ogg"
+        }
+      ]
+    },
+    "mob.endermen.scream": {
+      "category": "hostile",
+      "files": [
+        {
+          "file": "mob/endermen/scream1.ogg"
+        },
+        {
+          "file": "mob/endermen/scream2.ogg"
+        },
+        {
+          "file": "mob/endermen/scream3.ogg"
+        },
+        {
+          "file": "mob/endermen/scream4.ogg"
+        }
+      ]
+    },
+    "mob.fox.ambient": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/fox/idle1.ogg",
+          "volume": 0.8
+        },
+        {
+          "file": "mob/fox/idle2.ogg",
+          "volume": 1
+        },
+        {
+          "file": "mob/fox/idle3.ogg",
+          "volume": 1
+        },
+        {
+          "file": "mob/fox/idle4.ogg",
+          "volume": 1
+        },
+        {
+          "file": "mob/fox/idle5.ogg",
+          "volume": 1
+        },
+        {
+          "file": "mob/fox/idle6.ogg",
+          "volume": 1
+        }
+      ]
+    },
+    "mob.ghast.moan": {
+      "category": "hostile",
+      "minDistance": 100,
+      "files": [
+        {
+          "file": "mob/ghast/moan1.ogg",
+          "volume": 0.5
+        },
+        {
+          "file": "mob/ghast/moan2.ogg",
+          "volume": 0.5
+        },
+        {
+          "file": "mob/ghast/moan3.ogg",
+          "volume": 0.5
+        },
+        {
+          "file": "mob/ghast/moan4.ogg",
+          "volume": 0.5
+        },
+        {
+          "file": "mob/ghast/moan5.ogg",
+          "volume": 0.5
+        },
+        {
+          "file": "mob/ghast/moan6.ogg",
+          "volume": 0.5
+        },
+        {
+          "file": "mob/ghast/moan7.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "mob.llama.idle": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/llama/idle1.ogg"
+        },
+        {
+          "file": "mob/llama/idle2.ogg"
+        },
+        {
+          "file": "mob/llama/idle3.ogg"
+        },
+        {
+          "file": "mob/llama/idle4.ogg"
+        },
+        {
+          "file": "mob/llama/idle5.ogg"
+        }
+      ]
+    },
+    "mob.horse.idle": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/horse/idle1.ogg"
+        },
+        {
+          "file": "mob/horse/idle2.ogg"
+        },
+        {
+          "file": "mob/horse/idle3.ogg"
+        }
+      ]
+    },
+    "mob.husk.ambient": {
+      "category": null,
+      "files": [
+        {
+          "file": "mob/husk/idle1.ogg"
+        },
+        {
+          "file": "mob/husk/idle2.ogg"
+        },
+        {
+          "file": "mob/husk/idle3.ogg"
+        }
+      ]
+    },
+    "mob.parrot.idle": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/parrot/idle1.ogg"
+        },
+        {
+          "file": "mob/parrot/idle2.ogg"
+        },
+        {
+          "file": "mob/parrot/idle3.ogg"
+        },
+        {
+          "file": "mob/parrot/idle4.ogg"
+        },
+        {
+          "file": "mob/parrot/idle5.ogg"
+        },
+        {
+          "file": "mob/parrot/idle6.ogg"
+        }
+      ]
+    },
+    "mob.phantom.idle": {
+      "category": "hostile",
+      "files": [
+        {
+          "file": "mob/phantom/idle1.ogg"
+        },
+        {
+          "file": "mob/phantom/idle2.ogg"
+        },
+        {
+          "file": "mob/phantom/idle3.ogg"
+        },
+        {
+          "file": "mob/phantom/idle4.ogg"
+        },
+        {
+          "file": "mob/phantom/idle5.ogg"
+        }
+      ]
+    },
+    "mob.pig.say": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/pig/say1.ogg"
+        },
+        {
+          "file": "mob/pig/say2.ogg"
+        },
+        {
+          "file": "mob/pig/say3.ogg"
+        }
+      ]
+    },
+    "mob.rabbit.idle": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/rabbit/idle1.ogg",
+          "volume": 0.25
+        },
+        {
+          "file": "mob/rabbit/idle2.ogg",
+          "volume": 0.25
+        },
+        {
+          "file": "mob/rabbit/idle3.ogg",
+          "volume": 0.25
+        },
+        {
+          "file": "mob/rabbit/idle4.ogg",
+          "volume": 0.25
+        }
+      ]
+    },
+    "mob.sheep.say": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/sheep/say1.ogg"
+        },
+        {
+          "file": "mob/sheep/say2.ogg"
+        },
+        {
+          "file": "mob/sheep/say3.ogg"
+        }
+      ]
+    },
+    "mob.skeleton.say": {
+      "category": "hostile",
+      "files": [
+        {
+          "file": "mob/skeleton/say1.ogg"
+        },
+        {
+          "file": "mob/skeleton/say2.ogg"
+        },
+        {
+          "file": "mob/skeleton/say3.ogg"
+        }
+      ]
+    },
+    "mob.spider.say": {
+      "category": "hostile",
+      "files": [
+        {
+          "file": "mob/spider/say1.ogg"
+        },
+        {
+          "file": "mob/spider/say2.ogg"
+        },
+        {
+          "file": "mob/spider/say3.ogg"
+        },
+        {
+          "file": "mob/spider/say4.ogg"
+        }
+      ]
+    },
+    "mob.squid.ambient": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/squid/ambient1.ogg"
+        },
+        {
+          "file": "mob/squid/ambient2.ogg"
+        },
+        {
+          "file": "mob/squid/ambient3.ogg"
+        },
+        {
+          "file": "mob/squid/ambient4.ogg"
+        },
+        {
+          "file": "mob/squid/ambient5.ogg"
+        }
+      ]
+    },
+    "mob.turtle.ambient": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/turtle/idle1.ogg"
+        },
+        {
+          "file": "mob/turtle/idle2.ogg"
+        },
+        {
+          "file": "mob/turtle/idle3.ogg"
+        }
+      ]
+    },
+    "mob.stray.ambient": {
+      "category": null,
+      "files": [
+        {
+          "file": "mob/stray/idle1.ogg"
+        },
+        {
+          "file": "mob/stray/idle2.ogg"
+        },
+        {
+          "file": "mob/stray/idle3.ogg"
+        },
+        {
+          "file": "mob/stray/idle4.ogg"
+        }
+      ]
+    },
+    "mob.villager.haggle": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/villager/haggle1.ogg"
+        },
+        {
+          "file": "mob/villager/haggle2.ogg"
+        },
+        {
+          "file": "mob/villager/haggle3.ogg"
+        }
+      ]
+    },
+    "mob.villager.idle": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/villager/idle1.ogg"
+        },
+        {
+          "file": "mob/villager/idle2.ogg"
+        },
+        {
+          "file": "mob/villager/idle3.ogg"
+        }
+      ]
+    },
+    "block.bell.hit": {
+      "category": null,
+      "files": [
+        {
+          "file": "block/bell/bell_use01.ogg",
+          "pitch": 0.95
+        },
+        {
+          "file": "block/bell/bell_use02.ogg",
+          "pitch": 0.95
+        },
+        {
+          "file": "block/bell/bell_use01.ogg",
+          "pitch": 0.93
+        },
+        {
+          "file": "block/bell/bell_use02.ogg",
+          "pitch": 0.93
+        },
+        {
+          "file": "block/bell/bell_use01.ogg",
+          "pitch": 0.97
+        },
+        {
+          "file": "block/bell/bell_use02.ogg",
+          "pitch": 0.97
+        }
+      ]
+    },
+    "mob.witch.ambient": {
+      "category": null,
+      "files": [
+        {
+          "file": "mob/witch/ambient5.ogg",
+          "pitch": 0.7
+        },
+        {
+          "file": "mob/witch/ambient1.ogg"
+        },
+        {
+          "file": "mob/witch/ambient2.ogg"
+        },
+        {
+          "file": "mob/witch/ambient3.ogg"
+        },
+        {
+          "file": "mob/witch/ambient4.ogg"
+        },
+        {
+          "file": "mob/witch/ambient5.ogg"
+        }
+      ]
+    },
+    "mob.wolf.bark": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/wolf/bark1.ogg"
+        },
+        {
+          "file": "mob/wolf/bark2.ogg"
+        },
+        {
+          "file": "mob/wolf/bark3.ogg"
+        }
+      ]
+    },
+    "mob.wolf.panting": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/wolf/panting.ogg"
+        }
+      ]
+    },
+    "mob.wolf.whine": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/wolf/whine.ogg"
+        }
+      ]
+    },
+    "mob.cat.meow": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/cat/meow1.ogg",
+          "volume": 0.4
+        },
+        {
+          "file": "mob/cat/meow2.ogg",
+          "volume": 0.3
+        },
+        {
+          "file": "mob/cat/meow3.ogg",
+          "volume": 0.4
+        },
+        {
+          "file": "mob/cat/meow4.ogg",
+          "volume": 0.3
+        }
+      ]
+    },
+    "mob.cat.purr": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/cat/purr1.ogg",
+          "volume": 0.4
+        },
+        {
+          "file": "mob/cat/purr2.ogg",
+          "volume": 0.4
+        },
+        {
+          "file": "mob/cat/purr3.ogg",
+          "volume": 0.4
+        }
+      ]
+    },
+    "mob.cat.purreow": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/cat/purreow1.ogg",
+          "volume": 0.4
+        },
+        {
+          "file": "mob/cat/purreow2.ogg",
+          "volume": 0.4
+        }
+      ]
+    },
+    "mob.panda.idle": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "mob/panda/idle1.ogg"
+        },
+        {
+          "file": "mob/panda/idle2.ogg"
+        },
+        {
+          "file": "mob/panda/idle3.ogg"
+        },
+        {
+          "file": "mob/panda/idle4.ogg"
+        },
+        {
+          "file": "mob/panda/nosebreath1.ogg",
+          "missing": true
+        },
+        {
+          "file": "mob/panda/nosebreath2.ogg",
+          "missing": true
+        },
+        {
+          "file": "mob/panda/nosebreath3.ogg",
+          "missing": true
+        },
+        {
+          "file": "mob/panda/pant1.ogg",
+          "missing": true
+        },
+        {
+          "file": "mob/panda/pant2.ogg",
+          "missing": true
+        }
+      ]
+    },
+    "mob.zombie.say": {
+      "category": "hostile",
+      "files": [
+        {
+          "file": "mob/zombie/say1.ogg"
+        },
+        {
+          "file": "mob/zombie/say2.ogg"
+        },
+        {
+          "file": "mob/zombie/say3.ogg"
+        }
+      ]
+    },
+    "portal.portal": {
+      "category": "block",
+      "files": [
+        {
+          "file": "portal/portal.ogg"
+        }
+      ]
+    },
+    "random.anvil_use": {
+      "category": "block",
+      "files": [
+        {
+          "file": "random/anvil_use.ogg"
+        }
+      ]
+    },
+    "random.bow": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "random/bow.ogg"
+        }
+      ]
+    },
+    "random.bowhit": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "random/bowhit1.ogg"
+        },
+        {
+          "file": "random/bowhit2.ogg"
+        },
+        {
+          "file": "random/bowhit3.ogg"
+        },
+        {
+          "file": "random/bowhit4.ogg"
+        }
+      ]
+    },
+    "random.break": {
+      "category": "player",
+      "files": [
+        {
+          "file": "random/break.ogg"
+        }
+      ]
+    },
+    "random.burp": {
+      "category": "player",
+      "files": [
+        {
+          "file": "random/burp.ogg"
+        }
+      ]
+    },
+    "random.chestclosed": {
+      "category": "block",
+      "files": [
+        {
+          "file": "random/chestclosed.ogg"
+        }
+      ]
+    },
+    "random.chestopen": {
+      "category": "block",
+      "files": [
+        {
+          "file": "random/chestopen.ogg"
+        }
+      ]
+    },
+    "random.shulkerboxclosed": {
+      "category": "block",
+      "files": [
+        {
+          "file": "block/shulker_box/close.ogg"
+        }
+      ]
+    },
+    "random.shulkerboxopen": {
+      "category": "block",
+      "files": [
+        {
+          "file": "block/shulker_box/open.ogg"
+        }
+      ]
+    },
+    "random.enderchestopen": {
+      "category": "block",
+      "files": [
+        {
+          "file": "block/enderchest/open.ogg"
+        }
+      ]
+    },
+    "random.enderchestclosed": {
+      "category": "block",
+      "files": [
+        {
+          "file": "block/enderchest/close.ogg"
+        }
+      ]
+    },
+    "random.door_close": {
+      "category": "block",
+      "files": [
+        {
+          "file": "random/door_close.ogg",
+          "volume": 0.4,
+          "pitch": 1
+        },
+        {
+          "file": "random/door_close.ogg",
+          "volume": 0.4,
+          "pitch": 1.1
+        },
+        {
+          "file": "random/door_close.ogg",
+          "volume": 0.4,
+          "pitch": 0.9
+        }
+      ]
+    },
+    "random.door_open": {
+      "category": "block",
+      "files": [
+        {
+          "file": "random/door_open.ogg",
+          "volume": 0.4,
+          "pitch": 1
+        },
+        {
+          "file": "random/door_open.ogg",
+          "volume": 0.4,
+          "pitch": 1.1
+        },
+        {
+          "file": "random/door_open.ogg",
+          "volume": 0.4,
+          "pitch": 0.9
+        }
+      ]
+    },
+    "random.drink": {
+      "category": "player",
+      "files": [
+        {
+          "file": "random/drink.ogg"
+        }
+      ]
+    },
+    "random.eat": {
+      "category": "player",
+      "files": [
+        {
+          "file": "random/eat1.ogg"
+        },
+        {
+          "file": "random/eat2.ogg"
+        },
+        {
+          "file": "random/eat3.ogg"
+        }
+      ]
+    },
+    "random.fizz": {
+      "category": "block",
+      "files": [
+        {
+          "file": "random/fizz.ogg"
+        }
+      ]
+    },
+    "random.levelup": {
+      "category": "player",
+      "files": [
+        {
+          "file": "random/levelup.ogg"
+        }
+      ]
+    },
+    "random.orb": {
+      "category": "player",
+      "files": [
+        {
+          "file": "random/orb.ogg"
+        }
+      ]
+    },
+    "random.pop": {
+      "category": "player",
+      "files": [
+        {
+          "file": "random/pop.ogg"
+        }
+      ]
+    },
+    "random.splash": {
+      "category": "player",
+      "files": [
+        {
+          "file": "random/splash.ogg"
+        }
+      ]
+    },
+    "hit.grass": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "step/grass1.ogg"
+        },
+        {
+          "file": "step/grass2.ogg"
+        },
+        {
+          "file": "step/grass3.ogg"
+        },
+        {
+          "file": "step/grass4.ogg"
+        },
+        {
+          "file": "step/grass5.ogg"
+        },
+        {
+          "file": "step/grass6.ogg"
+        }
+      ]
+    },
+    "step.grass": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "step/grass1.ogg"
+        },
+        {
+          "file": "step/grass2.ogg"
+        },
+        {
+          "file": "step/grass3.ogg"
+        },
+        {
+          "file": "step/grass4.ogg"
+        },
+        {
+          "file": "step/grass5.ogg"
+        },
+        {
+          "file": "step/grass6.ogg"
+        }
+      ]
+    },
+    "hit.gravel": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "step/gravel1.ogg"
+        },
+        {
+          "file": "step/gravel2.ogg"
+        },
+        {
+          "file": "step/gravel3.ogg"
+        },
+        {
+          "file": "step/gravel4.ogg"
+        }
+      ]
+    },
+    "step.gravel": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "step/gravel1.ogg",
+          "volume": 0.3
+        },
+        {
+          "file": "step/gravel2.ogg",
+          "volume": 0.3
+        },
+        {
+          "file": "step/gravel3.ogg",
+          "volume": 0.3
+        },
+        {
+          "file": "step/gravel4.ogg",
+          "volume": 0.3
+        }
+      ]
+    },
+    "hit.sand": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "step/sand1.ogg"
+        },
+        {
+          "file": "step/sand2.ogg"
+        },
+        {
+          "file": "step/sand3.ogg"
+        },
+        {
+          "file": "step/sand4.ogg"
+        },
+        {
+          "file": "step/sand5.ogg"
+        }
+      ]
+    },
+    "hit.stone": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "step/stone1.ogg"
+        },
+        {
+          "file": "step/stone2.ogg"
+        },
+        {
+          "file": "step/stone3.ogg"
+        },
+        {
+          "file": "step/stone4.ogg"
+        },
+        {
+          "file": "step/stone5.ogg"
+        },
+        {
+          "file": "step/stone6.ogg"
+        }
+      ]
+    },
+    "step.stone": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "step/stone1.ogg"
+        },
+        {
+          "file": "step/stone2.ogg"
+        },
+        {
+          "file": "step/stone3.ogg"
+        },
+        {
+          "file": "step/stone4.ogg"
+        },
+        {
+          "file": "step/stone5.ogg"
+        },
+        {
+          "file": "step/stone6.ogg"
+        }
+      ]
+    },
+    "hit.wood": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "step/wood1.ogg"
+        },
+        {
+          "file": "step/wood2.ogg"
+        },
+        {
+          "file": "step/wood3.ogg"
+        },
+        {
+          "file": "step/wood4.ogg"
+        },
+        {
+          "file": "step/wood5.ogg"
+        },
+        {
+          "file": "step/wood6.ogg"
+        }
+      ]
+    },
+    "step.wood": {
+      "category": "neutral",
+      "files": [
+        {
+          "file": "step/wood1.ogg",
+          "volume": 0.4
+        },
+        {
+          "file": "step/wood2.ogg",
+          "volume": 0.4
+        },
+        {
+          "file": "step/wood3.ogg",
+          "volume": 0.4
+        },
+        {
+          "file": "step/wood4.ogg",
+          "volume": 0.4
+        },
+        {
+          "file": "step/wood5.ogg",
+          "volume": 0.4
+        },
+        {
+          "file": "step/wood6.ogg",
+          "volume": 0.4
+        }
+      ]
+    },
+    "record.13": {
+      "category": null,
+      "maxDistance": 64,
+      "files": [
+        {
+          "file": "music/game/records/13.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "record.cat": {
+      "category": null,
+      "maxDistance": 64,
+      "files": [
+        {
+          "file": "music/game/records/cat.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "record.blocks": {
+      "category": null,
+      "maxDistance": 64,
+      "files": [
+        {
+          "file": "music/game/records/blocks.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "record.chirp": {
+      "category": null,
+      "maxDistance": 64,
+      "files": [
+        {
+          "file": "music/game/records/chirp.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "record.far": {
+      "category": null,
+      "maxDistance": 64,
+      "files": [
+        {
+          "file": "music/game/records/far.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "record.mall": {
+      "category": null,
+      "maxDistance": 64,
+      "files": [
+        {
+          "file": "music/game/records/mall.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "record.mellohi": {
+      "category": null,
+      "maxDistance": 64,
+      "files": [
+        {
+          "file": "music/game/records/mellohi.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "record.stal": {
+      "category": null,
+      "maxDistance": 64,
+      "files": [
+        {
+          "file": "music/game/records/stal.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "record.strad": {
+      "category": null,
+      "maxDistance": 64,
+      "files": [
+        {
+          "file": "music/game/records/strad.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "record.ward": {
+      "category": null,
+      "maxDistance": 64,
+      "files": [
+        {
+          "file": "music/game/records/ward.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "record.11": {
+      "category": null,
+      "maxDistance": 64,
+      "files": [
+        {
+          "file": "music/game/records/11.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "record.wait": {
+      "category": null,
+      "maxDistance": 64,
+      "files": [
+        {
+          "file": "music/game/records/wait.ogg",
+          "volume": 0.5
+        }
+      ]
+    },
+    "music.menu": {
+      "category": "music",
+      "files": [
+        {
+          "file": "music/menu/menu1.ogg",
+          "volume": 0.3
+        },
+        {
+          "file": "music/menu/menu2.ogg",
+          "volume": 0.3
+        },
+        {
+          "file": "music/menu/menu3.ogg",
+          "volume": 0.3
+        },
+        {
+          "file": "music/menu/menu4.ogg",
+          "volume": 0.3
+        }
+      ]
+    },
+    "music.game": {
+      "category": "music",
+      "files": [
+        {
+          "file": "music/game/calm1.ogg",
+          "volume": 0.2
+        },
+        {
+          "file": "music/game/calm2.ogg",
+          "volume": 0.2
+        },
+        {
+          "file": "music/game/calm3.ogg",
+          "volume": 0.2
+        },
+        {
+          "file": "music/game/hal1.ogg",
+          "volume": 0.1
+        },
+        {
+          "file": "music/game/hal2.ogg",
+          "volume": 0.2
+        },
+        {
+          "file": "music/game/hal3.ogg",
+          "volume": 0.1
+        },
+        {
+          "file": "music/game/hal4.ogg",
+          "volume": 0.2
+        },
+        {
+          "file": "music/game/nuance1.ogg",
+          "volume": 0.3
+        },
+        {
+          "file": "music/game/nuance2.ogg",
+          "volume": 0.3
+        },
+        {
+          "file": "music/game/piano1.ogg",
+          "volume": 0.2
+        },
+        {
+          "file": "music/game/piano2.ogg",
+          "volume": 0.2
+        },
+        {
+          "file": "music/game/piano3.ogg",
+          "volume": 0.2
+        }
+      ]
+    },
+    "music.game.creative": {
+      "category": "music",
+      "files": [
+        {
+          "file": "music/game/creative/creative1.ogg",
+          "volume": 0.1
+        },
+        {
+          "file": "music/game/creative/creative2.ogg",
+          "volume": 0.1
+        },
+        {
+          "file": "music/game/creative/creative3.ogg",
+          "volume": 0.1
+        },
+        {
+          "file": "music/game/creative/creative4.ogg",
+          "volume": 0.1
+        },
+        {
+          "file": "music/game/creative/creative5.ogg",
+          "volume": 0.1
+        },
+        {
+          "file": "music/game/creative/creative6.ogg",
+          "volume": 0.1
+        }
+      ]
+    },
+    "music.game.water": {
+      "category": "music",
+      "files": [
+        {
+          "file": "music/game/water/axolotl.ogg",
+          "volume": 0.2
+        },
+        {
+          "file": "music/game/water/dragon_fish.ogg",
+          "volume": 0.2
+        },
+        {
+          "file": "music/game/water/shuniji.ogg",
+          "volume": 0.2
+        }
+      ]
+    },
+    "music.game.end": {
+      "category": "music",
+      "files": [
+        {
+          "file": "music/game/end/end.ogg",
+          "volume": 0.2
+        }
+      ]
+    },
+    "music.game.endboss": {
+      "category": "music",
+      "files": [
+        {
+          "file": "music/game/end/boss.ogg",
+          "volume": 0.3
+        }
+      ]
+    },
+    "music.game.nether": {
+      "category": "music",
+      "files": [
+        {
+          "file": "music/game/nether/nether1.ogg",
+          "volume": 0.15
+        },
+        {
+          "file": "music/game/nether/nether2.ogg",
+          "volume": 0.15
+        },
+        {
+          "file": "music/game/nether/nether3.ogg",
+          "volume": 0.15
+        },
+        {
+          "file": "music/game/nether/nether4.ogg",
+          "volume": 0.15
+        }
+      ]
+    },
+    "music.game.credits": {
+      "category": "music",
+      "files": [
+        {
+          "file": "music/game/end/credits.ogg",
+          "volume": 0.1
+        }
+      ]
+    },
+    "ambient.underwater.loop": {
+      "category": "ambient",
+      "files": [
+        {
+          "file": "ambient/underwater/loop/underwater_ambience.ogg"
+        }
+      ]
+    },
+    "ambient.underwater.additions": {
+      "category": "ambient",
+      "files": [
+        {
+          "file": "ambient/underwater/additions/bubbles1.ogg",
+          "weight": 90
+        },
+        {
+          "file": "ambient/underwater/additions/bubbles2.ogg",
+          "weight": 90
+        },
+        {
+          "file": "ambient/underwater/additions/bubbles3.ogg",
+          "weight": 90
+        },
+        {
+          "file": "ambient/underwater/additions/bubbles4.ogg",
+          "weight": 90
+        },
+        {
+          "file": "ambient/underwater/additions/bubbles5.ogg",
+          "weight": 90
+        },
+        {
+          "file": "ambient/underwater/additions/bubbles6.ogg",
+          "weight": 90
+        },
+        {
+          "file": "ambient/underwater/additions/water1.ogg",
+          "weight": 90
+        },
+        {
+          "file": "ambient/underwater/additions/water2.ogg",
+          "weight": 90
+        },
+        {
+          "file": "ambient/underwater/additions_rare/animal1.ogg",
+          "weight": 9
+        },
+        {
+          "file": "ambient/underwater/additions_rare/bass_whale1.ogg",
+          "weight": 9
+        },
+        {
+          "file": "ambient/underwater/additions_rare/bass_whale2.ogg",
+          "weight": 9
+        },
+        {
+          "file": "ambient/underwater/additions_rare/crackles1.ogg",
+          "weight": 9
+        },
+        {
+          "file": "ambient/underwater/additions_rare/crackles2.ogg",
+          "weight": 9
+        },
+        {
+          "file": "ambient/underwater/additions_rare/driplets1.ogg",
+          "weight": 9
+        },
+        {
+          "file": "ambient/underwater/additions_rare/driplets2.ogg",
+          "weight": 9
+        },
+        {
+          "file": "ambient/underwater/additions_rare/earth_crack.ogg",
+          "weight": 9
+        },
+        {
+          "file": "ambient/underwater/additions_ultrarare/animal2.ogg",
+          "weight": 1
+        },
+        {
+          "file": "ambient/underwater/additions_ultrarare/dark1.ogg",
+          "weight": 1
+        },
+        {
+          "file": "ambient/underwater/additions_ultrarare/dark2.ogg",
+          "weight": 1
+        },
+        {
+          "file": "ambient/underwater/additions_ultrarare/dark3.ogg",
+          "weight": 1
+        },
+        {
+          "file": "ambient/underwater/additions_ultrarare/dark4.ogg",
+          "weight": 1
+        }
+      ]
+    },
+    "folder:sounds/cave": {
+      "category": null,
+      "files": [
+        {
+          "file": "cave/cave1.ogg"
+        },
+        {
+          "file": "cave/cave10.ogg"
+        },
+        {
+          "file": "cave/cave11.ogg"
+        },
+        {
+          "file": "cave/cave12.ogg"
+        },
+        {
+          "file": "cave/cave13.ogg"
+        },
+        {
+          "file": "cave/cave14.ogg"
+        },
+        {
+          "file": "cave/cave15.ogg"
+        },
+        {
+          "file": "cave/cave16.ogg"
+        },
+        {
+          "file": "cave/cave17.ogg"
+        },
+        {
+          "file": "cave/cave18.ogg"
+        },
+        {
+          "file": "cave/cave19.ogg"
+        },
+        {
+          "file": "cave/cave2.ogg"
+        },
+        {
+          "file": "cave/cave20.ogg"
+        },
+        {
+          "file": "cave/cave21.ogg"
+        },
+        {
+          "file": "cave/cave22.ogg"
+        },
+        {
+          "file": "cave/cave23.ogg"
+        },
+        {
+          "file": "cave/cave3.ogg"
+        },
+        {
+          "file": "cave/cave4.ogg"
+        },
+        {
+          "file": "cave/cave5.ogg"
+        },
+        {
+          "file": "cave/cave6.ogg"
+        },
+        {
+          "file": "cave/cave7.ogg"
+        },
+        {
+          "file": "cave/cave8.ogg"
+        },
+        {
+          "file": "cave/cave9.ogg"
+        }
+      ]
+    },
+    "folder:sounds/music/game": {
+      "category": null,
+      "files": [
+        {
+          "file": "music/game/a_familiar_room.ogg"
+        },
+        {
+          "file": "music/game/aerie.ogg"
+        },
+        {
+          "file": "music/game/an_ordinary_day.ogg"
+        },
+        {
+          "file": "music/game/ancestry.ogg"
+        },
+        {
+          "file": "music/game/below_and_above.ogg"
+        },
+        {
+          "file": "music/game/broken_clocks.ogg"
+        },
+        {
+          "file": "music/game/bromeliad.ogg"
+        },
+        {
+          "file": "music/game/calm1.ogg"
+        },
+        {
+          "file": "music/game/calm2.ogg"
+        },
+        {
+          "file": "music/game/calm3.ogg"
+        },
+        {
+          "file": "music/game/comforting_memories.ogg"
+        },
+        {
+          "file": "music/game/crescent_dunes.ogg"
+        },
+        {
+          "file": "music/game/deeper.ogg"
+        },
+        {
+          "file": "music/game/echo_in_the_wind.ogg"
+        },
+        {
+          "file": "music/game/eld_unknown.ogg"
+        },
+        {
+          "file": "music/game/endless.ogg"
+        },
+        {
+          "file": "music/game/featherfall.ogg"
+        },
+        {
+          "file": "music/game/firebugs.ogg"
+        },
+        {
+          "file": "music/game/fireflies.ogg"
+        },
+        {
+          "file": "music/game/floating_dream.ogg"
+        },
+        {
+          "file": "music/game/hal1.ogg"
+        },
+        {
+          "file": "music/game/hal2.ogg"
+        },
+        {
+          "file": "music/game/hal3.ogg"
+        },
+        {
+          "file": "music/game/hal4.ogg"
+        },
+        {
+          "file": "music/game/infinite_amethyst.ogg"
+        },
+        {
+          "file": "music/game/komorebi.ogg"
+        },
+        {
+          "file": "music/game/labyrinthine.ogg"
+        },
+        {
+          "file": "music/game/left_to_bloom.ogg"
+        },
+        {
+          "file": "music/game/lilypad.ogg"
+        },
+        {
+          "file": "music/game/nuance1.ogg"
+        },
+        {
+          "file": "music/game/nuance2.ogg"
+        },
+        {
+          "file": "music/game/one_more_day.ogg"
+        },
+        {
+          "file": "music/game/os_piano.ogg"
+        },
+        {
+          "file": "music/game/piano1.ogg"
+        },
+        {
+          "file": "music/game/piano2.ogg"
+        },
+        {
+          "file": "music/game/piano3.ogg"
+        },
+        {
+          "file": "music/game/pokopoko.ogg"
+        },
+        {
+          "file": "music/game/puzzlebox.ogg"
+        },
+        {
+          "file": "music/game/stand_tall.ogg"
+        },
+        {
+          "file": "music/game/watcher.ogg"
+        },
+        {
+          "file": "music/game/wending.ogg"
+        },
+        {
+          "file": "music/game/yakusoku.ogg"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "status": "unpublished",
+  "notes": "Underwater bed with bubbles. Off until an ocean mix wants it.",
+  "tags": [
+    "water",
+    "bed"
+  ],
+  "normalize": -24,
+  "transition": "slow",
+  "sets": {
+    "bed": {
+      "files": [
+        "ambient/underwater/loop/underwater_ambience.ogg"
+      ],
+      "spacingFrom": "end",
+      "crossfade": 2,
+      "spacing": 0
+    },
+    "bubbles": {
+      "files": [
+        "ambient/underwater/additions/bubbles1.ogg",
+        "ambient/underwater/additions/bubbles2.ogg",
+        "ambient/underwater/additions/bubbles3.ogg",
+        "ambient/underwater/additions/bubbles4.ogg",
+        "ambient/underwater/additions/bubbles5.ogg",
+        "ambient/underwater/additions/bubbles6.ogg",
+        "ambient/underwater/additions/water1.ogg",
+        "ambient/underwater/additions/water2.ogg",
+        "ambient/underwater/additions_rare/animal1.ogg",
+        "ambient/underwater/additions_rare/bass_whale1.ogg",
+        "ambient/underwater/additions_rare/bass_whale2.ogg",
+        "ambient/underwater/additions_rare/crackles1.ogg",
+        "ambient/underwater/additions_rare/crackles2.ogg",
+        "ambient/underwater/additions_rare/driplets1.ogg",
+        "ambient/underwater/additions_rare/driplets2.ogg",
+        "ambient/underwater/additions_rare/earth_crack.ogg",
+        "ambient/underwater/additions_ultrarare/animal2.ogg",
+        "ambient/underwater/additions_ultrarare/dark1.ogg",
+        "ambient/underwater/additions_ultrarare/dark2.ogg",
+        "ambient/underwater/additions_ultrarare/dark3.ogg",
+        "ambient/underwater/additions_ultrarare/dark4.ogg",
+        "bubbles/upwards_ambient1.ogg",
+        "bubbles/upwards_ambient2.ogg",
+        "bubbles/upwards_ambient3.ogg",
+        "bubbles/upwards_ambient4.ogg",
+        "bubbles/upwards_ambient5.ogg",
+        "bubbles/bubble1.ogg",
+        "bubbles/bubble2.ogg",
+        "bubbles/bubble3.ogg"
+      ],
+      "spacing": 6,
+      "jitter": 10,
+      "position": "per-sound",
+      "distance": [
+        0.2,
+        0.7
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.6
+    }
+  ]
+}

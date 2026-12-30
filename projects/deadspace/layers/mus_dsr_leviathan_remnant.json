@@ -1,0 +1,25 @@
+{
+  "notes": "Remake, chapter 8: the Leviathan Remnant fight, parts 1 to 3. Separate tracks of different lengths, so played as a bed, part 1 to 3 with intensity (as mus_leviathan).",
+  "status": "published",
+  "preset": "bed",
+  "tags": ["music"],
+  "onCut": "stop",
+  "crossfade": 4,
+  "pickWeight": 1,
+  "sets": {
+    "part1": {
+      "files": ["mus/Dead_Space_Remake_Ingame_OST_-_242_Leviathan_Remnant_Fight_Part_1_(CH8).opus"]
+    },
+    "part2": {
+      "files": ["mus/Dead_Space_Remake_Ingame_OST_-_243_Leviathan_Remnant_Fight_Part_2_(CH8).opus"]
+    },
+    "part3": {
+      "files": ["mus/Dead_Space_Remake_Ingame_OST_-_244_Leviathan_Remnant_Fight_Part_3_(CH8).opus"]
+    }
+  },
+  "tiers": [
+    { "at": 0, "set": "part1", "volume": 0.25 },
+    { "at": 0.9, "set": "part2", "volume": 0.3 },
+    { "at": 1.6, "set": "part3", "volume": 0.35 }
+  ]
+}

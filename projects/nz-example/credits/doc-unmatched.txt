@@ -1,0 +1,9 @@
+Existing files in audio/Birds that do not match a DOC recording (checked 2026-12-13 against
+https://www.doc.govt.nz/nature/native-animals/birds/bird-songs-and-calls/ ).
+
+All 64 files that were in audio/Birds before this run match DOC's bird song page by file name.
+
+The only non-matching files are these, which appeared in audio/Birds during this run and carry an
+"ia-" prefix (apparently fetched from the Internet Archive / aporee by another sourcing job, not from DOC):
+ia-aporee_2581_3573-dotteralswendholm131204.mp3
+ia-aporee_2585_3577-torohaperdeast.mp3

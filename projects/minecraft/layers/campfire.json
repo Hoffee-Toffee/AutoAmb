@@ -1,0 +1,30 @@
+{
+  "status": "published",
+  "notes": "A campfire close by: steady crackle. Calm stretches only. Crackles play as single sounds, overlapping, with no fades.",
+  "tags": ["fire"],
+  "normalize": -26,
+  "transition": "slow",
+  "spacingFrom": "start",
+  "position": "per-appearance",
+  "distance": [0.15, 0.35],
+  "distanceVaries": "per-appearance",
+  "pickRange": [0, 1.3],
+  "sets": {
+    "main": {
+      "files": [
+        "block/campfire/crackle1.ogg",
+        "block/campfire/crackle2.ogg",
+        "block/campfire/crackle3.ogg",
+        "block/campfire/crackle4.ogg",
+        "block/campfire/crackle5.ogg",
+        "block/campfire/crackle6.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.6, "spacing": 1.6 },
+    { "at": 1.3, "volume": 0.4, "spacing": 2.4 }
+  ],
+  "pickWeight": 0.5,
+  "jitter": 1.2
+}

@@ -1,0 +1,103 @@
+{
+  "status": "published",
+  "notes": "Storage at the base: a chest, barrel, shulker box or ender chest opens, a moment of sorting, then it closes again. Each cycle is open, then close.",
+  "tags": [
+    "blocks"
+  ],
+  "normalize": -20,
+  "play": "in-turn",
+  "phases": [
+    "open",
+    "close"
+  ],
+  "spacingFrom": "end",
+  "position": "per-appearance",
+  "distance": [
+    0.15,
+    0.5
+  ],
+  "distanceVaries": "per-appearance",
+  "pitch": [
+    0.92,
+    1.08
+  ],
+  "pickRange": [
+    0,
+    1.3
+  ],
+  "pickWeight": 1.2,
+  "sets": {
+    "chest_open": {
+      "files": [
+        "random/chestopen.ogg"
+      ],
+      "spacing": 2,
+      "jitter": 4
+    },
+    "chest_close": {
+      "files": [
+        "random/chestclosed.ogg"
+      ],
+      "spacing": 12,
+      "jitter": 25
+    },
+    "barrel_open": {
+      "files": [
+        "block/barrel/open1.ogg",
+        "block/barrel/open2.ogg"
+      ],
+      "spacing": 2,
+      "jitter": 3
+    },
+    "barrel_close": {
+      "files": [
+        "block/barrel/close.ogg"
+      ],
+      "spacing": 12,
+      "jitter": 25
+    },
+    "shulker_open": {
+      "files": [
+        "block/shulker_box/open.ogg"
+      ],
+      "spacing": 2.5,
+      "jitter": 4
+    },
+    "shulker_close": {
+      "files": [
+        "block/shulker_box/close.ogg"
+      ],
+      "spacing": 12,
+      "jitter": 25
+    },
+    "ender_open": {
+      "files": [
+        "block/enderchest/open.ogg"
+      ],
+      "spacing": 2.5,
+      "jitter": 4
+    },
+    "ender_close": {
+      "files": [
+        "block/enderchest/close.ogg"
+      ],
+      "spacing": 15,
+      "jitter": 25
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.25
+    },
+    {
+      "at": 0.35,
+      "volume": 0.55
+    },
+    {
+      "at": 1.3,
+      "volume": 0.45
+    }
+  ],
+  "transition": "slow"
+}

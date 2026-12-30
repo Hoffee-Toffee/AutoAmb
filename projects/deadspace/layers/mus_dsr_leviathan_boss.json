@@ -1,0 +1,55 @@
+{
+  "notes": "Remake, chapter 6: the Leviathan boss, parts 1 to 4 (different lengths), part by part with intensity; the Endings track left out. Added 2026-12-18 for review (not live): built from file names and lengths; check the stems play together and the order rises.",
+  "status": "unpublished",
+  "preset": "bed",
+  "tags": [
+    "music"
+  ],
+  "onCut": "stop",
+  "crossfade": 4,
+  "pickWeight": 0.25,
+  "sets": {
+    "part1": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_208_Leviathan_Boss_Part_1_(CH6).opus"
+      ]
+    },
+    "part2": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_209_Leviathan_Boss_Part_2_(CH6).opus"
+      ]
+    },
+    "part3": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_210_Leviathan_Boss_Part_3_(CH6).opus"
+      ]
+    },
+    "part4": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_211_Leviathan_Boss_Part_4_(CH6).opus"
+      ]
+    }
+  },
+  "tiers": [
+    {
+      "at": 0,
+      "set": "part1",
+      "volume": 0.25
+    },
+    {
+      "at": 0.6,
+      "set": "part2",
+      "volume": 0.28
+    },
+    {
+      "at": 1.2,
+      "set": "part3",
+      "volume": 0.32
+    },
+    {
+      "at": 1.8,
+      "set": "part4",
+      "volume": 0.35
+    }
+  ]
+}

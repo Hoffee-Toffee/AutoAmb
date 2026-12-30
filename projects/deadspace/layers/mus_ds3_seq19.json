@@ -1,0 +1,33 @@
+{
+  "notes": "Dead Space 3 OST, Sequence 19 (Misc): 2 stems (buildup, layer), 2 at a time as intensity rises. Built 2026-12-15 from audits/2026-12-15-ds-ost-stems.md by the stems' names (not yet checked against the mixes, as DS2's were); the pre-mixed files are left out.",
+  "status": "published",
+  "preset": "stems",
+  "tags": ["music"],
+  "sets": {
+    "buildup": {
+      "files": ["mus/Dead_Space_3_Ingame_OST_-_305_Sequence_19_Chase_Buildup_(Misc).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_305_Sequence_19_Chase_Buildup_(Misc).opus": {
+          "trimEnd": 151.2112,
+          "trimStart": 4.75
+        }
+      }
+    },
+    "layer": {
+      "files": ["mus/Dead_Space_3_Ingame_OST_-_306_Sequence_19_Chase_Layer_(Misc).opus"],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_306_Sequence_19_Chase_Layer_(Misc).opus": {
+          "trimEnd": 151.2112,
+          "trimStart": 4.75
+        }
+      }
+    }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [{ "at": 0, "levels": [0.5, 0] }, { "at": 1.8, "levels": [0.55, 0.7] }],
+  "startAt": "anywhere"
+}

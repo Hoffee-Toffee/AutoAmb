@@ -1,0 +1,49 @@
+{
+  "visuals": {
+    "loop": 600,
+    "heading": "Minecraft",
+    "layers": [
+      {
+        "file": "island_sunset.jpg",
+        "fit": "height",
+        "drift": {
+          "x": -1,
+          "period": 600
+        }
+      }
+    ],
+    "bar": {
+      "font": "calibril.ttf",
+      "text": {
+        "lines": [
+          "Demo: sounds and music from Minecraft (placeholder text)",
+          "Minecraft is © Mojang Studios / Microsoft. Unofficial, not endorsed by Mojang."
+        ]
+      }
+    }
+  },
+  "render": {
+    "bufferChunks": 4,
+    "workers": 2,
+    "lead": 30
+  },
+  "streams": {
+    "demo": {
+      "kind": "normal",
+      "mode": "loop",
+      "size": [
+        854,
+        480
+      ],
+      "fps": 30,
+      "videoBitrate": "500k",
+      "audioBitrate": "128k",
+      "youtube": {
+        "title": "🔴 Minecraft Ambience | 24/7 Soundscape (DEMO)",
+        "description": "Demo: placeholder description.\n\nA 24/7 Minecraft ambience, mixed live from the game's own sounds and music: farm animals and villagers on calm stretches, caves, mobs and storms as it builds.\n\nUnofficial, not endorsed by Mojang Studios or Microsoft.",
+        "privacy": "unlisted",
+        "category": "Music"
+      }
+    }
+  }
+}

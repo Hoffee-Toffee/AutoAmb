@@ -1,0 +1,54 @@
+{
+  "notes": "DS3, prologue: Wasters combat, two layers (~136 s); the mix (09) left out. Added 2026-12-18 for review (not live): built from file names and lengths; check the stems play together and the order rises.",
+  "status": "unpublished",
+  "preset": "stems",
+  "tags": [
+    "music"
+  ],
+  "sets": {
+    "layer1": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_07_Wasters_Combat_Layer_1_(Prologue).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_07_Wasters_Combat_Layer_1_(Prologue).opus": {
+          "trimStart": 40,
+          "trimEnd": 35.7761
+        }
+      }
+    },
+    "layer2": {
+      "files": [
+        "mus/Dead_Space_3_Ingame_OST_-_08_Wasters_Combat_Layer_2_(Prologue).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_3_Ingame_OST_-_08_Wasters_Combat_Layer_2_(Prologue).opus": {
+          "trimStart": 40,
+          "trimEnd": 33.5356
+        }
+      }
+    }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    {
+      "at": 0,
+      "levels": [
+        0.5,
+        0
+      ]
+    },
+    {
+      "at": 1.8,
+      "levels": [
+        0.55,
+        0.7
+      ]
+    }
+  ],
+  "startAt": "anywhere"
+}

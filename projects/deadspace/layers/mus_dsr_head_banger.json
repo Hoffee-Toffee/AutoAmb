@@ -1,0 +1,98 @@
+{
+  "notes": "Remake, chapter 2: Head Banger, four layers (~116 s each); Head Banger A (the mix) left out. Added 2026-12-18 for review (not live): built from file names and lengths; check the stems play together and the order rises.",
+  "status": "unpublished",
+  "preset": "stems",
+  "tags": [
+    "music"
+  ],
+  "sets": {
+    "layer1": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_55_Head_Banger_Layer_1_(CH2).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_55_Head_Banger_Layer_1_(CH2).opus": {
+          "trimStart": 8.25,
+          "trimEnd": 50.7435
+        }
+      }
+    },
+    "layer2": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_56_Head_Banger_Layer_2_(CH2).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_56_Head_Banger_Layer_2_(CH2).opus": {
+          "trimStart": 8.25,
+          "trimEnd": 50.741
+        }
+      }
+    },
+    "layer3": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_57_Head_Banger_Layer_3_(CH2).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_57_Head_Banger_Layer_3_(CH2).opus": {
+          "trimStart": 8.25,
+          "trimEnd": 50.7166
+        }
+      }
+    },
+    "layer4": {
+      "files": [
+        "mus/Dead_Space_Remake_Ingame_OST_-_58_Head_Banger_Layer_4_(CH2).opus"
+      ],
+      "fileSettings": {
+        "mus/Dead_Space_Remake_Ingame_OST_-_58_Head_Banger_Layer_4_(CH2).opus": {
+          "trimStart": 8.25,
+          "trimEnd": 50.6893
+        }
+      }
+    }
+  },
+  "onCut": "stop",
+  "volume": 0.4,
+  "transition": "slow",
+  "buildIn": 90,
+  "pickWeight": 0.25,
+  "stemLevels": [
+    {
+      "at": 0,
+      "levels": [
+        0.5,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 0.6,
+      "levels": [
+        0.55,
+        0.7,
+        0,
+        0
+      ]
+    },
+    {
+      "at": 1.2,
+      "levels": [
+        0.6,
+        0.75,
+        0.9,
+        0
+      ]
+    },
+    {
+      "at": 1.8,
+      "levels": [
+        0.65,
+        0.8,
+        0.95,
+        1
+      ]
+    }
+  ],
+  "startAt": "anywhere"
+}

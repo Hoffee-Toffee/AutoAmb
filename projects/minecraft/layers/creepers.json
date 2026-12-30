@@ -1,0 +1,47 @@
+{
+  "status": "published",
+  "notes": "A creeper's hiss: rare, only near the peak.",
+  "tags": [
+    "hostile"
+  ],
+  "normalize": -20,
+  "position": "per-sound",
+  "distance": [
+    0.2,
+    0.6
+  ],
+  "pitch": [
+    0.85,
+    1.15
+  ],
+  "spacingFrom": "end",
+  "jitter": 90,
+  "pickRange": [
+    1.6,
+    2
+  ],
+  "pickWeight": 0.4,
+  "sets": {
+    "main": {
+      "files": [
+        "mob/creeper/say1.ogg",
+        "mob/creeper/say2.ogg",
+        "mob/creeper/say3.ogg",
+        "mob/creeper/say4.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 1.6,
+      "volume": 0.45,
+      "spacing": 120
+    },
+    {
+      "at": 2,
+      "volume": 0.75,
+      "spacing": 60
+    }
+  ],
+  "transition": "slow"
+}

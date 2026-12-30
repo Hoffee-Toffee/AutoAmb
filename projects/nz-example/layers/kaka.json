@@ -1,0 +1,20 @@
+{
+  "notes": "Rare visitors: kākā, kererū, kōkako.",
+  "status": "published",
+  "tags": ["birds"],
+  "normalize": -17,
+  "position": "per-sound",
+  "distance": [0.3, 0.8],
+  "spacingFrom": "end",
+  "jitter": 20,
+  "sets": {
+    "main": {
+      "files": ["Birds/kokako-song-12.mp3", "Birds/kokako-song.mp3", "Birds/south-island-kaka.mp3"]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.5, "spacing": 60 },
+    { "at": 2, "volume": 0.8, "spacing": 25 }
+  ],
+  "pickWeight": 0.5
+}

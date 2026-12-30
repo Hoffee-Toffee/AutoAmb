@@ -1,0 +1,12 @@
+{
+  "bed": {},
+  "water": { "limit": 1 },
+  "weather": {},
+  "fire": { "limit": 1 },
+  "cave": { "limit": 1 },
+  "passive": { "limit": 3 },
+  "village": { "limit": 2 },
+  "hostile": { "limit": 2 },
+  "blocks": { "limit": 2 },
+  "music": { "limit": 1 }
+}

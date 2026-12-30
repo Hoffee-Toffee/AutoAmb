@@ -1,0 +1,58 @@
+{
+  "status": "published",
+  "notes": "Work blocks in use: an anvil or a stonecutter, a few uses in a row.",
+  "tags": [
+    "blocks"
+  ],
+  "normalize": -22,
+  "spacingFrom": "end",
+  "jitter": 30,
+  "hold": "set",
+  "position": "per-appearance",
+  "distance": [
+    0.25,
+    0.6
+  ],
+  "distanceVaries": "per-appearance",
+  "pickRange": [
+    0,
+    1.2
+  ],
+  "pickWeight": 0.5,
+  "burst": {
+    "count": [
+      1,
+      3
+    ],
+    "gap": [
+      0.9,
+      1.4
+    ]
+  },
+  "sets": {
+    "anvil": {
+      "files": [
+        "random/anvil_use.ogg"
+      ]
+    },
+    "stonecutter": {
+      "files": [
+        "block/stonecutter/cut1.ogg",
+        "block/stonecutter/cut2.ogg"
+      ]
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.18,
+      "spacing": 60
+    },
+    {
+      "at": 0.35,
+      "volume": 0.4,
+      "spacing": 30
+    }
+  ],
+  "transition": "slow"
+}

@@ -1,0 +1,25 @@
+{
+  "notes": "Thunder, only at the stormiest moments.",
+  "status": "published",
+  "tags": ["weather"],
+  "normalize": -18,
+  "position": "per-sound",
+  "distance": [0.35, 0.9],
+  "spacingFrom": "end",
+  "jitter": 40,
+  "pickRange": [1.4, 2],
+  "sets": {
+    "main": {
+      "files": [
+        "Thunder/wm-storm-thunderbolts.ogg",
+        "Thunder/wm-thunder-claps.ogg",
+        "Thunder/wm-thunder-crack-2b.wav",
+        "Thunder/wm-very-close-thunder-cracks.flac"
+      ]
+    }
+  },
+  "intensity": [
+    { "at": 0, "volume": 0.5, "spacing": 90 },
+    { "at": 2, "volume": 0.9, "spacing": 35 }
+  ]
+}

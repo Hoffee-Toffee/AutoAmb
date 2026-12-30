@@ -1,0 +1,50 @@
+{
+  "visuals": {
+    "loop": 120,
+    "heading": "New Zealand",
+    "layers": [
+      { "file": "doubtful-sound.jpg" },
+      {
+        "file": "fog.png",
+        "drift": { "x": -1, "period": 120 },
+        "breathe": { "opacity": [0.25, 0.6], "period": 40 }
+      }
+    ],
+    "bar": {
+      "font": "calibril.ttf",
+      "text": {
+        "lines": ["Native birds, streams, insects and weather", "Shared under CC BY-SA 4.0"]
+      }
+    }
+  },
+  "render": { "bufferChunks": 4, "workers": 2, "lead": 30 },
+  "streams": {
+    "main": {
+      "kind": "normal",
+      "mode": "loop",
+      "size": [1920, 1080],
+      "fps": 30,
+      "videoBitrate": "4500k",
+      "audioBitrate": "192k",
+      "youtube": {
+        "title": "🔴 New Zealand Ambience | 24/7 Soundscape",
+        "description": "New Zealand Ambient Soundscape\n\nSounds of native birds, streams, insects, and weather from New Zealand.\n\nAutoAmb builds soundscapes from layers of sounds, mixing them together to create authentic audio ambience.\n\nSome recordings are share-alike, so the stream is shared under CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/\nCredits: https://tristanbulmer.com/autoamb/nz\n\n#naturesounds #newzealand #ambience",
+        "privacy": "public",
+        "category": "Music",
+        "tags": [
+          "new zealand nature sounds",
+          "new zealand",
+          "nature ambience",
+          "nature sounds",
+          "birdsong",
+          "native birds",
+          "forest sounds",
+          "ambient soundscape",
+          "24/7 ambience",
+          "sleep sounds"
+        ],
+        "language": "en"
+      }
+    }
+  }
+}

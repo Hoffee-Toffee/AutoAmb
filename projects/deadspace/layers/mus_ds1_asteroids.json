@@ -1,0 +1,55 @@
+{
+  "notes": "DS1, chapter 4: Destroying Asteroids 1 to 4 (121-139 s), one by one with intensity. Added 2026-12-18 for review (not live): built from file names and lengths; check the stems play together and the order rises.",
+  "status": "unpublished",
+  "preset": "bed",
+  "tags": [
+    "music"
+  ],
+  "onCut": "stop",
+  "crossfade": 4,
+  "pickWeight": 0.25,
+  "sets": {
+    "part1": {
+      "files": [
+        "mus/Dead_Space_Ingame_OST_-_116_Destroying_Asteroids_1_(CH4).opus"
+      ]
+    },
+    "part2": {
+      "files": [
+        "mus/Dead_Space_Ingame_OST_-_117_Destroying_Asteroids_2_(CH4).opus"
+      ]
+    },
+    "part3": {
+      "files": [
+        "mus/Dead_Space_Ingame_OST_-_118_Destroying_Asteroids_3_(CH4).opus"
+      ]
+    },
+    "part4": {
+      "files": [
+        "mus/Dead_Space_Ingame_OST_-_119_Destroying_Asteroids_4_(CH4).opus"
+      ]
+    }
+  },
+  "tiers": [
+    {
+      "at": 0,
+      "set": "part1",
+      "volume": 0.25
+    },
+    {
+      "at": 0.6,
+      "set": "part2",
+      "volume": 0.28
+    },
+    {
+      "at": 1.2,
+      "set": "part3",
+      "volume": 0.32
+    },
+    {
+      "at": 1.8,
+      "set": "part4",
+      "volume": 0.35
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "status": "unpublished",
+  "notes": "Underwater music. Off by default.",
+  "tags": [
+    "music"
+  ],
+  "normalize": -20,
+  "transition": "slow",
+  "spacingFrom": "end",
+  "pickRange": [
+    0,
+    1.4
+  ],
+  "pickWeight": 0.35,
+  "sets": {
+    "main": {
+      "files": [
+        "music/game/water/axolotl.ogg",
+        "music/game/water/dragon_fish.ogg",
+        "music/game/water/shuniji.ogg"
+      ],
+      "spacing": 0
+    }
+  },
+  "intensity": [
+    {
+      "at": 0,
+      "volume": 0.6
+    }
+  ],
+  "crossfade": 4
+}
