@@ -789,6 +789,19 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb', ho
     }
     return false
   }
+  // What one slot's stays bring, by lane and slot: looked up for every sound planned, and always the same.
+  const slotCompanionMemo = new Map()
+  function slotCompanions(below, i) {
+    const key = `${below}:${i}`
+    if (slotCompanionMemo.has(key)) return slotCompanionMemo.get(key)
+    const out = laneSlot(below, i).map((_, k) => {
+      const block = blockOf(below, [i, k])
+      return [rawAt(below, block.first).id, companionOf(below, block)]
+    })
+    slotCompanionMemo.set(key, out)
+    if (slotCompanionMemo.size > 4096) slotCompanionMemo.delete(slotCompanionMemo.keys().next().value)
+    return out
+  }
   /** Companions placed in a lane (brought by the lane below) around [t0, t1), with their raw spans. */
   function companionsIn(lane, t0, t1) {
     if (lane <= 0 || lane >= lanes) return []
@@ -797,14 +810,11 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb', ho
     const seenBlocks = new Set()
     const out = []
     for (let i = slotOf(below, t0 - reach); i <= slotOf(below, t1 + reach); i++) {
-      laneSlot(below, i).forEach((_, k) => {
-        const block = blockOf(below, [i, k])
-        const key = rawAt(below, block.first).id
-        if (seenBlocks.has(key)) return
+      for (const [key, c] of slotCompanions(below, i)) {
+        if (seenBlocks.has(key)) continue
         seenBlocks.add(key)
-        const c = companionOf(below, block)
         if (c && !c.dropped && c.activationTime < t1 && c.retirement > t0) out.push(c)
-      })
+      }
     }
     return out
   }
@@ -1079,6 +1089,9 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb', ho
    * (e.g. music). Only those fire trigger layers, so a stinger never plays
    * over silence.
    */
+  // Whether a cut stops something, by its high (one cut each): asked for every second of every ducked sound.
+  // Working it out each time once held the live stream up for up to 15 s (dropouts).
+  const stopsMemo = new Map()
   function cutsInRange(t0, t1) {
     if (!v2) return []
     const stoppers = Object.keys(layers).filter((n) => onCut(n) === 'stop')
@@ -1088,8 +1101,12 @@ export function createDirector(layers, directorConfig = {}, seed = 'autoamb', ho
     // like it came from nowhere.
     const audible = directorConfig.global?.highs?.cut?.audible ?? 0.6
     return global.cutsInRange(t0, t1).filter((c) => {
+      if (stopsMemo.has(c.slot)) return stopsMemo.get(c.slot)
       const before = c.time - fadeLead(c) - 1e-3
-      return stoppers.some((n) => presenceAt(n, before) * Math.min(1, intensityAt(n, before)) >= audible)
+      const stops = stoppers.some((n) => presenceAt(n, before) * Math.min(1, intensityAt(n, before)) >= audible)
+      stopsMemo.set(c.slot, stops)
+      if (stopsMemo.size > 4096) stopsMemo.delete(stopsMemo.keys().next().value)
+      return stops
     })
   }
 
