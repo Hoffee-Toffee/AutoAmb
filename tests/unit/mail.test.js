@@ -10,6 +10,11 @@ describe('the report by email', () => {
     expect(head).toContain(`Subject: =?UTF-8?B?${Buffer.from('Week – 1 Jan').toString('base64')}?=`)
     expect(Buffer.from(body, 'base64').toString()).toBe('On air 99%\nÄ')
   })
+  test('a sender of its own, where the sign-in name is not an address', () => {
+    const c = curlConfig({ host: 'smtp.resend.com', user: 'resend', pass: 'k', from: 'reports@example.com', to: 'b@example.com', file: 'f' })
+    expect(c).toContain('user = "resend:k"')
+    expect(c).toContain('mail-from = "reports@example.com"')
+  })
   test("curl's settings: TLS, quotes escaped, a Gmail app password without its spaces", () => {
     const c = curlConfig({ user: 'a@example.com', pass: 'abcd efgh', to: 'b@example.com', file: '/tmp/x' })
     expect(c).toContain('url = "smtps://smtp.gmail.com:465"')

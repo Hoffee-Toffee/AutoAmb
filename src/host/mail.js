@@ -20,8 +20,8 @@ export function buildMail({ from, to, subject, body, date = new Date() }) {
 }
 
 /** curl's config file (given on its standard input). Gmail shows app passwords with spaces, which aren't part of them. */
-export function curlConfig({ user, pass, host = 'smtp.gmail.com', port = 465, to, file }) {
+export function curlConfig({ user, pass, from = user, host = 'smtp.gmail.com', port = 465, to, file }) {
   const q = (s) => `"${oneLine(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
   const password = host === 'smtp.gmail.com' ? pass.replace(/\s+/g, '') : pass
-  return [`url = ${q(`smtps://${host}:${port}`)}`, `user = ${q(`${user}:${password}`)}`, `mail-from = ${q(user)}`, `mail-rcpt = ${q(to)}`, `upload-file = ${q(file)}`, 'silent', 'max-time = 60', ''].join('\n')
+  return [`url = ${q(`smtps://${host}:${port}`)}`, `user = ${q(`${user}:${password}`)}`, `mail-from = ${q(from)}`, `mail-rcpt = ${q(to)}`, `upload-file = ${q(file)}`, 'silent', 'max-time = 60', ''].join('\n')
 }

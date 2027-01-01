@@ -17,7 +17,8 @@
  *
  * Straight by email instead (no ntfy): keys.json "smtp": { "user": "<address>", "pass": "<app password>" } sends it
  * through that mailbox (Gmail's server unless "host" says another; TLS on port 465) to report_email, or to the
- * mailbox itself. The password goes to curl on its standard input, so it's never on a command line or printed.
+ * mailbox itself. "from" sets the sender where it isn't the sign-in name, for a service that sends for a whole domain
+ * (Resend: host smtp.resend.com, user resend, pass <API key>, from reports@<domain>). The password goes to curl on its standard input, so it's never on a command line or printed.
  */
 import { spawnSync } from 'child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
@@ -76,10 +77,10 @@ if (!test) writeFileSync(path.join(STATE_DIR, 'report-last.txt'), `${title}\n\n$
 const mail = readJson(path.join(STATE_DIR, 'keys.json'), {})
 if (mail.smtp?.user && mail.smtp?.pass) {
   const { buildMail, curlConfig } = await import('../src/host/mail.js')
-  const to = mail.report_email || mail.smtp.user
+  const to = mail.report_email || mail.smtp.from || mail.smtp.user
   const dir = mkdtempSync(path.join(os.tmpdir(), 'autoamb-mail-'))
   const file = path.join(dir, 'mail.txt')
-  writeFileSync(file, buildMail({ from: mail.smtp.user, to, subject: title, body }), { mode: 0o600 })
+  writeFileSync(file, buildMail({ from: mail.smtp.from || mail.smtp.user, to, subject: title, body }), { mode: 0o600 })
   const r = spawnSync('curl', ['--config', '-'], { input: curlConfig({ ...mail.smtp, to, file }), encoding: 'utf8', timeout: 90_000 })
   rmSync(dir, { recursive: true, force: true })
   if (r.status === 0) {
