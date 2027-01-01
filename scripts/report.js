@@ -76,7 +76,7 @@ if (!test) writeFileSync(path.join(STATE_DIR, 'report-last.txt'), `${title}\n\n$
 
 const mail = readJson(path.join(STATE_DIR, 'keys.json'), {})
 if (mail.smtp?.user && mail.smtp?.pass) {
-  const { buildMail, curlConfig } = await import('../src/host/mail.js')
+  const { buildMail, curlConfig } = await import('./host-mail.js')
   const to = mail.report_email || mail.smtp.from || mail.smtp.user
   const dir = mkdtempSync(path.join(os.tmpdir(), 'autoamb-mail-'))
   const file = path.join(dir, 'mail.txt')

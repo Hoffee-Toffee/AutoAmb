@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildMail, curlConfig } from '../../src/host/mail.js'
+import { buildMail, curlConfig } from '../../scripts/host-mail.js'
 
 describe('the report by email', () => {
   const mail = buildMail({ from: 'a@example.com', to: 'b@example.com\r\nBcc: c@example.com', subject: 'Week – 1 Jan', body: 'On air 99%\nÄ', date: new Date(0) })
