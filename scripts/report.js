@@ -14,8 +14,13 @@
  * (~/.autoamb/egress.env). Without an address it only pushes; without a topic it only prints. ntfy.sh sends email
  * only for a signed-in account: keys.json "ntfy_token" (an access token, never printed). If the email is refused the
  * report isn't pushed alone: a short notice says why it was not sent.
+ *
+ * Straight by email instead (no ntfy): keys.json "smtp": { "user": "<address>", "pass": "<app password>" } sends it
+ * through that mailbox (Gmail's server unless "host" says another; TLS on port 465) to report_email, or to the
+ * mailbox itself. The password goes to curl on its standard input, so it's never on a command line or printed.
  */
-import { existsSync, readFileSync, writeFileSync } from 'fs'
+import { spawnSync } from 'child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import os from 'os'
 import path from 'path'
 import { filesFor, parseLines, renderReport, summarise } from '../src/host/metrics.js'
@@ -67,6 +72,24 @@ if (dryRun) {
   process.exit(0)
 }
 if (!test) writeFileSync(path.join(STATE_DIR, 'report-last.txt'), `${title}\n\n${body}`)
+
+const mail = readJson(path.join(STATE_DIR, 'keys.json'), {})
+if (mail.smtp?.user && mail.smtp?.pass) {
+  const { buildMail, curlConfig } = await import('../src/host/mail.js')
+  const to = mail.report_email || mail.smtp.user
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'autoamb-mail-'))
+  const file = path.join(dir, 'mail.txt')
+  writeFileSync(file, buildMail({ from: mail.smtp.user, to, subject: title, body }), { mode: 0o600 })
+  const r = spawnSync('curl', ['--config', '-'], { input: curlConfig({ ...mail.smtp, to, file }), encoding: 'utf8', timeout: 90_000 })
+  rmSync(dir, { recursive: true, force: true })
+  if (r.status === 0) {
+    console.log('report: sent (email)')
+    process.exit(0)
+  }
+  // curl's exit codes: 67 is a refused sign-in; its messages can name the address, so only the code is logged.
+  console.error(`report: email not sent (${r.status === 67 ? 'the mailbox refused the sign-in: check smtp.user and smtp.pass in keys.json' : `curl ${r.status ?? 'timed out'}`})`)
+  process.exit(1)
+}
 
 const topic = process.env.NTFY_TOPIC
 if (!topic) {
