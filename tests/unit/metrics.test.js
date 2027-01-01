@@ -124,3 +124,25 @@ describe('metrics: the report', () => {
     expect(bad).toContain('YouTube checks: unlisted, rejected by YouTube (copyright); marked made for kids')
   })
 })
+
+describe('websites', () => {
+  const at = (i, a, b) => ({ t: 1_000_000 + i * 300, s: {}, sites: { one: a, two: b } })
+  const up = { ok: true, ms: 200 }
+  const down = { ok: false, why: 'HTTP 502' }
+  const xs = [at(0, up, up), at(1, down, up), at(2, down, up), at(3, up, up), { t: 1_000_000 + 1000, s: {} }, at(4, up, up)]
+  test('time up and down, in spells; samples without website checks change nothing', () => {
+    const { sites } = summarise(xs, 0, 2_000_000)
+    expect(sites.one).toMatchObject({ up: 900, down: 600, ms: { usual: 200, slow: 200 } })
+    expect(sites.one.spells).toEqual([{ from: 1_000_300, to: 1_000_900, why: 'HTTP 502' }])
+    expect(sites.two).toMatchObject({ up: 1500, down: 0, spells: [] })
+  })
+  test('time with no checks counts as neither', () => {
+    expect(summarise([at(0, up, up), at(100, up, up)], 0, 2_000_000).sites.one).toMatchObject({ up: 600, down: 0 })
+  })
+  test('in the report, and left out when none are checked', () => {
+    const text = renderReport(summarise(xs, 0, 2_000_000))
+    expect(text).toMatch(/one: up 60\.0%, down 10 min in 1 spell; answers in 0\.2 s/)
+    expect(text).toMatch(/10 min \(HTTP 502\)/)
+    expect(renderReport(summarise([{ t: 1_000_000, s: {} }], 0, 2_000_000))).not.toContain('Websites')
+  })
+})

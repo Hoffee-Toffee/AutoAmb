@@ -5,12 +5,15 @@
 //   { t, cpu: { total, idle }, mem: { total, available }, egress: <bytes this month>, subs,
 //     s: { "<project>/<stream>": { ok, pid, underruns, restarts, yt: { status, health, video, viewers, views, likes, checks } } } }
 // checks (heartbeat.js videoChecks): { privacy, blocked, onlyIn, rejected, kids, embeddable }.
+// sites: { "<name>": { ok, ms, why } }, only there when the websites were asked (every 5 min; ~/.autoamb/sites.json).
 // t is in seconds. cpu holds /proc/stat's counters (jiffies since boot), so two samples give the busy share
 // between them. yt is only there when YouTube was asked (every 5 min); a stream's ok is the heartbeat's verdict.
 
 export const SAMPLE_S = 60
 /** A gap between samples longer than this is time with no checks (the box or the heartbeat was off). */
 export const GAP_S = 150
+/** How often the websites are asked (heartbeat.js). */
+export const SITES_EVERY_S = 300
 
 /** /proc/stat's first line as { total, idle } (idle includes iowait). */
 export function cpuFromStat(text) {
@@ -125,6 +128,31 @@ export function summarise(samples, from, to) {
       flagged: [...flagged],
     }
   }
+  // Websites: each check stands for the time to the next one.
+  const sites = {}
+  const asked = xs.filter((x) => x.sites)
+  asked.forEach((x, i) => {
+    const gap = (asked[i + 1]?.t ?? x.t + SITES_EVERY_S) - x.t
+    const span = gap > SITES_EVERY_S * 2.5 ? SITES_EVERY_S : gap
+    for (const [name, v] of Object.entries(x.sites)) {
+      const s = (sites[name] ??= { up: 0, down: 0, spells: [], times: [], cur: null })
+      if (v.ok) {
+        s.up += span
+        s.cur = null
+        if (typeof v.ms === 'number') s.times.push(v.ms)
+      } else {
+        s.down += span
+        if (!s.cur) s.spells.push((s.cur = { from: x.t, to: x.t + span, why: v.why ?? null }))
+        else s.cur.to = x.t + span
+      }
+    }
+  })
+  for (const s of Object.values(sites)) {
+    const ms = s.times.sort((a, b) => a - b)
+    s.ms = ms.length ? { usual: ms[Math.floor((ms.length - 1) / 2)], slow: ms[Math.floor((ms.length - 1) * 0.95)] } : null
+    delete s.times
+    delete s.cur
+  }
   // The box: CPU busy share between samples, memory in use, egress sent.
   const busy = []
   for (let i = 1; i < xs.length; i++) {
@@ -152,6 +180,7 @@ export function summarise(samples, from, to) {
     from,
     to,
     streams,
+    sites,
     box: {
       cpu: busy.length ? { average: sum(busy) / busy.length, p95: sorted[Math.floor((sorted.length - 1) * 0.95)], peak: sorted.at(-1) } : null,
       mem: mem.length ? { average: sum(mem) / mem.length, peak: Math.max(...mem), total: xs.findLast((x) => x.mem?.total)?.mem.total } : null,
@@ -192,7 +221,7 @@ const pct = (x, digits = 0) => (x * 100).toFixed(digits) + '%'
  * `monthEnd` (seconds): when the egress month ends, for the forecast.
  */
 export function renderReport(sum_, { names = {}, egressCap = 10e12, monthEnd = null } = {}) {
-  const { from, to, streams, box, subs } = sum_
+  const { from, to, streams, sites = {}, box, subs } = sum_
   const lines = [`${day(from)} ${clock(from)} – ${day(to)} ${clock(to)} (NZ time)`, '']
   const ids = Object.keys(streams)
   if (!ids.length) lines.push('No streams were checked this week.', '')
@@ -214,6 +243,15 @@ export function renderReport(sum_, { names = {}, egressCap = 10e12, monthEnd = n
       lines.push(`  YouTube checks: ${s.checks.privacy ?? '?'}, ${now.length ? now.join('; ') : 'no blocks or rejections'}`)
       if (gone.length) lines.push(`    earlier this week: ${gone.join('; ')}`)
     } else lines.push('  YouTube checks: no numbers from YouTube')
+    lines.push('')
+  }
+  if (Object.keys(sites).length) {
+    lines.push('Websites')
+    for (const [name, s] of Object.entries(sites)) {
+      const share = s.up / (s.up + s.down)
+      lines.push(`  ${name}: up ${pct(share, share < 1 && share >= 0.995 ? 2 : 1)}${s.down ? `, down ${duration(s.down)} in ${s.spells.length} spell${s.spells.length > 1 ? 's' : ''}` : ''}${s.ms ? `; answers in ${(s.ms.usual / 1000).toFixed(1)} s, ${(s.ms.slow / 1000).toFixed(1)} s at its slowest 5%` : ''}`)
+      for (const w of [...s.spells].sort((a, b) => b.to - b.from - (a.to - a.from)).slice(0, 3)) lines.push(`    ${day(w.from)} ${clock(w.from)}, ${duration(w.to - w.from)}${w.why ? ` (${w.why})` : ''}`)
+    }
     lines.push('')
   }
   lines.push('Box')

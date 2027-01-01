@@ -31,6 +31,9 @@
  * ~/.autoamb/metrics/<UTC date>.jsonl: each stream's verdict, process, underruns and restarts, the box's CPU,
  * memory and data out, and from YouTube (with the 5-minute check) each stream's live viewers, views and likes and
  * the channel's subscribers. Samples older than KEEP_DAYS are deleted.
+ *
+ * Websites: ~/.autoamb/sites.json ({ "<name>": "<url>" }) are each fetched every 5 min, for the weekly report only:
+ * they never change the verdict or the ping.
  */
 import { execFileSync } from 'child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs'
@@ -267,6 +270,7 @@ function writeSample() {
   const egress = readJson(path.join(STATE_DIR, 'egress.json'))?.total ?? null
   const line = { t: Math.round(now), s, cpu: metrics.cpuFromStat(read('/proc/stat')), mem: metrics.memFromMeminfo(read('/proc/meminfo')), egress }
   if (yt.at === now && typeof yt.subs === 'number') line.subs = yt.subs
+  if (sites && Object.keys(sites).length) line.sites = sites
   mkdirSync(METRICS_DIR, { recursive: true })
   appendFileSync(path.join(METRICS_DIR, new Date(now * 1000).toISOString().slice(0, 10) + '.jsonl'), JSON.stringify(line) + '\n')
   const oldest = new Date((now - KEEP_DAYS * 86400) * 1000).toISOString().slice(0, 10)
@@ -274,11 +278,30 @@ function writeSample() {
 }
 const metrics = await import('../src/host/metrics.js')
 
+/** Whether each website answers (one more try before it counts as down): { name: { ok, ms, why } }. */
+async function checkSites() {
+  const ask = async (url) => {
+    const t = Date.now()
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(10_000), headers: { 'user-agent': 'uptime-check' } })
+      await r.arrayBuffer()
+      return r.ok ? { ok: true, ms: Date.now() - t } : { ok: false, why: `HTTP ${r.status}` }
+    } catch (e) {
+      return { ok: false, why: e.name === 'TimeoutError' ? 'timed out' : 'no answer' }
+    }
+  }
+  const sites = Object.entries(readJson(path.join(STATE_DIR, 'sites.json'), {})).filter(([, u]) => typeof u === 'string' && /^https?:/.test(u))
+  return Object.fromEntries(await Promise.all(sites.map(async ([n, u]) => [n, (await ask(u).then((r) => (r.ok ? r : ask(u))))])))
+}
+const sitesDue = now - (prev.sitesAt ?? 0) >= metrics.SITES_EVERY_S - 5
+const sites = sitesDue ? await checkSites() : null
+if (dryRun && sites && Object.keys(sites).length) console.log('websites:', JSON.stringify(sites))
+
 if (!dryRun) {
   try {
     writeSample()
   } catch (e) {
     console.error(`heartbeat: couldn't write the metrics sample (${e.message})`)
   }
-  writeFileSync(STATE, JSON.stringify({ at: now, healthy, pinged, lastPing: pinged ? now : lastPing, lastBad, problems, roughSince, rough, streams: list.map((s) => s.id), last, youtube: yt }, null, 2) + '\n')
+  writeFileSync(STATE, JSON.stringify({ at: now, healthy, pinged, lastPing: pinged ? now : lastPing, lastBad, sitesAt: sitesDue ? now : prev.sitesAt, problems, roughSince, rough, streams: list.map((s) => s.id), last, youtube: yt }, null, 2) + '\n')
 }
