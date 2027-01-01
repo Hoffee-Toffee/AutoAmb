@@ -12,7 +12,8 @@
  * Sending: through ntfy (as the egress and deploy pushes), with ntfy's email forwarding: the message goes to the
  * address in ~/.autoamb/keys.json "report_email" (never printed) and as a push to NTFY_TOPIC
  * (~/.autoamb/egress.env). Without an address it only pushes; without a topic it only prints. ntfy.sh sends email
- * only for a signed-in account: keys.json "ntfy_token" (an access token, never printed). Refused email still pushes.
+ * only for a signed-in account: keys.json "ntfy_token" (an access token, never printed). If the email is refused the
+ * report isn't pushed alone: a short notice says why it was not sent.
  */
 import { existsSync, readFileSync, writeFileSync } from 'fs'
 import os from 'os'
@@ -79,17 +80,16 @@ if (typeof keys.ntfy_token === 'string' && keys.ntfy_token) headers.Authorizatio
 if (typeof email === 'string' && email.includes('@')) headers.Email = email
 const send = (h) => fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body, headers: h, signal: AbortSignal.timeout(30_000) })
 try {
-  let r = await send(headers)
-  let note = headers.Email ? ' (push and email)' : ' (push only: no report_email in keys.json)'
-  if (!r.ok && headers.Email && r.status === 400) {
-    // ntfy.sh: email needs a signed-in account (ntfy_token); push without it rather than not at all.
-    const why = ((await r.json().catch(() => ({}))).error ?? '').slice(0, 120)
-    const { Email, ...rest } = headers
-    r = await send(rest)
-    note = ` (push only: email refused${why ? `, "${why}"` : ''}${headers.Authorization ? '' : '; add ntfy_token to keys.json'})`
-  }
+  const r = await send(headers)
+  const note = headers.Email ? ' (push and email)' : ' (push only: no report_email in keys.json)'
   if (!r.ok) {
-    console.error(`report: sending failed (HTTP ${r.status})`)
+    const why = ((await r.json().catch(() => ({}))).error ?? '').slice(0, 120)
+    console.error(`report: sending failed (HTTP ${r.status}${why ? `, "${why}"` : ''})`)
+    // The report is wanted by email, never as a push alone: say only that it couldn't be sent, and why.
+    if (headers.Email) {
+      const fix = [401, 403].includes(r.status) ? 'ntfy refused the saved access token: make a new one and put it in ~/.autoamb/keys.json (ntfy_token).' : headers.Authorization ? 'ntfy refused the email.' : 'ntfy only emails for a signed-in account: add ntfy_token to ~/.autoamb/keys.json.'
+      await fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: `${fix} The report is kept on the box (report-last.txt).`, headers: { Title: 'AutoAmb: the weekly report email was not sent', Tags: 'warning' }, signal: AbortSignal.timeout(30_000) })
+    }
     process.exit(1)
   }
   console.log(`report: sent${note}`)
